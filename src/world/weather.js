@@ -1,0 +1,291 @@
+// Weather: one regional state that changes slowly (minutes, not seconds), shaped locally by
+// altitude and drifting weather cells, the way mountains make their own weather.
+//
+//   regional state   clear, fair, cloudy, mist, rain or storm; each lasts many minutes, then
+//                    blends into a likely neighbour over a minute or two (rain follows cloud,
+//                    storms come out of rain, mist clears into a fine day).
+//   local weather    at any point = regional + mountain lift (high ground gathers cloud, rain
+//                    and thunder) + drifting cells (one side of the valley can be wet while the
+//                    other stays dry). Above the snow line, precipitation falls as snow.
+//
+// Everything visible follows the local weather at the player: sun and shadows dim under cloud,
+// the sky greys, cloud cover thickens and lowers, fog closes in, rain or snow falls, the ground
+// darkens and shines when wet, lightning flashes in storms and thunder follows.
+// Cost: one instanced draw for the precipitation (density scales with the preset), a few
+// uniforms elsewhere; lightning bolts exist only for a fraction of a second.
+import * as THREE from 'three';
+import { clamp, sm, lerp, nz } from '../core/math.js';
+import { hAt } from './data.js';
+import { W as WORLD_W } from './layout.js';
+import { sky } from './sky.js';
+import { terrainU } from './terrain.js';
+import { land } from './landscape.js';
+
+export const KINDS = {
+  clear: { cloud: 0.06, rain: 0, storm: 0, wind: 0.25, fog: 0, label: 'Clear' },
+  fair: { cloud: 0.34, rain: 0, storm: 0, wind: 0.4, fog: 0.04, label: 'Fair' },
+  cloudy: { cloud: 0.72, rain: 0.14, storm: 0, wind: 0.55, fog: 0.22, label: 'Cloudy' },
+  mist: { cloud: 0.58, rain: 0.02, storm: 0, wind: 0.08, fog: 1, label: 'Mist' },
+  rain: { cloud: 0.92, rain: 0.62, storm: 0.08, wind: 0.65, fog: 0.4, label: 'Rain' },
+  storm: { cloud: 1, rain: 0.92, storm: 1, wind: 1, fog: 0.5, label: 'Thunderstorm' },
+};
+// which weather tends to follow which, with weights
+const NEXT = {
+  clear: [['fair', 5], ['cloudy', 1], ['mist', 1]],
+  fair: [['clear', 3], ['cloudy', 3], ['mist', 0.5]],
+  cloudy: [['fair', 3], ['rain', 3], ['mist', 1], ['storm', 1]],
+  mist: [['clear', 2], ['fair', 2], ['cloudy', 1]],
+  rain: [['cloudy', 3], ['storm', 2], ['fair', 1]],
+  storm: [['rain', 3], ['cloudy', 2]],
+};
+// how long each lasts, in real minutes [min, max]
+const STAY = { clear: [10, 20], fair: [8, 16], cloudy: [6, 12], mist: [4, 8], rain: [5, 10], storm: [3, 6] };
+export const FREQ = { rare: 1.8, some: 1, often: 0.45 };
+const MAX_DROPS = 10000, DROPS = [1200, 3000, 6000, 10000];
+
+const FIELDS = ['cloud', 'rain', 'storm', 'wind', 'fog'];
+export const weather = {
+  mode: 'natural', freq: 'some',                 // mode: 'natural' or one of KINDS (held)
+  fromG: { ...KINDS.fair }, to: 'fair', blend: 1, stay: 0, fade: 120,
+  g: { ...KINDS.fair },                           // regional state (blended)
+  l: { cloud: 0.3, rain: 0, snow: 0, storm: 0, wind: 0.4, fog: 0, over: 0 },   // local, at the player, smoothed
+  wet: 0, flash: 0, windDir: 0.6, drift: new THREE.Vector2(),
+  onThunder: null,                                // (delaySeconds, strength) => void, set by the audio side
+};
+try { const s = JSON.parse(localStorage.getItem('wl-weather') || '{}'); if (s.mode) weather.mode = s.mode; if (s.freq) weather.freq = s.freq; } catch (e) { /* ignore */ }
+const save = () => { try { localStorage.setItem('wl-weather', JSON.stringify({ mode: weather.mode, freq: weather.freq })); } catch (e) { /* ignore */ } };
+
+const minutes = k => { const [a, b] = STAY[k]; return (a + Math.random() * (b - a)) * 60 * FREQ[weather.freq]; };
+function pickNext(k) {
+  const opts = NEXT[k], tot = opts.reduce((s, o) => s + o[1], 0); let r = Math.random() * tot;
+  for (const [n, w] of opts) { if ((r -= w) <= 0) return n; }
+  return opts[0][0];
+}
+// change the regional weather: blend over `fade` seconds (0 = at once)
+export function setWeather(kind, fade = 90) {
+  weather.fromG = { ...weather.g };
+  weather.to = kind; weather.blend = fade > 0 ? 0 : 1; weather.fade = Math.max(fade, 0.01);
+  weather.stay = minutes(kind);
+  if (fade <= 0) weather.snap = true;     // (tests, held weather on load) local weather jumps there too
+}
+export function setWeatherMode(mode) {
+  weather.mode = mode; save();
+  setWeather(mode === 'natural' ? weather.to : mode, 25);
+}
+export function setWeatherFreq(f) { weather.freq = f; save(); weather.stay = Math.min(weather.stay, minutes(weather.to)); }
+
+// local weather at a point (unsmoothed); written into `out`
+export function localWeather(x, z, out = {}) {
+  const g = weather.g, h = hAt(x, z);
+  const hill = sm(30, 280, h);                                       // 0 valley floor .. 1 high ridges
+  const mtn = hill * (0.2 + 0.8 * g.cloud);                          // mountains gather cloud unless the air is very dry
+  const cell = nz((x + weather.drift.x) / 700, (z + weather.drift.y) / 700);   // drifting showers, -1..1
+  out.cloud = clamp(g.cloud + 0.3 * mtn + 0.16 * cell * g.cloud, 0, 1);
+  const P = g.rain + 0.55 * mtn * g.cloud + 0.3 * cell * g.cloud * (1 - 0.5 * g.rain);
+  out.rain = sm(0.28, 0.85, P);
+  out.storm = clamp(g.storm + 0.9 * mtn * g.rain, 0, 1) * sm(0.25, 0.55, out.rain);
+  out.fog = clamp(g.fog + 0.7 * mtn * sm(0.55, 0.95, out.cloud), 0, 1);  // high ground sits inside the cloud
+  out.wind = clamp(g.wind + 0.35 * hill, 0, 1.3);
+  out.snow = sm(215, 255, h);                                        // fraction falling as snow
+  // a low mist always hangs about the old house in the woods
+  for (const hs of land.houses) if (hs.kind === 'haunted') out.fog = Math.max(out.fog, 0.42 * sm(110, 30, Math.hypot(x - hs.x, z - hs.z)));
+  return out;
+}
+
+let rain, bolt, cloudMat, skyU, hemiBase = 0, fogBase = 0.00062, strikeT = 8, flashes = [], terrainLevel = 0;
+const tmp = {}, _v = new THREE.Vector3();
+
+export function buildWeather(scene, quality) {
+  terrainLevel = quality.rain ?? 1;
+  // precipitation: world-anchored drops wrapped into a box around the camera (no CPU work per drop)
+  const base = new THREE.PlaneGeometry(1, 1); base.translate(0, -0.5, 0);
+  const geo = new THREE.InstancedBufferGeometry(); geo.index = base.index; geo.setAttribute('position', base.getAttribute('position')); geo.setAttribute('uv', base.getAttribute('uv'));
+  const off = new Float32Array(MAX_DROPS * 4);
+  for (let i = 0; i < MAX_DROPS; i++) { off[i * 4] = Math.random(); off[i * 4 + 1] = Math.random(); off[i * 4 + 2] = Math.random(); off[i * 4 + 3] = (i + Math.random()) / MAX_DROPS; }
+  geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
+  geo.instanceCount = DROPS[terrainLevel];
+  rain = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uSnow: { value: 0 }, uBox: { value: new THREE.Vector3(30, 20, 30) },
+      uWind: { value: new THREE.Vector2() }, uCol: { value: new THREE.Color() }, uFlash: { value: 0 } },
+    vertexShader: /* glsl */`
+      uniform float uTime, uAmount, uSnow; uniform vec3 uBox; uniform vec2 uWind;
+      attribute vec4 aOff; varying vec2 vUv; varying float vA;
+      void main(){
+        vUv = uv; vA = 0.0;
+        if (aOff.w > uAmount) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // fewer drops in light rain
+        float r = fract(aOff.w * 91.7);
+        float fall = mix(mix(8.5, 11.0, r), mix(0.9, 1.6, r), uSnow);
+        vec3 vel = vec3(uWind.x * mix(1.0, 0.7, uSnow), -fall, uWind.y * mix(1.0, 0.7, uSnow));
+        vec3 p = aOff.xyz * uBox + vel * uTime;
+        p.xz += uSnow * vec2(sin(uTime * 1.1 + r * 40.0), cos(uTime * 0.9 + r * 31.0)) * 0.45;   // flakes drift
+        vec3 lo = cameraPosition - uBox * vec3(0.5, 0.35, 0.5);
+        p = lo + mod(p - lo, uBox);                                   // wrap into the box around the camera
+        vec3 V = p - cameraPosition; float d = length(V);
+        vA = smoothstep(0.6, 2.0, d) * (1.0 - smoothstep(10.0, 15.0, d)) * mix(1.0, 0.8, r);
+        vec3 dir = normalize(vel);
+        vec3 side = normalize(cross(dir, V / max(d, 1e-3)));
+        // at least about a pixel wide at any distance, so drops never shimmer in and out
+        float len = mix(0.6 + 0.4 * r, 0.06, uSnow), wid = mix(0.016, 0.06, uSnow) + d * 0.0016;
+        vec3 up = mix(dir, normalize(cross(side, V)), uSnow);           // flakes face the camera
+        vec3 w = p + side * position.x * wid - up * position.y * len;
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uCol; uniform float uSnow, uFlash; varying vec2 vUv; varying float vA;
+      void main(){
+        float across = 1.0 - abs(vUv.x * 2.0 - 1.0);
+        float rainA = across * smoothstep(0.0, 0.3, vUv.y) * 0.5;
+        float snowA = smoothstep(0.5, 0.15, length(vUv - 0.5)) * 0.85;
+        float a = mix(rainA, snowA, uSnow) * vA;
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(uCol * mix(1.6, 3.4, uSnow) + uFlash * 2.0, a);
+      }`,
+  }));
+  rain.name = 'weather'; rain.frustumCulled = false; rain.renderOrder = 5; rain.layers.set(1); scene.add(rain);
+
+  // lightning bolt: a jagged bright ribbon, rebuilt per strike
+  bolt = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6.5, 8), transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  bolt.name = 'weather'; bolt.visible = false; bolt.frustumCulled = false; scene.add(bolt);
+
+  // sky: grey it under overcast; the sky lighting and fog colour are read back from it
+  skyU = sky.mesh.material.uniforms;
+  skyU.uOver = { value: 0 }; skyU.uDark = { value: 0 };
+  sky.mesh.material.fragmentShader = 'uniform float uOver; uniform float uDark;\n' + sky.mesh.material.fragmentShader.replace(
+    'gl_FragColor = vec4( texColor * skyScale, 1.0 );',
+    'vec3 grey = vec3(dot(texColor, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.93, 0.96, 1.0) * mix(0.9, 0.38, uDark);\n\tgl_FragColor = vec4( mix(texColor, grey, uOver) * skyScale, 1.0 );');
+  sky.mesh.material.needsUpdate = true;
+
+  // clouds: cover, darkness, lightning glow and the mountains' pull, from a small height map
+  cloudMat = sky.clouds.material;
+  const N = 64, hm = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) hm[j * N + i] = Math.round(255 * sm(30, 280, hAt((i + 0.5) / N * WORLD_W - WORLD_W / 2, (j + 0.5) / N * WORLD_W - WORLD_W / 2)));
+  // blur it well (about 250 m) so cloud gathers softly over the heights instead of tracing the ridges
+  for (let pass = 0; pass < 3; pass++) {
+    const src = hm.slice();
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let s = 0, c = 0;
+      for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const x = i + di, y = j + dj; if (x >= 0 && y >= 0 && x < N && y < N) { s += src[y * N + x]; c++; } }
+      hm[j * N + i] = Math.round(s / c);
+    }
+  }
+  const hTex = new THREE.DataTexture(hm, N, N, THREE.RedFormat); hTex.magFilter = hTex.minFilter = THREE.LinearFilter; hTex.needsUpdate = true;
+  Object.assign(cloudMat.uniforms, { uFogK: { value: 0 }, uFogCol: { value: new THREE.Color() }, uCov: { value: 0 }, uMtn: { value: 0.3 }, uDark: { value: 0 }, uFlash: { value: 0 }, tHill: { value: hTex }, uWorld: { value: WORLD_W } });
+  cloudMat.fragmentShader = 'uniform float uCov, uMtn, uDark, uFlash, uWorld, uFogK; uniform vec3 uFogCol; uniform sampler2D tHill;\n' + cloudMat.fragmentShader
+    .replace('float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05);',
+      'float hill=texture2D(tHill,clamp(vW.xz/uWorld+0.5,0.0,1.0)).r;\n        float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05+uCov+uMtn*hill*clamp(0.6+n,0.0,1.2));')
+    .replace('gl_FragColor=vec4(col,cov*fade*0.9);',
+      'col*=mix(1.0,0.32,uDark*cov); col+=vec3(0.75,0.8,1.0)*uFlash*cov;\n        float fogT=exp(-uFogK*length(vW-cameraPosition)); col=mix(uFogCol,col,fogT);   // lost in mist and rain\n        gl_FragColor=vec4(col,cov*fade*mix(0.9,0.98,uDark)*mix(0.35,1.0,fogT));');
+  cloudMat.needsUpdate = true;
+
+  fogBase = scene.fog.density;
+  // start fair or clear so the first look at the valley is a pleasant one, unless a weather is held
+  if (weather.mode !== 'natural' && KINDS[weather.mode]) { weather.to = weather.mode; Object.assign(weather.g, KINDS[weather.mode]); }
+  else { weather.to = Math.random() < 0.6 ? 'fair' : 'clear'; Object.assign(weather.g, KINDS[weather.to]); }
+  weather.fromG = { ...weather.g }; weather.blend = 1; weather.stay = minutes(weather.to);
+}
+
+export function setRainDetail(level) { if (rain) { terrainLevel = level; rain.geometry.instanceCount = DROPS[level]; } }
+
+// a cloud-to-ground strike somewhere in the hills, usually in front of the camera
+function strike(camera, strength) {
+  camera.getWorldDirection(_v);
+  const ang = Math.atan2(_v.z, _v.x) + (Math.random() < 0.65 ? (Math.random() - 0.5) * 1.6 : Math.random() * 6.28);
+  const dist = 600 + Math.random() * 2200;
+  const x = camera.position.x + Math.cos(ang) * dist, z = camera.position.z + Math.sin(ang) * dist;
+  const top = sky.clouds.position.y, bot = hAt(x, z);
+  const pos = [], idx = [];
+  const ribbon = (x0, y0, z0, y1, w, wander) => {
+    let px = x0, pz = z0, n = 0;
+    const steps = 16, base = pos.length / 3;
+    for (let i = 0; i <= steps; i++) {
+      const y = lerp(y0, y1, i / steps);
+      if (i) { px += (Math.random() - 0.5) * wander; pz += (Math.random() - 0.5) * wander; }
+      const ww = w * (1 - 0.6 * i / steps);
+      pos.push(px - ww, y, pz, px + ww, y, pz, px, y, pz - ww, px, y, pz + ww); n++;
+      if (i) { const a = base + (i - 1) * 4, b = base + i * 4; idx.push(a, a + 1, b, a + 1, b + 1, b, a + 2, a + 3, b + 2, a + 3, b + 3, b + 2); }
+    }
+    return [px, pz];
+  };
+  ribbon(x, top, z, bot, 3 + dist * 0.002, 70);
+  for (let b = 0; b < 2; b++) { const y0 = lerp(top, bot, 0.25 + Math.random() * 0.4); ribbon(x + (Math.random() - 0.5) * 60, y0, z + (Math.random() - 0.5) * 60, y0 - (top - bot) * 0.25, 1.5, 60); }
+  const g = bolt.geometry; g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  const t0 = performance.now() / 1000;
+  flashes = [[t0, 0.07, 1], [t0 + 0.11, 0.05, 0.6], [t0 + 0.2 + Math.random() * 0.1, 0.12, 0.9 * Math.random()]];
+  bolt.userData.until = t0 + 0.32;
+  weather.onThunder?.(dist / 343, strength * clamp(1500 / dist, 0.3, 1.4));
+}
+
+const KEYS = ['cloud', 'rain', 'snow', 'storm', 'wind', 'fog'];
+// per frame: advance the regional weather, sample it at the player, drive every effect
+export function updateWeather(dt, t, camera, player) {
+  const w = weather;
+  // regional state
+  if (w.blend < 1) w.blend = Math.min(1, w.blend + dt / w.fade);
+  const a = w.fromG, b = KINDS[w.to], k = sm(0, 1, w.blend);
+  for (const f of FIELDS) w.g[f] = lerp(a[f], b[f], k);
+  if (w.blend >= 1 && w.mode === 'natural') {
+    w.stay -= dt;
+    if (w.stay <= 0) { w.fromG = { ...w.g }; w.to = pickNext(w.to); w.blend = 0; w.fade = 60 + Math.random() * 120; w.stay = minutes(w.to); }
+  }
+  // the wind turns slowly and carries the weather cells across the map
+  w.windDir = 0.6 + nz(t * 0.003, 7.7) * 1.4;
+  const wsp = 4 + 10 * w.g.wind;
+  w.drift.x -= Math.cos(w.windDir) * wsp * dt; w.drift.y -= Math.sin(w.windDir) * wsp * dt;
+
+  // local weather at the player, eased so walking into a shower takes some seconds
+  localWeather(player.pos.x, player.pos.z, tmp);
+  const e = w.snap ? 1 : Math.min(1, dt / 6); w.snap = false;
+  for (const f of KEYS) w.l[f] += (tmp[f] - w.l[f]) * e;
+  const L = w.l, precip = L.rain;
+  L.over = sm(0.35, 1.0, L.cloud);
+
+  // wetness: soaks in within a minute of rain, dries over several minutes (faster in sun)
+  const wetting = precip * (1 - L.snow * 0.7);
+  if (wetting > 0.05) w.wet = Math.min(1, w.wet + wetting * dt / 45);
+  else w.wet = Math.max(0, w.wet - dt / 420 * (0.4 + (1 - L.over) * sky.day));
+  terrainU.uWet.value = w.wet;
+
+  // sunlight and sky under cloud
+  const shade = 1 - 0.85 * L.over;
+  if (sky.csm) for (const l of sky.csm.lights) l.intensity = sky.sunI * shade;
+  skyU.uOver.value = L.over; skyU.uDark.value = sm(0.3, 1, L.storm + 0.35 * precip);
+  if (Math.abs(L.over - (sky.envOver ?? -1)) > 0.04) sky.envDirty = true;
+
+  // lightning
+  if (L.storm > 0.2) { strikeT -= dt * L.storm; if (strikeT <= 0) { strike(camera, L.storm); strikeT = 5 + Math.random() * 18; } }
+  const now = performance.now() / 1000; let fl = 0;
+  for (const [t0, d, s] of flashes) if (now >= t0 && now < t0 + d) fl = Math.max(fl, s * (1 - (now - t0) / d));
+  w.flash = fl; bolt.visible = now < (bolt.userData.until || 0) && fl > 0.05;
+  sky.hemi.intensity = sky.hemiI + L.over * 0.25 * sky.day + fl * 2.5;
+
+  // clouds: thicker, lower and darker as the weather turns
+  const cu = cloudMat.uniforms;
+  cu.uCov.value = lerp(-0.45, 0.75, L.cloud); cu.uMtn.value = 0.15 + 0.45 * w.g.cloud; cu.uDark.value = sm(0.4, 1, L.cloud) * (0.5 + 0.5 * sm(0, 0.7, precip + L.storm)); cu.uFlash.value = fl;
+  sky.clouds.position.y = lerp(1300, 700, sm(0.3, 1, L.cloud));
+
+  // fog closes in with mist, rain and cloud on the heights
+  const scene = rain.parent;
+  const dark = 1 - 0.3 * precip * L.over - 0.25 * L.storm;
+  if (sky.fogCol) { scene.fog.color.copy(sky.fogCol).multiplyScalar(dark); if (scene.background?.isColor) scene.background.copy(scene.fog.color); }
+  scene.fog.density = fogBase + 0.0062 * Math.pow(L.fog, 1.5) + 0.0024 * precip;
+  cu.uFogK.value = (scene.fog.density - fogBase) * 0.8; cu.uFogCol.value.copy(scene.fog.color);
+
+  // precipitation
+  const ru = rain.material.uniforms;
+  ru.uTime.value = t; ru.uAmount.value = sm(0.02, 1, precip); ru.uSnow.value = L.snow;
+  ru.uWind.value.set(Math.cos(w.windDir), Math.sin(w.windDir)).multiplyScalar((0.6 + 2.6 * L.wind) * (1 - 0.5 * L.snow));
+  ru.uCol.value.copy(sky.horizon).multiplyScalar((0.6 + 0.4 * sky.day) * dark); ru.uFlash.value = fl;
+  rain.visible = precip > 0.02;
+}
+
+export function weatherLabel() {
+  const L = weather.l;
+  if (L.rain > 0.08) {
+    const snow = L.snow > 0.5, word = snow ? 'snow' : 'rain';
+    if (L.storm > 0.35 && !snow) return 'Thunderstorm';
+    return (L.rain < 0.35 ? 'Light ' : L.rain > 0.75 ? 'Heavy ' : '') + word;
+  }
+  if (L.fog > 0.55) return L.cloud > 0.7 ? 'In the clouds' : 'Mist';
+  return L.cloud > 0.75 ? 'Overcast' : L.cloud > 0.45 ? 'Cloudy' : L.cloud > 0.2 ? 'Fair' : 'Clear';
+}

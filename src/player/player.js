@@ -1,0 +1,125 @@
+// Third-person character, movement physics and orbit camera.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clamp, lerp } from '../core/math.js';
+import { hAt, waterAt, mIdx, world } from '../world/data.js';
+import { treeColliders } from '../world/flora.js';
+import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
+import { input } from '../ui/input.js';
+import { footstep } from '../audio/ambience.js';
+import { rideStep } from '../world/animals.js';
+
+export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null };
+export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0 };
+let model, mixer, acts = {}, faceOffset = Math.PI, legs = null;
+// a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
+export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
+
+// A Mixamo hiker (public/assets/character/hiker.glb) is used when present; otherwise the Soldier.
+export async function loadCharacter(scene, onProgress) {
+  const loader = new GLTFLoader(), base = import.meta.env.BASE_URL + 'assets/character/';
+  let gltf;
+  for (const [file, face] of [['hiker.glb', 0], ['Soldier.glb', Math.PI]]) {
+    try { gltf = await loader.loadAsync(base + file, e => e.total && onProgress?.(e.loaded / e.total)); faceOffset = face; break; } catch (e) { /* try next */ }
+  }
+  if (!gltf) return;
+  model = gltf.scene;
+  // normalise to 1.78 m tall
+  const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y;
+  if (h > 0.5 && Math.abs(h - 1.78) > 0.2) model.scale.multiplyScalar(1.78 / h);
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMapIntensity = 0.8; candleLit(o.material); } } });
+  model.name = 'character'; scene.add(model);
+  mixer = new THREE.AnimationMixer(model);
+  const find = re => gltf.animations.find(c => re.test(c.name));
+  const map = { Idle: find(/idle/i), Walk: find(/walk/i), Run: find(/run|jog/i), Jump: find(/jump/i), Swim: find(/swim/i) };
+  const bone = n => { let b = null; model.traverse(o => { if (o.isBone && o.name.replace(/^mixamorig:?/, '') === n) b = o; }); return b; };
+  legs = { L: [bone('LeftUpLeg'), bone('LeftLeg')], R: [bone('RightUpLeg'), bone('RightLeg')] };
+  if (!legs.L[0] || !legs.R[0]) legs = null;
+  for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+}
+
+const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
+export function updatePlayer(dt, clockT) {
+  const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
+  if (player.mount) { ride(dt, f, s, run); return; }
+  const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
+  let target = mag * (run ? 6.4 : 2.0);
+  if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
+  if (mag > 0.01) {
+    fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+    tmp.copy(fwd).multiplyScalar(f).addScaledVector(right, s).normalize();
+    let d = Math.atan2(tmp.x, tmp.z) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    player.yaw += d * (1 - Math.exp(-10 * dt));
+    player.dir.set(tmp.x, tmp.z);
+    const rise = (hAt(player.pos.x + tmp.x * 0.6, player.pos.z + tmp.z * 0.6) - ground0) / 0.6;
+    if (rise > 0.75) target *= Math.max(0.2, 1 - (rise - 0.75) * 1.1);
+  }
+  player.speed = lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 5 : 9) * dt));
+  player.pos.x += player.dir.x * player.speed * dt; player.pos.z += player.dir.y * player.speed * dt;
+  const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
+  treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25);
+  // floors and porches of houses count as ground (null when not over one)
+  const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
+  const g = hf != null ? Math.max(hf, terrainG) : terrainG, w = waterAt(player.pos.x, player.pos.z);
+  player.swimming = w - g > 1.3;
+  const floor = player.swimming ? w - 1.35 : g;
+  if (input.consumeJump() && player.ground && !player.swimming) { player.vy = 6.8; player.ground = false; }
+  player.vy -= 21 * dt; player.pos.y += player.vy * dt;
+  if (player.pos.y <= floor || (player.ground && player.vy <= 0 && player.pos.y - floor < 0.8)) { player.pos.y = floor; player.vy = 0; player.ground = true; }
+  else player.ground = false;
+  if (player.ground && player.speed > 0.6) {
+    player.stepAcc += player.speed * dt;
+    if (player.stepAcc > (player.speed > 4 ? 1.3 : 0.7)) {
+      player.stepAcc = 0; const k = mIdx(player.pos.x, player.pos.z), M = world.MASK;
+      footstep(hf != null && hf >= terrainG ? 'wood' : w > g + 0.05 ? 'water' : M[k * 8 + 3] > 100 ? 'snow' : (M[k * 8 + 7] > 65 || g > 140) ? 'rock' : 'grass', player.speed > 4);
+    }
+  }
+  if (model) {
+    model.position.copy(player.pos);
+    model.rotation.y = player.yaw + faceOffset;
+    if (mixer) {
+      const sp = player.speed, wW = sp < 0.15 ? 0 : sp < 2 ? sp / 2 : Math.max(0, 1 - (sp - 2) / 2.4), wR = sp < 2 ? 0 : Math.min(1, (sp - 2) / 2.4);
+      const air = !player.ground && acts.Jump ? 1 : 0, swim = player.swimming && acts.Swim ? 1 : 0;
+      const k = 1 - Math.max(air, swim);
+      acts.Idle?.setEffectiveWeight(Math.max(0, 1 - wW - wR) * k);
+      if (acts.Walk) { acts.Walk.setEffectiveWeight(wW * k); acts.Walk.timeScale = clamp(sp / 1.6, 0.7, 1.5); }
+      if (acts.Run) { acts.Run.setEffectiveWeight(wR * k); acts.Run.timeScale = clamp(sp / 5.4, 0.7, 1.3); }
+      acts.Jump?.setEffectiveWeight(air); acts.Swim?.setEffectiveWeight(swim);
+      mixer.update(dt);
+    }
+  }
+}
+
+function ride(dt, f, s, run) {
+  input.consumeJump();
+  rideStep(dt, player, f, s, run, cam.yaw);
+  if (!model) return;
+  const a = player.mount;
+  model.position.copy(a.seat); model.position.y -= RIDE.drop;
+  model.rotation.set(a.pitch, player.yaw + faceOffset, 0, 'YXZ');
+  if (mixer) {
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
+    mixer.update(dt);
+    if (legs) for (const [side, sg] of [['L', 1], ['R', -1]]) { const [up, low] = legs[side]; up.rotateX(RIDE.thigh); up.rotateZ(sg * RIDE.spread); low?.rotateX(RIDE.knee); }
+  }
+}
+
+export function updateCamera(dt, camera, clockT) {
+  if (player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-0.8 * dt)); }
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : 1.55;
+  cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
+  const cp = Math.cos(cam.pitch), dist = cam.dist + (player.mount ? 1.8 : 0);
+  camera.position.set(cam.tgt.x + Math.sin(cam.yaw) * cp * dist, cam.tgt.y + Math.sin(cam.pitch) * dist, cam.tgt.z + Math.cos(cam.yaw) * cp * dist);
+  const gh = hAt(camera.position.x, camera.position.z) + 0.4; if (camera.position.y < gh) camera.position.y = gh;
+  // look slightly over the shoulder for a more cinematic framing
+  camera.lookAt(cam.tgt);
+}
+
+export function teleport(x, z, lx, lz) {
+  player.pos.set(x, hAt(x, z), z); player.vy = 0; player.speed = 0;
+  if (player.mount) player.mount.pos.copy(player.pos);
+  if (lx != null) { player.yaw = Math.atan2(lx - x, lz - z); cam.yaw = player.yaw + Math.PI; }
+  cam.tgt.copy(player.pos).y += 1.55;
+  if (model) model.position.copy(player.pos);
+}
+export const look = (dx, dy, k, t) => { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -0.5, 1.25); cam.lastInput = t; };

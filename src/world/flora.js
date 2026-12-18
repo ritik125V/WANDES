@@ -1,0 +1,257 @@
+// Trees (EZ-Tree, MIT) with distant impostors, scanned Poly Haven rocks (CC0), and colliders.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { Tree } from '@dgreenheck/ez-tree';
+import { MeshoptSimplifier } from 'meshoptimizer';
+import { rng, clamp } from '../core/math.js';
+import { world, hAt, mask, waterAt } from './data.js';
+import { pathAt, gardenAt } from './landscape.js';
+import { HALF } from './layout.js';
+import { patchMaterial } from './textures.js';
+import { skyUniforms } from './sky.js';
+import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
+
+// detail levels: full tree mesh, simplified mesh, then multi-angle impostor (world/impostors.js).
+// Band limits in metres by the tree detail setting, Low .. Ultra.
+const NEAR = [20, 30, 35, 50], MID = [90, 110, 120, 150];
+let LOD0 = 35, LOD1 = 120;
+const ROCK_FAR = 380, MAX0 = 260, MAX1 = 1400;
+const colliders = new Map();
+const addCollider = (x, z, r) => { const k = Math.floor(x / 10) + ',' + Math.floor(z / 10); if (!colliders.has(k)) colliders.set(k, []); colliders.get(k).push([x, z, r]); };
+export function treeColliders(p, pr) {
+  const cx = Math.floor(p.x / 10), cz = Math.floor(p.z / 10);
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const l = colliders.get((cx + a) + ',' + (cz + b)); if (!l) continue;
+    for (const [tx, tz, r] of l) { const dx = p.x - tx, dz = p.z - tz, d = Math.hypot(dx, dz), m = r + pr; if (d < m && d > 1e-3) { p.x = tx + dx / d * m; p.z = tz + dz / d * m; } }
+  }
+}
+export function treesNear(x, z) { let n = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const l = colliders.get((Math.floor(x / 10) + a) + ',' + (Math.floor(z / 10) + b)); if (l) n += l.length; } return n; }
+
+const WIND = /* glsl */`
+  #ifdef USE_INSTANCING
+  vec2 ip=vec2(instanceMatrix[3][0],instanceMatrix[3][2]);
+  #else
+  vec2 ip=vec2(0.0);
+  #endif
+  float hgt=max(position.y,0.0);
+  float sway=hgt*hgt*0.012*uWind;
+  float ph=uTime*0.9+ip.x*0.07+ip.y*0.05;
+  transformed.x+=sin(ph)*sway+sin(ph*2.3)*sway*0.3;
+  transformed.z+=cos(ph*0.8)*sway*0.6;
+`;
+const LEAF_FLUTTER = /* glsl */`
+  transformed+=normal*sin(uTime*5.0+position.x*3.0+position.z*2.0+ip.x)*0.0025*uWind*uv.y;
+`;
+export const windU = { uTime: { value: 0 }, uWind: { value: 1 } };
+
+const flora = { variants: [], rocks: [], trees: [], rockList: [] };
+
+// Fewer triangles, same silhouette (meshoptimizer keeps the shape within targetError of the mesh size).
+function simplifyGeo(g, ratio, err = 0.01) {
+  const idx = g.index ? new Uint32Array(g.index.array) : new Uint32Array(g.attributes.position.count).map((_, i) => i);
+  const P = g.attributes.position, pos = new Float32Array(P.count * 3);   // accessor read: handles quantized and interleaved buffers
+  for (let i = 0; i < P.count; i++) { pos[i * 3] = P.getX(i); pos[i * 3 + 1] = P.getY(i); pos[i * 3 + 2] = P.getZ(i); }
+  const target = Math.max(3, Math.floor(idx.length * ratio / 3) * 3);
+  const [out] = MeshoptSimplifier.simplify(idx, pos, 3, target, err, ['LockBorder']);
+  const ng = g.clone(); ng.setIndex(new THREE.BufferAttribute(out, 1)); return ng;
+}
+// Keeps one leaf card in `keep`, enlarged so the crown stays as full from a distance.
+function thinLeaves(g, vertsPerLeaf, keep, grow) {
+  const P = g.attributes.position, Nn = g.attributes.normal, UV = g.attributes.uv, leaves = P.count / vertsPerLeaf;
+  const pos = [], nor = [], uv = [], idx = [];
+  for (let l = 0; l < leaves; l += keep) {
+    let cx = 0, cy = 0, cz = 0; const b = l * vertsPerLeaf;
+    for (let k = 0; k < vertsPerLeaf; k++) { cx += P.getX(b + k); cy += P.getY(b + k); cz += P.getZ(b + k); }
+    cx /= vertsPerLeaf; cy /= vertsPerLeaf; cz /= vertsPerLeaf;
+    const base = pos.length / 3;
+    for (let k = 0; k < vertsPerLeaf; k++) {
+      pos.push(cx + (P.getX(b + k) - cx) * grow, cy + (P.getY(b + k) - cy) * grow, cz + (P.getZ(b + k) - cz) * grow);
+      nor.push(Nn.getX(b + k), Nn.getY(b + k), Nn.getZ(b + k)); uv.push(UV.getX(b + k), UV.getY(b + k));
+    }
+    for (let q = 0; q < vertsPerLeaf / 4; q++) { const i = base + q * 4; idx.push(i, i + 1, i + 2, i, i + 2, i + 3); }
+  }
+  const ng = new THREE.BufferGeometry();
+  ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  ng.setIndex(idx); return ng;
+}
+
+function treeMaterials(tree, csm) {
+  const bm = tree.branchesMesh.material, lm = tree.leavesMesh.material;
+  const bark = new THREE.MeshStandardMaterial({ map: bm.map, normalMap: bm.normalMap, roughnessMap: bm.roughnessMap, aoMap: bm.aoMap, color: bm.color, roughness: 1 });
+  const leaf = new THREE.MeshStandardMaterial({ map: lm.map, color: lm.color, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75, metalness: 0 });
+  for (const [m, leafy] of [[bark, false], [leaf, true]]) {
+    csm?.setupMaterial(m);
+    patchMaterial(m, leafy ? 'leaf' : 'bark', s => {
+      Object.assign(s.uniforms, windU, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
+      s.vertexShader = 'uniform float uTime; uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND + (leafy ? LEAF_FLUTTER : ''));
+      if (leafy) {
+        // light passing through leaves when looking toward the sun
+        s.fragmentShader = 'uniform vec3 sunDir; uniform vec3 sunCol;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          vec3 Vw=normalize(vViewPosition); vec3 Sv=normalize((viewMatrix*vec4(sunDir,0.0)).xyz);
+          totalEmissiveRadiance+=diffuseColor.rgb*sunCol*pow(max(dot(Vw,Sv),0.0),6.0)*1.4;`);
+      }
+    });
+  }
+  return { bark, leaf };
+}
+
+const VARIANTS = [
+  { preset: 'Pine Medium', h: [16, 24], kind: 'pine', seed: 11 },
+  { preset: 'Pine Large', h: [20, 28], kind: 'pine', seed: 23 },
+  { preset: 'Pine Small', h: [8, 13], kind: 'pine', seed: 37 },
+  { preset: 'Aspen Medium', h: [11, 16], kind: 'leafy', seed: 5, leaves: { count: 30, size: 2.2 } },
+  { preset: 'Ash Medium', h: [10, 15], kind: 'leafy', seed: 9 },
+  { preset: 'Oak Medium', h: [9, 13], kind: 'leafy', seed: 13 },
+];
+
+export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
+  LOD0 = NEAR[level]; LOD1 = MID[level];
+  await MeshoptSimplifier.ready;
+  // tree variants
+  for (const [vi, v] of VARIANTS.entries()) {
+    const t = new Tree(); t.loadPreset(v.preset); t.options.seed = v.seed; if (v.leaves) Object.assign(t.options.leaves, v.leaves); t.generate();
+    await waitTextures([t.branchesMesh.material.map, t.leavesMesh.material.map]);
+    const box = new THREE.Box3().setFromObject(t), hh = box.max.y - box.min.y, k = 1 / hh;
+    const bg = t.branchesMesh.geometry.clone().scale(k, k, k), lg = t.leavesMesh.geometry.clone().scale(k, k, k);
+    // EZ-Tree leaf normals point any way; bend them up/outward for soft canopy lighting
+    const ln = lg.attributes.normal, lp = lg.attributes.position;
+    for (let i = 0; i < ln.count; i++) { const x = lp.getX(i), y = lp.getY(i) - 0.6, z = lp.getZ(i), l = Math.hypot(x, y, z) || 1; ln.setXYZ(i, x / l * 0.7 + 0, y / l * 0.7 + 0.5, z / l * 0.7); }
+    const mats = treeMaterials(t, csm);
+    const width = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * k;
+    const grp = new THREE.Group(); grp.add(new THREE.Mesh(bg, mats.bark), new THREE.Mesh(lg, mats.leaf));
+    const vpl = t.options.leaves.billboard === 'double' ? 8 : 4;
+    // the simplified tree keeps one leaf card in four, enlarged: less overdraw at mid distance
+    const bg1 = simplifyGeo(bg, 0.22, 0.004), lg1 = thinLeaves(lg, vpl, 4, 1.75);
+    flora.variants.push({ ...v, vi, bg, lg, bg1, lg1, mats, width, grp, c0: [], c1: [] });
+    onProgress?.((vi + 1) / (VARIANTS.length + 2));
+  }
+  // photograph every tree type from 64 directions for the far impostors
+  const baked = bakeImpostors(renderer, flora.variants.map(v => ({ group: v.grp, barkMap: v.mats.bark.map, barkColor: v.mats.bark.color, leafMap: v.mats.leaf.map, leafColor: v.mats.leaf.color })));
+  placeTrees();
+  const total = flora.variants.reduce((a, v) => a + v.list.length, 0);
+  flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; scene.add(flora.imp);
+  // mid-distance trees cast their shadows as impostor cards instead of thousands of leaf cards
+  flora.impShadow = impostorMesh(baked, total, csm, { shadowOnly: true }); flora.impShadow.name = 'trees-mid'; scene.add(flora.impShadow);
+  flora.far = []; flora.mid = [];
+  for (const v of flora.variants) {
+    v.bark0 = new THREE.InstancedMesh(v.bg, v.mats.bark, MAX0); v.leaf0 = new THREE.InstancedMesh(v.lg, v.mats.leaf, MAX0);
+    v.bark1 = new THREE.InstancedMesh(v.bg1, v.mats.bark, MAX1); v.leaf1 = new THREE.InstancedMesh(v.lg1, v.mats.leaf, MAX1);
+    for (const m of [v.bark0, v.leaf0, v.bark1, v.leaf1]) { const near = m === v.bark0 || m === v.leaf0; m.name = near ? 'trees-near' : 'trees-mid'; m.count = 0; m.castShadow = near; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+  }
+  // rocks
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/rocks/';
+  for (const id of ['rock_07', 'rock_09', 'boulder_01', 'rock_moss_set_02']) {
+    const g = await loader.loadAsync(base + id + '.glb');
+    g.scene.updateMatrixWorld(true);
+    g.scene.traverse(o => {
+      if (!o.isMesh) return;
+      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.computeBoundingBox();
+      const b = geo.boundingBox, size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
+      geo.translate(-c.x, -b.min.y, -c.z); const s = 1 / Math.max(size.x, size.z); geo.scale(s, s, s);
+      const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+      if (tris > 6000) { const sg = simplifyGeo(geo, 5000 / tris, 0.05); geo.setIndex(sg.index); }
+      const mat = o.material; mat.envMapIntensity = 1; csm?.setupMaterial(mat);
+      flora.rocks.push({ geo, mat, hRatio: size.y / Math.max(size.x, size.z) });
+    });
+  }
+  onProgress?.(1);
+  placeRocks(scene);
+}
+
+function waitTextures(list) {
+  return Promise.all(list.filter(Boolean).map(t => new Promise(r => { if (t.image && (t.image.complete || t.image.width)) r(); else { const i = setInterval(() => { if (t.image && (t.image.complete || t.image.width)) { clearInterval(i); r(); } }, 30); setTimeout(() => { clearInterval(i); r(); }, 8000); } })));
+}
+
+const _o = new THREE.Object3D();
+// trees are only turned about the vertical axis: the impostor shader relies on it
+function treeRec(x, y, z, s, ry, v) {
+  _o.position.set(x, y, z); _o.rotation.set(0, ry, 0); _o.scale.setScalar(s); _o.updateMatrix();
+  return { x, y, z, s, v, m: Float32Array.from(_o.matrix.elements) };
+}
+function placeTrees() {
+  const R = rng(2024), pines = flora.variants.filter(v => v.kind === 'pine'), leafy = flora.variants.filter(v => v.kind === 'leafy');
+  for (const v of flora.variants) v.list = [];
+  let count = 0;
+  for (let t = 0; t < 140000 && count < 5200; t++) {
+    const x = (R() * 2 - 1) * (HALF - 40), z = (R() * 2 - 1) * (HALF - 40), h = hAt(x, z);
+    const forest = mask(x, z, 5) / 255, slope = mask(x, z, 7) / 100, flower = mask(x, z, 1) / 255, bank = mask(x, z, 2) / 255;
+    if (pathAt(x, z) > 0.15 || h < 6 || h > 200 || slope > 0.95 || flower > 0.15 || bank > 0.05 || waterAt(x, z) > -100 || mask(x, z, 6) < 9 || mask(x, z, 3) > 60) continue;
+    const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
+    if (R() > want) continue;
+    const v = pines[Math.floor(R() * pines.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 130 ? 0.75 : 1);
+    v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.35 + sc * 0.012); count++;
+  }
+  for (let t = 0; t < 80000 && count < 6000; t++) {
+    const x = (R() * 2 - 1) * 520, z = (R() * 2 - 1) * 520, h = hAt(x, z), rd = mask(x, z, 6), fl = mask(x, z, 1) / 255;
+    if (pathAt(x, z) > 0.15 || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
+    if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
+    const v = leafy[Math.floor(R() * leafy.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
+    v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.4 + sc * 0.015); count++;
+  }
+  flora.treeCount = count;
+}
+
+function placeRocks(scene) {
+  const R = rng(77), per = flora.rocks.map(() => []);
+  for (let t = 0; t < 60000 && per.reduce((a, b) => a + b.length, 0) < 1600; t++) {
+    const x = (R() * 2 - 1) * (HALF - 30), z = (R() * 2 - 1) * (HALF - 30), h = hAt(x, z), slope = mask(x, z, 7) / 100, rd = mask(x, z, 6);
+    const p = slope > 0.45 ? 0.5 : rd < 14 ? 0.45 : h > 90 ? 0.25 : mask(x, z, 1) > 60 ? 0.01 : 0.03;
+    if (R() > p || waterAt(x, z) > h + 1.0 || pathAt(x, z) > 0.1 || gardenAt(x, z) > 0.2) continue;
+    const big = R() < 0.12, sc = big ? 2.5 + R() * 4 : 0.35 + R() * 1.3, vi = Math.floor(R() * flora.rocks.length);
+    per[vi].push({ x, z, y: hAt(x, z) - sc * 0.12, s: sc, ry: R() * 6.283, tx: (R() - 0.5) * 0.3, tz: (R() - 0.5) * 0.3, vi });
+    if (sc > 1) addCollider(x, z, sc * 0.45);
+  }
+  flora.rocks.forEach((r, i) => {
+    r.list = per[i];
+    for (const o of r.list) { _o.position.set(o.x, o.y, o.z); _o.rotation.set(o.tx, o.ry, o.tz); _o.scale.set(o.s, o.s * (0.7 + r.hRatio * 0.6), o.s); _o.updateMatrix(); o.m = Float32Array.from(_o.matrix.elements); }
+    r.cand = [];
+    r.mesh = new THREE.InstancedMesh(r.geo, r.mat, Math.max(1, r.list.length)); r.mesh.name = 'rocks'; r.mesh.count = 0; r.mesh.castShadow = r.mesh.receiveShadow = true; r.mesh.frustumCulled = false; r.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(r.mesh);
+  });
+}
+
+let floraT = 0;
+const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
+// Visible, or close enough to the view that its shadow can fall into it.
+function inView(x, y, z, r) { _sph.center.set(x, y, z); _sph.radius = r; return _frus.intersectsSphere(_sph); }
+function fill(mesh, list, h) {
+  const a = mesh.instanceMatrix.array, max = mesh.instanceMatrix.count; let n = 0;
+  for (const t of list) { if (n >= max) break; const hh = t.s * h; if (!inView(t.x, t.y + hh * 0.5, t.z, hh * 1.3 + 6)) continue; a.set(t.m, n * 16); n++; }
+  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; return n;
+}
+export function updateFlora(dt, camPos, force, camera) {
+  windU.uTime.value += dt;
+  // every 0.25 s: sort trees into detail bands by distance (cards are filled here; they are cheap and not culled)
+  floraT -= dt;
+  if (floraT <= 0 || force) {
+    floraT = 0.25;
+    const a0 = LOD0 * LOD0, a1 = LOD1 * LOD1;
+    flora.far.length = 0; flora.mid.length = 0;
+    for (const v of flora.variants) {
+      v.c0.length = 0; v.c1.length = 0;
+      for (const t of v.list) {
+        const dx = t.x - camPos.x, dz = t.z - camPos.z, d = dx * dx + dz * dz;
+        if (d < a0) v.c0.push(t); else if (d < a1) { v.c1.push(t); flora.mid.push(t); } else flora.far.push(t);
+      }
+    }
+    fillImpostors(flora.imp, flora.far); fillImpostors(flora.impShadow, flora.mid);
+    const r2 = ROCK_FAR * ROCK_FAR;
+    for (const r of flora.rocks) {
+      r.cand.length = 0;
+      for (const o of r.list) { const dx = o.x - camPos.x, dz = o.z - camPos.z; if (dx * dx + dz * dz < r2 * (o.s > 2 ? 2.5 : o.s < 0.8 ? 0.12 : 0.6)) r.cand.push(o); }
+    }
+  }
+  // every frame: only what the camera can see goes to the GPU
+  if (!camera) return;
+  _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const v of flora.variants) {
+    fill(v.bark0, v.c0, 1); v.leaf0.count = v.bark0.count; v.leaf0.instanceMatrix.array.set(v.bark0.instanceMatrix.array.subarray(0, v.bark0.count * 16)); v.leaf0.instanceMatrix.needsUpdate = true;
+    fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); v.leaf1.instanceMatrix.needsUpdate = true;
+  }
+  for (const r of flora.rocks) {
+    const a = r.mesh.instanceMatrix.array; let n = 0;
+    for (const o of r.cand) { if (inView(o.x, o.y, o.z, o.s * 1.2 + 2)) { a.set(o.m, n * 16); n++; } }
+    r.mesh.count = n; r.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+export const floraInfo = () => ({ trees: flora.treeCount, variants: flora.variants.length, rocks: flora.rocks.reduce((a, r) => a + r.list.length, 0) });

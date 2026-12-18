@@ -1,0 +1,136 @@
+// Real 3D plants close to the wanderer: the scanned grass and flowers (baked by scripts/bake-plants.mjs) as
+// instanced meshes, placed on a world-anchored grid with the same rules as the grass cards. Cards take over
+// beyond the ring, so nothing up close ever looks like flat paper.
+import * as THREE from 'three';
+import { clamp, sm, nz } from '../core/math.js';
+import { mask, hAt, waterAt } from './data.js';
+import { gardenAt, pathAt } from './landscape.js';
+import { patchMaterial } from './textures.js';
+import { skyUniforms } from './sky.js';
+import { vegU } from './vegetation.js';
+
+const P = { meshes: [], R: 0, cx: 1e9, cz: 1e9, fx: 0, fz: 1, mats: [] };
+const CELL = 0.6;                  // one meadow and one garden candidate per cell (matches the near cards' density)
+const U3 = { uR3: { value: 0 } };
+
+const RECOLOR = /* glsl */`
+vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1e-10; return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x); }
+vec3 hsv2rgb(vec3 c){ vec4 K=vec4(1.,2./3.,1./3.,3.); vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www); return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y); }`;
+
+export async function buildPlants3D(scene, csm, radius) {
+  P.R = radius; U3.uR3.value = radius;
+  if (!radius) return;
+  const base = import.meta.env.BASE_URL + 'assets/plants/';
+  const [meta, bin] = await Promise.all([fetch(base + 'plants.json').then(r => r.json()), fetch(base + 'plants.bin').then(r => r.arrayBuffer())]);
+  const tl = new THREE.TextureLoader(), tex = {};
+  await Promise.all([...new Set(meta.map(m => m.model))].map(async id => {
+    const t = await tl.loadAsync(base + id + '.webp'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.flipY = false; tex[id] = t;
+  }));
+  // capacity per variant: generous share of the ring's cells
+  const cells = Math.PI * (radius + 3) ** 2 / (CELL * CELL), cap = Math.ceil(cells * 0.5);
+  meta.forEach((m, vi) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(bin, m.position, m.vertices * 3), 3));
+    g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(bin, m.normal, m.vertices * 4), 4), 3, 0, true));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, m.uv, m.vertices * 2), 2));
+    g.setIndex(new THREE.BufferAttribute(m.index32 ? new Uint32Array(bin, m.index, m.indices) : new Uint16Array(bin, m.index, m.indices), 1));
+    const grass = vi < 4, rc = m.recolor;
+    const mat = new THREE.MeshStandardMaterial({ map: tex[m.model], alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+    csm?.setupMaterial(mat);
+    const tint = grass ? new THREE.Vector3(0.88, 1.04, 0.6) : new THREE.Vector3(1, 1, 1);
+    patchMaterial(mat, 'plant3d-' + vi, s => {
+      Object.assign(s.uniforms, vegU, U3, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
+      s.vertexShader = `uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam; uniform float uR3; uniform float uHgt;
+        varying float vAO;\n` + s.vertexShader
+        // leaves lit like a canopy: normals lean up, so the back of a leaf is not black
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(normal, vec3(0.0, 1.0, 0.0), 0.45));')
+        .replace('#include <begin_vertex>', `vec3 transformed = position;
+          vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          float d = length(ip.xz - uCam.xz);
+          float hf = clamp(position.y / max(uHgt, 0.05), 0.0, 1.0), bend = hf * hf;
+          // shrink away at the rim of the ring, where the cards take over
+          transformed *= 1.0 - smoothstep(uR3 * 0.8, uR3, d);
+          float gust = sin(uTime * 0.9 + ip.x * 0.04 + ip.z * 0.03) * 0.5 + 0.5;
+          vec2 windDir = normalize(vec2(0.8, 0.45));
+          float sway = (sin(uTime * 2.1 + ip.x * 0.45 + ip.z * 0.3) * 0.35 + gust * 0.9) * uWind;
+          vec3 lean = vec3(windDir.x, 0.0, windDir.y) * sway * bend * uHgt * 0.32;
+          vec2 away = ip.xz - uPlayer.xz; float pd = length(away);
+          float push = (1.0 - smoothstep(0.2, 1.0, pd)) * step(abs(uPlayer.y - ip.y), 2.0);
+          lean.xz += normalize(away + 1e-4) * push * bend * uHgt * 0.9;
+          transformed.y *= 1.0 - push * bend * 0.4;
+          // lean is in world space: undo the instance turn and scale
+          transformed += inverse(mat3(instanceMatrix)) * lean;
+          vAO = mix(0.5, 1.0, smoothstep(0.0, 0.7, hf));`);
+      s.fragmentShader = `uniform vec3 uTint; uniform vec3 sunDir; uniform vec3 sunCol; varying float vAO;\n${rc == null ? '' : RECOLOR}\n` + s.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          ${rc == null ? '' : `{ vec3 hsv=rgb2hsv(diffuseColor.rgb); bool petal=(hsv.x<0.19||hsv.x>0.93)&&hsv.y>0.35&&hsv.z>0.25;
+            if(petal){ ${rc === 'white' ? 'hsv.y*=0.07; hsv.z=max(hsv.z,0.82);' : `hsv.x=${(+rc).toFixed(3)}; hsv.y=min(hsv.y*1.05,0.85);`} diffuseColor.rgb=hsv2rgb(hsv); } }`}
+          diffuseColor.rgb *= uTint * vAO;`)
+        .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          { vec3 Vw = normalize(vViewPosition); vec3 Sv = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz);
+            totalEmissiveRadiance += diffuseColor.rgb * sunCol * pow(max(dot(Vw, Sv), 0.0), 6.0) * 0.3; }`)
+        .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.25; reflectedLight.indirectSpecular *= 0.5;\n#include <aomap_fragment>');
+    });
+    const im = new THREE.InstancedMesh(g, mat, cap);
+    im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = false; im.layers.set(1);
+    im.userData.grass = grass;
+    im.name = 'plants3d'; scene.add(im); P.meshes.push(im);
+  });
+}
+
+// deterministic per-cell random numbers, so plants stay where they are as the ring moves
+function hash(i, j, k) { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+const pick2 = (r, a, b) => (r < 0.5 ? a : b);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
+
+function place(cx, cz, fx, fz) {
+  const R = P.R + 3, i0 = Math.floor((cx - R) / CELL), i1 = Math.ceil((cx + R) / CELL), j0 = Math.floor((cz - R) / CELL), j1 = Math.ceil((cz + R) / CELL);
+  const counts = P.meshes.map(() => 0);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    for (let layer = 0; layer < 2; layer++) {                 // 0 meadow, 1 garden
+      const r = k => hash(i, j, layer * 8 + k);
+      const x = (i + r(0)) * CELL, z = (j + r(1)) * CELL;
+      const dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
+      if (d2 > R * R) continue;
+      // only what is in view (with room to turn a little), plus everything right around the camera
+      if (d2 > 16 && (dx * fx + dz * fz) < Math.sqrt(d2) * 0.2) continue;
+      const garden = gardenAt(x, z);
+      if (layer === 1 && garden < 0.02) continue;
+      // the same density rules as the grass cards (src/world/vegetation.js)
+      const grass = mask(x, z, 0) / 255, fl0 = mask(x, z, 1) / 255, bank = mask(x, z, 2) / 255, snow = mask(x, z, 3) / 255;
+      const forest = mask(x, z, 5) / 255, slope = mask(x, z, 7) / 100, wet = waterAt(x, z) > -100;
+      const flower = layer ? 0.75 + 0.25 * fl0 : (1 - garden) * fl0 * 0.008;   // the odd stray wildflower, about one per 70 m²
+      let dens = clamp(Math.max(grass, flower) * (1 - snow) * (1 - sm(0.55, 0.85, slope)) * (1 - forest * 0.55) * (wet ? 0 : 1), 0, 1);
+      dens *= clamp(nz(x * 0.08, z * 0.08) * 0.65 + 0.95, 0.25, 1);
+      dens *= (layer ? garden : 1) * (1 - sm(0.2, 0.55, pathAt(x, z)));
+      if (r(2) >= dens) continue;
+      const drift = nz(x * 0.05 + 11, z * 0.05) * 0.5 + 0.5, isFlower = r(3) < flower * (0.35 + drift * 0.9) * 0.9, rr = r(4);
+      let hue = Math.round(mask(x, z, 4)); if (layer && garden > 0.5) hue = (hue + Math.floor(drift * 4)) % 5;
+      let tile;
+      if (isFlower) {
+        const r2 = r(5);
+        tile = hue < 0.5 ? pick2(rr, 11, 13) : hue < 1.5 ? pick2(rr, 14, 8) : hue < 2.5 ? pick2(rr, 4, 5) : hue < 3.5 ? pick2(rr, 12, 15) : pick2(rr, 6, 7);
+        if (r2 < 0.18) tile = r2 < 0.09 ? 12 : 4;
+      } else if (forest > 0.35 && rr < 0.35) tile = 10;
+      else if (bank > 0.4 && rr < 0.2) tile = 9;
+      else tile = Math.floor(rr * 3.999);
+      const mesh = P.meshes[tile], n = counts[tile];
+      if (n >= mesh.instanceMatrix.count) continue;
+      const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8);
+      _p.set(x, hAt(x, z) - 0.02, z); _q.setFromAxisAngle(_y, r(7) * 6.2832); _s.setScalar(k);
+      mesh.setMatrixAt(n, _m.compose(_p, _q, _s)); counts[tile] = n + 1;
+    }
+  }
+  P.meshes.forEach((m, i) => { m.count = counts[i]; m.instanceMatrix.needsUpdate = true; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, counts[i] * 16); });
+}
+
+export function updatePlants3D(camera, force) {
+  if (!P.R) return;
+  const c = camera.position; camera.getWorldDirection(_p);
+  const l = Math.hypot(_p.x, _p.z) || 1, fx = _p.x / l, fz = _p.z / l;
+  // rebuild when the camera has moved a few metres or turned (the shader fades the rim, so there is no pop)
+  if (force || (c.x - P.cx) ** 2 + (c.z - P.cz) ** 2 > 2.5 * 2.5 || fx * P.fx + fz * P.fz < 0.97) {
+    P.cx = c.x; P.cz = c.z; P.fx = fx; P.fz = fz; place(c.x, c.z, fx, fz);
+  }
+}

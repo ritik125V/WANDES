@@ -1,0 +1,51 @@
+// Keyboard, mouse, pointer lock and touch input.
+const keys = {};
+let jumpReq = false, touchRun = false;
+const stick = { x: 0, y: 0, id: null };
+export const input = {
+  keys, stick,
+  forward: () => (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y,
+  strafe: () => (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x,
+  run: () => !!(keys.ShiftLeft || keys.ShiftRight || touchRun),
+  consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
+};
+
+export function bindInput({ canvas, onLook, onKey, onZoom, isActive }) {
+  const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }
+    keys[e.code] = true;
+    if (!isActive()) return;
+    if (e.code === 'Space') { jumpReq = true; e.preventDefault(); }
+    onKey(e.code);
+  });
+  addEventListener('keyup', e => { keys[e.code] = false; });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  let dragging = false, lx = 0, ly = 0, locked = false;
+  canvas.addEventListener('mousedown', e => {
+    if (!isActive()) return; dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
+    if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch (err) { /* refused */ } }
+  });
+  addEventListener('mouseup', () => { dragging = false; });
+  addEventListener('mousemove', e => {
+    if (!isActive()) return;
+    if (locked) onLook(e.movementX, e.movementY, 0.0026);
+    else if (dragging) { onLook(e.clientX - lx, e.clientY - ly, 0.0026); lx = e.clientX; ly = e.clientY; }
+  });
+  document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
+  canvas.addEventListener('wheel', e => { onZoom(Math.sign(e.deltaY)); e.preventDefault(); }, { passive: false });
+  // touch
+  const st = document.getElementById('stick'), nub = document.getElementById('nub');
+  const moveStick = e => { const r = st.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / (r.width / 2)), a = Math.atan2(dy, dx); stick.x = Math.cos(a) * m; stick.y = -Math.sin(a) * m; nub.style.transform = `translate(${stick.x * 38}px,${-stick.y * 38}px)`; };
+  st.addEventListener('pointerdown', e => { stick.id = e.pointerId; st.setPointerCapture(e.pointerId); moveStick(e); });
+  st.addEventListener('pointermove', e => { if (e.pointerId === stick.id) moveStick(e); });
+  const end = e => { if (e.pointerId !== stick.id) return; stick.id = null; stick.x = stick.y = 0; nub.style.transform = ''; };
+  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
+  let tl = null;
+  canvas.addEventListener('touchstart', e => { if (!isActive()) return; for (const t of e.changedTouches) if (tl == null) { tl = t.identifier; lx = t.clientX; ly = t.clientY; } }, { passive: true });
+  canvas.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === tl) { onLook(t.clientX - lx, t.clientY - ly, 0.005); lx = t.clientX; ly = t.clientY; } }, { passive: true });
+  canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === tl) tl = null; });
+  document.getElementById('jump').addEventListener('pointerdown', e => { jumpReq = true; e.preventDefault(); });
+  const rb = document.getElementById('runb');
+  rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });
+}

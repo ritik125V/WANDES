@@ -1,0 +1,165 @@
+// HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
+import { clamp } from '../core/math.js';
+import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
+import { HALF, M, LAKE, VAL } from '../world/layout.js';
+import { treesNear } from '../world/flora.js';
+import { land, gardenAt } from '../world/landscape.js';
+import { PEAK } from '../world/layout.js';
+
+const $ = id => document.getElementById(id);
+export { $ };
+export function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2400); }
+export const status = (t, p) => { $('status').textContent = t; if (p != null) $('bar').style.width = (clamp(p, 0, 1) * 100).toFixed(0) + '%'; };
+
+export let places = [];
+export function buildPlaces() {
+  const s = world.meta.summit, r = world.river, ri = Math.floor(r.n * 0.62);
+  const tx = r.x[ri + 1] - r.x[ri], tz = r.z[ri + 1] - r.z[ri], tl = Math.hypot(tx, tz);
+  // a spot inside the forest with a view out
+  let fx = 40, fz = -260, best = -1;
+  for (let a = 0; a < 3000; a++) { const x = -200 + (a % 60) * 7, z = -420 + Math.floor(a / 60) * 7, f = mask(x, z, 5); if (f > best && hAt(x, z) < 70 && hAt(x, z) > 15 && mask(x, z, 7) < 35) { best = f; fx = x; fz = z; } }
+  // stand on the far side of each garden, looking across it toward the peak
+  // (the first point back from the edge that is really among flowers, not in a river gap)
+  const gardenSpot = (o, col) => {
+    const dx = PEAK.x - o.x, dz = PEAK.z - o.z, l = Math.hypot(dx, dz);
+    let f = 0.62; while (f > 0 && gardenAt(o.x - dx / l * o.rs * f, o.z - dz / l * o.rs * f) < 0.7) f -= 0.04;
+    f = Math.max(f, 0); return { name: o.name, col, x: o.x - dx / l * o.rs * f, z: o.z - dz / l * o.rs * f, look: [PEAK.x, PEAK.z] };
+  };
+  const g = land.gardens;
+  places = [
+    g[0] ? gardenSpot(g[0], '#e48cc2') : { name: 'Valley of Flowers', col: '#e48cc2', x: -20, z: 60, look: [-260, -340] },
+    { name: 'Silver River', col: '#7fc6d8', x: r.x[ri] - tz / tl * 13, z: r.z[ri] + tx / tl * 13, look: [r.x[ri], r.z[ri]] },
+    { name: 'Mirror Lake', col: '#4f9fc9', x: LAKE.x - LAKE.r - 6, z: LAKE.z - 28, look: [LAKE.x, LAKE.z] },
+    { name: 'Whispering Pines', col: '#4d7a3a', x: fx, z: fz, look: [VAL.x, VAL.z] },
+    { name: 'The Summit', col: '#f4f7fb', x: s.x, z: s.z, look: [LAKE.x, LAKE.z] },
+    // the two largest small gardens get travel spots too (keys 6 and 7)
+    ...g.slice(1).sort((a, b) => b.r - a.r).slice(0, 2).map((o, i) => gardenSpot(o, ['#f0b44c', '#b9a0f0'][i])),
+  ];
+  // the old house in the woods (key 8): stand on the path a little way from its porch
+  const hh = land.houses.find(h => h.kind === 'haunted');
+  if (hh) places.push({ name: 'The Old House', col: '#8a7a9a', haunted: true, x: hh.x + Math.sin(hh.yaw) * 13, z: hh.z + Math.cos(hh.yaw) * 13, look: [hh.x, hh.z] });
+  return places;
+}
+export function bindTravel(travel) {
+  $('travel').innerHTML = places.map((p, i) => `<button data-i="${i}"><i style="background:${p.col}"></i>${p.name}<small>${i + 1}</small></button>`).join('');
+  $('travel').querySelectorAll('button').forEach(b => b.onclick = () => travel(+b.dataset.i));
+}
+
+export function zoneInfo(p) {
+  const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
+  let name = 'Green Meadows';
+  if (dS < 45) name = 'The Summit'; else if (p.y > 150) name = 'Alpine Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Mirror Lake';
+  else if (mask(p.x, p.z, 6) < 16) name = 'Silver River'; else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = 'Whispering Pines'; else if (p.y > 80) name = 'High Pastures';
+  return { name, trees: clamp(trees / 25, 0, 1), flowers: gardenAt(p.x, p.z) };
+}
+const nearestGarden = p => land.gardens.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
+let lastZone = '', zoneT = 0;
+export function showZone(name, elev, wx) {
+  if (name !== lastZone) { lastZone = name; $('place').querySelector('b').textContent = name; $('place').style.opacity = 1; zoneT = 6; }
+  $('place').querySelector('span').textContent = 'Elevation ' + Math.round(1340 + elev).toLocaleString('en-US') + ' m' + (wx ? ' \u00b7 ' + wx : '');
+}
+export function resetZone() { lastZone = ''; }
+export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.55; } }
+
+/* maps: one shaded-relief picture of the land, drawn once, shown small in the corner and
+   full screen (M). Click the small map to open the big one; click the big one to travel. */
+const MR = 800, BS = 900;
+let base, mctx, bctx, bigOpen = false, onTravelTo = null;
+export const isBigMapOpen = () => bigOpen;
+const toMap = (v, size) => (v / MR + 1) / 2 * size;
+function paintBase() {
+  base = document.createElement('canvas'); base.width = base.height = BS;
+  const g = base.getContext('2d'), img = g.createImageData(BS, BS);
+  for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) {
+    const wx = (x / BS * 2 - 1) * MR, wz = (y / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
+    const sl = mask(wx, wz, 7) / 100, snow = mask(wx, wz, 3) / 255, forest = mask(wx, wz, 5) / 255, fl = gardenAt(wx, wz) * 1.6;
+    let r = 0.36, gg = 0.5, b = 0.22;
+    r += 0.15 * clamp(h / 150, 0, 1); gg -= 0.05 * clamp(h / 150, 0, 1);
+    r = r * (1 - forest * 0.45); gg = gg * (1 - forest * 0.3); b = b * (1 - forest * 0.3);
+    r += fl * 0.12; b += fl * 0.1;
+    const rock = clamp((sl - 0.6) * 2 + (h - 170) / 60, 0, 1); r = r + (0.5 - r) * rock; gg = gg + (0.48 - gg) * rock; b = b + (0.45 - b) * rock;
+    r += (0.95 - r) * snow; gg += (0.96 - gg) * snow; b += (0.98 - b) * snow;
+    if (waterAt(wx, wz) > h) { r = 0.22; gg = 0.42; b = 0.55; }
+    const hs = clamp(1 + (hAt(wx - 3, wz - 3) - hAt(wx + 3, wz + 3)) * 0.06, 0.55, 1.45);
+    img.data[o] = r * 255 * hs; img.data[o + 1] = gg * 255 * hs; img.data[o + 2] = b * 255 * hs; img.data[o + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  g.strokeStyle = 'rgba(232,206,160,.85)'; g.lineJoin = 'round';
+  for (const t of land.trails) { g.lineWidth = t.narrow ? 1.4 : 2.6; g.beginPath(); t.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](toMap(x, BS), toMap(z, BS))); g.stroke(); }
+}
+// the old house: a crooked black house with one lit window, in a red glow
+function hauntIcon(g, x, y, k, t) {
+  g.save(); g.translate(x, y);
+  const pulse = 0.55 + 0.25 * Math.sin(t * 2.2);
+  const rg = g.createRadialGradient(0, 0, 2 * k, 0, 0, 16 * k); rg.addColorStop(0, `rgba(200,20,20,${pulse})`); rg.addColorStop(1, 'rgba(120,0,0,0)');
+  g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 16 * k, 0, 7); g.fill();
+  g.rotate(-0.08);
+  g.fillStyle = '#0d0a0c'; g.strokeStyle = 'rgba(230,60,60,.95)'; g.lineWidth = 1.4 * k;
+  g.beginPath(); g.moveTo(-7 * k, 7 * k); g.lineTo(-7 * k, -2 * k); g.lineTo(0, -9 * k); g.lineTo(7 * k, -2 * k); g.lineTo(7 * k, 7 * k); g.closePath(); g.fill(); g.stroke();
+  g.fillRect(3 * k, -9 * k, 2.2 * k, 5 * k);                                   // broken chimney
+  g.fillStyle = '#ffb347'; g.fillRect(-1.5 * k, 0, 3 * k, 3 * k);              // one lit window
+  g.restore();
+}
+function arrow(g, x, y, yaw, k) {
+  g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
+}
+export function buildMap(onTeleport) {
+  onTravelTo = onTeleport;
+  paintBase();
+  mctx = $('map').getContext('2d');
+  $('map').onclick = () => openBigMap();
+  $('maptip').textContent = 'click or M for the full map';
+  const bc = $('bmap'); bctx = bc.getContext('2d');
+  bc.onclick = e => {
+    const r = bc.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width * 2 - 1) * MR, z = ((e.clientY - r.top) / r.height * 2 - 1) * MR;
+    closeBigMap(); onTravelTo(x, z);
+  };
+  $('bigmap').querySelector('.x').onclick = closeBigMap;
+}
+export function openBigMap() {
+  if (bigOpen) return;
+  bigOpen = true; $('bigmap').classList.add('open');
+  if (document.pointerLockElement) document.exitPointerLock();
+  const c = $('bmap'), px = Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.86)), dpr = Math.min(devicePixelRatio || 1, 2);
+  c.style.width = c.style.height = px + 'px'; c.width = c.height = Math.round(px * dpr);
+  $('bigmap').querySelector('.x').focus();
+}
+export function closeBigMap() { if (!bigOpen) return; bigOpen = false; $('bigmap').classList.remove('open'); $('c').focus(); }
+export function drawMap(p, yaw) {
+  if (!base) return;
+  const S = 360; mctx.drawImage(base, 0, 0, S, S);
+  const now = performance.now() / 1000;
+  for (const pl of places) { if (pl.haunted) { hauntIcon(mctx, toMap(pl.x, S), toMap(pl.z, S), 0.9, now); continue; } mctx.fillStyle = pl.col; mctx.beginPath(); mctx.arc(toMap(pl.x, S), toMap(pl.z, S), 5, 0, 7); mctx.fill(); mctx.strokeStyle = 'rgba(0,0,0,.5)'; mctx.lineWidth = 1.5; mctx.stroke(); }
+  arrow(mctx, toMap(p.x, S), toMap(p.z, S), yaw, 1);
+  if (bigOpen) drawBig(p, yaw);
+}
+function drawBig(p, yaw) {
+  const c = $('bmap'), S = c.width, k = S / 900, g = bctx;
+  g.drawImage(base, 0, 0, S, S);
+  g.font = `600 ${Math.round(14 * k)}px Manrope, sans-serif`; g.textAlign = 'center';
+  const label = (t, x, y) => { g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(t, x, y); g.fillStyle = '#f6f3ee'; g.fillText(t, x, y); };
+  places.forEach((pl, i) => {
+    const x = toMap(pl.x, S), y = toMap(pl.z, S);
+    if (pl.haunted) {
+      hauntIcon(g, x, y, 1.6 * k, performance.now() / 1000);
+      g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(`${i + 1}  ${pl.name}`, x, y - 20 * k); g.fillStyle = '#ff6a5a'; g.fillText(`${i + 1}  ${pl.name}`, x, y - 20 * k);
+      return;
+    }
+    g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 8 * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2 * k; g.stroke();
+    label(`${i + 1}  ${pl.name}`, x, y - 13 * k);
+  });
+  // north
+  g.fillStyle = '#f6f3ee'; g.font = `700 ${Math.round(16 * k)}px Manrope, sans-serif`; label('N', 26 * k, 34 * k);
+  g.beginPath(); g.moveTo(26 * k, 40 * k); g.lineTo(21 * k, 54 * k); g.lineTo(31 * k, 54 * k); g.closePath(); g.fill();
+  arrow(g, toMap(p.x, S), toMap(p.z, S), yaw, 1.6 * k);
+}
+
+export const CREDITS = `<h3>Credits</h3>
+<p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>
+<p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>
+<p>Character: Soldier from the three.js examples (Mixamo).</p>
+<p>Horses and sheep: Quaternius, Ultimate Animated Animals and Farm Animals (CC0).</p>
+<p>Dog: "Barry" by the PetFlow team, the University of Hong Kong (<a href="https://github.com/jackysywk/barry" target="_blank" rel="noopener">CC BY 4.0</a>), textures resized.</p>
+<p>Rendering: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT), <a href="https://github.com/pmndrs/postprocessing" target="_blank" rel="noopener">postprocessing</a> (Zlib), <a href="https://github.com/N8python/n8ao" target="_blank" rel="noopener">N8AO</a> (ISC).</p>
+<p>Sound is generated live in the browser.</p>`;

@@ -1,0 +1,328 @@
+// Generated ambience: wind, river, lake, birds, insects, footsteps and soft music (Web Audio).
+import { clamp, sm, nz } from '../core/math.js';
+import { world, nearestRiver, lakeDist } from '../world/data.js';
+
+export const A = { ctx: null, sound: true, music: true, vol: 0.9, musicVol: 0.7 };
+try { const s = JSON.parse(localStorage.getItem('wl-audio') || '{}'); if (s.sound === false) A.sound = false; if (s.music === false) A.music = false; if (s.vol >= 0) A.vol = s.vol; if (s.musicVol >= 0) A.musicVol = s.musicVol; } catch (e) {}
+export function saveAudio() { try { localStorage.setItem('wl-audio', JSON.stringify({ sound: A.sound, music: A.music, vol: A.vol, musicVol: A.musicVol })); } catch (e) {} }
+// apply the on/off switches and volume levels (smoothly)
+export function applyAudio() {
+  if (!A.ctx) return;
+  A.master.gain.setTargetAtTime(A.sound ? A.vol : 0, A.ctx.currentTime, 0.15);
+  A.musicG.gain.setTargetAtTime(A.music ? 1.3 * A.musicVol : 0, A.ctx.currentTime, 0.5);
+}
+export function initAudio() {
+  if (A.ctx) return;
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); A.ctx = ctx;
+  const master = ctx.createGain(); master.gain.value = A.sound ? A.vol : 0; A.master = master;
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; master.connect(comp); comp.connect(ctx.destination);
+  const buf = (sec, fn) => { const b = ctx.createBuffer(2, ctx.sampleRate * sec, ctx.sampleRate); for (let ch = 0; ch < 2; ch++) fn(b.getChannelData(ch)); return b; };
+  A.white = buf(3, d => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
+  A.pink = buf(4, d => { let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926; } });
+  A.brown = buf(4, d => { let l = 0; for (let i = 0; i < d.length; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
+  const rev = ctx.createConvolver(); rev.buffer = buf(3.5, d => { for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.6); });
+  const revG = ctx.createGain(); revG.gain.value = 0.5; rev.connect(revG); revG.connect(master); A.rev = rev;
+  const loop = (b, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 2); return s; };
+  const chain = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
+  const filt = (type, f, q = 0.7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b; };
+  const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  // wind
+  A.windF = filt('bandpass', 450, 0.6); A.windG = gain(0); chain(loop(A.brown), A.windF, A.windG, master);
+  A.whistF = filt('bandpass', 1100, 9); A.whistG = gain(0); chain(loop(A.pink), A.whistF, A.whistG, master);
+  // leaves rustle
+  A.leafG = gain(0); chain(loop(A.white, 0.9), filt('highpass', 2500), filt('lowpass', 7000), A.leafG, master);
+  // river
+  A.riverPan = ctx.createStereoPanner(); A.riverG = gain(0); A.riverPan.connect(A.riverG); A.riverG.connect(master); A.riverG.connect(rev);
+  chain(loop(A.pink), filt('lowpass', 650), gain(1.2), A.riverPan);
+  A.rushG = gain(0); chain(loop(A.white), filt('bandpass', 1900, 0.5), A.rushG, A.riverPan);
+  // lake lapping
+  A.lapG = gain(0); chain(loop(A.brown, 1.4), filt('lowpass', 520), A.lapG, master);
+  // bees
+  const bee = ctx.createOscillator(); bee.type = 'sawtooth'; bee.frequency.value = 210; const vib = ctx.createOscillator(); vib.frequency.value = 7; const vg = gain(9); vib.connect(vg); vg.connect(bee.frequency); vib.start(); bee.start();
+  A.beeG = gain(0); chain(bee, filt('bandpass', 420, 2), A.beeG, master);
+  // rain: hiss of drops on leaves and ground, plus a soft low roar; levels set by the weather
+  A.rainG = gain(0); chain(loop(A.white, 0.8), filt('highpass', 700), filt('lowpass', 6500), A.rainG, master);
+  A.rainLoG = gain(0); chain(loop(A.pink, 0.6), filt('lowpass', 420), A.rainLoG, master);
+  A.musicG = gain(A.music ? 1.3 * A.musicVol : 0); A.musicG.connect(master); A.musicG.connect(rev);
+  A.nextBird = 0; A.nextBubble = 0; A.nextCricket = 0; A.nextChord = ctx.currentTime + 2; A.nextBell = ctx.currentTime + 5; A.nextOwl = ctx.currentTime + 20;
+}
+function out(pan, revAmt) { const ctx = A.ctx, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(A.master); if (revAmt) { const g = ctx.createGain(); g.gain.value = revAmt; p.connect(g); g.connect(A.rev); } return p; }
+function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function bird(dist) {
+  const ctx = A.ctx, t = ctx.currentTime + 0.05, o = ctx.createOscillator(), g = ctx.createGain(), p = out(Math.random() * 1.8 - 0.9, 0.5);
+  o.type = 'sine'; o.connect(g); g.connect(p); g.gain.value = 0;
+  const vol = (0.035 + Math.random() * 0.05) * dist, ty = Math.random(); let tt = t;
+  if (ty < 0.4) { const base = 2400 + Math.random() * 1800, n = 3 + (Math.random() * 6 | 0); for (let i = 0; i < n; i++) { const f = base * (0.8 + Math.random() * 0.5); o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * (Math.random() > 0.5 ? 1.5 : 0.65), tt + 0.075); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.012); g.gain.linearRampToValueAtTime(0, tt + 0.08); tt += 0.1 + Math.random() * 0.07; } }
+  else if (ty < 0.65) { const f = 3500 + Math.random() * 1500, n = 8 + (Math.random() * 14 | 0); o.frequency.setValueAtTime(f, tt); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.8, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.035); o.frequency.setValueAtTime(f * (1 + (i % 2) * 0.08), tt); tt += 0.045; } }
+  else if (ty < 0.85) { const f = 2600 + Math.random() * 800; o.frequency.setValueAtTime(f * 1.25, tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.03); g.gain.setValueAtTime(vol, tt + 0.28); g.gain.linearRampToValueAtTime(0, tt + 0.32); o.frequency.setValueAtTime(f, tt + 0.36); g.gain.linearRampToValueAtTime(vol, tt + 0.39); g.gain.setValueAtTime(vol, tt + 0.62); g.gain.linearRampToValueAtTime(0, tt + 0.7); tt += 0.75; }
+  else { const f = 700 + Math.random() * 120; for (let i = 0; i < 2; i++) { o.frequency.setValueAtTime(f * (i ? 0.8 : 1), tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.7, tt + 0.03); g.gain.linearRampToValueAtTime(0, tt + 0.3); tt += 0.42; } }
+  o.start(t); o.stop(tt + 0.1);
+}
+function bubble(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f = 300 + Math.random() * 700; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + 0.07); o.connect(g); g.connect(out(A.riverPan.pan.value, 0.3)); env(g, t, 0.005, vol, 0.08); o.start(t); o.stop(t + 0.12); }
+function cricket(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4200 + Math.random() * 900; o.connect(g); g.connect(out(Math.random() * 2 - 1, 0.2)); g.gain.value = 0; let tt = t; const n = 3 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.03); tt += 0.05; } o.start(t); o.stop(tt + 0.05); }
+function owl() { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(out(Math.random() * 1.6 - 0.8, 0.8)); g.gain.value = 0; [[0, 0.5], [0.7, 0.25], [1.05, 0.9]].forEach(([d, l]) => { o.frequency.setValueAtTime(390, t + d); o.frequency.linearRampToValueAtTime(350, t + d + l); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.06); g.gain.linearRampToValueAtTime(0, t + d + l); }); o.start(t); o.stop(t + 2.2); }
+export function footstep(surface, run) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), v = run ? 1.25 : 1;
+  s.buffer = A.white; s.connect(f); f.connect(g); g.connect(out((Math.random() - 0.5) * 0.2, 0.08));
+  let dur = 0.12, vol = 0.09;
+  if (surface === 'water') { f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.5; dur = 0.32; vol = 0.16; bubble(0.04); }
+  else if (surface === 'wood') { f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 1.2; dur = 0.09; vol = 0.12; const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 120 + Math.random() * 30; o.connect(og); og.connect(A.master); env(og, t, 0.003, 0.09 * v, 0.09); o.start(t); o.stop(t + 0.14); if (Math.random() < 0.12) creak(0.05); }
+  else if (surface === 'snow') { f.type = 'lowpass'; f.frequency.value = 2200; dur = 0.2; vol = 0.11; }
+  else if (surface === 'rock') { f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.4; dur = 0.06; vol = 0.13; const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 95; o.connect(og); og.connect(A.master); env(og, t, 0.003, 0.07 * v, 0.06); o.start(t); o.stop(t + 0.1); }
+  else { f.type = 'bandpass'; f.frequency.value = 1300 + Math.random() * 700; f.Q.value = 0.7; }
+  env(g, t, 0.006, vol * v, dur); s.start(t, Math.random() * 2, dur + 0.05);
+}
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+function musicTick(now, mood) {
+  const ctx = A.ctx, root = 146.83;
+  if (now > A.nextChord) {
+    const deg = [0, 3, 4, 5][Math.random() * 4 | 0], notes = [SCALE[deg], SCALE[deg + 2], SCALE[deg + 4], SCALE[deg] + 12];
+    notes.forEach((st, i) => { ['sine', 'triangle'].forEach((ty, j) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = ty; o.frequency.value = root * Math.pow(2, st / 12) * (j ? 1.003 : 1); o.connect(g); g.connect(A.musicG); const t = now + i * 0.25; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(j ? 0.006 : 0.012, t + 3); g.gain.linearRampToValueAtTime(0.0001, t + 11); o.start(t); o.stop(t + 11.5); }); });
+    A.nextChord = now + 8 + Math.random() * 5;
+  }
+  if (now > A.nextBell) {
+    const st = SCALE[Math.random() * SCALE.length | 0] + 24, o = ctx.createOscillator(), g = ctx.createGain(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    o.frequency.value = root * Math.pow(2, st / 12); o2.frequency.value = o.frequency.value * 2.76; o.connect(g); o2.connect(g2); g.connect(A.musicG); g2.connect(A.musicG);
+    env(g, now, 0.01, 0.025 * mood, 3.5); env(g2, now, 0.005, 0.006 * mood, 1.2); o.start(now); o2.start(now); o.stop(now + 4); o2.stop(now + 2);
+    A.nextBell = now + 1.6 + Math.random() * 3.5;
+  }
+}
+let gust = 0;
+export const getGust = () => gust;
+export function audioTick(dt, info, ctx2) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4 } = ctx2;
+  const wet = rain * (1 - snow), calm = 1 - 0.8 * wet;   // birds and insects shelter from the rain
+  const ctx = A.ctx, now = ctx.currentTime, set = (p, v, tc = 0.3) => p.setTargetAtTime(v, now, tc);
+  gust = nz(now * 0.15, 3.3) * 0.5 + 0.5;
+  const alt = sm(30, 290, player.pos.y);
+  set(A.windG.gain, (0.05 + 0.32 * alt) * (0.55 + gust * 0.9) * (0.5 + 1.1 * wind), 0.6);
+  set(A.rainG.gain, 0.16 * wet * (0.8 + 0.2 * gust), 1.2); set(A.rainLoG.gain, 0.22 * wet * wet, 1.5); set(A.windF.frequency, 280 + gust * 420 + alt * 300, 0.8);
+  set(A.whistG.gain, alt * Math.max(0, gust - 0.45) * 0.12, 0.8); set(A.whistF.frequency, 900 + gust * 700, 1);
+  set(A.leafG.gain, info.trees * 0.02 * (0.4 + gust), 0.6);
+  const r = world.river, nr = nearestRiver(player.pos.x, player.pos.z);
+  const d = Math.max(0, nr.d - r.width[nr.i]), sp = r.speed[nr.i], rv = (1 + sp * 6) / (1 + (d / 9) ** 2);
+  set(A.riverG.gain, Math.min(0.65, rv * 0.35)); set(A.rushG.gain, Math.min(1, sp * 5 + 0.15) * 0.4);
+  const ax = nr.x - camera.position.x, az = nr.z - camera.position.z, rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
+  set(A.riverPan.pan, clamp((ax * rx + az * rz) / (Math.hypot(ax, az) + 1), -0.85, 0.85), 0.15);
+  const dl = Math.max(0, lakeDist(player.pos.x, player.pos.z));
+  set(A.lapG.gain, 0.32 / (1 + (dl / 14) ** 2) * (0.6 + 0.4 * Math.sin(now * 0.9) * Math.sin(now * 0.37)), 0.2);
+  set(A.beeG.gain, info.flowers * info.day * 0.018 * (1 - alt) * calm, 0.8);
+  if (now > A.nextBubble) { if (rv > 0.12) bubble(Math.min(0.05, rv * 0.06)); A.nextBubble = now + 0.05 + Math.random() * 0.5 / (rv + 0.05); }
+  const birdRate = info.day * (0.25 + info.trees * 0.9 + info.flowers * 0.3) * (1 - alt * 0.85) * calm;
+  if (now > A.nextBird) { if (birdRate > 0.05) bird(0.6 + Math.random() * 0.4); A.nextBird = now + (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
+  if (night > 0.3 && wet < 0.3 && now > A.nextCricket) { cricket(0.012 * night * (1 - alt)); A.nextCricket = now + 0.15 + Math.random() * 0.6; }
+  if (night > 0.6 && now > A.nextOwl) { if (info.trees > 0.2) owl(); A.nextOwl = now + 15 + Math.random() * 25; }
+  if (A.music) musicTick(now, 0.7 + 0.3 * info.day);
+}
+
+// thunder: a crack for close strikes, then a long rolling rumble; arrives `delay` seconds after the flash
+export function thunder(delay, strength) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t = ctx.currentTime + delay, near = Math.min(1, strength / 1.2);
+  const src = ctx.createBufferSource(); src.buffer = A.brown; src.playbackRate.value = 0.55 + Math.random() * 0.2;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(250 + 900 * near, t); lp.frequency.exponentialRampToValueAtTime(90, t + 5);
+  const g = ctx.createGain(), peak = 0.5 + 0.6 * near, len = 4 + Math.random() * 3;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + 0.08 + (1 - near) * 0.5);
+  // rolls: a few swells as the sound returns from different parts of the bolt and the hills
+  for (let i = 1; i <= 3; i++) g.gain.linearRampToValueAtTime(peak * (0.45 + Math.random() * 0.5) / i, t + i * len / 4);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(lp); lp.connect(g); g.connect(A.master); g.connect(A.rev); src.start(t, Math.random() * 2); src.stop(t + len + 0.1);
+  if (near > 0.6) {
+    const c = ctx.createBufferSource(); c.buffer = A.white; const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+    const cg = ctx.createGain(); cg.gain.setValueAtTime(0.35 * near, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    c.connect(hp); hp.connect(cg); cg.connect(A.master); c.start(t, Math.random()); c.stop(t + 0.4);
+  }
+}
+
+/* the old house: clock, door, the feeling of the place */
+// one tick of a long-case clock (alternating tock lower), placed left or right
+export function clockTick(vol, tock, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running' || vol < 0.002) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = A.white; f.type = 'bandpass'; f.frequency.value = tock ? 1500 : 2100; f.Q.value = 7;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+  // the wooden case resonates a little under each tick
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = tock ? 260 : 330; og.gain.setValueAtTime(vol * 0.5, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+  const p = out(clamp(pan, -0.9, 0.9), 0.35); s.connect(f); f.connect(g); g.connect(p); o.connect(og); og.connect(p);
+  s.start(t, Math.random() * 2); s.stop(t + 0.06); o.start(t); o.stop(t + 0.08);
+}
+// something heavy hits the floor
+export function thud(vol, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t = ctx.currentTime, p = out(clamp(pan, -0.9, 0.9), 0.7);
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.25);
+  og.gain.setValueAtTime(vol, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); o.connect(og); og.connect(p); o.start(t); o.stop(t + 0.4);
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = A.brown; f.type = 'lowpass'; f.frequency.value = 1800;
+  g.gain.setValueAtTime(vol * 0.7, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18); s.connect(f); f.connect(g); g.connect(p); s.start(t, Math.random()); s.stop(t + 0.2);
+}
+// knuckles on wood, n times
+export function knock(n, vol, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, p = out(clamp(pan, -0.9, 0.9), 0.8);
+  for (let i = 0; i < n; i++) {
+    const t = ctx.currentTime + i * (0.32 + Math.random() * 0.12), o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'triangle'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.08); f.type = 'lowpass'; f.frequency.value = 900;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12); o.connect(f); f.connect(g); g.connect(p); o.start(t); o.stop(t + 0.15);
+  }
+}
+// slow footsteps on old boards somewhere else in the house
+export function stepsElsewhere(n, vol, pan = 0, muffle = 900) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, p = out(clamp(pan, -0.9, 0.9), 0.6), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = muffle; lp.connect(p);
+  for (let i = 0; i < n; i++) {
+    const t = ctx.currentTime + i * (0.75 + Math.random() * 0.25), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(95 + Math.random() * 20, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.15);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); o.connect(g); g.connect(lp); o.start(t); o.stop(t + 0.22);
+    if (Math.random() < 0.45) {   // a board creaks under the weight
+      const c = ctx.createOscillator(), cf = ctx.createBiquadFilter(), cg = ctx.createGain(), b = 200 + Math.random() * 150;
+      c.type = 'sawtooth'; c.frequency.setValueAtTime(b, t + 0.05); c.frequency.linearRampToValueAtTime(b * (0.7 + Math.random() * 0.5), t + 0.5);
+      cf.type = 'bandpass'; cf.frequency.value = 800; cf.Q.value = 4; cg.gain.setValueAtTime(0.0001, t); cg.gain.linearRampToValueAtTime(vol * 0.35, t + 0.12); cg.gain.linearRampToValueAtTime(0.0001, t + 0.5);
+      c.connect(cf); cf.connect(cg); cg.connect(lp); c.start(t); c.stop(t + 0.55);
+    }
+  }
+}
+// a breathy whisper: noise shaped by moving vowel-like resonances, in short phrases
+export function whisper(vol, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t = ctx.currentTime, p = out(clamp(pan, -0.95, 0.95), 0.9), s = ctx.createBufferSource(); s.buffer = A.white;
+  const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g = ctx.createGain(); f1.type = f2.type = 'bandpass'; f1.Q.value = 6; f2.Q.value = 8;
+  const len = 1.4 + Math.random() * 1.2, syl = 4 + (Math.random() * 5 | 0);
+  g.gain.setValueAtTime(0.0001, t);
+  for (let i = 0; i < syl; i++) {
+    const a = t + i * len / syl, v = [[700, 1200], [400, 2200], [550, 1700], [300, 2600], [650, 1000]][Math.random() * 5 | 0];
+    f1.frequency.setTargetAtTime(v[0], a, 0.03); f2.frequency.setTargetAtTime(v[1], a, 0.03);
+    g.gain.linearRampToValueAtTime(vol * (0.6 + Math.random() * 0.4), a + 0.05); g.gain.linearRampToValueAtTime(vol * 0.1, a + len / syl * 0.9);
+  }
+  g.gain.linearRampToValueAtTime(0.0001, t + len + 0.1);
+  s.connect(f1); s.connect(f2); f1.connect(g); f2.connect(g); g.connect(p); s.start(t, Math.random() * 2); s.stop(t + len + 0.2);
+}
+// small claws skittering across boards
+export function skitter(vol, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, p = out(clamp(pan, -0.9, 0.9), 0.4), n = 10 + (Math.random() * 14 | 0);
+  let tt = ctx.currentTime;
+  for (let i = 0; i < n; i++) {
+    tt += 0.03 + Math.random() * 0.06;
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = A.white; f.type = 'highpass'; f.frequency.value = 3000;
+    g.gain.setValueAtTime(vol * (0.5 + Math.random() * 0.5), tt); g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.015); s.connect(f); f.connect(g); g.connect(p); s.start(tt, Math.random() * 2); s.stop(tt + 0.02);
+  }
+}
+// the clock strikes: n deep bell strokes, each ringing on (bell partials, slow decay)
+export function clockStrike(n, vol) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t0 = ctx.currentTime + 0.3;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * 2.4;
+    for (const [ratio, amp, dec] of [[1, 1, 5], [2.0, 0.5, 3.5], [2.76, 0.35, 2.5], [5.4, 0.18, 1.2], [0.5, 0.4, 6]]) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 196 * ratio * (1 + (Math.random() - 0.5) * 0.004);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * amp * 0.18, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+      o.connect(g); g.connect(A.master); g.connect(A.rev); o.start(t); o.stop(t + dec + 0.1);
+    }
+  }
+}
+// a slow creak: a rough, wavering tone (door hinge, floorboard)
+export function creak(vol, len = 0.9, pan = 0) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), base = 160 + Math.random() * 120;
+  o.type = 'sawtooth'; f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 3;
+  o.frequency.setValueAtTime(base, t);
+  for (let i = 1; i <= 8; i++) o.frequency.linearRampToValueAtTime(base * (0.8 + Math.random() * 0.6), t + len * i / 8);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.setValueAtTime(vol * 0.8, t + len * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + len);
+  const p = out(clamp(pan, -0.9, 0.9), 0.5); o.connect(f); f.connect(g); g.connect(p); o.start(t); o.stop(t + len + 0.05);
+}
+// the door slams: a heavy thump, a rattle and the room ringing
+export function slam(vol) {
+  if (!A.ctx || A.ctx.state !== 'running') return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), og = ctx.createGain();
+  o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.3);
+  og.gain.setValueAtTime(vol, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.45); o.connect(og); og.connect(A.master); og.connect(A.rev); o.start(t); o.stop(t + 0.5);
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = A.brown; f.type = 'lowpass'; f.frequency.value = 1400;
+  g.gain.setValueAtTime(vol * 0.9, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35); s.connect(f); f.connect(g); g.connect(A.master); g.connect(A.rev); s.start(t); s.stop(t + 0.4);
+}
+// inside the old house: a low, uneasy drone and the wind finding the gaps
+let hauntG = null;
+export function hauntLevel(v) {
+  if (!A.ctx) return;
+  const ctx = A.ctx;
+  if (!hauntG) {
+    hauntG = ctx.createGain(); hauntG.gain.value = 0; hauntG.connect(A.master); hauntG.connect(A.rev);
+    for (const f of [55, 55.7, 82.4, 116.5]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = f > 100 ? 0.012 : 0.03; o.connect(g); g.connect(hauntG); o.start(); }
+    const s = ctx.createBufferSource(); s.buffer = A.pink; s.loop = true; const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 12;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 300; lfo.connect(lg); lg.connect(bp.frequency); lfo.start();
+    const wg = ctx.createGain(); wg.gain.value = 0.25; s.connect(bp); bp.connect(wg); wg.connect(hauntG); s.start();
+  }
+  hauntG.gain.setTargetAtTime(v, ctx.currentTime, 1.2);
+}
+
+/* ---------- animals ---------- */
+const live = () => A.ctx && A.sound && A.ctx.state === 'running';
+// one hoof striking the ground (soft on grass, a clop on rock or wood)
+export function hoof(vol, hard, pan = 0) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = out(pan, 0.06);
+  s.buffer = A.white; f.type = 'bandpass'; f.frequency.value = hard ? 1800 : 500 + Math.random() * 200; f.Q.value = hard ? 2 : 0.8;
+  s.connect(f); f.connect(g); g.connect(p); env(g, t, 0.003, vol, hard ? 0.05 : 0.09); s.start(t, Math.random() * 2, 0.15);
+  const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.setValueAtTime(hard ? 180 : 90, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.08);
+  o.connect(og); og.connect(p); env(og, t, 0.003, vol * (hard ? 0.8 : 1.4), 0.08); o.start(t); o.stop(t + 0.12);
+}
+// a sheep: a nasal, wavering "baa" through two vocal formants
+export function bleat(vol, pan = 0, pitch = 1) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), g = ctx.createGain(), p = out(pan, 0.25);
+  const base = (260 + Math.random() * 140) * pitch, len = (0.55 + Math.random() * 0.5) / Math.sqrt(pitch);
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(base * 1.08, t); o.frequency.linearRampToValueAtTime(base, t + len);
+  lfo.frequency.value = 22 + Math.random() * 6; lg.gain.value = base * 0.06; lfo.connect(lg); lg.connect(o.frequency);
+  for (const [fq, q, k] of [[750, 6, 1], [1300, 8, 0.6], [2600, 10, 0.25]]) { const f = ctx.createBiquadFilter(), fg = ctx.createGain(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = q; fg.gain.value = k; o.connect(f); f.connect(fg); fg.connect(g); }
+  g.connect(p); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol * 0.85, t + len * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.start(t); lfo.start(t); o.stop(t + len + 0.05); lfo.stop(t + len + 0.05);
+}
+// a horse's whinny: a high squeal falling into a fast, shaking whicker
+export function whinny(vol, pan = 0) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = out(pan, 0.35);
+  const len = 1.3 + Math.random() * 0.4;
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(700, t); o.frequency.linearRampToValueAtTime(1150, t + 0.25); o.frequency.exponentialRampToValueAtTime(420, t + len);
+  lfo.frequency.setValueAtTime(9, t); lfo.frequency.linearRampToValueAtTime(16, t + len); lg.gain.setValueAtTime(30, t); lg.gain.linearRampToValueAtTime(140, t + len); lfo.connect(lg); lg.connect(o.frequency);
+  f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1.6; o.connect(f); f.connect(g); g.connect(p);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.setValueAtTime(vol * 0.9, t + len * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.start(t); lfo.start(t); o.stop(t + len + 0.05); lfo.stop(t + len + 0.05);
+}
+// a horse blowing out through its nose
+export function snort(vol, pan = 0) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = out(pan, 0.1);
+  s.buffer = A.white; f.type = 'bandpass'; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(500, t + 0.5); f.Q.value = 1.2;
+  s.connect(f); f.connect(g); g.connect(p);
+  g.gain.setValueAtTime(0.0001, t); for (let i = 0; i < 5; i++) { g.gain.linearRampToValueAtTime(vol * (1 - i * 0.15), t + i * 0.09 + 0.02); g.gain.linearRampToValueAtTime(vol * 0.2, t + i * 0.09 + 0.07); }
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6); s.start(t, Math.random() * 2, 0.7);
+}
+// the wanderer's two-note whistle, to call a horse
+export function whistle(vol = 0.08) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(1500, t); o.frequency.linearRampToValueAtTime(2300, t + 0.22); o.frequency.setValueAtTime(1700, t + 0.32); o.frequency.linearRampToValueAtTime(2500, t + 0.6);
+  o.connect(g); g.connect(out(0, 0.3)); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.04); g.gain.setValueAtTime(vol, t + 0.25); g.gain.linearRampToValueAtTime(0.0001, t + 0.3);
+  g.gain.linearRampToValueAtTime(vol, t + 0.35); g.gain.setValueAtTime(vol, t + 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65); o.start(t); o.stop(t + 0.7);
+}
+// a dog's bark: a short, rough "woof", once or a few times
+export function bark(vol, pan = 0, n = 1) {
+  if (!live()) return;
+  const ctx = A.ctx, p = out(pan, 0.3), base = 170 + Math.random() * 90;
+  for (let i = 0; i < n; i++) {
+    const t = ctx.currentTime + i * (0.28 + Math.random() * 0.12), o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), s = ctx.createBufferSource(), sf = ctx.createBiquadFilter(), sg = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(base * 1.6, t); o.frequency.exponentialRampToValueAtTime(base, t + 0.12);
+    f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 1.4; o.connect(f); f.connect(g); g.connect(p); env(g, t, 0.01, vol, 0.13);
+    s.buffer = A.white; sf.type = 'bandpass'; sf.frequency.value = 1600; sf.Q.value = 0.8; s.connect(sf); sf.connect(sg); sg.connect(p); env(sg, t, 0.005, vol * 0.5, 0.08);
+    o.start(t); o.stop(t + 0.2); s.start(t, Math.random() * 2, 0.15);
+  }
+}
+// a yak's low grunt
+export function grunt(vol, pan = 0) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), len = 0.5 + Math.random() * 0.4;
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(85 + Math.random() * 20, t); o.frequency.linearRampToValueAtTime(65, t + len);
+  f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 2; o.connect(f); f.connect(g); g.connect(out(pan, 0.2));
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.start(t); o.stop(t + len + 0.05);
+}

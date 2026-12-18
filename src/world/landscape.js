@@ -1,0 +1,269 @@
+// Flower gardens and dirt trails, laid out once at load from the baked world.
+// Flowers grow thickly only in a few gardens; the rest of the valley is plain meadow with thinner grass.
+// Trails link the places, routed over the ground the way people would walk it (round steep slopes, past the lake).
+// Both mean far fewer grass and flower cards drawn, which is most of the vegetation cost.
+import * as THREE from 'three';
+import { clamp, sm, nz, rng } from '../core/math.js';
+import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
+import { HALF, M, MCELL } from './layout.js';
+
+export const land = { gardens: [], trails: [], path: null, garden: null, tex: null, houses: [] };
+
+const idx = (x, z) => clamp(Math.round((z + HALF) / MCELL), 0, M - 1) * M + clamp(Math.round((x + HALF) / MCELL), 0, M - 1);
+export const pathAt = (x, z) => land.path ? land.path[idx(x, z)] / 255 : 0;
+export const gardenAt = (x, z) => land.garden ? land.garden[idx(x, z)] / 255 : 0;
+
+// Share of the whole map that is flower garden: one huge Valley of Flowers plus small gardens.
+// Everywhere else is green meadow with only the odd wildflower.
+export const GARDEN_SHARE = 0.025;
+const SMALL_GARDENS = 10;
+const SMALL_NAMES = ['Wildflower Garden', 'Sunlit Garden', 'Primrose Patch', 'Bluebell Hollow', 'Poppy Corner', 'Daisy Bank', 'Lupin Glade', 'Buttercup Rise', 'Clover Nook', 'Iris Dell'];
+
+// can flowers grow here: low, gentle, dry ground, away from the lake and off the river banks
+const okSite = (x, z) => { const h = hAt(x, z); return h > 4 && h < 60 && mask(x, z, 7) < 25 && waterAt(x, z) < -100 && lakeDist(x, z) > 40 && mask(x, z, 6) > 24; };
+
+// paints a garden into the mask; shape(x, z) gives 0..1, b = [x0, z0, x1, z1] bounds. Returns its area in m².
+function rasterGarden(gm, shape, b, write = true) {
+  const i0 = idx(b[0], b[1]), i1 = idx(b[2], b[3]);
+  let area = 0;
+  for (let j = Math.floor(i0 / M); j <= Math.floor(i1 / M); j++) for (let i = i0 % M; i <= i1 % M; i++) {
+    const x = i * MCELL - HALF, z = j * MCELL - HALF, k = j * M + i;
+    let v = shape(x, z);
+    if (v <= 0) continue;
+    // nothing in the water or on steep ground, and a soft fade onto the river banks
+    v *= (world.WL[k] > -100 ? 0 : 1) * (1 - sm(25, 45, world.MASK[k * 8 + 7])) * sm(6, 14, world.MASK[k * 8 + 6]) * (lakeDist(x, z) > 30 ? 1 : 0);
+    const old = gm[k] / 255;
+    if (v > old) { area += (v - old) * MCELL * MCELL; if (write) gm[k] = Math.round(v * 255); }
+  }
+  return area;
+}
+
+/* 1. gardens */
+export function buildGardens() {
+  const gm = new Uint8Array(M * M), target = GARDEN_SHARE * (2 * HALF) ** 2;
+  // the main garden: the open, flower-rich stretch of valley with the most room, as a long organic oval
+  let best = null;
+  for (let z = -420; z <= 420; z += 20) for (let x = -420; x <= 420; x += 20) {
+    if (!okSite(x, z)) continue;
+    let s = 0;
+    for (let dz = -120; dz <= 120; dz += 24) for (let dx = -120; dx <= 120; dx += 24) s += okSite(x + dx, z + dz) ? 1 + mask(x + dx, z + dz, 1) / 255 : -1.5;
+    if (!best || s > best.s) best = { x, z, s };
+  }
+  // its long axis follows the valley: the direction with the most open ground
+  let bestA = 0, bestN = -1;
+  for (let a = 0; a < Math.PI; a += Math.PI / 12) {
+    let n = 0; for (let t = -240; t <= 240; t += 12) n += okSite(best.x + Math.cos(a) * t, best.z + Math.sin(a) * t) ? 1 : 0;
+    if (n > bestN) { bestN = n; bestA = a; }
+  }
+  const ca = Math.cos(bestA), sa = Math.sin(bestA), mainShape = k => (x, z) => {
+    const dx = x - best.x, dz = z - best.z, lx = dx * ca + dz * sa, lz = -dx * sa + dz * ca;
+    const d = Math.hypot(lx / (k * 1.6), lz / k) + nz(x * 0.012, z * 0.012) * 0.22 + nz(x * 0.04, z * 0.04) * 0.06;
+    return 1 - sm(0.8, 1.0, d);
+  };
+  const bounds = k => { const R = k * 1.6 * 1.3; return [best.x - R, best.z - R, best.x + R, best.z + R]; };
+  // size it so the main garden holds about 90% of the garden share (bisection on its width)
+  let lo = 40, hi = 260;
+  for (let it = 0; it < 12; it++) { const k = (lo + hi) / 2; if (rasterGarden(new Uint8Array(M * M), mainShape(k), bounds(k), false) < target * 0.9) lo = k; else hi = k; }
+  const kMain = (lo + hi) / 2;
+  rasterGarden(gm, mainShape(kMain), bounds(kMain));
+  const g = [{ x: best.x, z: best.z, r: kMain * 1.6 * 1.25, rs: kMain, axis: bestA, name: 'Valley of Flowers', main: true }];
+
+  // small gardens: flower-rich spots in the open valley, apart from each other and the main garden
+  const cand = [];
+  for (let z = -520; z <= 520; z += 10) for (let x = -520; x <= 520; x += 10) {
+    // open meadow within reach of the valley, not in the forest
+    if (!okSite(x, z) || gm[idx(x, z)] > 0 || mask(x, z, 5) > 40 || Math.hypot(x, z) > 420) continue;
+    let s = 0;
+    for (let dz = -24; dz <= 24; dz += 12) for (let dx = -24; dx <= 24; dx += 12) s += okSite(x + dx, z + dz) ? mask(x + dx, z + dz, 1) - mask(x + dx, z + dz, 5) * 0.5 : -60;
+    cand.push({ x, z, s });
+  }
+  cand.sort((a, b) => b.s - a.s);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const c of cand) {
+    if (g.length > SMALL_GARDENS) break;
+    if (Math.hypot(c.x - best.x, c.z - best.z) < kMain * 1.6 + 60) continue;
+    if (!g.every(o => o.main || Math.hypot(o.x - c.x, o.z - c.z) > 110)) continue;
+    const r = 15 + rnd() * 15;
+    const shape = (x, z) => 1 - sm(r * 0.72, r, Math.hypot(x - c.x, z - c.z) + nz(x * 0.03, z * 0.03) * r * 0.28);
+    if (rasterGarden(gm, shape, [c.x - r * 1.3, c.z - r * 1.3, c.x + r * 1.3, c.z + r * 1.3]) < r * r) continue;   // mostly blocked: skip
+    g.push({ x: c.x, z: c.z, r, rs: r, name: SMALL_NAMES[g.length - 1] });
+  }
+  land.gardens = g; land.garden = gm;
+  let a = 0; for (let k = 0; k < M * M; k++) a += gm[k] / 255 * MCELL * MCELL;
+  land.gardenArea = a; land.gardenShare = a / (2 * HALF) ** 2;
+}
+
+/* 2. trails: least-effort routes on a 4 m grid (A*), smoothed and painted into a mask */
+const G = 4, EXT = 680, GN = Math.floor(EXT * 2 / G) + 1;
+let GH, GW;   // per-cell height and extra walking cost (Infinity where no trail may go)
+function gridCosts() {
+  GH = new Float32Array(GN * GN); GW = new Float32Array(GN * GN);
+  for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) {
+    const x = i * G - EXT, z = j * G - EXT, k = j * GN + i;
+    GH[k] = hAt(x, z);
+    GW[k] = lakeDist(x, z) < 6 ? Infinity                    // round the lake, not through it
+      : (waterAt(x, z) > -100 ? 120 : 0)                     // ford the river once, at a narrow place
+      + mask(x, z, 5) / 255 * 0.6 * G;                       // a little easier in the open than through forest
+  }
+}
+function route(ax, az, bx, bz, used) {
+  const cell = (x, z) => clamp(Math.round((z + EXT) / G), 0, GN - 1) * GN + clamp(Math.round((x + EXT) / G), 0, GN - 1);
+  const start = cell(ax, az), goal = cell(bx, bz), gx = goal % GN, gz = Math.floor(goal / GN);
+  const cost = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), done = new Uint8Array(GN * GN);
+  const heap = [], hpush = (f, n) => { heap.push([f, n]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const hpop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const H = n => { const x = n % GN, z = Math.floor(n / GN); return Math.hypot(x - gx, z - gz) * G * 0.55; };
+  cost[start] = 0; hpush(H(start), start);
+  const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1], [2, 1], [1, 2], [-2, 1], [-1, 2], [2, -1], [1, -2], [-2, -1], [-1, -2]];
+  while (heap.length) {
+    const [, n] = hpop(); if (done[n]) continue; done[n] = 1;
+    if (n === goal) break;
+    const nx = n % GN, nzz = Math.floor(n / GN), h = GH[n];
+    for (const [dx, dz] of NB) {
+      const mx = nx + dx, mz = nzz + dz; if (mx < 0 || mz < 0 || mx >= GN || mz >= GN) continue;
+      const m = mz * GN + mx; if (done[m]) continue;
+      if (GW[m] === Infinity) continue;
+      const d = Math.hypot(dx, dz) * G, grade = Math.abs(GH[m] - h) / d;
+      let c = d * (1 + 3 * grade + 500 * Math.max(0, grade - 0.14) ** 2) + GW[m];   // gentle grades: switchbacks on the mountain
+      if (used[m]) c *= 0.55;                                                       // join trails already walked                                              // join trails already walked
+      const nc = cost[n] + c;
+      if (nc < cost[m]) { cost[m] = nc; from[m] = n; hpush(nc + H(m), m); }
+    }
+  }
+  const pts = []; for (let n = goal; n >= 0; n = from[n]) { pts.push([n % GN * G - EXT, Math.floor(n / GN) * G - EXT]); used[n] = 1; if (n === start) break; }
+  return pts.reverse();
+}
+function smooth(pts, iters = 3) {
+  for (let k = 0; k < iters; k++) {
+    const o = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; o.push([ax * 0.75 + bx * 0.25, az * 0.75 + bz * 0.25], [ax * 0.25 + bx * 0.75, az * 0.25 + bz * 0.75]); }
+    o.push(pts[pts.length - 1]); pts = o;
+  }
+  return pts;
+}
+function paint(pm, pts, half) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1], R = half + 2.5;
+    const i0 = idx(Math.min(ax, bx) - R, Math.min(az, bz) - R), i1 = idx(Math.max(ax, bx) + R, Math.max(az, bz) + R);
+    const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
+    for (let j = Math.floor(i0 / M); j <= Math.floor(i1 / M); j++) for (let ii = i0 % M; ii <= i1 % M; ii++) {
+      const x = ii * MCELL - HALF, z = j * MCELL - HALF, t = clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1);
+      const d = Math.hypot(x - ax - ex * t, z - az - ez * t), w = half * (0.8 + 0.4 * (nz(x * 0.05, z * 0.05) * 0.5 + 0.5));
+      const v = Math.round((1 - sm(w - 0.6, w + 1.2, d)) * 255), k = j * M + ii;
+      if (v > pm[k]) pm[k] = v;
+    }
+  }
+}
+
+export function buildTrails(places) {
+  gridCosts();
+  const used = new Uint8Array(GN * GN), pm = new Uint8Array(M * M), trails = [];
+  const [valley, river, lake, pines, summit] = places, g = land.gardens;
+  const links = [[valley, lake], [valley, river], [valley, pines], [pines, summit]];
+  for (const [a, b] of links) trails.push(smooth(route(a.x, a.z, b.x, b.z, used)));
+  // the main garden: a path along its length and a loop through its heart
+  const m = g[0];
+  if (m) {
+    const L = m.rs * 1.6 * 0.85, ca = Math.cos(m.axis), sa = Math.sin(m.axis);
+    trails.push(smooth(route(m.x - ca * L, m.z - sa * L, m.x + ca * L, m.z + sa * L, used)));
+    const loop = [];
+    for (let k = 0; k <= 64; k++) {
+      const t = k / 64 * Math.PI * 2, f = 0.42 + nz(Math.cos(t) * 1.3 + m.x, Math.sin(t) * 1.3) * 0.08;
+      const lx = Math.cos(t) * m.rs * 1.6 * f, lz = Math.sin(t) * m.rs * f;
+      loop.push([m.x + lx * ca - lz * sa, m.z + lx * sa + lz * ca]);
+    }
+    trails.push(loop);
+  }
+  // each small garden: a short spur to the nearest trail, nearest gardens first
+  const pts = () => trails.flat();
+  for (const o of g.slice(1).sort((a, b) => Math.hypot(a.x - valley.x, a.z - valley.z) - Math.hypot(b.x - valley.x, b.z - valley.z))) {
+    let nb = null, nd = Infinity;
+    for (const p of pts()) { const d = Math.hypot(p[0] - o.x, p[1] - o.z); if (d < nd) { nd = d; nb = p; } }
+    if (nb && nd > o.r * 0.6) trails.push(smooth(route(o.x, o.z, nb[0], nb[1], used)));
+  }
+  placeHouses(places, trails, used);
+  if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
+  for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
+  for (const h of land.houses) clearYard(pm, h);
+  land.trails = trails; land.path = pm; GH = GW = null;
+  // one texture for the GPU: R trail, G garden
+  const d = new Uint8Array(M * M * 4);
+  for (let k = 0; k < M * M; k++) { d[k * 4] = pm[k]; d[k * 4 + 1] = land.garden[k]; d[k * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(d, M, M, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+  land.tex = t;
+}
+
+/* houses: a few old wooden cabins, about one per half kilometre, and one hidden house deep in the woods */
+const CABINS = 4, CABIN_GAP = 380;
+// footprint half-sizes (with porch) per kind, used for flatness, clearing and collisions
+export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2] };
+function siteOk(x, z, kind, yaw, flat) {
+  const [hw, hd] = HOUSE_SIZE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
+  let lo = Infinity, hi = -Infinity;
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const px = x + (a * hw) * c + (b * hd) * s, pz = z - (a * hw) * s + (b * hd) * c, h = hAt(px, pz);
+    if (waterAt(px, pz) > -100 || gardenAt(px, pz) > 0.02) return null;
+    lo = Math.min(lo, h); hi = Math.max(hi, h);
+  }
+  return hi - lo < (flat ?? (kind === 'haunted' ? 1.6 : 1.3)) ? { lo, hi } : null;
+}
+function placeHouses(places, trails, used, trial = 0) {
+  // a new layout for each player (kept between visits); tests use a fixed one (or ?hseed=)
+  const qs = new URLSearchParams(location.search);
+  let seed = trial || +qs.get('hseed') || 77;
+  if (!trial && !qs.has('test') && !qs.has('hseed')) {
+    try { seed = +localStorage.getItem('wl-house-seed') || 0; if (!seed) { seed = 1 + Math.floor(Math.random() * 1e6); localStorage.setItem('wl-house-seed', seed); } } catch (e) { seed = 1 + Math.floor(Math.random() * 1e6); }
+  }
+  const R = rng(seed), pts = trails.flat(), houses = [];
+  const trailDist = (x, z) => { let d = Infinity; for (const p of pts) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); return d; };
+  const nearTrail = (x, z) => { let nb = null, d = Infinity; for (const p of pts) { const e = Math.hypot(p[0] - x, p[1] - z); if (e < d) { d = e; nb = p; } } return nb; };
+  const far = (x, z, gap) => houses.every(h => Math.hypot(h.x - x, h.z - z) > gap) && places.every(p => Math.hypot(p.x - x, p.z - z) > 70);
+  const clearOfWater = (x, z) => lakeDist(x, z) > 35 && nearestRiver(x, z).d > 30;
+  // the hidden house first, so it always gets its place: a clearing deep in the darkest woods,
+  // away from the trails. If no spot passes, the rules relax step by step until one does.
+  const LEVELS = [[170, 30, 60, 260, 1.6], [140, 38, 40, 320, 2.0], [100, 45, 25, 420, 2.6], [60, 55, 15, 600, 3.4]];
+  let best = null;
+  for (const [fMin, slMax, tdMin, tdMax, flat] of LEVELS) {
+    for (let i = 0; i < 5000; i++) {
+      const x = (R() * 2 - 1) * 680, z = (R() * 2 - 1) * 680, h = hAt(x, z), f = mask(x, z, 5);
+      if (f < fMin || h < 6 || h > 180 || mask(x, z, 7) > slMax || !clearOfWater(x, z) || !far(x, z, 120)) continue;
+      const td = trailDist(x, z); if (td < tdMin || td > tdMax) continue;
+      const score = f - mask(x, z, 7) * 2 - td * 0.15;
+      if (best && score <= best.score) continue;
+      const nb = nearTrail(x, z), yaw = Math.atan2(nb[0] - x, nb[1] - z), site = siteOk(x, z, 'haunted', yaw, flat);
+      if (site) best = { kind: 'haunted', x, z, yaw, ...site, score, nb };
+    }
+    if (best) break;
+  }
+  if (best) houses.push(best);
+  // cabins: anywhere in the middle band of the map (not the heart of the valley, not the rim),
+  // on gentle dry ground, well apart; the door faces downhill-ish toward the nearest trail
+  for (let i = 0; i < 6000 && houses.length < CABINS; i++) {
+    const a = R() * Math.PI * 2, r = 170 + R() * 390, x = Math.cos(a) * r, z = Math.sin(a) * r, h = hAt(x, z);
+    if (h < 6 || h > 170 || mask(x, z, 7) > 25 || mask(x, z, 5) > 160 || mask(x, z, 3) > 20 || !clearOfWater(x, z)) continue;
+    if (!far(x, z, CABIN_GAP) || trailDist(x, z) < 15) continue;   // (also keeps them well away from the old house)
+    const nb = nearTrail(x, z), yaw = Math.atan2(nb[0] - x, nb[1] - z);
+    const site = siteOk(x, z, 'cabin', yaw); if (!site) continue;
+    houses.push({ kind: 'cabin', x, z, yaw, ...site, seed: houses.length + seed });
+  }
+
+  if (trial) return houses;
+  // a footpath from each door to the nearest trail (narrow, overgrown)
+  for (const hs of houses) {
+    const nb = nearTrail(hs.x, hs.z), dx = Math.sin(hs.yaw), dz = Math.cos(hs.yaw), r = HOUSE_SIZE[hs.kind][1] + 1.5;
+    const t = smooth(route(hs.x + dx * r, hs.z + dz * r, nb[0], nb[1], used)); t.narrow = true; trails.push(t);
+    hs.floor = hs.hi + (hs.kind === 'haunted' ? 0.55 : 0.35);
+  }
+  land.houses = houses;
+}
+// trodden earth around each house, so no grass grows through the floor and no tree through the roof
+function clearYard(pm, h) {
+  const [hw, hd] = HOUSE_SIZE[h.kind], r = Math.hypot(hw, hd) + (h.kind === 'haunted' ? 2 : 4);
+  const c = Math.round((h.z + HALF) / MCELL), cI = Math.round((h.x + HALF) / MCELL), n = Math.ceil(r / MCELL) + 2;
+  for (let j = c - n; j <= c + n; j++) for (let i = cI - n; i <= cI + n; i++) {
+    if (i < 0 || j < 0 || i >= M || j >= M) continue;
+    const x = i * MCELL - HALF, z = j * MCELL - HALF, d = Math.hypot(x - h.x, z - h.z) + nz(x * 0.2, z * 0.2) * 1.5;
+    const v = Math.round((1 - sm(r - 2.5, r, d)) * (h.kind === 'haunted' ? 200 : 235)), k = j * M + i;
+    if (v > pm[k]) pm[k] = v;
+  }
+}

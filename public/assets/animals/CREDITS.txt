@@ -1,0 +1,4 @@
+Dog.glb: "Barry" by the PetFlow team, the University of Hong Kong.
+https://github.com/jackysywk/barry - CC BY 4.0. Textures resized to 1024 and compressed (WebP, meshopt).
+Horse.glb, Horse_White.glb, Sheep.glb: Quaternius, CC0 (License.txt).
+Sheep_Woolly.glb, Sheep_White.glb, Goat.glb, Yak.glb: mint.gg free 3D models ("Woolly Sheep", "White Sheep", "Farm Goat", "Domestic Yak"), CC0 1.0. Textures resized to 1024 and WebP. Rigged and animated in code (src/world/autorig.js).
