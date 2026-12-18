@@ -318,22 +318,11 @@ function stall(p, label, idx) {
   bbox('cloth', '#2a5ab8', W, hb, 0.03, 0, hb / 2, -D / 2);                                 // the blue tarp at the back
   bbox('cloth', '#2a5ab8', 0.03, hb, D, -W / 2, hb / 2, 0);
   box('wood', '#7a5a3a', W * 0.55, 0.95, 0.6, -W * 0.2, 0.48, D / 2 - 0.4);                 // the counter
-  box('metal', '#2a2a2a', 0.5, 0.15, 0.35, -W * 0.35, 1.03, D / 2 - 0.4);                   // the stove
-  cyl('metal', '#9a9a9a', 0.17, 0.15, 0.22, -W * 0.35, 1.22, D / 2 - 0.4, 12);              // the Maggi pot
-  cyl('metal', '#b0884a', 0.09, 0.11, 0.2, -W * 0.15, 1.06, D / 2 - 0.35, 10);              // the chai kettle
-  cyl('glass', '#ffffff', 0.04, 0.035, 0.09, -W * 0.02, 1.0, D / 2 - 0.3, 8);
-  // strips of snack packets hanging from the front edge
-  const pk = ['#e8301e', '#f2c21e', '#2a7ad8', '#3aa04a', '#e86a10', '#8a3ac8'];
-  for (let s = 0; s < 4; s++) for (let k = 0; k < 6; k++) box('cloth', pk[(s * 2 + k) % pk.length], 0.16, 0.2, 0.015, -W / 2 + 0.4 + s * 0.22, hf - 0.25 - k * 0.22, D / 2 + 0.02);
-  board(sign([label, 'Maggi \u00b7 Chai \u00b7 Omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
-  // a bench and plastic chairs in front
-  bbox('wood', '#6a4a2a', 1.8, 0.08, 0.4, W * 0.25, 0.45, D / 2 + 1.1);
-  for (const s of [-1, 1]) box('wood', '#5a3a22', 0.08, 0.45, 0.35, W * 0.25 + s * 0.8, 0.22, D / 2 + 1.1);
-  const chair = (x, z, c, ry) => { box('plastic', c, 0.45, 0.05, 0.45, x, 0.45, z, ry); box('plastic', c, 0.45, 0.45, 0.04, x - Math.sin(ry) * 0.21, 0.7, z - Math.cos(ry) * 0.21, ry); for (const a of [-1, 1]) for (const b of [-1, 1]) box('plastic', c, 0.04, 0.45, 0.04, x + a * 0.19, 0.22, z + b * 0.19, ry); };
-  chair(-W * 0.3, D / 2 + 1.6, '#c8281e', 0.3); chair(W * 0.05, D / 2 + 1.9, '#2a5ab8', -0.4);
-  box('plastic', '#f0f0f0', 0.6, 0.05, 0.6, -W * 0.1, 0.7, D / 2 + 1.7); for (const a of [-1, 1]) for (const b of [-1, 1]) box('plastic', '#f0f0f0', 0.04, 0.7, 0.04, -W * 0.1 + a * 0.26, 0.35, D / 2 + 1.7 + b * 0.26);
+  box('wood', '#5a3e26', W * 0.55 + 0.06, 0.04, 0.68, -W * 0.2, 0.93, D / 2 - 0.4);           // its worn top
+  board(sign([label, 'Chai \u00b7 Maggi \u00b7 Bun-omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
+  // (the stove, the pot, the glasses, the props and the uncle come from chaiwala.js)
   solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + 3); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.3, 0, p.y - 1, p.y + 1.2);
-  const e = F.elements; town.stalls.push({ x: e[12] + (D / 2 + 1.2) * e[8], z: e[14] + (D / 2 + 1.2) * e[10], y: p.y, label });
+  const e = F.elements; town.stalls.push({ x: e[12] + (D / 2 + 1.2) * e[8], z: e[14] + (D / 2 + 1.2) * e[10], y: p.y, label, ox: p.x, oz: p.z, yaw: p.yaw, W, D });
 }
 
 /* ---------- prayer flags on a line ---------- */
@@ -775,7 +764,6 @@ export function updateTown(dt, t, player, camera) {
   // what the wanderer can do here
   town.prompt = ''; town.near = null;
   const p = player.pos;
-  for (const s of town.stalls) if (Math.hypot(s.x - p.x, s.z - p.z) < 3.2 && Math.abs(s.y - p.y) < 2) { town.prompt = 'Have Maggi and chai'; town.near = s; }
   for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6) { town.prompt = 'Ring the temple bell'; town.near = b; }
   if (!player.sit && !player.mount) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2) { town.prompt = 'Sit and take in the view'; town.near = s; }
 }

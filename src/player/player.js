@@ -10,7 +10,7 @@ import { footstep } from '../audio/ambience.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 
-export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null };
+export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null, busy: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94;
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
@@ -45,6 +45,7 @@ export function updatePlayer(dt, clockT) {
   const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
   if (player.mount) { ride(dt, f, s, run); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
+  if (player.busy) { if (mag > 0.3) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0); mixer.update(dt); } return; } }
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   let target = mag * (run ? 6.4 : 2.0);
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;

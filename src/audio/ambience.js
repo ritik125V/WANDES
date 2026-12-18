@@ -336,3 +336,57 @@ export function templeBell(vol) {
     o.connect(g); g.connect(o0); o.start(t); o.stop(t + d + 0.1);
   }
 }
+
+/* ---- the chai stall: the gas burner and the simmering pot (a steady bed, level set per frame),
+   pouring, glasses, a sip, and the chaiwala's voice (recorded lines, decoded once) ---- */
+let stallBed = null;
+export function stallSound(vol, pan = 0) {
+  if (!A.ctx) return;
+  const ctx = A.ctx;
+  if (!stallBed) {
+    const loopS = (b, rate) => { const s = ctx.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 2); return s; };
+    const p = ctx.createStereoPanner(), g = ctx.createGain(); g.gain.value = 0; p.connect(g); g.connect(A.master);
+    const roar = ctx.createBiquadFilter(); roar.type = 'bandpass'; roar.frequency.value = 260; roar.Q.value = 0.8;
+    const hiss = ctx.createBiquadFilter(); hiss.type = 'highpass'; hiss.frequency.value = 3200; const hg = ctx.createGain(); hg.gain.value = 0.18;
+    loopS(A.brown, 1.6).connect(roar); roar.connect(p); loopS(A.white, 1).connect(hiss); hiss.connect(hg); hg.connect(p);
+    stallBed = { p, g, nextBub: 0 };
+  }
+  const live = A.sound && vol > 0.002;
+  stallBed.g.gain.setTargetAtTime(live ? vol * 0.5 : 0, ctx.currentTime, 0.3); stallBed.p.pan.setTargetAtTime(pan, ctx.currentTime, 0.2);
+  // the pot simmering: small low bubbles
+  if (live && ctx.currentTime > stallBed.nextBub) {
+    stallBed.nextBub = ctx.currentTime + 0.05 + Math.random() * 0.22;
+    const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f = 140 + Math.random() * 260;
+    o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 1.8, t + 0.05); o.connect(g); g.connect(stallBed.p);
+    env(g, t, 0.004, vol * 0.25, 0.06); o.start(t); o.stop(t + 0.1);
+  }
+}
+export function pourSound(vol, pan = 0, len = 1.6) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = A.white; f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(900, t); f.frequency.linearRampToValueAtTime(1700, t + len);   // the pitch rises as the glass fills
+  s.connect(f); f.connect(g); g.connect(out(pan, 0.15));
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * 0.5, t + 0.08); g.gain.setValueAtTime(vol * 0.5, t + len - 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  s.start(t, Math.random()); s.stop(t + len + 0.05);
+}
+export function clinkSound(vol, pan = 0) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, o0 = out(pan, 0.2);
+  for (const [f, a, d] of [[2630, 1, 0.5], [4170, 0.6, 0.35], [6020, 0.35, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (0.97 + Math.random() * 0.06); o.connect(g); g.connect(o0); env(g, t, 0.002, vol * a * 0.12, d); o.start(t); o.stop(t + d + 0.05); }
+}
+export function sipSound(vol) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = A.pink; f.type = 'bandpass'; f.Q.value = 2; f.frequency.setValueAtTime(1800, t); f.frequency.exponentialRampToValueAtTime(700, t + 0.45);
+  s.connect(f); f.connect(g); g.connect(out(0, 0.05)); env(g, t, 0.05, vol * 0.6, 0.4); s.start(t, Math.random()); s.stop(t + 0.55);
+}
+const voices = {};
+export function loadVoices(names, base) {
+  if (!A.ctx) return;
+  for (const n of names) if (!voices[n]) { voices[n] = 'loading'; fetch(base + n + '.mp3').then(r => r.arrayBuffer()).then(b => A.ctx.decodeAudioData(b)).then(buf => { voices[n] = buf; }).catch(() => { delete voices[n]; }); }
+}
+// plays a line; returns its length in seconds (0 if not loaded yet)
+export function sayLine(name, vol, pan = 0) {
+  const b = voices[name]; if (!A.ctx || !A.sound || !(b instanceof AudioBuffer)) return 0;
+  const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(out(pan, 0.12)); s.start(); return b.duration;
+}

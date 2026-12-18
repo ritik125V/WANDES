@@ -1,0 +1,2 @@
+Hindi voice lines generated with Piper TTS (https://github.com/OHF-Voice/piper1-gpl), voice hi_IN-rohan-medium,
+trained on the IIT Madras IndicTTS Hindi dataset; that voice's licence allows non-commercial use only.

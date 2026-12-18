@@ -5,6 +5,7 @@ import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
 import { loadStrip } from './world/textures.js';
 import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
 import { buildTown, updateTown, town, townInteract, trekInfo } from './world/town.js';
+import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
@@ -92,6 +93,7 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene); town.onToast = toast; town.onSit = onSit;
+    status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene);
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
@@ -116,7 +118,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { input, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -178,12 +180,13 @@ function frame() {
   updateSky(dt, t, camera); mark('sky');
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
+  updateChai(dt, t, player, camera);
   updateNav(dt, t, player, scene);
   // the marker's distance, on screen while one is set
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); mark('animals');
-  const pr = player.sit ? 'Stand up' : player.mount ? animals.prompt : houses.prompt || town.prompt || animals.prompt;
+  const pr = player.sit ? 'Stand up' : player.busy ? '' : player.mount ? animals.prompt : houses.prompt || chai.prompt || town.prompt || animals.prompt;
   if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
   csm.update(); scheduleShadows();
   updatePost(camera, sky.sunDir, sky.day);
@@ -289,7 +292,7 @@ bindInput({
     if (code === 'KeyF') toggleFull();
     if (code === 'KeyU') toggleMusic();
     if (code === 'KeyV') toast(toggleView() ? 'First person' : 'Third person');
-    if (code === 'KeyE') { if (player.sit) { standUp(); return; } if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
+    if (code === 'KeyE') { if (player.sit) { standUp(); return; } if (player.busy) return; if (!player.mount && !houses.prompt && chaiInteract(player)) return; if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
     if (code === 'KeyC') callHorses(player);
     if (code === 'KeyP') { $('stats').classList.toggle('on'); gfx.refresh(); }
     if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
@@ -388,7 +391,7 @@ bindMenu({
 // releasing the mouse (the browser's own Esc) opens the menu, like a pause screen
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && document.hasFocus()) openMenu(); });
 $('credits').innerHTML = CREDITS;
-$('prompt').onclick = () => { if (player.sit) { standUp(); return; } if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
+$('prompt').onclick = () => { if (player.sit) { standUp(); return; } if (player.busy) return; if (!player.mount && !houses.prompt && chaiInteract(player)) return; if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
 $('go').addEventListener('click', start);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
 boot();

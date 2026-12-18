@@ -1,0 +1,3 @@
+chaiwala.glb: "Male_Adult_05" and its animations from the Microsoft Rocketbox avatar library,
+https://github.com/microsoft/Microsoft-Rocketbox, MIT licence (c) Microsoft Corporation.
+Converted to glTF, textures resized, animation tracks trimmed.
