@@ -6,7 +6,7 @@ import { Tree } from '@dgreenheck/ez-tree';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { rng, clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt } from './data.js';
-import { pathAt, gardenAt } from './landscape.js';
+import { pathAt, gardenAt, land } from './landscape.js';
 import { HALF } from './layout.js';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
@@ -173,10 +173,18 @@ function placeTrees() {
   const R = rng(2024), pines = flora.variants.filter(v => v.kind === 'pine'), leafy = flora.variants.filter(v => v.kind === 'leafy');
   for (const v of flora.variants) v.list = [];
   let count = 0;
+  // the benches at the viewpoints: a tree beside some, and nothing growing across the view
+  const benches = land.hills?.benches || [];
+  const inView = (x, z) => benches.some(b => { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); return d < 3 || (d < 55 && (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d > 0.75); });
+  for (const b of benches) if (b.tree) {
+    const [x, z] = b.tree, h = hAt(x, z), set = h > 70 ? pines : leafy.length ? leafy : pines;
+    const v = set[Math.floor(R() * set.length)], sc = v.h[0] + (v.h[1] - v.h[0]) * (0.45 + R() * 0.3);
+    v.list.push(treeRec(x, h - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.35 + sc * 0.012); count++;
+  }
   for (let t = 0; t < 140000 && count < 5200; t++) {
     const x = (R() * 2 - 1) * (HALF - 40), z = (R() * 2 - 1) * (HALF - 40), h = hAt(x, z);
     const forest = mask(x, z, 5) / 255, slope = mask(x, z, 7) / 100, flower = mask(x, z, 1) / 255, bank = mask(x, z, 2) / 255;
-    if (pathAt(x, z) > 0.15 || h < 6 || h > 200 || slope > 0.95 || flower > 0.15 || bank > 0.05 || waterAt(x, z) > -100 || mask(x, z, 6) < 9 || mask(x, z, 3) > 60) continue;
+    if (pathAt(x, z) > 0.15 || inView(x, z) || h < 6 || h > 200 || slope > 0.95 || flower > 0.15 || bank > 0.05 || waterAt(x, z) > -100 || mask(x, z, 6) < 9 || mask(x, z, 3) > 60) continue;
     const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
     if (R() > want) continue;
     const v = pines[Math.floor(R() * pines.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 130 ? 0.75 : 1);
@@ -184,7 +192,7 @@ function placeTrees() {
   }
   for (let t = 0; t < 80000 && count < 6000; t++) {
     const x = (R() * 2 - 1) * 520, z = (R() * 2 - 1) * 520, h = hAt(x, z), rd = mask(x, z, 6), fl = mask(x, z, 1) / 255;
-    if (pathAt(x, z) > 0.15 || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
+    if (pathAt(x, z) > 0.15 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
     if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
     const v = leafy[Math.floor(R() * leafy.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
     v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.4 + sc * 0.015); count++;
@@ -253,5 +261,11 @@ export function updateFlora(dt, camPos, force, camera) {
     for (const o of r.cand) { if (inView(o.x, o.y, o.z, o.s * 1.2 + 2)) { a.set(o.m, n * 16); n++; } }
     r.mesh.count = n; r.mesh.instanceMatrix.needsUpdate = true;
   }
+}
+// the bench view: full-detail and mid trees out further while the wanderer sits still
+let lodSaved = null;
+export function treeBoost(on) {
+  if (on && !lodSaved) { lodSaved = [LOD0, LOD1]; LOD0 = Math.max(LOD0, NEAR[3]); LOD1 = Math.max(LOD1, MID[3] * 1.15); floraT = 0; }
+  else if (!on && lodSaved) { [LOD0, LOD1] = lodSaved; lodSaved = null; floraT = 0; }
 }
 export const floraInfo = () => ({ trees: flora.treeCount, variants: flora.variants.length, rocks: flora.rocks.reduce((a, r) => a + r.list.length, 0) });

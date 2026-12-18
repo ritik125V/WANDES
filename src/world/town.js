@@ -18,7 +18,7 @@ import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], treks: [], chowk: null, trailhead: null, onToast: null };
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- textures painted at load ---------- */
@@ -449,7 +449,7 @@ function chowk(p, R) {
   const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0); box('metal', '#2e6a3a', 0.06, 0.06, len, (x0 + x1) / 2, 0.95, (z0 + z1) / 2, ry); box('metal', '#2e6a3a', 0.05, 0.05, len, (x0 + x1) / 2, 0.5, (z0 + z1) / 2, ry); for (let k = 0; k <= len / 2; k++) { const t = k / (len / 2); box('metal', '#2e6a3a', 0.07, 1.0, 0.07, lerp(x0, x1, t), 0.5, lerp(z0, z1, t)); } };
   rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
   solidL(0, -D / 2 - 0.1, W / 2, 0.12, 0, p.y - 2, p.y + 1.1);
-  for (const x of [-W / 3, 0, W / 3 - 2]) { bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
+  for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, 'The Mall'); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
   board(sign(['The Mall \u00b7 Lake View', 'Nainital \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
   // lamp posts at the corners
@@ -524,6 +524,39 @@ function viewpoint(p, name) {
   const a = new THREE.Vector3(p.x - 3, p.y + 2.4, p.z - 3), b = new THREE.Vector3(p.x + 3, p.y + 2.2, p.z + 3);
   for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.08, q.y - hAt(q.x, q.z) + 0.05, 0.08, 0, (q.y - hAt(q.x, q.z)) / 2, 0); }
   flags(a, b, 18, 0.5);
+}
+
+/* ---------- benches at the viewpoints ---------- */
+// a seat in the current frame: (u, v) local, y = seat top above the frame, facing world yaw
+function seatHere(u, y, v, yaw, name) {
+  const e = F.elements; town.seats.push({ x: e[12] + u * e[0] + v * e[8], z: e[14] + u * e[2] + v * e[10], y: e[13] + y, yaw, name });
+}
+// the bench faces local +z (the view). Park benches in the town and by the lake, forest-department
+// plank benches on the lower trek, stone slab benches up high where no wood grows
+function bench(b, R) {
+  frame(b.x, b.y, b.z, b.yaw);
+  const high = b.where === 'trek' && b.y > 150, park = b.where !== 'trek';
+  // a flagstone base, deep enough to sit into the slope
+  bbox('stone', park ? '#b8b0a2' : '#8e887c', 2.7, 1.4, 2.0, 0, -0.64, -0.1, 0, 0, 0, 1.0);
+  const top = 0.06;
+  if (park) {           // green cast-iron ends, wooden slats, a back of slats
+    for (const s of [-1, 1]) {
+      box('metal', '#2e5a3a', 0.07, 0.46, 0.5, s * 0.85, top + 0.23, 0); box('metal', '#2e5a3a', 0.07, 0.5, 0.07, s * 0.85, top + 0.7, -0.27, 0, -0.18);
+      box('metal', '#2e5a3a', 0.07, 0.05, 0.45, s * 0.85, top + 0.66, -0.02);     // armrest
+    }
+    for (let k = 0; k < 4; k++) box('wood', '#8a5a32', 1.84, 0.035, 0.1, 0, top + 0.46, -0.18 + k * 0.12);
+    for (let k = 0; k < 3; k++) box('wood', '#8a5a32', 1.84, 0.09, 0.03, 0, top + 0.6 + k * 0.12, -0.29 - k * 0.02, 0, -0.18);
+  } else if (!high) {   // a plank bench on log legs with a plank back
+    for (const s of [-1, 1]) { cyl('wood', '#5a3e26', 0.09, 0.08, 0.46, s * 0.75, top + 0.23, 0.02, 7); cyl('wood', '#5a3e26', 0.07, 0.06, 0.9, s * 0.75, top + 0.45, -0.26, 7); }
+    box('wood', '#7a5434', 1.9, 0.07, 0.42, 0, top + 0.47, 0, 0, 0, 0, 0.8);
+    box('wood', '#7a5434', 1.9, 0.22, 0.05, 0, top + 0.78, -0.27, 0, -0.12, 0, 0.8);
+  } else {              // two stone blocks under a slab, a low dry-stone back
+    for (const s of [-1, 1]) box('stone', '#9a948a', 0.4, 0.42, 0.42, s * 0.7, top + 0.21, 0, R() * 0.1, 0, 0, 1.0);
+    box('stone', '#aaa49a', 1.9, 0.1, 0.5, 0, top + 0.47, 0, (R() - 0.5) * 0.04, 0, 0, 1.0);
+    box('stone', '#8a847a', 2.0, 0.34, 0.26, 0, top + 0.66, -0.36, 0, 0, 0, 1.0);
+  }
+  solidL(0, -0.05, 0.95, 0.28, 0, b.y - 1, b.y + 1);
+  seatHere(0, top + 0.5, 0.02, b.yaw, b.where === 'trek' ? 'A bench with a view' : b.where === 'lake' ? 'A bench by Naini Lake' : 'A bench on the hill road');
 }
 
 /* ---------- along the treks: a path you can follow ---------- */
@@ -701,6 +734,7 @@ export function buildTown(scene) {
   for (const t of hl.treks) trekside(t);
   town.stalls.forEach((st, i) => { if (/camp/i.test(st.label)) campsite(st, R); });
   for (const p of hl.pads) if (p.kind === 'jetty') jetty(p, R);
+  for (const b of hl.benches || []) bench(b, R);
   // a chai stall at the road head too
   for (const p of hl.pads) {
     if (p.kind === 'summit') summit(p, 'KEDARKANTHA');
@@ -743,10 +777,12 @@ export function updateTown(dt, t, player, camera) {
   const p = player.pos;
   for (const s of town.stalls) if (Math.hypot(s.x - p.x, s.z - p.z) < 3.2 && Math.abs(s.y - p.y) < 2) { town.prompt = 'Have Maggi and chai'; town.near = s; }
   for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6) { town.prompt = 'Ring the temple bell'; town.near = b; }
+  if (!player.sit && !player.mount) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2) { town.prompt = 'Sit and take in the view'; town.near = s; }
 }
 const FOOD = ['A plate of hot Maggi and a glass of kadak chai. Just right up here.', 'Maggi with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
 export function townInteract(player) {
   const n = town.near; if (!n) return false;
+  if (n.yaw != null) { town.onSit?.(n); return true; }
   if (n.label) { town.onToast?.(FOOD[Math.random() * FOOD.length | 0]); return true; }
   templeBell(0.5); return true;
 }

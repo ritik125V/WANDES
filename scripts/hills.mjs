@@ -288,6 +288,81 @@ export function buildHills(H, WL, RD, log) {
     log(`jetty at ${Math.round(sx)},${Math.round(sz)}, path ${pts.length * 2} m`);
   }
 
+  /* ---- benches where the view is best: along every trek, in the town, by the lake ----
+     The view from a spot is scored by looking out in 32 directions from eye height: how much
+     far ground can be seen over the near horizon, how far down it drops away, and whether the
+     lake or the snows are in it. A bench faces the best 45 degrees. */
+  const VIEW_DIRS = 32;
+  function viewOf(x, z) {
+    const eye = hAt(x, z) + 1.25, dir = new Float32Array(VIEW_DIRS);
+    for (let k = 0; k < VIEW_DIRS; k++) {
+      const a = k / VIEW_DIRS * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+      let maxAng = -1e9, v = 0, blocked = false;
+      for (let d = 6; d < 1700; d *= 1.13) {
+        const sx = x + dx * d, sz = z + dz * d; if (Math.abs(sx) > HALF - 4 || Math.abs(sz) > HALF - 4) break;
+        const h = hAt(sx, sz), ang = (h - eye) / d;
+        if (d < 50 && ang > 0.35) { blocked = true; break; }          // a bank right in front
+        if (ang > maxAng) {                                             // this ground can be seen
+          const lake = Math.hypot(sx - LAKE.x, sz - LAKE.z) < LAKE.r ? 2.2 : 1, snow = h > 205 ? 1.7 : 1;
+          v += Math.min(1, d / 250) * (1 + 3 * Math.max(0, -ang)) * lake * snow;
+          maxAng = ang;
+        }
+      }
+      dir[k] = blocked ? 0 : v;
+    }
+    let best = 0, bk = 0;
+    for (let k = 0; k < VIEW_DIRS; k++) { let w = 0; for (let j = -2; j <= 2; j++) w += dir[(k + j + VIEW_DIRS) % VIEW_DIRS] * (j ? 0.8 : 1); if (w > best) { best = w; bk = k; } }
+    return { score: best, yaw: bk / VIEW_DIRS * Math.PI * 2 };
+  }
+  const benches = [];
+  const benchSite = (x, z) => {
+    if (wet(x, z, 4) || Math.hypot(x, z) > 860) return false;
+    const sl = Math.max(Math.abs(hAt(x + 1.5, z) - hAt(x - 1.5, z)), Math.abs(hAt(x, z + 1.5) - hAt(x, z - 1.5))) / 3;
+    if (sl > 1.3) return false;
+    if ([...pads, ...plots].some(p => Math.hypot(p.x - x, p.z - z) < Math.hypot(p.hw, p.hd) + 4)) return false;
+    return true;
+  };
+  // candidates beside a line (both sides at `off` m), every `step` points
+  const along = (pts, off, step, nearRoad) => {
+    const out = [];
+    for (let i = 2; i < pts.length - 2; i += step) {
+      const a = pts[i - 2], b = pts[i + 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+      for (const sd of [-1, 1]) {
+        const x = pts[i][0] + nx * off * sd, z = pts[i][1] + nz * off * sd;
+        if (!benchSite(x, z) || (nearRoad && distRoad(x, z) < RHW + 1.5)) continue;
+        const v = viewOf(x, z);
+        // the bench looks away from the path, not back across it
+        const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); if ((fx * nx + fz * nz) * sd < -0.2) continue;
+        out.push({ x, z, ...v, i });
+      }
+    }
+    return out;
+  };
+  const pick = (cands, n, gap, minFrac, tag, extra = {}) => {
+    cands.sort((p, q) => q.score - p.score); const top = cands[0]?.score || 0; let got = 0;
+    for (const c of cands) {
+      if (got >= n || c.score < top * minFrac) break;
+      if (benches.some(b => Math.hypot(b.x - c.x, b.z - c.z) < gap)) continue;
+      benches.push({ kind: 'bench', where: tag, x: c.x, z: c.z, y: hAt(c.x, c.z), yaw: c.yaw, hw: 1.3, hd: 1.0, score: Math.round(c.score), ...extra }); got++;
+    }
+    return got;
+  };
+  const counts = [];
+  treks.forEach((t, ti) => { const c = along(t.pts, 3.8, 3, false), sc = c.map(q => q.score).sort((p, q) => q - p); log(`  ${t.name}: ${c.length} bench spots, view ${Math.round(sc[0])}/${Math.round(sc[sc.length >> 1])}`); counts.push(pick(c, Math.round(t.len / 100), 65, 0.2, 'trek', { trek: ti })); });
+  // in the town: on the downhill edge of the road; by the lake: along the jetty path and the shore
+  const townRoad = r1.filter(p => Math.hypot(p[0] - TOWN.x, p[1] - TOWN.z) < 190);
+  counts.push(pick(along(townRoad, RHW + 2.6, 6, true), 7, 45, 0.3, 'town'));
+  const shore = []; for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; let rr = LAKE.r; while (rr < LAKE.r + 60 && hAt(LAKE.x + Math.cos(a) * rr, LAKE.z + Math.sin(a) * rr) < 2.6) rr += 0.5; shore.push([LAKE.x + Math.cos(a) * (rr + 3), LAKE.z + Math.sin(a) * (rr + 3)]); }
+  counts.push(pick(along(shore, 0.01, 2, true).filter(c => Math.hypot(c.x - TOWN.x, c.z - TOWN.z) < 420), 4, 40, 0.3, 'lake'));
+  counts.push(pick(along(r2, RHW + 2.6, 8, true), 3, 120, 0.4, 'road'));
+  // level ground for each, and some get a tree beside them for shade
+  for (const b of benches) {
+    carvePad({ ...b, hw: 1.5, hd: 1.2 }, 1.2, 1.2, 6);
+    b.y = hAt(b.x, b.z);
+    if (R() < 0.45) { const s = R() < 0.5 ? -1 : 1, cs = Math.cos(b.yaw), sn = Math.sin(b.yaw); b.tree = [Math.round((b.x + cs * 2.1 * s - sn * 1.6) * 100) / 100, Math.round((b.z - sn * 2.1 * s - cs * 1.6) * 100) / 100]; }
+  }
+  log(`benches: ${benches.length} (treks ${counts.slice(0, treks.length).join('+')}, town ${counts[treks.length]}, lake ${counts[treks.length + 1]}, road ${counts[treks.length + 2]})`);
+
   // where the ground is built on (2 m grid): no forest or flower beds there
   const BUILT = new Float32Array(M * M);
   const stamp = (x, z, w) => { const i = Math.round((x + HALF) / MCELL), j = Math.round((z + HALF) / MCELL); if (i >= 0 && j >= 0 && i < M && j < M) BUILT[j * M + i] = Math.max(BUILT[j * M + i], w); };
@@ -295,12 +370,14 @@ export function buildHills(H, WL, RD, log) {
   rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4);
   for (const t of treks) rasterLine(t.pts, 1.2, 2);
   for (const t of paths) rasterLine(t, 1.0, 2);
+  // a clearing in front of each bench, so the trees do not block the view
+  for (const b of benches) for (let d = 0; d < 48; d += 1.5) for (let a = -0.6; a <= 0.6; a += 1.6 / Math.max(d, 2)) stamp(b.x + Math.sin(b.yaw + a) * d, b.z + Math.cos(b.yaw + a) * d, 1 - sm(30, 48, d) * 0.6);
   for (const p of [...pads, ...plots]) { const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw); for (let a = -p.hw - 3; a <= p.hw + 3; a += 1) for (let b = -p.hd - 3; b <= p.hd + 3; b += 1) stamp(p.x + a * cs + b * sn, p.z - a * sn + b * cs, 1); }
 
   const r = v => Math.round(v * 100) / 100, P = a => a.map(p => p.map(r));
   const pad = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]));
   return {
     roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }],
-    plots: plots.map(pad), pads: pads.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), BUILT,
+    plots: plots.map(pad), pads: pads.map(pad), benches: benches.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), BUILT,
   };
 }

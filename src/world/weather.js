@@ -87,9 +87,101 @@ export function localWeather(x, z, out = {}) {
   out.fog = clamp(g.fog + 0.7 * mtn * sm(0.55, 0.95, out.cloud), 0, 1);  // high ground sits inside the cloud
   out.wind = clamp(g.wind + 0.35 * hill, 0, 1.3);
   out.snow = sm(215, 255, h);                                        // fraction falling as snow
+  // a passing shower here?
+  let sh = 0, st = 0;
+  for (const c of showers) {
+    const d2 = ((x - c.x) ** 2 + (z - c.z) ** 2) / (c.r * c.r); if (d2 > 4) continue;
+    const v = c.lvl * Math.exp(-d2 * 1.6); sh = Math.max(sh, v); if (c.storm) st = Math.max(st, v);
+  }
+  if (sh > 0.01) {
+    out.cloud = Math.max(out.cloud, clamp(0.45 + 0.6 * sh, 0, 1)); out.rain = Math.max(out.rain, sm(0.1, 0.7, sh));
+    out.storm = Math.max(out.storm, sm(0.3, 0.8, st)); out.fog = Math.max(out.fog, 0.3 * sh); out.wind = Math.min(1.3, out.wind + 0.3 * sh);
+  }
   // a low mist always hangs about the old house in the woods
   for (const hs of land.houses) if (hs.kind === 'haunted') out.fog = Math.max(out.fog, 0.42 * sm(110, 30, Math.hypot(x - hs.x, z - hs.z)));
   return out;
+}
+
+/* ---- showers: rain (sometimes a thunderstorm) that forms in a random place, mostly over the
+   mountains, whatever the weather in the valley; it drifts with the wind and dies away after a
+   few minutes. From afar: a grey curtain of rain under a dark cloud. ---- */
+export const showers = [];
+const MAX_SHOWERS = 4;
+let showerT = 40, showerMats = [];
+const NOISE_GLSL = 'float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }';
+function showerMat(cap) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    uniforms: { uA: { value: 0 }, uT: { value: 0 }, uFlash: { value: 0 }, uCol: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogD: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; varying vec3 vN, vV, vW, vL; void main(){ vUv = uv; vL = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: NOISE_GLSL + `uniform float uA, uT, uFlash, uFogD; uniform vec3 uCol, uFogCol; varying vec2 vUv; varying vec3 vN, vV, vW, vL;
+      void main(){
+        float dist = length(vV), face = abs(dot(normalize(vN), vV / dist));
+        ${cap
+          ? 'float n = vn(vW.xz * 0.012 + uT * 0.02) * 0.6 + vn(vW.xz * 0.04 - uT * 0.03) * 0.4; float soft = 1.0 - smoothstep(0.15, 0.95, length(vL.xz)); float a = uA * soft * soft * (0.75 + 0.25 * n) * 0.6; vec3 col = uCol * (0.62 + 0.18 * n);'
+          : 'float n = vn(vec2(vUv.x * 46.0, vUv.y * 5.0 + uT * 1.3)) * 0.6 + vn(vec2(vUv.x * 140.0, vUv.y * 16.0 + uT * 3.0)) * 0.4; float vert = smoothstep(0.0, 0.1, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y)); float a = uA * pow(face, 0.7) * vert * (0.35 + 0.65 * n) * 0.85; vec3 col = uCol * 0.6;'}
+        col *= 1.0 + uFlash * 4.0;
+        float fogF = 1.0 - exp(-pow(uFogD * dist, 2.0));
+        col = mix(col, uFogCol, fogF * 0.8); a *= 1.0 - fogF * 0.55;
+        gl_FragColor = vec4(col, a);
+      }`,
+  });
+}
+function makeShowerMeshes(scene) {
+  for (let i = 0; i < MAX_SHOWERS; i++) {
+    const cg = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); cg.translate(0, 0.5, 0);
+    const curtain = new THREE.Mesh(cg, showerMat(false)), cap = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 12), showerMat(true));
+    for (const m of [curtain, cap]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 3; m.name = 'weather'; scene.add(m); }
+    showerMats.push({ curtain, cap, used: false });
+  }
+}
+// start a shower at (x, z); random size, strength and life
+export function spawnShower(x, z, o = {}) {
+  const slot = showerMats.find(s => !s.used); if (!slot) return null;
+  slot.used = true;
+  const peak = o.peak ?? 0.55 + Math.random() * 0.45;
+  const c = { x, z, r: o.r ?? 110 + Math.random() * 130, peak, storm: o.storm ?? (peak > 0.78 && Math.random() < 0.55), age: o.age ?? 0, life: o.life ?? 240 + Math.random() * 360, lvl: 0, strikeT: 4 + Math.random() * 10, flash: 0, slot };
+  showers.push(c); return c;
+}
+function showerSpot(px, pz) {
+  let best = null, bs = -1;
+  for (let k = 0; k < 28; k++) {
+    const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 830, x = Math.cos(a) * r, z = Math.sin(a) * r, d = Math.hypot(x - px, z - pz);
+    if (d < 200) continue;
+    const sc = (0.3 + sm(20, 260, hAt(x, z))) * Math.random() * (d < 750 ? 1.3 : 1);   // mostly the mountains, sometimes anywhere
+    if (sc > bs) { bs = sc; best = [x, z]; }
+  }
+  return best;
+}
+function updateShowers(dt, t, camera, wdx, wdz) {
+  const w = weather;
+  if (w.mode === 'natural') {
+    showerT -= dt;
+    if (showerT <= 0) {
+      const sp = showerSpot(camera.position.x, camera.position.z); if (sp && showers.length < MAX_SHOWERS) spawnShower(sp[0], sp[1]);
+      showerT = (80 + 200 * (1 - w.g.cloud) + 150 * w.g.rain) * FREQ[w.freq] * (0.6 + 0.8 * Math.random());
+    }
+  }
+  const fogCol = rain.parent.fog.color, fogD = rain.parent.fog.density, now = performance.now() / 1000;
+  for (let i = showers.length - 1; i >= 0; i--) {
+    const c = showers[i];
+    c.age += dt; c.x += wdx * dt; c.z += wdz * dt;
+    const f = c.age / c.life; c.lvl = c.peak * sm(0, 0.18, f) * (1 - sm(0.7, 1, f)) * (w.mode === 'natural' ? 1 : 0);
+    if (f >= 1 || Math.hypot(c.x, c.z) > 1100) { c.slot.used = false; c.slot.curtain.visible = c.slot.cap.visible = false; showers.splice(i, 1); continue; }
+    // lightning in the thunder showers: a flash inside the cloud, thunder after it by distance
+    const dist = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
+    if (c.storm && c.lvl > 0.45) { c.strikeT -= dt; if (c.strikeT <= 0) { c.strikeT = 4 + Math.random() * 12; c.flash = 1; if (dist > c.r * 0.8) w.onThunder?.(dist / 343, 0.7 * c.lvl * clamp(900 / dist, 0.25, 1.2)); } }
+    c.flash = Math.max(0, c.flash - dt * 5);
+    const g = hAt(c.x, c.z), top = Math.max(g + 320, 560), base = Math.min(g, top - 200) - 40;
+    const { curtain, cap } = c.slot, near = sm(c.r * 0.45, c.r * 1.3, dist);   // inside it, the drops take over
+    curtain.position.set(c.x, base, c.z); curtain.scale.set(c.r * 0.6, top - base, c.r * 0.6);
+    cap.position.set(c.x, top, c.z); cap.scale.set(c.r * 1.25, c.r * 0.32, c.r * 1.25);
+    for (const [m, a] of [[curtain, c.lvl * near], [cap, sm(0.05, 0.6, c.lvl) * (0.4 + 0.6 * near)]]) {
+      const u = m.material.uniforms; u.uA.value = a; u.uT.value = t; u.uFlash.value = c.flash * (0.7 + 0.3 * Math.sin(now * 40));
+      u.uCol.value.copy(fogCol).multiplyScalar(0.55); u.uFogCol.value.copy(fogCol); u.uFogD.value = fogD * 0.6;
+      m.visible = a > 0.01;
+    }
+  }
 }
 
 let rain, bolt, cloudMat, skyU, hemiBase = 0, fogBase = 0.00062, strikeT = 8, flashes = [], terrainLevel = 0;
@@ -185,6 +277,11 @@ export function buildWeather(scene, quality) {
   weather.fromG = { ...weather.g }; weather.blend = 1; weather.stay = minutes(weather.to);
 }
 
+// (called at the end of buildWeather) the hills already have a shower or two going
+function initShowers(scene) {
+  makeShowerMeshes(scene);
+  for (let k = 0; k < 2; k++) { const sp = showerSpot(0, 0); if (sp) spawnShower(sp[0], sp[1], { age: 40 + Math.random() * 80 }); }
+}
 export function setRainDetail(level) { if (rain) { terrainLevel = level; rain.geometry.instanceCount = DROPS[level]; } }
 
 // a cloud-to-ground strike somewhere in the hills, usually in front of the camera
@@ -232,6 +329,8 @@ export function updateWeather(dt, t, camera, player) {
   w.windDir = 0.6 + nz(t * 0.003, 7.7) * 1.4;
   const wsp = 4 + 10 * w.g.wind;
   w.drift.x -= Math.cos(w.windDir) * wsp * dt; w.drift.y -= Math.sin(w.windDir) * wsp * dt;
+  if (!showerMats.length) initShowers(rain.parent);
+  updateShowers(dt, t, camera, Math.cos(w.windDir) * wsp * 0.8, Math.sin(w.windDir) * wsp * 0.8);
 
   // local weather at the player, eased so walking into a shower takes some seconds
   localWeather(player.pos.x, player.pos.z, tmp);

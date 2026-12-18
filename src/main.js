@@ -7,15 +7,15 @@ import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js
 import { buildTown, updateTown, town, townInteract, trekInfo } from './world/town.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
-import { buildFlora, updateFlora, windU } from './world/flora.js';
+import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
 import { buildWater, updateWater } from './world/water.js';
 import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
-import { buildPost, updatePost, post } from './post.js';
-import { player, cam, loadCharacter, updatePlayer, updateCamera, teleport, look } from './player/player.js';
+import { buildPost, buildViewPost, updatePost, post } from './post.js';
+import { player, cam, loadCharacter, updatePlayer, updateCamera, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
-import { buildWeather, updateWeather, weather, weatherLabel, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS } from './world/weather.js';
+import { buildWeather, updateWeather, weather, weatherLabel, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses } from './world/animals.js';
 import { bindMenu, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
@@ -91,7 +91,7 @@ async function boot() {
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
-    buildTown(scene); town.onToast = toast;
+    buildTown(scene); town.onToast = toast; town.onSit = onSit;
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
@@ -116,7 +116,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { input, nav, setTarget, town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { input, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -157,7 +157,7 @@ function frame() {
   if (timeFlow && started) { setTime(sky.tod + dt / 30); showTime(); }
   // indoors the camera comes in close and level, so the room is seen and not just the floor
   if (houses.inside > 0.5) { cam.dist = Math.min(cam.dist, 3.4); cam.pitch = Math.min(cam.pitch, 0.22); }
-  if (started) { updatePlayer(dt, t); updateCamera(dt, camera, t); houseCamera(camera, cam.tgt); }
+  if (started) { updatePlayer(dt, t); if (view.on !== !!player.sit) setViewMode(!!player.sit); updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -183,7 +183,7 @@ function frame() {
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); mark('animals');
-  const pr = player.mount ? animals.prompt : houses.prompt || town.prompt || animals.prompt;
+  const pr = player.sit ? 'Stand up' : player.mount ? animals.prompt : houses.prompt || town.prompt || animals.prompt;
   if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
   csm.update(); scheduleShadows();
   updatePost(camera, sky.sunDir, sky.day);
@@ -206,9 +206,9 @@ function frame() {
   }
   hudTick(dt);
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind });
-  mark('misc'); gpuT.begin(); composer.render(dt); gpuT.end(); mark('render');
+  mark('misc'); gpuT.begin(); (view.on && viewComposer ? viewComposer : composer).render(dt); gpuT.end(); mark('render');
   frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
-  if (started) adaptResolution(rdt);
+  if (started) view.on ? viewResolution(rdt) : adaptResolution(rdt);
   if ($('stats').classList.contains('on') || TEST) {
     const fps = frameTimes.length / frameTimes.reduce((a, b) => a + b, 0), ri = renderer.info.render;
     window.__scale = renderScale;
@@ -234,7 +234,48 @@ function adaptResolution(rdt) {
   if (avg > 1 / 50) { next = Math.max(Q.minPr, renderScale * (avg > 1 / 30 ? 0.8 : 0.9)); drGood = 0; }
   else if (avg < 1 / 68) { if (++drGood >= 3) { next = Math.min(Q.pr, renderScale * 1.08); drGood = 0; } }
   else drGood = 0;
-  if (Math.abs(next - renderScale) > 0.01) { renderScale = next; renderer.setPixelRatio(renderScale); composer.setSize(innerWidth, innerHeight); }
+  if (Math.abs(next - renderScale) > 0.01) setRenderScale(next);
+}
+
+/* the bench view: sitting still, the game renders at its best. Supersampled resolution (held
+   near 30 fps, which is plenty for a still view), the full set of effects, sharper and longer
+   shadows, detailed trees further out. All of it goes back when the wanderer stands up. */
+const view = { on: false, saved: null, max: 1.5, min: 1, t: 0, acc: 0, n: 0 };
+let viewComposer = null;
+function setShadowSize(n) { csm.shadowMapSize = n; for (const l of csm.lights) { l.shadow.mapSize.set(n, n); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } }
+function setViewMode(on) {
+  if (on === view.on) return; view.on = on;
+  document.body.classList.toggle('viewing', on);
+  const dpr = Math.max(1, devicePixelRatio || 1);
+  if (on) {
+    view.saved = { scale: renderScale, far: csm.maxFar, size: csm.lights[0]?.shadow.mapSize.x || 1024 };
+    viewComposer = buildViewPost(renderer, scene, camera);
+    view.max = Math.min(2, dpr * 1.5); view.min = Math.max(Q.pr, Math.min(dpr, view.max)); view.t = view.acc = view.n = 0;
+    setRenderScale(Math.max(renderScale, Math.min(view.max, dpr * 1.25)));
+    if (Q.shadowsOn) { setShadowSize(Math.min(4096, view.saved.size * 2)); csm.maxFar = Math.max(csm.maxFar * 1.5, 420); csm.updateFrustums(); }
+    treeBoost(true);
+  } else {
+    setRenderScale(view.saved.scale);
+    if (Q.shadowsOn) { setShadowSize(view.saved.size); csm.maxFar = view.saved.far; csm.updateFrustums(); }
+    treeBoost(false);
+  }
+  shadowsAll = 3; updateFlora(0, camera.position, true, camera);
+}
+function viewResolution(rdt) {
+  if (params.has('fixedres')) return;
+  view.acc += rdt; view.n++; view.t += rdt; if (view.t < 1) return;
+  const avg = view.acc / view.n; view.t = view.acc = view.n = 0;
+  if (avg > 1 / 24 && renderScale > view.min * 0.75) setRenderScale(Math.max(view.min * 0.75, renderScale * 0.88));
+  else if (avg < 1 / 40 && renderScale < view.max) setRenderScale(Math.min(view.max, renderScale * 1.06));
+}
+// sitting down: a short fade to black hides the switch (the first time, its shaders compile)
+function onSit(seat) {
+  const f = $('fade'); f.classList.add('on');
+  setTimeout(() => {
+    sitDown(seat); setViewMode(true);
+    toast('You sit and take in the view. V: first or third person \u00b7 E or move to stand up');
+    setTimeout(() => f.classList.remove('on'), 380);
+  }, 280);
 }
 
 /* input + toolbar */
@@ -247,7 +288,8 @@ bindInput({
     if (code === 'KeyN') toggleSound();
     if (code === 'KeyF') toggleFull();
     if (code === 'KeyU') toggleMusic();
-    if (code === 'KeyE') { if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
+    if (code === 'KeyV') toast(toggleView() ? 'First person' : 'Third person');
+    if (code === 'KeyE') { if (player.sit) { standUp(); return; } if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
     if (code === 'KeyC') callHorses(player);
     if (code === 'KeyP') { $('stats').classList.toggle('on'); gfx.refresh(); }
     if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
@@ -260,7 +302,7 @@ bindInput({
 function toggleSound() { A.sound = !A.sound; applyAudio(); toast(A.sound ? 'Sound on' : 'Sound off'); saveAudio(); renderSound?.(); }
 function toggleMusic() { A.music = !A.music; applyAudio(); toast(A.music ? 'Music on' : 'Music off'); saveAudio(); renderSound?.(); }
 function toggleFull() { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is not available here')); } catch (e) { toast('Fullscreen is not available here'); } }
-const setRenderScale = v => { renderScale = v; renderer.setPixelRatio(v); composer?.setSize(innerWidth, innerHeight); };
+function setRenderScale(v) { renderScale = v; renderer.setPixelRatio(v); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); }
 const gfx = buildSettingsPanel({
   current: GFX,
   getFps: () => $('stats').classList.contains('on'),
@@ -318,7 +360,10 @@ $('mControls').innerHTML = `<dl>
   <dt>Mouse</dt><dd>Click the view to look around with the mouse; drag also works. Wheel to zoom.</dd>
   <dt><kbd>E</kbd></dt><dd>Open or close a door; calm a wild horse, get on or off a horse; pet a dog (it follows you)</dd>
   <dt><kbd>C</kbd></dt><dd>Whistle for your horse</dd>
-  <dt><kbd>M</kbd></dt><dd>The full map (click it to travel)</dd>
+  <dt><kbd>M</kbd></dt><dd>The full map: click a place to set a marker, follow the purple route</dd>
+  <dt><kbd>J</kbd></dt><dd>Travel straight to the marker</dd>
+  <dt><kbd>V</kbd></dt><dd>First person or third person view</dd>
+  <dt><kbd>E</kbd> at a bench</dt><dd>Sit and take in the view (the game draws at its best while you sit)</dd>
   <dt><kbd>1</kbd> – <kbd>8</kbd></dt><dd>Travel to a place</dd>
   <dt><kbd>T</kbd></dt><dd>One hour later</dd>
   <dt><kbd>Esc</kbd></dt><dd>Open or close this menu</dd>
@@ -343,7 +388,7 @@ bindMenu({
 // releasing the mouse (the browser's own Esc) opens the menu, like a pause screen
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && document.hasFocus()) openMenu(); });
 $('credits').innerHTML = CREDITS;
-$('prompt').onclick = () => { if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
+$('prompt').onclick = () => { if (player.sit) { standUp(); return; } if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
 $('go').addEventListener('click', start);
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
 boot();

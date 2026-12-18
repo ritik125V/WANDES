@@ -10,9 +10,9 @@ import { footstep } from '../audio/ambience.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 
-export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null };
-export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0 };
-let model, mixer, acts = {}, faceOffset = Math.PI, legs = null;
+export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null };
+export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
+let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94;
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
@@ -36,6 +36,7 @@ export async function loadCharacter(scene, onProgress) {
   const bone = n => { let b = null; model.traverse(o => { if (o.isBone && o.name.replace(/^mixamorig:?/, '') === n) b = o; }); return b; };
   legs = { L: [bone('LeftUpLeg'), bone('LeftLeg')], R: [bone('RightUpLeg'), bone('RightLeg')] };
   if (!legs.L[0] || !legs.R[0]) legs = null;
+  if (legs) { model.updateMatrixWorld(true); const v = new THREE.Vector3(); legs.L[0].getWorldPosition(v); if (v.y > 0.5 && v.y < 1.3) hipH = v.y; }
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
 }
 
@@ -43,6 +44,7 @@ const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Ve
 export function updatePlayer(dt, clockT) {
   const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
   if (player.mount) { ride(dt, f, s, run); return; }
+  if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   let target = mag * (run ? 6.4 : 2.0);
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
@@ -107,9 +109,47 @@ function ride(dt, f, s, run) {
   }
 }
 
+/* ---- sitting on a bench: thighs forward, knees bent, facing the view ---- */
+const SIT = { thigh: -1.5, spread: 0.1, knee: 1.5 };
+let sitFpv = false;
+export function sitDown(seat) {
+  player.sit = seat; player.speed = 0; player.vy = 0;
+  player.pos.set(seat.x, seat.y - 0.5, seat.z); player.yaw = seat.yaw;
+  cam.yaw = seat.yaw + Math.PI; cam.pitch = 0.04; sitFpv = cam.fpv; cam.fpv = true;
+}
+export function standUp() {
+  const s = player.sit; if (!s) return;
+  player.sit = null; cam.fpv = sitFpv;
+  player.pos.set(s.x + Math.sin(s.yaw) * 0.8, s.y - 0.5, s.z + Math.cos(s.yaw) * 0.8);
+}
+function seated(dt) {
+  if (!model) return;
+  const s = player.sit;
+  model.position.set(s.x - Math.sin(s.yaw) * 0.08, s.y + 0.06 - hipH, s.z - Math.cos(s.yaw) * 0.08);
+  model.rotation.set(0, s.yaw + faceOffset, 0);
+  if (mixer) {
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
+    mixer.update(dt * 0.6);
+    if (legs) for (const [side, sg] of [['L', 1], ['R', -1]]) { const [up, low] = legs[side]; up.rotateX(SIT.thigh); up.rotateZ(sg * SIT.spread); low?.rotateX(SIT.knee); }
+  }
+}
+
+const _dir = new THREE.Vector3();
 export function updateCamera(dt, camera, clockT) {
+  if (model) model.visible = !cam.fpv;
+  if (cam.fpv) {
+    // first person: from the eyes, looking where the mouse points
+    tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;
+    if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
+    cam.tgt.lerp(tmp, 1 - Math.exp(-(player.sit ? 30 : 20) * dt));
+    const cp = Math.cos(cam.pitch);
+    _dir.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp);
+    camera.position.copy(cam.tgt);
+    camera.lookAt(_dir.add(cam.tgt));
+    return;
+  }
   if (player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-0.8 * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : 1.55;
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.sit ? 1.1 : 1.55;
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
   const cp = Math.cos(cam.pitch), dist = cam.dist + (player.mount ? 1.8 : 0);
   camera.position.set(cam.tgt.x + Math.sin(cam.yaw) * cp * dist, cam.tgt.y + Math.sin(cam.pitch) * dist, cam.tgt.z + Math.cos(cam.yaw) * cp * dist);
@@ -125,4 +165,5 @@ export function teleport(x, z, lx, lz) {
   cam.tgt.copy(player.pos).y += 1.55;
   if (model) model.position.copy(player.pos);
 }
-export const look = (dx, dy, k, t) => { cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, -0.5, 1.25); cam.lastInput = t; };
+export const look = (dx, dy, k, t) => { if (player.sit) k *= 0.7; cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, cam.fpv ? -1.3 : -0.5, cam.fpv ? 1.35 : 1.25); cam.lastInput = t; };
+export function toggleView() { cam.fpv = !cam.fpv; if (!cam.fpv) cam.pitch = clamp(cam.pitch, -0.5, 1.25); return cam.fpv; }

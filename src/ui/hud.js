@@ -7,6 +7,7 @@ import { land, gardenAt } from '../world/landscape.js';
 import { PEAK, MASSIF } from '../world/layout.js';
 import { hillPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
+import { showers } from '../world/weather.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -166,6 +167,19 @@ function pin(g, x, y, k) {
   g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-7 * k, -9 * k, -7 * k, -18 * k, 0, -18 * k); g.bezierCurveTo(7 * k, -18 * k, 7 * k, -9 * k, 0, 0); g.fill(); g.stroke();
   g.fillStyle = '#3a2400'; g.beginPath(); g.arc(0, -12 * k, 2.6 * k, 0, 7); g.fill(); g.restore();
 }
+// passing showers: a grey-blue patch with falling rain, a bolt in the thunder ones
+function showerIcons(g, proj, k, scale) {
+  for (const c of showers) {
+    if (c.lvl < 0.05) continue;
+    const [x, y] = proj(c.x, c.z), r = c.r * scale;
+    const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(70,90,120,${0.55 * c.lvl})`); rg.addColorStop(1, 'rgba(70,90,120,0)');
+    g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    g.strokeStyle = `rgba(200,225,255,${0.4 + 0.5 * c.lvl})`; g.lineWidth = 1.6 * k; g.lineCap = 'round';
+    g.fillStyle = 'rgba(230,236,245,.95)'; g.beginPath(); g.arc(x - 3 * k, y - 4 * k, 4 * k, 0, 7); g.arc(x + 3 * k, y - 5 * k, 5 * k, 0, 7); g.arc(x + 7 * k, y - 3 * k, 3.5 * k, 0, 7); g.fill();
+    g.beginPath(); for (let i = 0; i < 3; i++) { g.moveTo(x - 3 * k + i * 4 * k, y + 1 * k); g.lineTo(x - 5 * k + i * 4 * k, y + 6 * k); } g.stroke();
+    if (c.storm) { g.fillStyle = '#ffd43a'; g.beginPath(); g.moveTo(x + 9 * k, y - 2 * k); g.lineTo(x + 5 * k, y + 5 * k); g.lineTo(x + 8 * k, y + 5 * k); g.lineTo(x + 6 * k, y + 10 * k); g.lineTo(x + 12 * k, y + 2 * k); g.lineTo(x + 9 * k, y + 2 * k); g.closePath(); g.fill(); }
+  }
+}
 const routeLine = (g, proj, k) => {
   const r = nav.route; if (!r || r.length < 2) return;
   g.lineJoin = 'round'; g.lineCap = 'round';
@@ -227,6 +241,7 @@ export function drawMap(p, yaw, camYaw = 0) {
   const sc = k / (BS / (2 * MR)); g.scale(sc, sc); g.translate(-toMap(p.x, BS), -toMap(p.z, BS));
   g.imageSmoothingEnabled = true; g.drawImage(base, 0, 0);
   g.restore();
+  showerIcons(g, proj, 1.4, k);
   routeLine(g, proj, 1);
   const now = performance.now() / 1000;
   for (const pl of places) {
@@ -253,6 +268,7 @@ export const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max
 function drawBig(p, yaw) {
   const c = $('bmap'), S = c.width, k = S / 900, g = bctx, proj = (x, z) => [toMap(x, S), toMap(z, S)];
   g.drawImage(base, 0, 0, S, S);
+  showerIcons(g, proj, 1.3 * k, S / (2 * MR));
   routeLine(g, proj, k);
   g.font = `600 ${Math.round(14 * k)}px Manrope, sans-serif`; g.textAlign = 'center';
   const label = (t, x, y) => { g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(t, x, y); g.fillStyle = '#f6f3ee'; g.fillText(t, x, y); };

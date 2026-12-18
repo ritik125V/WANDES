@@ -42,6 +42,9 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 #wp i{width:10px;height:10px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ffc63a;box-shadow:0 0 8px #ffc63a}
 #bigmap .travelto{padding:10px 16px;border-radius:12px;border:1px solid var(--line);color:inherit;font:inherit;font-weight:600;cursor:pointer}
 #bigmap .travelto:hover{background:rgba(255,255,255,.12)}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity .28s ease}#fade.on{opacity:1}
+body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-events:none}
+#mapbox,#help,#wp{transition:opacity .6s}
 #maptip{font-size:12px;color:var(--soft);text-align:center;padding-top:4px}
 #help{position:absolute;left:clamp(12px,2vw,24px);bottom:clamp(12px,2vw,24px);padding:12px 16px;font-size:13px;color:var(--soft);line-height:2;transition:opacity 1s}
 #help.hide{opacity:0}
@@ -145,11 +148,12 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 <div id="hud">
   <div id="place"><b>Valley of Flowers</b><span>Elevation 1,345 m</span></div>
   <div id="wp" class="glass" hidden><i></i><span></span></div>
+  <div id="fade"></div>
   <button id="bMenu" class="glass" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   <div id="help" class="glass">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> door / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> door / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="toast" class="glass"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd> <span></span></button>
