@@ -215,7 +215,8 @@ export function buildTrails(places) {
   const rm = new Uint8Array(M * M), am = new Uint8Array(M * M), hl = land.hills;
   if (hl) {
     for (const r of hl.roads) paint(rm, r.pts, r.w / 2 - 0.3);
-    for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.75); }
+    for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 1.2); }
+    for (const t of hl.paths || []) { const tp = t.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.9); }
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
     for (let k = 0; k < M * M; k++) { if (rm[k] > 0 || am[k] > 0) land.garden[k] = Math.round(land.garden[k] * (1 - Math.max(rm[k], am[k]) / 255)); }
   }

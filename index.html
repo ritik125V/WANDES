@@ -37,7 +37,11 @@ kbd{display:inline-block;min-width:24px;padding:1px 7px;margin-right:4px;border:
 #place span{font-size:14px;color:var(--soft)}
 input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 #mapbox{position:absolute;right:clamp(12px,2vw,24px);bottom:clamp(12px,2vw,24px);padding:6px;pointer-events:auto}
-#map{display:block;width:clamp(120px,17vw,180px);height:auto;aspect-ratio:1;border-radius:9px;cursor:pointer}
+#map{display:block;width:clamp(140px,19vw,210px);height:auto;aspect-ratio:1;border-radius:9px;cursor:pointer}
+#wp{position:absolute;left:50%;top:clamp(14px,2.4vw,26px);transform:translateX(-50%);padding:7px 14px 7px 11px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;color:#ffe6a0;pointer-events:none}
+#wp i{width:10px;height:10px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ffc63a;box-shadow:0 0 8px #ffc63a}
+#bigmap .travelto{padding:10px 16px;border-radius:12px;border:1px solid var(--line);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+#bigmap .travelto:hover{background:rgba(255,255,255,.12)}
 #maptip{font-size:12px;color:var(--soft);text-align:center;padding-top:4px}
 #help{position:absolute;left:clamp(12px,2vw,24px);bottom:clamp(12px,2vw,24px);padding:12px 16px;font-size:13px;color:var(--soft);line-height:2;transition:opacity 1s}
 #help.hide{opacity:0}
@@ -140,11 +144,12 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 
 <div id="hud">
   <div id="place"><b>Valley of Flowers</b><span>Elevation 1,345 m</span></div>
+  <div id="wp" class="glass" hidden><i></i><span></span></div>
   <button id="bMenu" class="glass" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click to travel"></canvas><div id="maptip">click map to travel</div></div>
+  <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   <div id="help" class="glass">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>8</kbd> travel &nbsp; <kbd>E</kbd> door / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> door / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="toast" class="glass"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd> <span></span></button>
@@ -170,7 +175,7 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
     <button class="resume">Resume</button>
   </div>
   <div class="mmain">
-    <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. The map in the corner also takes you anywhere you click.</p><div id="travel"></div></section>
+    <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
     <section role="tabpanel" data-pane="sound"><h3>Sound</h3><div class="rows" id="mSound"></div></section>
     <section role="tabpanel" data-pane="graphics"><h3>Graphics</h3><div id="gfx"></div></section>
@@ -180,7 +185,7 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
   </div>
 </div>
 <div id="bigmap" role="dialog" aria-modal="true" aria-label="Map">
-  <canvas id="bmap" aria-label="Map of the valley. Click a place to travel there."></canvas>
+  <canvas id="bmap" aria-label="Map of the valley. Click a place to set a marker."></canvas>
   <p>Click anywhere to travel there <span>·</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close</p>
   <button class="x" aria-label="Close the map"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>

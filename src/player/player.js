@@ -7,7 +7,7 @@ import { treeColliders } from '../world/flora.js';
 import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
 import { footstep } from '../audio/ambience.js';
-import { townCollide } from '../world/town.js';
+import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null };
@@ -61,7 +61,9 @@ export function updatePlayer(dt, clockT) {
   treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
   // floors and porches of houses count as ground (null when not over one)
   const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
-  const g = hf != null ? Math.max(hf, terrainG) : terrainG, w = waterAt(player.pos.x, player.pos.z);
+  const jf = townFloor(player.pos.x, player.pos.z, player.pos.y);   // (the boating jetty's deck)
+  let g = hf != null ? Math.max(hf, terrainG) : terrainG; if (jf != null) g = Math.max(g, jf);
+  const w = waterAt(player.pos.x, player.pos.z);
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
   if (input.consumeJump() && player.ground && !player.swimming) { player.vy = 6.8; player.ground = false; }

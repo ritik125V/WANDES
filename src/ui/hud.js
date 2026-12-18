@@ -6,6 +6,7 @@ import { treesNear } from '../world/flora.js';
 import { land, gardenAt } from '../world/landscape.js';
 import { PEAK, MASSIF } from '../world/layout.js';
 import { hillPlaces } from '../world/town.js';
+import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -29,10 +30,10 @@ export function buildPlaces() {
   const g = land.gardens;
   places = [
     g[0] ? gardenSpot(g[0], '#e48cc2') : { name: 'Valley of Flowers', col: '#e48cc2', x: -20, z: 60, look: [-260, -340] },
-    { name: 'Silver River', col: '#7fc6d8', x: r.x[ri] - tz / tl * 13, z: r.z[ri] + tx / tl * 13, look: [r.x[ri], r.z[ri]] },
-    { name: 'Mirror Lake', col: '#4f9fc9', x: LAKE.x - LAKE.r - 6, z: LAKE.z - 28, look: [LAKE.x, LAKE.z] },
-    { name: 'Whispering Pines', col: '#4d7a3a', x: fx, z: fz, look: [VAL.x, VAL.z] },
-    { name: 'The Summit', col: '#f4f7fb', x: s.x, z: s.z, look: [LAKE.x, LAKE.z] },
+    { name: 'Kosi River', col: '#7fc6d8', x: r.x[ri] - tz / tl * 13, z: r.z[ri] + tx / tl * 13, look: [r.x[ri], r.z[ri]] },
+    { name: 'Naini Lake', col: '#4f9fc9', x: LAKE.x - LAKE.r - 6, z: LAKE.z - 28, look: [LAKE.x, LAKE.z] },
+    { name: 'Deodar Forest', col: '#4d7a3a', x: fx, z: fz, look: [VAL.x, VAL.z] },
+    { name: 'Naina Peak', col: '#f4f7fb', x: s.x, z: s.z, look: [LAKE.x, LAKE.z] },
     // the two largest small gardens get travel spots too (keys 6 and 7)
     ...g.slice(1).sort((a, b) => b.r - a.r).slice(0, 2).map((o, i) => gardenSpot(o, ['#f0b44c', '#b9a0f0'][i])),
   ];
@@ -50,17 +51,17 @@ export function bindTravel(travel) {
 
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
-  let name = 'Green Meadows';
+  let name = 'Bugyal Meadows';
   const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
   const inTown = n => hl && hl.plots.some(q => q.town === n && Math.hypot(q.x - p.x, q.z - p.z) < 30);
-  if (dS < 45) name = 'The Summit';
-  else if (near('summit', 40)) name = 'Bhairav Dhar Summit'; else if (near('viewpoint', 35)) name = 'Kafal Top';
-  else if (near('chowk', 30)) name = 'Lake View Point, Kafalgarh'; else if (inTown('Kafalgarh')) name = 'Kafalgarh';
-  else if (inTown('Bhairav Gaon') || near('trailhead', 30)) name = 'Bhairav Gaon'; else if (near('stall', 14)) name = 'Maggi Point';
+  if (dS < 45) name = 'Naina Peak';
+  else if (near('summit', 40)) name = 'Kedarkantha Summit'; else if (near('viewpoint', 35)) name = 'Snow View Point';
+  else if (near('chowk', 30)) name = 'The Mall, Nainital'; else if (inTown('Nainital')) name = 'Nainital';
+  else if (inTown('Sankri') || near('trailhead', 30)) name = 'Sankri'; else if (near('jetty', 18)) name = 'Boat House, Naini Lake'; else if (near('stall', 18)) name = hl.pads.find(q => q.kind === 'stall' && Math.hypot(q.x - p.x, q.z - p.z) < 18).name || 'Maggi Point';
   else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = 'The Hill Road';
-  else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = 'Bhairav Dhar';
-  else if (p.y > 150) name = 'Alpine Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Mirror Lake';
-  else if (mask(p.x, p.z, 6) < 16) name = 'Silver River'; else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = 'Whispering Pines'; else if (p.y > 80) name = 'High Pastures';
+  else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = 'Kedarkantha';
+  else if (p.y > 150) name = 'Himalayan Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Naini Lake';
+  else if (mask(p.x, p.z, 6) < 16) name = 'Kosi River'; else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = 'Deodar Forest'; else if (p.y > 80) name = 'Dayara Bugyal';
   return { name, trees: clamp(trees / 25, 0, 1), flowers: gardenAt(p.x, p.z) };
 }
 const nearestGarden = p => land.gardens.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
@@ -75,15 +76,17 @@ export function showZone(name, elev, wx, trek) {
 export function resetZone() { lastZone = ''; }
 export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.55; } }
 
-/* maps: one shaded-relief picture of the land, drawn once, shown small in the corner and
-   full screen (M). Click the small map to open the big one; click the big one to travel. */
-const MR = 800, BS = 900;
+/* maps: one shaded-relief picture of the land, drawn once. The corner map is a close view that
+   follows the wanderer and turns with the camera (as in most open-world games); M opens the
+   whole map, where a click sets a marker to walk to (a route is planned along the roads and
+   paths) and F travels straight there. */
+const MR = 800, BS = 1280, MINI_R = 120;   // map half-size, base picture size, corner-map reach (m)
 let base, mctx, bctx, bigOpen = false, onTravelTo = null;
 export const isBigMapOpen = () => bigOpen;
 const toMap = (v, size) => (v / MR + 1) / 2 * size;
 function paintBase() {
   base = document.createElement('canvas'); base.width = base.height = BS;
-  const g = base.getContext('2d'), img = g.createImageData(BS, BS);
+  const g = base.getContext('2d'), img = g.createImageData(BS, BS), px = BS / 900;
   for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) {
     const wx = (x / BS * 2 - 1) * MR, wz = (y / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
     const sl = mask(wx, wz, 7) / 100, snow = mask(wx, wz, 3) / 255, forest = mask(wx, wz, 5) / 255, fl = gardenAt(wx, wz) * 1.6;
@@ -101,17 +104,17 @@ function paintBase() {
   g.strokeStyle = 'rgba(232,206,160,.85)'; g.lineJoin = 'round';
   const hl = land.hills, trekPts = new Set(hl ? hl.treks.map(t => t.pts.length) : []);
   const line = pts => { g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](toMap(x, BS), toMap(z, BS))); g.stroke(); };
-  for (const t of land.trails) { if (t.narrow && trekPts.has(t.length)) continue; g.lineWidth = t.narrow ? 1.4 : 2.6; line(t); }
+  for (const t of land.trails) { if (t.narrow && trekPts.has(t.length)) continue; g.lineWidth = (t.narrow ? 1.4 : 2.6) * px; line(t); }
   if (!hl) return;
   // roads: a dark casing and a pale top, like a road map
   g.lineCap = 'round';
-  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.9)'; g.lineWidth = 5; line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = 2.6; line(r.pts); }
+  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.9)'; g.lineWidth = 5 * px; line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = 2.6 * px; line(r.pts); }
   // the houses of the town and the village
   g.fillStyle = 'rgba(150,70,50,.95)';
   for (const p of hl.plots) { g.save(); g.translate(toMap(p.x, BS), toMap(p.z, BS)); g.rotate(-p.yaw); g.fillRect(-p.hw * BS / MR / 2, -p.hd * BS / MR / 2, p.hw * BS / MR, p.hd * BS / MR); g.restore(); }
   // the treks: a dashed red line, as on a trekking map
-  g.setLineDash([5, 4]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4; for (const t of hl.treks) line(t.pts);
-  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
+  g.setLineDash([5 * px, 4 * px]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4 * px; for (const t of hl.treks) line(t.pts);
+  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2 * px; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
 }
 // the old house: a crooked black house with one lit window, in a red glow
 function hauntIcon(g, x, y, k, t) {
@@ -126,89 +129,151 @@ function hauntIcon(g, x, y, k, t) {
   g.fillStyle = '#ffb347'; g.fillRect(-1.5 * k, 0, 3 * k, 3 * k);              // one lit window
   g.restore();
 }
+const lab = (g, k, t, x, y, c = '#f6f3ee', size = 12) => { g.font = `700 ${Math.round(size * k / 1.5)}px Manrope, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * k / 1.5; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
 // the hill country on the maps: stalls (a steaming cup), the trek start (a flag), the summit and
-// the viewpoint (a peak), with names and trek lengths on the big map
-function hillIcons(g, S, k, labels) {
+// the viewpoint (a peak), with names; proj(x, z) gives the point on the canvas
+function hillIcons(g, proj, k, labels) {
   const hl = land.hills; if (!hl) return;
-  const lab = (t, x, y, c = '#f6f3ee', size = 12) => { g.font = `700 ${Math.round(size * k / 1.5)}px Manrope, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * k / 1.5; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
   for (const p of hl.pads) {
-    const x = toMap(p.x, S), y = toMap(p.z, S);
+    const [x, y] = proj(p.x, p.z);
     if (p.kind === 'stall') {
       g.fillStyle = '#fff4d8'; g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2 * k; g.beginPath(); g.roundRect(x - 3.5 * k, y - 2 * k, 7 * k, 6 * k, 1.5 * k); g.fill(); g.stroke();
       g.beginPath(); g.arc(x + 4 * k, y + 1 * k, 1.8 * k, -1.5, 1.5); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.moveTo(x - 1 * k, y - 3 * k); g.quadraticCurveTo(x - 2.5 * k, y - 5 * k, x - 1 * k, y - 7 * k); g.moveTo(x + 1.5 * k, y - 3 * k); g.quadraticCurveTo(x, y - 5 * k, x + 1.5 * k, y - 7 * k); g.stroke();
-      if (labels) lab('Maggi \u00b7 Chai', x, y + 13 * k, '#ffe0a0', 10);
+      if (labels) lab(g, k, p.name || 'Maggi \u00b7 Chai', x, y + 13 * k, '#ffe0a0', 10);
     } else if (p.kind === 'trailhead') {
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(x, y + 5 * k); g.lineTo(x, y - 8 * k); g.stroke();
       g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(x, y - 8 * k); g.lineTo(x + 8 * k, y - 5 * k); g.lineTo(x, y - 2 * k); g.closePath(); g.fill();
-      if (labels) { const t = hl.treks[0]; lab('Trek start', x, y + 16 * k, '#ffb080'); if (t) lab(`${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km \u00b7 \u2191${t.climb} m`, x, y + 28 * k, '#ffb080', 10); }
+      if (labels) { const t = hl.treks[0]; lab(g, k, 'Trek start', x, y + 16 * k, '#ffb080'); if (t) lab(g, k, `${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km \u00b7 \u2191${t.climb} m`, x, y + 28 * k, '#ffb080', 10); }
     } else if (p.kind === 'summit' || p.kind === 'viewpoint') {
       g.fillStyle = p.kind === 'summit' ? '#ffffff' : '#ffd080'; g.strokeStyle = '#2a1a10'; g.lineWidth = 1.3 * k; g.beginPath(); g.moveTo(x, y - 6 * k); g.lineTo(x + 6 * k, y + 4 * k); g.lineTo(x - 6 * k, y + 4 * k); g.closePath(); g.fill(); g.stroke();
-      if (labels) { const t = hl.treks[p.trek]; lab(p.kind === 'summit' ? 'Bhairav Dhar' : 'Kafal Top', x, y - 10 * k, '#ffffff', 13); if (t && p.kind === 'viewpoint') lab(`${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km`, x, y + 16 * k, '#ffd080', 10); }
+      if (labels) { const t = hl.treks[p.trek]; lab(g, k, t ? t.top : '', x, y - 10 * k, '#ffffff', 13); if (t && p.kind === 'viewpoint') lab(g, k, `${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km`, x, y + 16 * k, '#ffd080', 10); }
+    } else if (p.kind === 'jetty') {
+      g.fillStyle = '#ffffff'; g.strokeStyle = '#1a3a5a'; g.lineWidth = 1.2 * k; g.beginPath(); g.moveTo(x - 5 * k, y); g.quadraticCurveTo(x, y + 5 * k, x + 5 * k, y); g.closePath(); g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x, y - 1 * k); g.lineTo(x, y - 8 * k); g.lineTo(x + 4 * k, y - 2 * k); g.closePath(); g.fill(); g.stroke();
+      if (labels) lab(g, k, 'Boating', x, y + 14 * k, '#cfe8ff', 10);
     }
-  }
-  if (labels) {
-    const ch = hl.pads.find(p => p.kind === 'chowk'); if (ch) lab('Kafalgarh', toMap(ch.x, S), toMap(ch.z, S) - 26 * k, '#ffe0b0', 15);
-    const vg = hl.plots.filter(p => p.town === 'Bhairav Gaon'); if (vg.length) lab('Bhairav Gaon', toMap(vg[0].x, S), toMap(vg[0].z, S) - 12 * k, '#ffe0b0', 12);
   }
 }
 function arrow(g, x, y, yaw, k) {
   g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
+// the marker: a gold pin
+function pin(g, x, y, k) {
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#ffc63a'; g.strokeStyle = '#3a2400'; g.lineWidth = 1.8 * k;
+  g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-7 * k, -9 * k, -7 * k, -18 * k, 0, -18 * k); g.bezierCurveTo(7 * k, -18 * k, 7 * k, -9 * k, 0, 0); g.fill(); g.stroke();
+  g.fillStyle = '#3a2400'; g.beginPath(); g.arc(0, -12 * k, 2.6 * k, 0, 7); g.fill(); g.restore();
+}
+const routeLine = (g, proj, k) => {
+  const r = nav.route; if (!r || r.length < 2) return;
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const [w, c] of [[7 * k, 'rgba(40,20,60,.75)'], [4 * k, '#c86cff']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); r.forEach(([x, z], i) => { const [a, b] = proj(x, z); g[i ? 'lineTo' : 'moveTo'](a, b); }); g.stroke(); }
+};
+let travelBtn = null;
 export function buildMap(onTeleport) {
   onTravelTo = onTeleport;
   paintBase();
   mctx = $('map').getContext('2d');
   $('map').onclick = () => openBigMap();
-  $('maptip').textContent = 'click or M for the full map';
+  $('maptip').textContent = 'M for the full map';
   const bc = $('bmap'); bctx = bc.getContext('2d');
+  // a click sets the marker (on a named place: that place); a click on the marker clears it
   bc.onclick = e => {
-    const r = bc.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width * 2 - 1) * MR, z = ((e.clientY - r.top) / r.height * 2 - 1) * MR;
-    closeBigMap(); onTravelTo(x, z);
+    const r = bc.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width * 2 - 1) * MR, z = ((e.clientY - r.top) / r.height * 2 - 1) * MR, snap = 18 / r.width * 2 * MR;
+    if (nav.target && Math.hypot(nav.target.x - x, nav.target.z - z) < snap) { clearTarget(); return; }
+    let best = null, bd = snap;
+    for (const pl of namedSpots()) { const d = Math.hypot(pl.x - x, pl.z - z); if (d < bd) { bd = d; best = pl; } }
+    if (best) setTarget(best.x, best.z, best.name); else setTarget(x, z, 'Marker');
   };
   $('bigmap').querySelector('.x').onclick = closeBigMap;
+  travelBtn = document.createElement('button'); travelBtn.className = 'glass travelto'; travelBtn.hidden = true;
+  travelBtn.onclick = () => travelToMarker();
+  $('bigmap').appendChild(travelBtn);
+  $('bigmap').querySelector('p').innerHTML = 'Click a place to set a marker and follow the route <span>\u00b7</span> <kbd>F</kbd> travel to the marker <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
+}
+// places with names, for snapping the marker to
+function namedSpots() {
+  const out = places.map(p => ({ x: p.x, z: p.z, name: p.name })), hl = land.hills;
+  if (hl) for (const p of hl.pads) {
+    const t = hl.treks[p.trek];
+    if (p.kind === 'stall') out.push({ x: p.x, z: p.z, name: p.name || 'Chai stall' });
+    else if ((p.kind === 'summit' || p.kind === 'viewpoint') && t) out.push({ x: p.x, z: p.z, name: t.top });
+    else if (p.kind === 'jetty') out.push({ x: p.x, z: p.z, name: 'Boating, Naini Lake' });
+  }
+  return out;
+}
+export function travelToMarker() {
+  const t = nav.target; if (!t) return false;
+  closeBigMap(); onTravelTo(t.x, t.z, t.name); return true;
 }
 export function openBigMap() {
   if (bigOpen) return;
   bigOpen = true; $('bigmap').classList.add('open');
   if (document.pointerLockElement) document.exitPointerLock();
-  const c = $('bmap'), px = Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.86)), dpr = Math.min(devicePixelRatio || 1, 2);
+  const c = $('bmap'), px = Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.8)), dpr = Math.min(devicePixelRatio || 1, 2);
   c.style.width = c.style.height = px + 'px'; c.width = c.height = Math.round(px * dpr);
   $('bigmap').querySelector('.x').focus();
 }
 export function closeBigMap() { if (!bigOpen) return; bigOpen = false; $('bigmap').classList.remove('open'); $('c').focus(); }
-export function drawMap(p, yaw) {
+export function drawMap(p, yaw, camYaw = 0) {
   if (!base) return;
-  const S = 360; mctx.drawImage(base, 0, 0, S, S);
+  // the corner map: centred on the wanderer, turned so the camera's view points up
+  const S = 360, g = mctx, k = S / (2 * MINI_R), cs = Math.cos(camYaw), sn = Math.sin(camYaw);
+  const proj = (x, z) => { const dx = (x - p.x) * k, dz = (z - p.z) * k; return [S / 2 + dx * cs - dz * sn, S / 2 + dx * sn + dz * cs]; };
+  g.fillStyle = '#2a3a2a'; g.fillRect(0, 0, S, S);
+  g.save(); g.translate(S / 2, S / 2); g.rotate(camYaw);
+  const sc = k / (BS / (2 * MR)); g.scale(sc, sc); g.translate(-toMap(p.x, BS), -toMap(p.z, BS));
+  g.imageSmoothingEnabled = true; g.drawImage(base, 0, 0);
+  g.restore();
+  routeLine(g, proj, 1);
   const now = performance.now() / 1000;
-  for (const pl of places) { if (pl.haunted) { hauntIcon(mctx, toMap(pl.x, S), toMap(pl.z, S), 0.9, now); continue; } mctx.fillStyle = pl.col; mctx.beginPath(); mctx.arc(toMap(pl.x, S), toMap(pl.z, S), 5, 0, 7); mctx.fill(); mctx.strokeStyle = 'rgba(0,0,0,.5)'; mctx.lineWidth = 1.5; mctx.stroke(); }
-  hillIcons(mctx, S, 0.8, false);
-  arrow(mctx, toMap(p.x, S), toMap(p.z, S), yaw, 1);
+  for (const pl of places) {
+    const [x, y] = proj(pl.x, pl.z); if (x < -20 || y < -20 || x > S + 20 || y > S + 20) continue;
+    if (pl.haunted) { hauntIcon(g, x, y, 1.1, now); continue; }
+    g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2; g.stroke();
+    lab(g, 1.4, pl.name, x, y - 12, '#ffffff', 13);
+  }
+  hillIcons(g, proj, 1.4, true);
+  // the marker: on the map if near, else held at the edge pointing the way, with its distance
+  if (nav.target) {
+    let [x, y] = proj(nav.target.x, nav.target.z); const dx = x - S / 2, dy = y - S / 2, m = S / 2 - 22, f = Math.max(Math.abs(dx), Math.abs(dy)) / m;
+    if (f > 1) { x = S / 2 + dx / f; y = S / 2 + dy / f; }
+    pin(g, x, y + 9, 1.5);
+    lab(g, 1.4, fmtDist(routeLength()), x, y + 26, '#ffd870', 12);
+  }
+  // north, on the rim
+  const nx = S / 2 + sn * (S / 2 - 18), ny = S / 2 - cs * (S / 2 - 18);
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(nx, ny, 13, 0, 7); g.fill(); lab(g, 1.5, 'N', nx, ny + 6, '#ffffff', 13);
+  arrow(g, S / 2, S / 2, yaw - camYaw, 1.2);
   if (bigOpen) drawBig(p, yaw);
 }
+export const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m';
 function drawBig(p, yaw) {
-  const c = $('bmap'), S = c.width, k = S / 900, g = bctx;
+  const c = $('bmap'), S = c.width, k = S / 900, g = bctx, proj = (x, z) => [toMap(x, S), toMap(z, S)];
   g.drawImage(base, 0, 0, S, S);
+  routeLine(g, proj, k);
   g.font = `600 ${Math.round(14 * k)}px Manrope, sans-serif`; g.textAlign = 'center';
   const label = (t, x, y) => { g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(t, x, y); g.fillStyle = '#f6f3ee'; g.fillText(t, x, y); };
   places.forEach((pl, i) => {
     const x = toMap(pl.x, S), y = toMap(pl.z, S);
     if (pl.haunted) {
       hauntIcon(g, x, y, 1.6 * k, performance.now() / 1000);
-      g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(`${i + 1}  ${pl.name}`, x, y - 20 * k); g.fillStyle = '#ff6a5a'; g.fillText(`${i + 1}  ${pl.name}`, x, y - 20 * k);
+      g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k); g.fillStyle = '#ff6a5a'; g.fillText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k);
       return;
     }
     g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 8 * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2 * k; g.stroke();
-    label(`${i + 1}  ${pl.name}`, x, y - 13 * k);
+    label(`${(i + 1) % 10}  ${pl.name}`, x, y - 13 * k);
   });
-  hillIcons(g, S, 1.5 * k, true);
+  hillIcons(g, proj, 1.5 * k, true);
+  if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#ffd870', 13); }
+  if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target) travelBtn.innerHTML = `<kbd>F</kbd> Travel to ${nav.target.name}`; }
   // north
   g.fillStyle = '#f6f3ee'; g.font = `700 ${Math.round(16 * k)}px Manrope, sans-serif`; label('N', 26 * k, 34 * k);
   g.beginPath(); g.moveTo(26 * k, 40 * k); g.lineTo(21 * k, 54 * k); g.lineTo(31 * k, 54 * k); g.closePath(); g.fill();
   arrow(g, toMap(p.x, S), toMap(p.z, S), yaw, 1.6 * k);
 }
-
 export const CREDITS = `<h3>Credits</h3>
 <p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>

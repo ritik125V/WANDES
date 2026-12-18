@@ -1,9 +1,9 @@
 // Offline: the hill country laid into the baked ground, the way it is in the Kumaon hills.
 //  - motor roads (narrow, one lane and a half) climbing at a steady grade, in hairpins where
 //    the slope is steep, cut into the hillside and built out on the valley side
-//  - Kafalgarh, a small hill town along the road on the slope above the lake: its houses
+//  - Nainital, a small hill town along the road on the slope above the lake: its houses
 //    stand on terraces cut beside the road, with a chowk (square) that looks out over the lake
-//  - Bhairav Gaon, the road-head village where the trek begins
+//  - Sankri, the road-head village where the trek begins
 //  - treks: footpaths up the mountains at a walkable grade, with a few stalls along the way
 // Everything is carved into the 1 m height grid and returned as data for the game.
 import { clamp, sm, lerp, rng } from '../src/core/math.js';
@@ -195,7 +195,7 @@ export function buildHills(H, WL, RD, log) {
     for (const side of [1, -1]) {
       if (R() < 0.3 || plots.length >= TOWN_MAX) continue;   // an empty lot, a garden
       const hw = 3.6 + R() * 1.6, hd = 3.4 + R() * 1.2, p = tryPad(r1, i, side, hw, hd, 3.2, 10);
-      if (p) { p.kind = 'house'; p.town = 'Kafalgarh'; p.shop = Math.hypot(p.x - (chowk?.x ?? TOWN.x), p.z - (chowk?.z ?? TOWN.z)) < 75 && p.y - p.road < 0.8; plots.push(p); }
+      if (p) { p.kind = 'house'; p.town = 'Nainital'; p.shop = Math.hypot(p.x - (chowk?.x ?? TOWN.x), p.z - (chowk?.z ?? TOWN.z)) < 75 && p.y - p.road < 0.8; plots.push(p); }
     }
   }
   // a second row up the slope behind the first, reached by steps
@@ -204,7 +204,7 @@ export function buildHills(H, WL, RD, log) {
     const back = { x: q.x - Math.sin(q.yaw) * (q.hd * 2 + 3.2), z: q.z - Math.cos(q.yaw) * (q.hd * 2 + 3.2), yaw: q.yaw, hw: q.hw * (0.85 + R() * 0.2), hd: q.hd };
     if (!clearOf(back, RHW + 3)) continue;
     const [lo, hi] = padSpread(back); if (hi - lo > 9) continue;
-    back.y = clamp(hAt(back.x, back.z), q.y + 1.2, q.y + 5); back.road = q.y; back.base = lo; back.kind = 'house'; back.town = 'Kafalgarh'; back.row = 2; back.shop = false;
+    back.y = clamp(hAt(back.x, back.z), q.y + 1.2, q.y + 5); back.road = q.y; back.base = lo; back.kind = 'house'; back.town = 'Nainital'; back.row = 2; back.shop = false;
     plots.push(back);
   }
   // the village: a few houses along the last stretch of its road, and the road head
@@ -216,12 +216,12 @@ export function buildHills(H, WL, RD, log) {
   for (let i = v0 - 6; i > v0 - 70 && i > 3 && vn < 7; i -= 3) for (const side of [1, -1]) {
     if (R() < 0.3 || vn >= 7) continue;
     const p = tryPad(r2, i, side, 3.4 + R() * 1.2, 3.2 + R(), 2.5, 9);
-    if (p) { p.kind = 'house'; p.town = 'Bhairav Gaon'; p.shop = false; plots.push(p); vn++; }
+    if (p) { p.kind = 'house'; p.town = 'Sankri'; p.shop = false; plots.push(p); vn++; }
   }
   // the junction: a chai stall and a bus shelter by the road
   for (let i = 6; i < 40; i += 2) { const p = tryPad(r1, i, 1, 4, 3, 0.3, 4) || tryPad(r1, i, -1, 4, 3, 0.3, 4); if (p) { p.kind = 'junction'; pads.push(p); break; } }
   for (const p of [...pads, ...plots]) carvePad(p);
-  log(`town: ${plots.filter(p => p.town === 'Kafalgarh').length} houses, village ${plots.filter(p => p.town === 'Bhairav Gaon').length}, chowk ${!!chowk}, road head ${!!rh}`);
+  log(`town: ${plots.filter(p => p.town === 'Nainital').length} houses, village ${plots.filter(p => p.town === 'Sankri').length}, chowk ${!!chowk}, road head ${!!rh}`);
 
   /* ---- 3. treks ---- */
   // the top: the highest ground on average over a few metres (never a lone spike)
@@ -240,18 +240,18 @@ export function buildHills(H, WL, RD, log) {
   for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) GH[j * GN + i] = hAt(i * G - EXT, j * G - EXT);
   const treks = [];
   const tstart1 = rh ? [rh.x - Math.sin(rh.yaw) * (rh.hd + 1), rh.z - Math.cos(rh.yaw) * (rh.hd + 1)] : [r2[v0][0], r2[v0][1]];
-  const topRow = plots.filter(p => p.town === 'Kafalgarh').sort((a, b) => b.y - a.y)[0];
+  const topRow = plots.filter(p => p.town === 'Nainital').sort((a, b) => b.y - a.y)[0];
   const tstart2 = topRow ? [topRow.x + Math.cos(topRow.yaw) * (topRow.hw + 2.5), topRow.z - Math.sin(topRow.yaw) * (topRow.hw + 2.5)] : [townTop.x, townTop.z];
   const defs = [
-    { name: 'Bhairav Dhar Trek', from: tstart1, to: top1, top: 'Bhairav Dhar summit', stalls: [0.3, 0.62] },
-    { name: 'Kafal Top Trail', from: tstart2, to: top2, top: 'Kafal Top', stalls: [0.5] },
+    { name: 'Kedarkantha Trek', from: tstart1, to: top1, top: 'Kedarkantha summit', stalls: [0.3, 0.62], names: ['Juda ka Talab camp', 'Kedarkantha Base Camp'] },
+    { name: 'Snow View Trail', from: tstart2, to: top2, top: 'Snow View Point', stalls: [0.5], names: ['Tiffin Top chai'] },
   ];
   for (const d of defs) {
     const pts = profile(shape(route(d.from[0], d.from[1], d.to[0], d.to[1], trekCost, null, 14), 2), 3, 0.5, 2);
     let len = 0, climb = 0; for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); climb += Math.max(0, pts[i][2] - pts[i - 1][2]); }
     const t = { name: d.name, top: d.top, pts, len: Math.round(len), climb: Math.round(climb), stalls: [] };
     // stalls: a little level ground beside the path, on whichever side needs less digging
-    for (const f of d.stalls) {
+    for (const [si, f] of d.stalls.entries()) {
       for (let k = 0; k < 70; k++) {
         const i = clamp(Math.round(pts.length * f) + (k >> 1) * (k & 1 ? 4 : -4), 3, pts.length - 4), [x, z, y] = pts[i], a = pts[i - 2], b = pts[i + 2];
         const tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / tl, tz = (b[1] - a[1]) / tl;
@@ -262,16 +262,31 @@ export function buildHills(H, WL, RD, log) {
           const [lo, hi] = padSpread(p), dig = Math.max(Math.abs(hi - y), Math.abs(lo - y));
           if (dig < 7 && (!best || dig < best.dig)) best = { ...p, dig };
         }
-        if (best) { best.kind = 'stall'; best.trek = treks.length; best.at = Math.round(f * len); delete best.dig; pads.push(best); t.stalls.push(pads.length - 1); carvePad(best, 1.4, 1.2, 14); break; }
+        if (best) { best.kind = 'stall'; best.name = d.names[si]; best.trek = treks.length; best.at = Math.round(f * len); delete best.dig; pads.push(best); t.stalls.push(pads.length - 1); carvePad(best, 1.4, 1.2, 14); break; }
       }
     }
     const end = pts[pts.length - 1];
-    const tp = { kind: d.top === 'Kafal Top' ? 'viewpoint' : 'summit', x: end[0], z: end[1], y: end[2], yaw: 0, hw: 4, hd: 4, trek: treks.length };
+    const tp = { kind: d.top === 'Snow View Point' ? 'viewpoint' : 'summit', x: end[0], z: end[1], y: end[2], yaw: 0, hw: 4, hd: 4, trek: treks.length };
     carvePad(tp, 1.4, 1.4, 16); pads.push(tp);
     treks.push(t);
   }
   carveLines(treks.map(t => t.pts), 0.9, 1.3, 1.1, 14, 1.2);
   log(`treks: ${treks.map(t => `${t.name} ${t.len} m, climb ${t.climb} m, ${t.stalls.length} stalls`).join('; ')}`);
+
+  // Naini Lake's boating jetty: on the shore nearest the town road, reaching out over the water,
+  // with a footpath up to the road
+  const paths = [];
+  {
+    const dx = TOWN.x - LAKE.x, dz = TOWN.z - LAKE.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l;
+    let rr = LAKE.r * 0.6; while (rr < LAKE.r + 40 && hAt(LAKE.x + ux * rr, LAKE.z + uz * rr) < 1.9) rr += 0.5;
+    const sx = LAKE.x + ux * rr, sz = LAKE.z + uz * rr;
+    pads.push({ kind: 'jetty', x: sx, z: sz, y: 1.5, yaw: Math.atan2(-ux, -uz), hw: 1.4, hd: 7 });
+    let nb = r1[0], nd = 1e9; for (const p of r1) { const d = Math.hypot(p[0] - sx, p[1] - sz); if (d < nd) { nd = d; nb = p; } }
+    const pts = profile(shape(route(sx + ux * 3, sz + uz * 3, nb[0], nb[1], trekCost, null, 8), 2), 2, 0.4, 2);
+    carveLines([pts], 0.8, 1.2, 1.0, 8, 1.0);
+    paths.push(pts);
+    log(`jetty at ${Math.round(sx)},${Math.round(sz)}, path ${pts.length * 2} m`);
+  }
 
   // where the ground is built on (2 m grid): no forest or flower beds there
   const BUILT = new Float32Array(M * M);
@@ -279,12 +294,13 @@ export function buildHills(H, WL, RD, log) {
   const rasterLine = (pts, hw, soft) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; for (let t = 0; t <= 1; t += 0.5) { const x = lerp(ax, bx, t), z = lerp(az, bz, t); for (let dz = -hw - soft; dz <= hw + soft; dz += MCELL) for (let dx = -hw - soft; dx <= hw + soft; dx += MCELL) { const d = Math.hypot(dx, dz); if (d <= hw + soft) stamp(x + dx, z + dz, 1 - sm(hw, hw + soft, d)); } } } };
   rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4);
   for (const t of treks) rasterLine(t.pts, 1.2, 2);
+  for (const t of paths) rasterLine(t, 1.0, 2);
   for (const p of [...pads, ...plots]) { const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw); for (let a = -p.hw - 3; a <= p.hw + 3; a += 1) for (let b = -p.hd - 3; b <= p.hd + 3; b += 1) stamp(p.x + a * cs + b * sn, p.z - a * sn + b * cs, 1); }
 
   const r = v => Math.round(v * 100) / 100, P = a => a.map(p => p.map(r));
   const pad = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]));
   return {
-    roads: [{ name: 'Kafalgarh Road', w: RHW * 2, pts: P(r1) }, { name: 'Bhairav Gaon Road', w: RHW * 2, pts: P(r2) }],
-    plots: plots.map(pad), pads: pads.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), BUILT,
+    roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }],
+    plots: plots.map(pad), pads: pads.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), BUILT,
   };
 }

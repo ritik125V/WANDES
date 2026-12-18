@@ -45,7 +45,7 @@ Ground groundMacro(vec3 P, vec3 Nw){
   float wRock=clamp(smoothstep(0.75,1.15,slope+(n1-0.5)*0.35)+smoothstep(175.0,240.0,P.y+(n2-0.5)*40.0)*smoothstep(0.3,0.6,slope),0.0,1.0);
   float wPeb=mA.b;
   float wSnow=max(mA.a,smoothstep(198.0,222.0,P.y+(n1-0.5)*30.0))*(1.0-smoothstep(0.85,1.3,slope));
-  float wTrail=smoothstep(0.3,0.62,lnd.r+(n1-0.5)*0.3)*(1.0-smoothstep(0.6,0.95,slope));
+  float wTrail=smoothstep(0.28,0.55,lnd.r+(n1-0.5)*0.25)*(1.0-smoothstep(1.4,2.0,slope));   // (paths stay clear on steep ground too)
   Ground g;
   // meadow base, lush or dry
   vec3 alb=macroAlb(0,P.xz,mac)*vec3(0.62,0.98,0.42)*1.08; float rough=macroRough(0);
@@ -56,7 +56,6 @@ Ground groundMacro(vec3 P, vec3 Nw){
   #define HARD(w, L, col, r) if(w>0.002){ alb=mix(alb,col,w); rough=mix(rough,r,w); hard+=(1.0-hard)*w; if(w>=best){ best=w; idx=float(L); } }
   HARD(wScree, 3, macroAlb(3,P.xz,mac)*vec3(0.95,0.97,1.0), macroRough(3))
   HARD(wPeb, 5, macroAlb(5,P.xz,mac), macroRough(5))
-  HARD(wTrail, 5, mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.46,0.34,0.21)*(0.8+0.4*n1),0.62), 0.95)
   HARD(wRock, 2, macroAlb(2,P.xz,mac)*vec3(1.08,1.06,1.06), macroRough(2))
   // the hill roads: worn grey tarmac, dusty at its broken edges; terraces and squares of packed
   // earth and stone flags
@@ -67,6 +66,11 @@ Ground groundMacro(vec3 P, vec3 Nw){
   HARD(wPave, 5, mix(macroAlb(5,P.xz,mac)*vec3(0.92,0.9,0.86),vec3(0.42,0.38,0.33)*(0.75+0.5*n1),0.45), 0.92)
   HARD(wRoad, 6, tarmac, 0.82)   // (6: tarmac, a fine low-contrast detail; see terrain.js)
   HARD(wSnow, 4, macroAlb(4,P.xz,mac)*1.05, macroRough(4)*0.8)
+  // trodden paths, after everything else so they show across rock and through snow: packed
+  // brown earth below, grey-brown slush where the snow lies
+  vec3 trailCol=mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.46,0.34,0.21)*(0.8+0.4*n1),0.62);
+  trailCol=mix(trailCol,vec3(0.5,0.46,0.42)*(0.85+0.3*n1),wSnow);
+  HARD(wTrail, 5, trailCol, 0.95)
   alb*=mix(0.82,1.12,n2);
   // wet banks and river bed
   float wet=max(mA.b*0.8,mB.g);

@@ -1,9 +1,9 @@
 // The hill country, as it is in the Kumaon hills: a narrow tarmac road climbing in hairpins with
 // white and black parapets on the valley side and dry-stone walls on the hill side, yellow-topped
-// milestones, electric poles with sagging wires; Kafalgarh, a small hill town of plastered
+// milestones, electric poles with sagging wires; Nainital, a small hill town of plastered
 // houses in pastel colours with tin roofs, flat concrete tops and black water tanks, shops with
 // shutters and painted boards, a stone temple and a square that looks out over the lake;
-// Bhairav Gaon, the stone-and-slate road-head village where the trek starts; and along the treks,
+// Sankri, the stone-and-slate road-head village where the trek starts; and along the treks,
 // tin-roofed stalls selling Maggi and chai, up to a summit shrine and a viewpoint.
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills).
 // Geometry is merged per material and per area, with vertex colours, so the whole of it is a few
@@ -13,7 +13,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
 import { hAt } from './data.js';
 import { land } from './landscape.js';
-import { MASSIF } from './layout.js';
+import { MASSIF, LAKE, LL } from './layout.js';
+import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
 
@@ -324,7 +325,7 @@ function stall(p, label, idx) {
   // strips of snack packets hanging from the front edge
   const pk = ['#e8301e', '#f2c21e', '#2a7ad8', '#3aa04a', '#e86a10', '#8a3ac8'];
   for (let s = 0; s < 4; s++) for (let k = 0; k < 6; k++) box('cloth', pk[(s * 2 + k) % pk.length], 0.16, 0.2, 0.015, -W / 2 + 0.4 + s * 0.22, hf - 0.25 - k * 0.22, D / 2 + 0.02);
-  board(sign([label, 'Hot \u00b7 Fresh'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
+  board(sign([label, 'Maggi \u00b7 Chai \u00b7 Omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
   // a bench and plastic chairs in front
   bbox('wood', '#6a4a2a', 1.8, 0.08, 0.4, W * 0.25, 0.45, D / 2 + 1.1);
   for (const s of [-1, 1]) box('wood', '#5a3a22', 0.08, 0.45, 0.35, W * 0.25 + s * 0.8, 0.22, D / 2 + 1.1);
@@ -449,7 +450,7 @@ function chowk(p, R) {
   rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
   solidL(0, -D / 2 - 0.1, W / 2, 0.12, 0, p.y - 2, p.y + 1.1);
   for (const x of [-W / 3, 0, W / 3 - 2]) { bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
-  board(sign(['Lake View Point', 'Kafalgarh \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
+  board(sign(['The Mall \u00b7 Lake View', 'Nainital \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
   // lamp posts at the corners
   for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { box('metal', '#2a2a2a', 0.1, 3.4, 0.1, x, 1.7, z); box('glassLit', '#ffffff', 0.32, 0.4, 0.32, x, 3.55, z); box('metal', '#2a2a2a', 0.42, 0.06, 0.42, x, 3.78, z); }
@@ -467,19 +468,19 @@ function junction(p) {
   // the bus shelter
   bbox('concrete', '#d8d4cc', 3.6, 2.4, 0.15, 0, 1.2, -1.2); for (const s of [-1, 1]) bbox('concrete', '#d8d4cc', 0.15, 2.4, 1.6, s * 1.75, 1.2, -0.5);
   bbox('tin', '#2e5a7a', 4.0, 0.06, 2.4, 0, 2.5, -0.3, 0, -0.08); bbox('concrete', '#b8b4ac', 3.2, 0.08, 0.45, 0, 0.45, -0.9);
-  board(sign(['BUS STOP', 'Kafalgarh \u00b7 Bhairav Gaon \u00b7 Valley'], { bg: '#f2c21e', fg: '#1a1a1a' }), 2.0, 0.5, 0, 2.1, -1.1);
+  board(sign(['BUS STOP', 'Nainital \u00b7 Sankri \u00b7 Valley'], { bg: '#f2c21e', fg: '#1a1a1a' }), 2.0, 0.5, 0, 2.1, -1.1);
   solidL(0, -1.2, 1.8, 0.1, 0, p.y - 1, p.y + 2.6);
   // the signpost to the two places
   bbox('metal', '#e8e8e8', 0.08, 2.6, 0.08, p.hw - 0.6, 1.3, p.hd - 0.4);
-  board(sign(['Kafalgarh \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
-  board(sign(['\u2190 Bhairav Gaon', 'Trek start \u00b7 Bhairav Dhar'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 1.9, p.hd - 0.35);
+  board(sign(['Nainital \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
+  board(sign(['\u2190 Sankri', 'Trek start \u00b7 Kedarkantha'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 1.9, p.hd - 0.35);
 }
 function trailhead(p, trek) {
   frame(p.x, p.y, p.z, p.yaw);
   // the trek board: two posts and a painted map
   const climb = trek ? trek.climb : 0, len = trek ? (trek.len / 1000).toFixed(1) : '?';
   for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.14, 2.6, 0.14, -p.hw + 2 + s * 1.3, 1.3, -p.hd + 1);
-  board(sign(['BHAIRAV DHAR TREK', `${len} km \u00b7 climb ${climb} m \u00b7 summit ${Math.round(ELEV + (trek ? trek.pts.at(-1)[2] : 0)).toLocaleString('en-US')} m`, 'Start here \u2191  Carry water \u00b7 Do not litter'], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 2.8, 1.0, -p.hw + 2, 1.95, -p.hd + 1.08);
+  board(sign(['KEDARKANTHA TREK', `${len} km \u00b7 climb ${climb} m \u00b7 summit ${Math.round(ELEV + (trek ? trek.pts.at(-1)[2] : 0)).toLocaleString('en-US')} m`, 'Start here \u2191  Carry water \u00b7 Do not litter'], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 2.8, 1.0, -p.hw + 2, 1.95, -p.hd + 1.08);
   bbox('wood', '#5a3e26', 3.2, 0.12, 0.3, -p.hw + 2, 2.55, -p.hd + 1);
   // a jeep, parked
   const jx = p.hw - 2.2, jz = 0.3;
@@ -491,7 +492,7 @@ function trailhead(p, trek) {
   // the village name and some sacks of potatoes waiting for the jeep
   for (let k = 0; k < 4; k++) box('cloth', '#b8a070', 0.55, 0.45, 0.4, -1 + k * 0.6, 0.22, p.hd - 1.0, k * 0.3);
   frame(p.x, p.y, p.z, p.yaw);
-  board(sign(['BHAIRAV GAON', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
+  board(sign(['SANKRI', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
   box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65);
 }
 function summit(p, name) {
@@ -525,6 +526,127 @@ function viewpoint(p, name) {
   flags(a, b, 18, 0.5);
 }
 
+/* ---------- along the treks: a path you can follow ---------- */
+// edging stones, stone steps on the steep pitches, a cairn every so often, and boards giving the
+// distance on to the top
+function trekside(t) {
+  const P = t.pts, n = P.length, R = rng(900 + n);
+  const tan = i => { const a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  let left = 0; const rem = new Float32Array(n); for (let i = n - 2; i >= 0; i--) rem[i] = rem[i + 1] + Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]);
+  for (let i = 2; i < n - 2; i++) {
+    const [x, z] = P[i], [tx, tz] = tan(i), yaw = Math.atan2(tx, tz);
+    // edging stones, on alternate sides
+    if (i % 2 === 0) {
+      const s = (i / 2) % 2 ? 1 : -1, o = 1.45 + R() * 0.3, sx = x - tz * s * o, sz = z + tx * s * o;
+      frame(sx, hAt(sx, sz) - 0.06, sz, R() * 6.28);
+      const v = 150 + R() * 50 | 0; box('stone', `rgb(${v},${v - 4},${v - 10})`, 0.3 + R() * 0.2, 0.18 + R() * 0.14, 0.25 + R() * 0.18, 0, 0.08, 0, 0, R() * 0.3, R() * 0.3, 1.2);
+    }
+    // stone steps where it climbs steeply
+    const g = (hAt(P[i + 1][0], P[i + 1][1]) - hAt(x, z)) / Math.hypot(P[i + 1][0] - x, P[i + 1][1] - z);
+    if (Math.abs(g) > 0.3) { frame(x, hAt(x, z) - 0.05, z, yaw); box('stone', '#a8a298', 1.6, 0.5, 0.42, 0, -0.16, 0, 0, 0, 0, 1.0); }
+    // a cairn every 60 m
+    if (i % 30 === 15) {
+      const s = (i / 30 | 0) % 2 ? 1 : -1, cx = x - tz * s * 2.0, cz = z + tx * s * 2.0, cy = hAt(cx, cz);
+      frame(cx, cy, cz, R() * 6.28);
+      for (let k = 0; k < 4; k++) box('stone', k % 2 ? '#9a968e' : '#b4aea4', 0.55 - k * 0.11, 0.2, 0.5 - k * 0.1, 0, 0.1 + k * 0.19, 0, k * 0.7, 0, 0, 1.2);
+      solid(cx, cz, 0, 0.3, 0.3, cy - 1, cy + 1);
+    }
+    // a board every 400 m: how far to the top, facing those coming up
+    if (i % 200 === 40 && rem[i] > 150) {
+      const s = 1, bx = x - tz * s * 2.1, bz = z + tx * s * 2.1, by = hAt(bx, bz);
+      frame(bx, by, bz, yaw + Math.PI);
+      bbox('wood', '#4a3422', 0.09, 1.5, 0.09, 0, 0.75, 0);
+      board(sign([t.top + ' \u2191', (rem[i] / 1000).toFixed(1) + ' km \u00b7 keep to the path'], { bg: '#2a4a2a', fg: '#f6f0d8' }), 1.1, 0.3, 0, 1.4, 0.06);
+    }
+  }
+}
+/* ---------- a trek campsite: dome tents round a fire by the stall ---------- */
+const TENTS = ['#e86a10', '#f2c21e', '#2a8a4a', '#2a5ab8', '#c8281e'];
+function campsite(st, R) {
+  const spots = [];
+  for (let k = 0; k < 160 && spots.length < 4; k++) {
+    const a = R() * 6.28, r = 5 + R() * 16, x = st.x + Math.cos(a) * r, z = st.z + Math.sin(a) * r;
+    const sl = Math.max(Math.abs(hAt(x + 1.2, z) - hAt(x - 1.2, z)), Math.abs(hAt(x, z + 1.2) - hAt(x, z - 1.2))) / 2.4;
+    if (sl > 0.65 || pathAt(x, z) > 0.1 || townSolid(x, z) || spots.some(q => Math.hypot(q[0] - x, q[1] - z) < 3.4)) continue;
+    spots.push([x, z]);
+  }
+  spots.forEach(([x, z], i) => {
+    const y = Math.max(hAt(x - 1, z), hAt(x + 1, z), hAt(x, z - 1.2), hAt(x, z + 1.2)), yaw = Math.atan2(st.x - x, st.z - z);
+    frame(x, y - 0.05, z, yaw);
+    const th = 1.2 + (y - Math.min(hAt(x - 1.3, z), hAt(x + 1.3, z), hAt(x, z - 1.5), hAt(x, z + 1.5))) * 1.5;
+    bbox('stone', '#8a8478', 2.4, th, 2.8, 0, -th / 2, 0, 0, 0, 0, 1.0);   // a levelled stone terrace under it
+    const g = new THREE.SphereGeometry(1.1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 0.78, 1.3);
+    K.detail.add('cloth', g, L(0, 0, 0), TENTS[(i + (R() * 5 | 0)) % TENTS.length]);
+    box('cloth', '#2a2a2a', 0.7, 0.75, 0.04, 0, 0.36, 1.32, 0, -0.25);   // the open door
+    for (const s of [-1, 1]) cyl('wire', '#c8c8c8', 0.008, 0.008, 1.8, s * 1.4, 0.2, 0.6, 3, true, 0, s * 1.1);   // guy lines
+    solidL(0, 0, 1.0, 1.3, 0, y - 1, y + 1);
+  });
+  console.log('town: camp', st.label, spots.length, 'tents');
+  // the fire: a ring of stones, logs, embers that glow after dark
+  const a = R() * 6.28, fx = st.x + Math.cos(a) * 4.2, fz = st.z + Math.sin(a) * 4.2;
+  if (pathAt(fx, fz) < 0.1 && !townSolid(fx, fz)) {
+    frame(fx, hAt(fx, fz) - 0.03, fz, 0);
+    for (let k = 0; k < 9; k++) box('stone', '#7a766e', 0.22, 0.16, 0.18, Math.cos(k * 0.7) * 0.55, 0.06, Math.sin(k * 0.7) * 0.55, k * 0.7);
+    for (let k = 0; k < 3; k++) cyl('wood', '#3a2618', 0.06, 0.06, 0.8, 0, 0.12, 0, 6, true, Math.PI / 2, k * 1.05);
+    box('bulb', '#ffffff', 0.4, 0.05, 0.4, 0, 0.1, 0);
+  }
+}
+/* ---------- Naini Lake: the boating jetty, the ticket booth, rowing boats and sailing boats ---------- */
+const HULLS = ['#c8281e', '#2a5ab8', '#2a8a4a', '#f2c21e', '#e86a10', '#7a3ac8', '#1aa0b8'];
+function hullGeo(len, w, h) {
+  const sh = new THREE.Shape(), L2 = len / 2;
+  sh.moveTo(0, L2); sh.bezierCurveTo(w * 0.45, L2 * 0.6, w / 2, 0, w / 2, -L2 * 0.6); sh.quadraticCurveTo(w / 2, -L2, 0, -L2); sh.quadraticCurveTo(-w / 2, -L2, -w / 2, -L2 * 0.6); sh.bezierCurveTo(-w / 2, 0, -w * 0.45, L2 * 0.6, 0, L2);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: 8 });
+  g.rotateX(-Math.PI / 2); g.rotateY(Math.PI);   // shape y (length) -> +z the bow, extrusion -> up
+  return g;
+}
+// one boat as parts added to kit `k` (in the current frame)
+function boat(k, R, sail) {
+  const c = HULLS[R() * HULLS.length | 0], len = sail ? 4.2 : 3.6, w = sail ? 1.5 : 1.35;
+  k.add('boat', hullGeo(len, w, 0.42), L(0, -0.12, 0), c);
+  k.add('boat', hullGeo(len * 0.9, w * 0.82, 0.05), L(0, 0.27, 0), '#5a4430');                       // inside
+  for (const z of [-0.6, 0.5]) k.add('boat', boxUV(new THREE.BoxGeometry(w * 0.8, 0.05, 0.28), 1), L(0, 0.3, z), '#e8e0d0');   // seats
+  if (sail) {
+    k.add('boat', new THREE.CylinderGeometry(0.035, 0.045, 4.4, 6), L(0, 2.4, 0.5), '#e8e8e8');
+    const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0, 3.8); sh.lineTo(1.9, 0.2); sh.closePath();
+    k.add('boat', new THREE.ShapeGeometry(sh), L(0, 0.55, 0.45, 0, Math.PI / 2), '#f6f4ee');
+  } else if (R() < 0.6) {   // a striped canopy on four posts
+    for (const [a, b] of [[-0.5, -0.9], [0.5, -0.9], [-0.5, 0.2], [0.5, 0.2]]) k.add('boat', new THREE.CylinderGeometry(0.02, 0.02, 1.2, 4), L(a, 0.9, b), '#e8e8e8');
+    k.add('boat', boxUV(new THREE.BoxGeometry(1.2, 0.05, 1.4), 1), L(0, 1.5, -0.35), R() < 0.5 ? '#f6f4ee' : c);
+  }
+}
+const drifting = [];
+function jetty(p, R) {
+  frame(p.x, LL, p.z, p.yaw);   // local +z points out over the water
+  const DL = 14;
+  bbox('wood', '#7a5a3a', 2.8, 0.14, DL, 0, 0.55, DL / 2 - 1, 0, 0, 0, 0.8);
+  for (let k = 0; k <= DL / 2; k++) for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.16, 3.2, 0.16, s * 1.3, -1.0, k * 2 - 1, 0, 0, 0, 0.8);
+  for (let k = 0; k <= DL / 2; k++) box('wood', '#5a4028', 0.08, 0.9, 0.08, 1.35, 1.05, k * 2 - 1);
+  box('wood', '#6a4a2a', 0.08, 0.08, DL, 1.35, 1.45, DL / 2 - 1);
+  // boats tied along the free side, nose in
+  for (let k = 0; k < 5; k++) { frame(...(() => { const e = F.elements, u = -2.6, v = 1.5 + k * 2.3; return [e[12] + u * e[0] + v * e[8], LL + 0.12, e[14] + u * e[2] + v * e[10]]; })(), p.yaw - Math.PI / 2 + (R() - 0.5) * 0.15); boat(K.detail, R, false); frame(p.x, LL, p.z, p.yaw); }
+  // the ticket booth on the shore
+  const e = F.elements, bx = e[12] - 3 * e[8] + 2.6 * e[0], bz = e[14] - 3 * e[10] + 2.6 * e[2], by = hAt(bx, bz);
+  frame(bx, by, bz, p.yaw);
+  bbox('plaster', '#f0ece2', 2.2, 2.3, 1.8, 0, 1.15, 0); bbox('tin', '#2e5a7a', 2.8, 0.06, 2.4, 0, 2.4, 0, 0, 0.12);
+  box('glass', '#ffffff', 1.0, 0.7, 0.04, 0, 1.4, 0.92);
+  board(sign(['BOATING \u00b7 NAINI LAKE', 'Rowing Rs 210 \u00b7 Paddle Rs 300 \u00b7 Life jacket must'], { bg: '#1e4a8a', fg: '#ffffff' }), 2.2, 0.55, 0, 2.05, 0.93);
+  solidL(0, 0, 1.15, 0.95, 0, by - 1, by + 2.5);
+  town.deck = { x: p.x, z: p.z, cs: Math.cos(p.yaw), sn: Math.sin(p.yaw), hw: 1.4, v0: -1.5, v1: DL - 1, y: LL + 0.62 };
+  // boats out on the water, drifting and bobbing (each one draw call)
+  for (let k = 0; k < 5; k++) {
+    const kit = new VKit(); F.identity(); boat(kit, R, k >= 3);
+    const g = kit.build(town.mats, true); town.group.add(g);
+    drifting.push({ g, a: R() * 6.28, r: LAKE.r * (0.25 + R() * 0.35), w: (R() < 0.5 ? 1 : -1) * (0.012 + R() * 0.01), ph: R() * 6 });
+  }
+}
+// the jetty's deck to stand on
+export function townFloor(x, z, y) {
+  const d = town.deck; if (!d) return null;
+  const dx = x - d.x, dz = z - d.z, u = dx * d.cs - dz * d.sn, v = dx * d.sn + dz * d.cs;
+  return Math.abs(u) < d.hw && v > d.v0 && v < d.v1 && y > d.y - 0.9 ? d.y : null;
+}
+
 /* ---------- build ---------- */
 export function buildTown(scene) {
   const hl = land.hills; if (!hl) return;
@@ -536,7 +658,7 @@ export function buildTown(scene) {
     plaster: std({ map: T.plaster, roughness: 0.94 }), stone: std({ map: T.stone }), stoneD: std({ map: T.stone, side: THREE.DoubleSide }),
     tin: std({ map: T.tin, roughness: 0.5, metalness: 0.4 }), slate: std({ map: T.slate, roughness: 0.85 }), wood: std({ map: T.wood, roughness: 0.85 }),
     concrete: std({ map: T.grain, roughness: 0.92 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
-    plastic: std({ roughness: 0.45 }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
+    plastic: std({ roughness: 0.45 }), boat: std({ roughness: 0.55, side: THREE.DoubleSide }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
     glass: std({ color: '#1a1e22', roughness: 0.1, vertexColors: false }),
     glassLit: std({ color: '#1a1e22', roughness: 0.15, vertexColors: false, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 }),
     bulb: std({ color: '#e8e8e8', vertexColors: false, emissive: new THREE.Color('#ffd8a0'), emissiveIntensity: 0 }),
@@ -549,9 +671,9 @@ export function buildTown(scene) {
   town.chowk = chowkPad; town.trailhead = thPad;
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
-    roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Kafalgarh' : 'Bhairav Gaon', len);
+    roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Nainital' : 'Sankri', len);
   });
-  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town !== 'Kafalgarh'); }
+  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town !== 'Nainital'); }
   if (chowkPad) chowk(chowkPad, R);
   // the town's gateway: an arch over the road where the houses begin, with its name
   if (chowkPad) {
@@ -561,30 +683,33 @@ export function buildTown(scene) {
       frame(x, y, z, yaw);   // (local x runs across the road: a pillar on each side)
       for (const s of [-1, 1]) { bbox('plaster', '#e8dcbc', 0.5, 5.2, 0.5, s * 3.6, 2.6, 0); solidL(s * 3.6, 0, 0.3, 0.3, 0, y - 1, y + 6); }
       bbox('plaster', '#c8541e', 7.8, 0.9, 0.5, 0, 5.4, 0); bbox('tin', '#9a3a26', 8.4, 0.08, 1.1, 0, 5.95, 0);
-      board(sign(['Welcome to KAFALGARH', 'Altitude ' + Math.round(ELEV + y).toLocaleString('en-US') + ' m \u00b7 Drive slowly \u00b7 Keep the hills clean'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, 0.26);
-      board(sign(['Thank you for visiting', 'Kafalgarh \u00b7 Come again'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, -0.26, Math.PI);
+      board(sign(['Welcome to NAINITAL', 'Altitude ' + Math.round(ELEV + y).toLocaleString('en-US') + ' m \u00b7 Drive slowly \u00b7 Keep the hills clean'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, 0.26);
+      board(sign(['Thank you for visiting', 'Nainital \u00b7 Come again'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, -0.26, Math.PI);
     }
   }
   for (const p of hl.pads) if (p.kind === 'junction') junction(p);
-  // where the Kafal Top trail leaves the town: a small board by the path
+  // where the Snow View Point trail leaves the town: a small board by the path
   const t2 = hl.treks[1];
   if (t2) {
     const [x, z] = t2.pts[3], a = t2.pts[1], b = t2.pts[6], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
     frame(x + Math.cos(yaw) * 1.6, hAt(x + Math.cos(yaw) * 1.6, z - Math.sin(yaw) * 1.6), z - Math.sin(yaw) * 1.6, yaw + Math.PI);
     for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.1, 1.9, 0.1, s * 0.75, 0.95, 0);
-    board(sign(['KAFAL TOP TRAIL \u2191', `${(t2.len / 1000).toFixed(1)} km \u00b7 climb ${t2.climb} m \u00b7 views of the lake and the snows`], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 1.8, 0.45, 0, 1.6, 0.06);
+    board(sign(['SNOW VIEW TRAIL \u2191', `${(t2.len / 1000).toFixed(1)} km \u00b7 climb ${t2.climb} m \u00b7 views of the lake and the snows`], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 1.8, 0.45, 0, 1.6, 0.06);
   }
   if (thPad) trailhead(thPad, hl.treks[0]);
-  const labels = ['Maggi Point', 'Chai \u00b7 Maggi', 'Pahadi Chai Stall'];
-  hl.pads.filter(p => p.kind === 'stall').forEach((p, i) => stall(p, labels[i % labels.length], i));
+  hl.pads.filter(p => p.kind === 'stall').forEach((p, i) => stall(p, p.name || 'Maggi Point', i));
+  for (const t of hl.treks) trekside(t);
+  town.stalls.forEach((st, i) => { if (/camp/i.test(st.label)) campsite(st, R); });
+  for (const p of hl.pads) if (p.kind === 'jetty') jetty(p, R);
   // a chai stall at the road head too
   for (const p of hl.pads) {
-    if (p.kind === 'summit') summit(p, 'BHAIRAV DHAR');
-    if (p.kind === 'viewpoint') viewpoint(p, 'KAFAL TOP');
+    if (p.kind === 'summit') summit(p, 'KEDARKANTHA');
+    if (p.kind === 'viewpoint') viewpoint(p, 'SNOW VIEW POINT');
   }
   // prayer flags across the trek here and there (near the stalls)
   for (const st of town.stalls) { const a = new THREE.Vector3(st.x - 3, st.y + 3, st.z), b = new THREE.Vector3(st.x + 3, st.y + 2.6, st.z + 2); flags(a, b, 12, 0.3); for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.07, q.y - hAt(q.x, q.z) + 0.05, 0.07, 0, (q.y - hAt(q.x, q.z)) / 2, 0); } }
   atlas.tex.needsUpdate = true;
+  if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   // meshes, area by area
   for (const a of areas.values()) {
     const base = a.base.build(mats, true), detail = a.detail.build(mats, true);
@@ -606,6 +731,11 @@ export function updateTown(dt, t, player, camera) {
   if (!town.cells.length) return;
   const cx = camera.position.x, cz = camera.position.z;
   for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); c.group.visible = d < 1100; c.detail.visible = d < 300; }
+  for (const b of drifting) {
+    b.a += b.w * dt; const x = LAKE.x + Math.cos(b.a) * b.r, z = LAKE.z + Math.sin(b.a) * b.r;
+    b.g.position.set(x, LL + 0.1 + Math.sin(t * 1.3 + b.ph) * 0.04, z);
+    b.g.rotation.set(Math.sin(t * 1.1 + b.ph) * 0.03, b.a + (b.w > 0 ? Math.PI : 0), Math.sin(t * 0.9 + b.ph) * 0.05);
+  }
   const glow = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4);
   town.mats.glassLit.emissiveIntensity = glow * 2.4; town.mats.bulb.emissiveIntensity = glow * 6;
   // what the wanderer can do here
@@ -634,7 +764,7 @@ export function hillPlaces() {
   const hl = land.hills; if (!hl) return [];
   const out = [];
   const ch = hl.pads.find(p => p.kind === 'chowk'), th = hl.pads.find(p => p.kind === 'trailhead');
-  if (ch) out.push({ name: 'Kafalgarh', col: '#e0a050', hill: 'town', x: ch.x - Math.sin(ch.yaw) * 2, z: ch.z - Math.cos(ch.yaw) * 2, look: [ch.x - Math.sin(ch.yaw) * 60, ch.z - Math.cos(ch.yaw) * 60] });
-  if (th) out.push({ name: 'Bhairav Gaon \u00b7 Trek start', col: '#c86a3a', hill: 'trek', x: th.x, z: th.z, look: [MASSIF.x, MASSIF.z] });
+  if (ch) out.push({ name: 'Nainital', col: '#e0a050', hill: 'town', x: ch.x - Math.sin(ch.yaw) * 2, z: ch.z - Math.cos(ch.yaw) * 2, look: [ch.x - Math.sin(ch.yaw) * 60, ch.z - Math.cos(ch.yaw) * 60] });
+  if (th) out.push({ name: 'Sankri \u00b7 Trek start', col: '#c86a3a', hill: 'trek', x: th.x, z: th.z, look: [MASSIF.x, MASSIF.z] });
   return out;
 }

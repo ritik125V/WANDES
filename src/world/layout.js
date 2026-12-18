@@ -5,8 +5,8 @@ export const W = 2048, HALF = W / 2;
 export const N = 2049, CELL = 1;          // height grid (1 m)
 export const M = 1025, MCELL = 2;         // mask / water grid (2 m)
 export const PEAK = { x: -260, z: -340 }, LAKE = { x: 170, z: 300, r: 80 }, VAL = { x: 0, z: 20 };
-// the hills: Bhairav Dhar, the big trekking massif; Kafalgarh, a hill town on the slope above the
-// lake; Bhairav Gaon, the road-head village at the foot of the trek; and the valley road junction
+// the hills: Kedarkantha, the big trekking massif; Nainital, a hill town on the slope above the
+// lake; Sankri, the road-head village at the foot of the trek; and the valley road junction
 export const MASSIF = { x: -660, z: 300 }, TOWN = { x: 200, z: 540 }, VILLAGE = { x: -350, z: 205 }, JUNCTION = { x: -40, z: 240 };
 export const TOWN_UP = (() => { const dx = TOWN.x - LAKE.x, dz = TOWN.z - LAKE.z, l = Math.hypot(dx, dz); return { x: dx / l, z: dz / l }; })();
 export const LL = 1.5;                    // lake level
@@ -30,7 +30,7 @@ export function base(x, z) {
     const plane = 55 + along * 0.26 + fbm(x * 0.012, z * 0.012, 3) * 5;
     h = lerp(h, plane, 0.88 * (1 - sm(120, 230, dt)));
   }
-  // Bhairav Dhar: a broad, high massif with a sharp summit
+  // Kedarkantha: a broad, high massif with a sharp summit
   const mx = x - MASSIF.x, mz = z - MASSIF.z, m2 = mx * mx + mz * mz;
   h += Math.exp(-m2 / (2 * 165 * 165)) * (270 + 90 * ridged(x * 0.004 + 11, z * 0.004 - 4, 4)) + Math.exp(-m2 / (2 * 70 * 70)) * 85;
   const dx = x - PEAK.x, dz = z - PEAK.z, d2 = dx * dx + dz * dz;
