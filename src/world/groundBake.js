@@ -58,6 +58,14 @@ Ground groundMacro(vec3 P, vec3 Nw){
   HARD(wPeb, 5, macroAlb(5,P.xz,mac), macroRough(5))
   HARD(wTrail, 5, mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.46,0.34,0.21)*(0.8+0.4*n1),0.62), 0.95)
   HARD(wRock, 2, macroAlb(2,P.xz,mac)*vec3(1.08,1.06,1.06), macroRough(2))
+  // the hill roads: worn grey tarmac, dusty at its broken edges; terraces and squares of packed
+  // earth and stone flags
+  float wRoad=smoothstep(0.25,0.5,lnd.b), wEdge=wRoad*(1.0-smoothstep(0.45,0.7,lnd.b+(n1-0.5)*0.2));
+  float wPave=smoothstep(0.25,0.6,lnd.a+(n1-0.5)*0.2)*(1.0-wRoad);
+  vec3 tarmac=vec3(0.095,0.095,0.1)*(0.85+0.3*n1)*mix(1.0,1.1,mac);
+  tarmac=mix(tarmac,vec3(0.36,0.31,0.24)*(0.8+0.4*n2),wEdge*0.75);
+  HARD(wPave, 5, mix(macroAlb(5,P.xz,mac)*vec3(0.92,0.9,0.86),vec3(0.42,0.38,0.33)*(0.75+0.5*n1),0.45), 0.92)
+  HARD(wRoad, 6, tarmac, 0.82)   // (6: tarmac, a fine low-contrast detail; see terrain.js)
   HARD(wSnow, 4, macroAlb(4,P.xz,mac)*1.05, macroRough(4)*0.8)
   alb*=mix(0.82,1.12,n2);
   // wet banks and river bed
@@ -65,7 +73,7 @@ Ground groundMacro(vec3 P, vec3 Nw){
   alb*=mix(1.0,0.55,wet); rough=mix(rough,0.25,wet*0.8);
   g.alb=alb; g.rough=clamp(rough,0.15,1.0); g.forest=wForest; g.hard=hard; g.hardIdx=idx;
   // wildflower colour seen from afar (gardens); applied at run time, fading in with distance
-  g.flower=lnd.g*mix(0.75,1.0,mA.g)*(1.0-wRock)*(1.0-wTrail)*smoothstep(0.25,0.75,fbm2(P.xz*0.11+1.3));
+  g.flower=lnd.g*mix(0.75,1.0,mA.g)*(1.0-wRock)*(1.0-wTrail)*(1.0-wRoad)*(1.0-wPave)*smoothstep(0.25,0.75,fbm2(P.xz*0.11+1.3));
   g.hue=floor(mB.a*255.0/50.0+0.5);
   // gardens are mixed beds of colour, as the cards are (same drift noise)
   if(lnd.g>0.5) g.hue=mod(g.hue+floor(vnoise(P.xz*0.05+11.0)*4.0),5.0);

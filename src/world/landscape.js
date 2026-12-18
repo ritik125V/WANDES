@@ -7,7 +7,7 @@ import { clamp, sm, nz, rng } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
 import { HALF, M, MCELL } from './layout.js';
 
-export const land = { gardens: [], trails: [], path: null, garden: null, tex: null, houses: [] };
+export const land = { gardens: [], trails: [], path: null, garden: null, tex: null, houses: [], hills: null, road: null, paved: null };
 
 const idx = (x, z) => clamp(Math.round((z + HALF) / MCELL), 0, M - 1) * M + clamp(Math.round((x + HALF) / MCELL), 0, M - 1);
 export const pathAt = (x, z) => land.path ? land.path[idx(x, z)] / 255 : 0;
@@ -20,7 +20,33 @@ const SMALL_GARDENS = 10;
 const SMALL_NAMES = ['Wildflower Garden', 'Sunlit Garden', 'Primrose Patch', 'Bluebell Hollow', 'Poppy Corner', 'Daisy Bank', 'Lupin Glade', 'Buttercup Rise', 'Clover Nook', 'Iris Dell'];
 
 // can flowers grow here: low, gentle, dry ground, away from the lake and off the river banks
-const okSite = (x, z) => { const h = hAt(x, z); return h > 4 && h < 60 && mask(x, z, 7) < 25 && waterAt(x, z) < -100 && lakeDist(x, z) > 40 && mask(x, z, 6) > 24; };
+// (and not on the roads, the town, the village or the treks)
+const okSite = (x, z) => { const h = hAt(x, z); return h > 4 && h < 60 && mask(x, z, 7) < 25 && waterAt(x, z) < -100 && lakeDist(x, z) > 40 && mask(x, z, 6) > 24 && !nearBuilt(x, z); };
+
+/* 0. the hill country (baked with the ground: scripts/hills.mjs): roads, the town and village
+   terraces, the treks. A coarse grid of where they are, so gardens and cabins keep clear. */
+const BG = 8, BN = Math.ceil(2 * HALF / BG);
+let builtGrid = null;
+export const nearBuilt = (x, z) => !!builtGrid && builtGrid[clamp(Math.floor((z + HALF) / BG), 0, BN - 1) * BN + clamp(Math.floor((x + HALF) / BG), 0, BN - 1)] > 0;
+export function loadHills() {
+  const hl = land.hills = world.meta.hills;
+  builtGrid = new Uint8Array(BN * BN);
+  const mark = (x, z, r) => { for (let a = -r; a <= r; a += BG) for (let b = -r; b <= r; b += BG) { const i = Math.floor((x + a + HALF) / BG), j = Math.floor((z + b + HALF) / BG); if (i >= 0 && j >= 0 && i < BN && j < BN) builtGrid[j * BN + i] = 1; } };
+  for (const r of hl.roads) for (const [x, z] of r.pts) mark(x, z, 16);
+  for (const t of hl.treks) for (const [x, z] of t.pts) mark(x, z, 8);
+  for (const p of [...hl.plots, ...hl.pads]) mark(p.x, p.z, 24);
+  return hl;
+}
+// a rectangle (x, z, yaw, hw, hd) painted into a mask, with a soft edge
+function paintRect(pm, p, grow, v0 = 255) {
+  const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), r = Math.hypot(p.hw, p.hd) + grow + 2;
+  const i0 = idx(p.x - r, p.z - r), i1 = idx(p.x + r, p.z + r);
+  for (let j = Math.floor(i0 / M); j <= Math.floor(i1 / M); j++) for (let i = i0 % M; i <= i1 % M; i++) {
+    const x = i * MCELL - HALF, z = j * MCELL - HALF, dx = x - p.x, dz = z - p.z, u = dx * cs - dz * sn, v = dx * sn + dz * cs;
+    const o = Math.hypot(Math.max(0, Math.abs(u) - p.hw), Math.max(0, Math.abs(v) - p.hd)), w = Math.round((1 - sm(grow * 0.4, grow + 0.8, o)) * v0), k = j * M + i;
+    if (w > pm[k]) pm[k] = w;
+  }
+}
 
 // paints a garden into the mask; shape(x, z) gives 0..1, b = [x0, z0, x1, z1] bounds. Returns its area in m².
 function rasterGarden(gm, shape, b, write = true) {
@@ -185,10 +211,22 @@ export function buildTrails(places) {
   if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
   for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
   for (const h of land.houses) clearYard(pm, h);
-  land.trails = trails; land.path = pm; GH = GW = null;
-  // one texture for the GPU: R trail, G garden
+  // the hill country: tarmac roads, paved terraces and squares, and the trek footpaths (as trails)
+  const rm = new Uint8Array(M * M), am = new Uint8Array(M * M), hl = land.hills;
+  if (hl) {
+    for (const r of hl.roads) paint(rm, r.pts, r.w / 2 - 0.3);
+    for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.75); }
+    for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
+    for (let k = 0; k < M * M; k++) { if (rm[k] > 0 || am[k] > 0) land.garden[k] = Math.round(land.garden[k] * (1 - Math.max(rm[k], am[k]) / 255)); }
+  }
+  land.trails = trails; GH = GW = null;
+  land.road = rm; land.paved = am;
+  // for the plants and trees: anywhere trodden, driven or built on
+  const all = new Uint8Array(M * M); for (let k = 0; k < M * M; k++) all[k] = Math.max(pm[k], rm[k], am[k]);
+  land.path = all;
+  // one texture for the GPU: R trail, G garden, B road, A paved ground
   const d = new Uint8Array(M * M * 4);
-  for (let k = 0; k < M * M; k++) { d[k * 4] = pm[k]; d[k * 4 + 1] = land.garden[k]; d[k * 4 + 3] = 255; }
+  for (let k = 0; k < M * M; k++) { d[k * 4] = pm[k]; d[k * 4 + 1] = land.garden[k]; d[k * 4 + 2] = rm[k]; d[k * 4 + 3] = am[k]; }
   const t = new THREE.DataTexture(d, M, M, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   land.tex = t;
 }
@@ -202,7 +240,7 @@ function siteOk(x, z, kind, yaw, flat) {
   let lo = Infinity, hi = -Infinity;
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) {
     const px = x + (a * hw) * c + (b * hd) * s, pz = z - (a * hw) * s + (b * hd) * c, h = hAt(px, pz);
-    if (waterAt(px, pz) > -100 || gardenAt(px, pz) > 0.02) return null;
+    if (waterAt(px, pz) > -100 || gardenAt(px, pz) > 0.02 || nearBuilt(px, pz)) return null;
     lo = Math.min(lo, h); hi = Math.max(hi, h);
   }
   return hi - lo < (flat ?? (kind === 'haunted' ? 1.6 : 1.3)) ? { lo, hi } : null;

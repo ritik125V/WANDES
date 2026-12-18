@@ -16,7 +16,8 @@ import { clamp, lerp, rng, sm } from '../core/math.js';
 import { hAt, waterAt, mask } from './data.js';
 import { treeColliders } from './flora.js';
 import { houseCollide, houseFloor } from './houses.js';
-import { land } from './landscape.js';
+import { townCollide, townSolid } from './town.js';
+import { land, nearBuilt } from './landscape.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 
@@ -143,7 +144,7 @@ function meadow(x, z, kind) {
   const h = hAt(x, z), goat = kind === 'goat', yak = kind === 'yak';
   if (h < (yak ? 90 : 3) || h > (goat || yak ? 215 : 175) || Math.hypot(x, z) > 860) return false;
   if (waterAt(x, z) > h + 0.05 || mask(x, z, 7) > (goat ? 65 : 40) || mask(x, z, 3) > (goat || yak ? 90 : 40)) return false;
-  return !land.houses.some(hs => Math.hypot(hs.x - x, hs.z - z) < 14);
+  return !nearBuilt(x, z) && !land.houses.some(hs => Math.hypot(hs.x - x, hs.z - z) < 14);
 }
 
 let nextId = 0;
@@ -202,10 +203,10 @@ function move(a, dt) {
   const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), nx = a.pos.x + sx * a.speed * dt, nz = a.pos.z + sz * a.speed * dt;
   const h0 = hAt(a.pos.x, a.pos.z), ahead = hAt(a.pos.x + sx * 1.2, a.pos.z + sz * 1.2), h1 = hAt(nx, nz);
   const deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;
-  if (deep || steep || houseFloor(nx, nz, h1 + 1) != null || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
+  if (deep || steep || houseFloor(nx, nz, h1 + 1) != null || townSolid(nx, nz) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
   a.blocked = Math.max(0, a.blocked - dt);
   a.pos.set(nx, h1, nz);
-  treeColliders(a.pos, a.K.r); houseCollide(a.pos, a.K.r);
+  treeColliders(a.pos, a.K.r); houseCollide(a.pos, a.K.r); townCollide(a.pos, a.K.r);
   a.pos.y = hAt(a.pos.x, a.pos.z);
   return true;
 }

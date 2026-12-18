@@ -7,6 +7,7 @@ import { treeColliders } from '../world/flora.js';
 import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
 import { footstep } from '../audio/ambience.js';
+import { townCollide } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null };
@@ -57,7 +58,7 @@ export function updatePlayer(dt, clockT) {
   player.speed = lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 5 : 9) * dt));
   player.pos.x += player.dir.x * player.speed * dt; player.pos.z += player.dir.y * player.speed * dt;
   const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
-  treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25);
+  treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
   // floors and porches of houses count as ground (null when not over one)
   const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
   const g = hf != null ? Math.max(hf, terrainG) : terrainG, w = waterAt(player.pos.x, player.pos.z);

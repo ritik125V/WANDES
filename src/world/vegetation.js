@@ -31,7 +31,7 @@ const VS_BODY = /* glsl */`
   vec4 m1 = texture(tMask, muv), m2 = texture(tMask2, muv), ld = texture(tLand, muv);
   // two kinds of layer: the meadow (sparse grass, the odd stray bloom) everywhere, and the garden layer
   // (thick flowers) only inside gardens and only drawn near one. Trails stay bare.
-  float trail = ld.r, garden = ld.g;
+  float trail = max(ld.r, max(ld.b, ld.a)), garden = ld.g;
   float grass = m1.r, flower = uGarden > 0.5 ? mix(0.75, 1.0, m1.g) : (1.0 - garden) * m1.g * 0.008, bank = m1.b, snow = m1.a;
   float forest = m2.r, wet = m2.g, slope = m2.b * 2.55, hue = floor(m2.a * 255.0 / 50.0 + 0.5);
   float d = length(wp - uCam.xz);

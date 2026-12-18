@@ -4,7 +4,8 @@ import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL } from '../world/layout.js';
 import { treesNear } from '../world/flora.js';
 import { land, gardenAt } from '../world/landscape.js';
-import { PEAK } from '../world/layout.js';
+import { PEAK, MASSIF } from '../world/layout.js';
+import { hillPlaces } from '../world/town.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -38,25 +39,38 @@ export function buildPlaces() {
   // the old house in the woods (key 8): stand on the path a little way from its porch
   const hh = land.houses.find(h => h.kind === 'haunted');
   if (hh) places.push({ name: 'The Old House', col: '#8a7a9a', haunted: true, x: hh.x + Math.sin(hh.yaw) * 13, z: hh.z + Math.cos(hh.yaw) * 13, look: [hh.x, hh.z] });
+  // the hill town and the trek start (keys 9 and 0)
+  places.push(...hillPlaces());
   return places;
 }
 export function bindTravel(travel) {
-  $('travel').innerHTML = places.map((p, i) => `<button data-i="${i}"><i style="background:${p.col}"></i>${p.name}<small>${i + 1}</small></button>`).join('');
+  $('travel').innerHTML = places.map((p, i) => `<button data-i="${i}"><i style="background:${p.col}"></i>${p.name}<small>${(i + 1) % 10}</small></button>`).join('');
   $('travel').querySelectorAll('button').forEach(b => b.onclick = () => travel(+b.dataset.i));
 }
 
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
   let name = 'Green Meadows';
-  if (dS < 45) name = 'The Summit'; else if (p.y > 150) name = 'Alpine Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Mirror Lake';
+  const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
+  const inTown = n => hl && hl.plots.some(q => q.town === n && Math.hypot(q.x - p.x, q.z - p.z) < 30);
+  if (dS < 45) name = 'The Summit';
+  else if (near('summit', 40)) name = 'Bhairav Dhar Summit'; else if (near('viewpoint', 35)) name = 'Kafal Top';
+  else if (near('chowk', 30)) name = 'Lake View Point, Kafalgarh'; else if (inTown('Kafalgarh')) name = 'Kafalgarh';
+  else if (inTown('Bhairav Gaon') || near('trailhead', 30)) name = 'Bhairav Gaon'; else if (near('stall', 14)) name = 'Maggi Point';
+  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = 'The Hill Road';
+  else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = 'Bhairav Dhar';
+  else if (p.y > 150) name = 'Alpine Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Mirror Lake';
   else if (mask(p.x, p.z, 6) < 16) name = 'Silver River'; else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = 'Whispering Pines'; else if (p.y > 80) name = 'High Pastures';
   return { name, trees: clamp(trees / 25, 0, 1), flowers: gardenAt(p.x, p.z) };
 }
 const nearestGarden = p => land.gardens.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
 let lastZone = '', zoneT = 0;
-export function showZone(name, elev, wx) {
+export function showZone(name, elev, wx, trek) {
   if (name !== lastZone) { lastZone = name; $('place').querySelector('b').textContent = name; $('place').style.opacity = 1; zoneT = 6; }
-  $('place').querySelector('span').textContent = 'Elevation ' + Math.round(1340 + elev).toLocaleString('en-US') + ' m' + (wx ? ' \u00b7 ' + wx : '');
+  // on a trek: how far to the top, and how much climbing is left
+  const tk = trek ? ' \u00b7 ' + trek.name + ': ' + (trek.left > 30 ? (trek.left >= 1000 ? (trek.left / 1000).toFixed(1) + ' km' : Math.round(trek.left / 10) * 10 + ' m') + ' to ' + trek.top + ', \u2191 ' + Math.round(trek.up) + ' m' : 'you made it to ' + trek.top + '!') : '';
+  $('place').querySelector('span').textContent = 'Elevation ' + Math.round(1340 + elev).toLocaleString('en-US') + ' m' + (wx ? ' \u00b7 ' + wx : '') + tk;
+  if (trek) $('place').style.opacity = 1;
 }
 export function resetZone() { lastZone = ''; }
 export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.55; } }
@@ -85,7 +99,19 @@ function paintBase() {
   }
   g.putImageData(img, 0, 0);
   g.strokeStyle = 'rgba(232,206,160,.85)'; g.lineJoin = 'round';
-  for (const t of land.trails) { g.lineWidth = t.narrow ? 1.4 : 2.6; g.beginPath(); t.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](toMap(x, BS), toMap(z, BS))); g.stroke(); }
+  const hl = land.hills, trekPts = new Set(hl ? hl.treks.map(t => t.pts.length) : []);
+  const line = pts => { g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](toMap(x, BS), toMap(z, BS))); g.stroke(); };
+  for (const t of land.trails) { if (t.narrow && trekPts.has(t.length)) continue; g.lineWidth = t.narrow ? 1.4 : 2.6; line(t); }
+  if (!hl) return;
+  // roads: a dark casing and a pale top, like a road map
+  g.lineCap = 'round';
+  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.9)'; g.lineWidth = 5; line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = 2.6; line(r.pts); }
+  // the houses of the town and the village
+  g.fillStyle = 'rgba(150,70,50,.95)';
+  for (const p of hl.plots) { g.save(); g.translate(toMap(p.x, BS), toMap(p.z, BS)); g.rotate(-p.yaw); g.fillRect(-p.hw * BS / MR / 2, -p.hd * BS / MR / 2, p.hw * BS / MR, p.hd * BS / MR); g.restore(); }
+  // the treks: a dashed red line, as on a trekking map
+  g.setLineDash([5, 4]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4; for (const t of hl.treks) line(t.pts);
+  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
 }
 // the old house: a crooked black house with one lit window, in a red glow
 function hauntIcon(g, x, y, k, t) {
@@ -99,6 +125,32 @@ function hauntIcon(g, x, y, k, t) {
   g.fillRect(3 * k, -9 * k, 2.2 * k, 5 * k);                                   // broken chimney
   g.fillStyle = '#ffb347'; g.fillRect(-1.5 * k, 0, 3 * k, 3 * k);              // one lit window
   g.restore();
+}
+// the hill country on the maps: stalls (a steaming cup), the trek start (a flag), the summit and
+// the viewpoint (a peak), with names and trek lengths on the big map
+function hillIcons(g, S, k, labels) {
+  const hl = land.hills; if (!hl) return;
+  const lab = (t, x, y, c = '#f6f3ee', size = 12) => { g.font = `700 ${Math.round(size * k / 1.5)}px Manrope, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * k / 1.5; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+  for (const p of hl.pads) {
+    const x = toMap(p.x, S), y = toMap(p.z, S);
+    if (p.kind === 'stall') {
+      g.fillStyle = '#fff4d8'; g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2 * k; g.beginPath(); g.roundRect(x - 3.5 * k, y - 2 * k, 7 * k, 6 * k, 1.5 * k); g.fill(); g.stroke();
+      g.beginPath(); g.arc(x + 4 * k, y + 1 * k, 1.8 * k, -1.5, 1.5); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.moveTo(x - 1 * k, y - 3 * k); g.quadraticCurveTo(x - 2.5 * k, y - 5 * k, x - 1 * k, y - 7 * k); g.moveTo(x + 1.5 * k, y - 3 * k); g.quadraticCurveTo(x, y - 5 * k, x + 1.5 * k, y - 7 * k); g.stroke();
+      if (labels) lab('Maggi \u00b7 Chai', x, y + 13 * k, '#ffe0a0', 10);
+    } else if (p.kind === 'trailhead') {
+      g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(x, y + 5 * k); g.lineTo(x, y - 8 * k); g.stroke();
+      g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(x, y - 8 * k); g.lineTo(x + 8 * k, y - 5 * k); g.lineTo(x, y - 2 * k); g.closePath(); g.fill();
+      if (labels) { const t = hl.treks[0]; lab('Trek start', x, y + 16 * k, '#ffb080'); if (t) lab(`${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km \u00b7 \u2191${t.climb} m`, x, y + 28 * k, '#ffb080', 10); }
+    } else if (p.kind === 'summit' || p.kind === 'viewpoint') {
+      g.fillStyle = p.kind === 'summit' ? '#ffffff' : '#ffd080'; g.strokeStyle = '#2a1a10'; g.lineWidth = 1.3 * k; g.beginPath(); g.moveTo(x, y - 6 * k); g.lineTo(x + 6 * k, y + 4 * k); g.lineTo(x - 6 * k, y + 4 * k); g.closePath(); g.fill(); g.stroke();
+      if (labels) { const t = hl.treks[p.trek]; lab(p.kind === 'summit' ? 'Bhairav Dhar' : 'Kafal Top', x, y - 10 * k, '#ffffff', 13); if (t && p.kind === 'viewpoint') lab(`${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km`, x, y + 16 * k, '#ffd080', 10); }
+    }
+  }
+  if (labels) {
+    const ch = hl.pads.find(p => p.kind === 'chowk'); if (ch) lab('Kafalgarh', toMap(ch.x, S), toMap(ch.z, S) - 26 * k, '#ffe0b0', 15);
+    const vg = hl.plots.filter(p => p.town === 'Bhairav Gaon'); if (vg.length) lab('Bhairav Gaon', toMap(vg[0].x, S), toMap(vg[0].z, S) - 12 * k, '#ffe0b0', 12);
+  }
 }
 function arrow(g, x, y, yaw, k) {
   g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
@@ -131,6 +183,7 @@ export function drawMap(p, yaw) {
   const S = 360; mctx.drawImage(base, 0, 0, S, S);
   const now = performance.now() / 1000;
   for (const pl of places) { if (pl.haunted) { hauntIcon(mctx, toMap(pl.x, S), toMap(pl.z, S), 0.9, now); continue; } mctx.fillStyle = pl.col; mctx.beginPath(); mctx.arc(toMap(pl.x, S), toMap(pl.z, S), 5, 0, 7); mctx.fill(); mctx.strokeStyle = 'rgba(0,0,0,.5)'; mctx.lineWidth = 1.5; mctx.stroke(); }
+  hillIcons(mctx, S, 0.8, false);
   arrow(mctx, toMap(p.x, S), toMap(p.z, S), yaw, 1);
   if (bigOpen) drawBig(p, yaw);
 }
@@ -149,6 +202,7 @@ function drawBig(p, yaw) {
     g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 8 * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2 * k; g.stroke();
     label(`${i + 1}  ${pl.name}`, x, y - 13 * k);
   });
+  hillIcons(g, S, 1.5 * k, true);
   // north
   g.fillStyle = '#f6f3ee'; g.font = `700 ${Math.round(16 * k)}px Manrope, sans-serif`; label('N', 26 * k, 34 * k);
   g.beginPath(); g.moveTo(26 * k, 40 * k); g.lineTo(21 * k, 54 * k); g.lineTo(31 * k, 54 * k); g.closePath(); g.fill();

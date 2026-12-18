@@ -3,7 +3,8 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
 import { loadStrip } from './world/textures.js';
-import { buildGardens, buildTrails, land } from './world/landscape.js';
+import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
+import { buildTown, updateTown, town, townInteract, trekInfo } from './world/town.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU } from './world/flora.js';
@@ -68,7 +69,7 @@ async function boot() {
     status('Loading the world', 0.02);
     await loadWorld(p => status('Loading the world', 0.02 + p * 0.25));
     status('Laying out gardens and trails', 0.27);
-    buildGardens(); buildTrails(buildPlaces());
+    loadHills(); buildGardens(); buildTrails(buildPlaces());
     status('Loading ground textures', 0.28);
     const tb = import.meta.env.BASE_URL + 'assets/';
     const [alb, nrh] = await fetchWithProgress([tb + 'terrain_albedo.jpg', tb + 'terrain_nrh.jpg'], p => status('Loading ground textures', 0.28 + p * 0.2));
@@ -88,6 +89,8 @@ async function boot() {
     buildFauna(scene);
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
+    status('Building the hill town', 0.89);
+    buildTown(scene); town.onToast = toast;
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
@@ -111,7 +114,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { input, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { input, town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -172,8 +175,9 @@ function frame() {
   updateFauna(dt, t, player.pos, sky.day, camera); mark('vegWaterFauna');
   updateSky(dt, t, camera); mark('sky');
   updateHouses(dt, t, player, camera, scene);
+  updateTown(dt, t, player, camera);
   updateAnimals(dt, t, player, camera); mark('animals');
-  const pr = player.mount ? animals.prompt : houses.prompt || animals.prompt;
+  const pr = player.mount ? animals.prompt : houses.prompt || town.prompt || animals.prompt;
   if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
   csm.update(); scheduleShadows();
   updatePost(camera, sky.sunDir, sky.day);
@@ -191,7 +195,7 @@ function frame() {
   infoT -= dt;
   if (infoT < 0) {
     infoT = 0.4; const z = zoneInfo(player.pos); info = { ...z, day: sky.day };
-    if (started) showZone(z.name, player.pos.y, weatherLabel());
+    if (started) showZone(z.name, player.pos.y, weatherLabel(), trekInfo(player.pos));
     drawMap(player.pos, player.yaw);
   }
   hudTick(dt);
@@ -237,13 +241,13 @@ bindInput({
     if (code === 'KeyN') toggleSound();
     if (code === 'KeyF') toggleFull();
     if (code === 'KeyU') toggleMusic();
-    if (code === 'KeyE') { if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
+    if (code === 'KeyE') { if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
     if (code === 'KeyC') callHorses(player);
     if (code === 'KeyP') { $('stats').classList.toggle('on'); gfx.refresh(); }
     if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
     if (code === 'KeyG') openMenu('graphics');
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
-    if (/^Digit[1-9]$/.test(code)) travel(+code.slice(5) - 1);
+    if (/^Digit[0-9]$/.test(code)) travel((+code.slice(5) + 9) % 10);
   },
 });
 function toggleSound() { A.sound = !A.sound; applyAudio(); toast(A.sound ? 'Sound on' : 'Sound off'); saveAudio(); renderSound?.(); }
@@ -331,7 +335,7 @@ bindMenu({
 // releasing the mouse (the browser's own Esc) opens the menu, like a pause screen
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && document.hasFocus()) openMenu(); });
 $('credits').innerHTML = CREDITS;
-$('prompt').onclick = () => { if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
+$('prompt').onclick = () => { if (!player.mount && !houses.prompt && townInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
 $('go').addEventListener('click', start);
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
 boot();

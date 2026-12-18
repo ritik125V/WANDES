@@ -1,0 +1,640 @@
+// The hill country, as it is in the Kumaon hills: a narrow tarmac road climbing in hairpins with
+// white and black parapets on the valley side and dry-stone walls on the hill side, yellow-topped
+// milestones, electric poles with sagging wires; Kafalgarh, a small hill town of plastered
+// houses in pastel colours with tin roofs, flat concrete tops and black water tanks, shops with
+// shutters and painted boards, a stone temple and a square that looks out over the lake;
+// Bhairav Gaon, the stone-and-slate road-head village where the trek starts; and along the treks,
+// tin-roofed stalls selling Maggi and chai, up to a summit shrine and a viewpoint.
+// Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills).
+// Geometry is merged per material and per area, with vertex colours, so the whole of it is a few
+// draw calls; the small details of an area are drawn only near it.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, rng, sm, lerp } from '../core/math.js';
+import { hAt } from './data.js';
+import { land } from './landscape.js';
+import { MASSIF } from './layout.js';
+import { sky } from './sky.js';
+import { templeBell } from '../audio/ambience.js';
+
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], treks: [], chowk: null, trailhead: null, onToast: null };
+const ELEV = 1340;   // the height the HUD shows for y = 0
+
+/* ---------- textures painted at load ---------- */
+function canvasTex(w, h, paint, repeat = true) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const R0 = rng(31);
+function makeTextures() {
+  const T = {};
+  // lime plaster: mottled, with streaks where the rain runs down
+  T.plaster = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { const v = 200 + R0() * 55 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(R0() * w, R0() * h, 2 + R0() * 6, 2 + R0() * 6); }
+    for (let i = 0; i < 14; i++) { const x = R0() * w; g.fillStyle = 'rgba(90,90,80,0.07)'; g.fillRect(x, 0, 3 + R0() * 8, h * (0.3 + R0() * 0.7)); }
+  });
+  // dry stone: rough blocks laid in courses
+  T.stone = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#5a5650'; g.fillRect(0, 0, w, h);
+    let y = 0; while (y < h) { const rh = 16 + R0() * 18; let x = -R0() * 30; while (x < w) { const rw = 22 + R0() * 40, v = 140 + R0() * 70 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.beginPath(); g.roundRect(x + 2, y + 2, rw - 4, rh - 4, 5); g.fill(); g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(x + 2, y + rh - 6, rw - 4, 4); x += rw; } y += rh; }
+  });
+  // corrugated sheet: ribs across, a little rust
+  T.tin = canvasTex(128, 128, (g, w, h) => {
+    for (let x = 0; x < w; x++) { const v = 170 + 70 * Math.sin(x / w * Math.PI * 16) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, h); }
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,60,30,${R0() * 0.25})`; g.fillRect(R0() * w, R0() * h, 2 + R0() * 10, 2 + R0() * 18); }
+  });
+  // slate: thick grey slabs (the village roofs)
+  T.slate = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, w, h);
+    for (let r = 0; r < 8; r++) { let x = (r % 2) * -20; while (x < w) { const sw = 30 + R0() * 26, v = 120 + R0() * 60 | 0; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.beginPath(); g.roundRect(x + 2, r * 32 + 2, sw - 4, 30, 4); g.fill(); x += sw; } }
+  });
+  T.wood = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 50; i++) { g.strokeStyle = `rgba(50,40,30,${0.05 + R0() * 0.2})`; g.lineWidth = 0.5 + R0() * 2; g.beginPath(); const x = R0() * w; g.moveTo(x, 0); g.bezierCurveTo(x + 4, h * 0.3, x - 4, h * 0.7, x + R0() * 4, h); g.stroke(); }
+  });
+  T.grain = canvasTex(128, 128, (g, w, h) => {
+    g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1400; i++) { const v = 150 + R0() * 105 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(R0() * w, R0() * h, 1 + R0() * 2, 1 + R0() * 2); }
+  });
+  return T;
+}
+
+/* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
+const AC = 4, AR = 32, CW = 512, CH = 128;
+const atlas = { canvas: null, g: null, n: 0, tex: null };
+function atlasInit() { atlas.canvas = document.createElement('canvas'); atlas.canvas.width = AC * CW; atlas.canvas.height = AR * CH; atlas.g = atlas.canvas.getContext('2d'); atlas.n = 0; }
+// draws a sign into the next cell and returns its UV rectangle [u0, v0, u1, v1]
+function sign(lines, { bg = '#f2efe6', fg = '#1a1a1a', border = null, font = 'Manrope, sans-serif', weight = 800, paint = null } = {}) {
+  const i = atlas.n++ % (AC * AR), cx = (i % AC) * CW, cy = Math.floor(i / AC) * CH, g = atlas.g;
+  g.save(); g.translate(cx, cy);
+  g.fillStyle = bg; g.fillRect(0, 0, CW, CH);
+  if (border) { g.strokeStyle = border; g.lineWidth = 10; g.strokeRect(8, 8, CW - 16, CH - 16); }
+  if (paint) paint(g, CW, CH);
+  else {
+    const n = lines.length, size = n === 1 ? 62 : n === 2 ? 46 : 34;
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((t, k) => { let s = k === 0 ? size : size * 0.8; g.font = `${k === 0 ? weight : 600} ${s}px ${font}`; while (g.measureText(t).width > CW - 40 && s > 12) { s -= 2; g.font = `${k === 0 ? weight : 600} ${s}px ${font}`; } g.fillText(t, CW / 2, CH / 2 + (k - (n - 1) / 2) * size * 1.02); });
+  }
+  // a little weather on every board
+  for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(80,70,50,${Math.random() * 0.08})`; g.fillRect(Math.random() * CW, Math.random() * CH, 2 + Math.random() * 12, 2 + Math.random() * 6); }
+  g.restore();
+  return [cx / (AC * CW), 1 - (cy + CH) / (AR * CH), (cx + CW) / (AC * CW), 1 - cy / (AR * CH)];
+}
+
+/* ---------- geometry kit: parts gathered per material with vertex colours, merged once ---------- */
+const COL = new Map(); const col = c => { if (!COL.has(c)) COL.set(c, new THREE.Color(c)); return COL.get(c); };
+class VKit {
+  constructor() { this.parts = {}; }
+  add(mat, geo, m, c) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    g.applyMatrix4(m);
+    const cc = col(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    (this.parts[mat] ||= []).push(g);
+  }
+  build(mats, shadow) {
+    const grp = new THREE.Group();
+    for (const [k, list] of Object.entries(this.parts)) {
+      const m = new THREE.Mesh(mergeGeometries(list), mats[k]); m.name = 'houses';
+      m.castShadow = shadow && !NO_SHADOW.has(k); m.receiveShadow = true; grp.add(m);
+      for (const g of list) g.dispose();
+    }
+    return grp;
+  }
+}
+const NO_SHADOW = new Set(['glass', 'glassLit', 'bulb', 'sign', 'wire']);
+function boxUV(g, s) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+    if (ax > 0.5) uv.setXY(i, p.getZ(i) * s, p.getY(i) * s); else if (ay > 0.5) uv.setXY(i, p.getX(i) * s, p.getZ(i) * s); else uv.setXY(i, p.getX(i) * s, p.getY(i) * s);
+  }
+  return g;
+}
+
+// areas: geometry is gathered per area (about 220 m square) so far areas can be culled and their
+// small details hidden. `K` is the current kit set and `F` the current frame (local -> world).
+const AREA = 220, areas = new Map();
+let K = null, F = new THREE.Matrix4();
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+function areaAt(x, z) {
+  const k = Math.floor(x / AREA) + ',' + Math.floor(z / AREA);
+  if (!areas.has(k)) areas.set(k, { base: new VKit(), detail: new VKit(), cx: (Math.floor(x / AREA) + 0.5) * AREA, cz: (Math.floor(z / AREA) + 0.5) * AREA });
+  return areas.get(k);
+}
+const _pos = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
+function frame(x, y, z, yaw) { K = areaAt(x, z); F.compose(_pos.set(x, y, z), _q.setFromAxisAngle(_Y, yaw), _one); }
+const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one); return _m.premultiply(F); };
+// a box in the current frame; detail = drawn only near
+function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
+const bbox = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5) => box(mat, c, w, h, d, x, y, z, ry, rx, rz, s, false);
+function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0) {
+  const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1);
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * (r0 + r1), uv.getY(i) * h * 0.5);
+  (detail ? K.detail : K.base).add(mat, g, L(x, y, z, rx, 0, rz), c);
+}
+// a rod from a to b (world points), for wires, rails and prongs
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
+function rodW(mat, c, a, b, r, seg = 4) {
+  _a.subVectors(b, a); const len = _a.length(); if (len < 1e-3) return;
+  const g = new THREE.CylinderGeometry(r, r, len, seg, 1, true);
+  _q.setFromUnitVectors(_up, _a.normalize()); _m.compose(_b.addVectors(a, b).multiplyScalar(0.5), _q, _one);
+  areaAt(a.x, a.z).detail.add(mat, g, _m, c);
+}
+// a sign board: a plane with its UV rectangle on the atlas, facing +z in the frame
+function board(uv, w, h, x, y, z, ry = 0, rx = 0, detail = true) {
+  const g = new THREE.PlaneGeometry(w, h), a = g.attributes.uv;
+  for (let i = 0; i < a.count; i++) a.setXY(i, lerp(uv[0], uv[2], a.getX(i)), lerp(uv[1], uv[3], a.getY(i)));
+  (detail ? K.detail : K.base).add('sign', g, L(x, y, z, rx, ry), '#ffffff');
+}
+// a triangle gable in the frame's x = const plane... here: a gable end across x at z, rising over width w
+function gable(mat, c, w, rise, x, y, z, ry = 0) {
+  const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(0, rise); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5);
+  K.base.add(mat, g, L(x, y, z, 0, ry), c);
+}
+
+/* ---------- colliders: turned boxes, in a grid ---------- */
+const COLL = new Map(), CG = 16;
+function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3) {
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1 }, r = Math.hypot(hw, hd);
+  for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
+}
+// in the frame: a solid box at local (u, v), size hw x hd
+function solidL(u, v, hw, hd, yawL = 0, y0, y1) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1); }
+export function townCollide(p, r) {
+  const l = COLL.get(Math.floor(p.x / CG) + ',' + Math.floor(p.z / CG)); if (!l) return;
+  for (const o of l) {
+    if (p.y < o.y0 - 0.3 || p.y > o.y1) continue;
+    const dx = p.x - o.x, dz = p.z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
+    const cu = clamp(u, -o.hw, o.hw), cv = clamp(v, -o.hd, o.hd), ex = u - cu, ez = v - cv, d = Math.hypot(ex, ez);
+    let nu = u, nv = v;
+    if (d > 1e-4) { if (d >= r) continue; nu = cu + ex / d * r; nv = cv + ez / d * r; }
+    else { const px = o.hw - Math.abs(u), pz = o.hd - Math.abs(v); if (px < pz) nu = Math.sign(u || 1) * (o.hw + r); else nv = Math.sign(v || 1) * (o.hd + r); }
+    p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
+  }
+}
+export function townSolid(x, z) {
+  const l = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG)); if (!l) return false;
+  for (const o of l) { const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs; if (Math.abs(u) < o.hw + 0.6 && Math.abs(v) < o.hd + 0.6) return true; }
+  return false;
+}
+
+/* ---------- the palette of the hills ---------- */
+const WALLS = ['#e8dcbc', '#ecd590', '#a6c8dc', '#e4b0a4', '#b4d4b4', '#f0ece2', '#dca868', '#c4b4d8', '#f2e4c8', '#d8e4ec', '#e8c4c8'];
+const TINS = ['#9a3a26', '#3e6a3a', '#6a2a2a', '#5a6a7a', '#8a5a36', '#2e5a7a', '#a84a30'];
+const FRAMES = ['#f2f0ea', '#3e6a3a', '#2e5a8a', '#6a3e22', '#8a2a2a', '#e8e0c8'];
+const SHOPS = [['Kafal General Store', 'Kirana \u00b7 Biscuits \u00b7 Soap'], ['Bal Mithai Bhandar', 'Pure ghee sweets since 1962'], ['Negi Medical Store', 'Chemist \u00b7 Druggist'],
+  ['Himalaya Woollens', 'Shawls \u00b7 Sweaters \u00b7 Caps'], ['Pahadi Dhaba', 'Daal Bhaat \u00b7 Aloo ke Gutke \u00b7 Chai'], ['Rawat Kirana Store', 'Atta \u00b7 Daal \u00b7 Chawal'],
+  ['Joshi Tailors', 'Gents \u00b7 Ladies \u00b7 School uniform'], ['Hotel Mountain View', 'Rooms available \u00b7 Hot water'], ['STD \u00b7 PCO \u00b7 Xerox', 'Mobile recharge'],
+  ['Bisht Sweets & Bakery', 'Singori \u00b7 Bun \u00b7 Rusk'], ['Tiwari Hardware', 'Paint \u00b7 Pipe \u00b7 Cement'], ['Kumaon Book Depot', 'Stationery \u00b7 Newspaper']];
+const SHOP_BG = [['#1e4a8a', '#ffffff'], ['#c8281e', '#fff6d0'], ['#2a7a3a', '#ffffff'], ['#f2c21e', '#3a1a0a'], ['#ffffff', '#c8281e'], ['#5a2a6a', '#ffe0a0']];
+
+/* ---------- a hill-town house ---------- */
+// local frame: x along the road, z out of the front toward the road, y up from the terrace
+function house(p, R, village) {
+  const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35;
+  const floors = village ? 1 + (R() < 0.6 ? 1 : 0) : p.shop ? 2 + (R() < 0.5 ? 1 : 0) : 1 + (R() < 0.75 ? 1 : 0) + (R() < 0.25 ? 1 : 0);
+  const wall = village ? (R() < 0.5 ? '#f0ece2' : '#e8dcbc') : WALLS[R() * WALLS.length | 0], fr = village ? '#6a3e22' : FRAMES[R() * FRAMES.length | 0];
+  const H = B + floors * FH, flat = !village && R() < 0.32;
+  // the terrace wall and plinth: dry stone down into the hillside
+  bbox('stone', '#c8c0b4', W + 0.5, B + 3, D + 0.5, 0, B - (B + 3) / 2, 0, 0, 0, 0, 0.45);
+  // walls: the village builds the ground floor in stone
+  if (village) { bbox('stone', '#d4ccbe', W, FH, D, 0, B + FH / 2, 0, 0, 0, 0, 0.45); if (floors > 1) bbox('plaster', wall, W, FH, D, 0, B + FH * 1.5, 0); }
+  else bbox('plaster', wall, W, floors * FH, D, 0, B + floors * FH / 2, 0);
+  // floor bands
+  for (let f = 1; f < floors; f++) box('concrete', '#d8d4cc', W + 0.14, 0.16, D + 0.14, 0, B + f * FH, 0);
+  // the roof
+  if (flat) {
+    bbox('concrete', '#c4c0b8', W + 0.3, 0.2, D + 0.3, 0, H + 0.1, 0);
+    for (const [w, d, x, z] of [[W + 0.3, 0.14, 0, D / 2 + 0.08], [W + 0.3, 0.14, 0, -D / 2 - 0.08], [0.14, D + 0.3, W / 2 + 0.08, 0], [0.14, D + 0.3, -W / 2 - 0.08, 0]]) box('plaster', wall, w, 0.7, d, x, H + 0.55, z);
+    cyl('metal', '#141414', 0.55, 0.55, 1.15, W / 2 - 1.0, H + 0.8, -D / 2 + 1.0, 12);          // the black water tank
+    cyl('metal', '#141414', 0.18, 0.12, 0.12, W / 2 - 1.0, H + 1.43, -D / 2 + 1.0, 8);
+    if (R() < 0.6) for (const [x, z] of [[-W / 2 + 0.2, D / 2 - 0.2], [-W / 2 + 0.2, -D / 2 + 0.2], [W / 2 - 0.2, D / 2 - 0.2]]) for (let k = 0; k < 3; k++) cyl('metal', '#5a3a2a', 0.012, 0.012, 0.9, x + (k - 1) * 0.07, H + 0.65, z, 4);   // rods for the next floor
+    if (R() < 0.5) { bbox('plaster', wall, 2.0, 2.2, 2.2, -W / 2 + 1.3, H + 1.3, -D / 2 + 1.4); bbox('concrete', '#c4c0b8', 2.3, 0.14, 2.5, -W / 2 + 1.3, H + 2.45, -D / 2 + 1.4); box('wood', fr, 0.8, 1.8, 0.06, -W / 2 + 1.3, H + 1.1, -D / 2 + 2.52); }
+    if (R() < 0.4) { cyl('metal', '#e8e8e8', 0.3, 0.3, 0.04, W / 2 - 0.6, H + 1.0, D / 2 - 0.6, 12, true, 0.9, 0.3); }   // a dish
+  } else {
+    const pitch = village ? 0.42 : 0.3 + R() * 0.1, ov = 0.5, run = D / 2 + ov, Lr = run / Math.cos(pitch), rise = (D / 2) * Math.tan(pitch), t = 0.08;
+    const mat = village ? 'slate' : 'tin', c = village ? '#8a8a90' : TINS[R() * TINS.length | 0];
+    for (const s of [1, -1]) bbox(mat, c, W + 2 * ov, t, Lr, 0, H + rise - (Lr / 2) * Math.sin(pitch) + t / 2, s * (Lr / 2) * Math.cos(pitch), 0, s * pitch, 0, 0.9);
+    for (const s of [1, -1]) gable('plaster', wall, D, rise, s * W / 2, H, 0, Math.PI / 2 * s);
+    box(mat, c, W + 2 * ov, 0.12, 0.3, 0, H + rise + 0.03, 0);   // ridge cap
+    if (R() < 0.35) { cyl('metal', '#141414', 0.45, 0.45, 0.9, -W / 4, H + rise + 0.1, -D / 4, 10); }
+  }
+  // windows on each floor, front, back and sides; some lit at night
+  const win = (x, y, z, ry, w = 0.95, h = 1.2) => {
+    box('wood', fr, w + 0.16, h + 0.16, 0.08, x, y, z, ry);
+    box(R() < (village ? 0.35 : 0.45) ? 'glassLit' : 'glass', '#ffffff', w, h, 0.04, x + Math.sin(ry) * 0.045, y, z + Math.cos(ry) * 0.045, ry);
+    box('wood', fr, 0.06, h, 0.05, x + Math.sin(ry) * 0.07, y, z + Math.cos(ry) * 0.07, ry);   // the middle bar
+    box('concrete', '#d0ccc4', w + 0.3, 0.07, 0.22, x + Math.sin(ry) * 0.1, y - h / 2 - 0.1, z + Math.cos(ry) * 0.1, ry);   // sill
+  };
+  for (let f = 0; f < floors; f++) {
+    const y = B + f * FH + 1.5, nf = Math.max(1, Math.floor(W / 2.4)), ns = Math.max(1, Math.floor(D / 2.6));
+    for (let k = 0; k < nf; k++) {
+      const x = -W / 2 + (k + 0.5) * W / nf;
+      if (f === 0 && (p.shop || Math.abs(x) < 0.9)) continue;   // the door or the shop front
+      win(x, y, D / 2 + 0.02, 0);
+      if (R() < 0.7) win(x, y, -D / 2 - 0.02, Math.PI);
+    }
+    for (let k = 0; k < ns; k++) { const z = -D / 2 + (k + 0.5) * D / ns; if (R() < 0.75) win(W / 2 + 0.02, y, z, Math.PI / 2); if (R() < 0.75) win(-W / 2 - 0.02, y, z, -Math.PI / 2); }
+    // a balcony with an iron railing on the upper floors
+    if (f > 0 && R() < 0.45) {
+      const bw = Math.min(W - 0.6, 3 + R() * 2), by = B + f * FH;
+      box('concrete', '#d0ccc4', bw, 0.14, 1.0, 0, by, D / 2 + 0.5);
+      box('metal', fr === '#f2f0ea' ? '#2a2a2a' : fr, bw, 0.05, 0.05, 0, by + 0.95, D / 2 + 0.97);
+      for (let k = 0; k <= bw / 0.25; k++) box('metal', '#2a2a2a', 0.025, 0.9, 0.025, -bw / 2 + k * 0.25, by + 0.5, D / 2 + 0.97);
+      box('wood', fr, 0.9, 2.1, 0.06, 0, by + 1.1, D / 2 + 0.03);
+      if (R() < 0.5) {   // washing on a line
+        const cols = ['#c83228', '#2a5ab8', '#e8c020', '#f0f0f0', '#3a8a4a', '#d06a9a'];
+        box('metal', '#3a3a3a', bw - 0.2, 0.01, 0.01, 0, by + 1.8, D / 2 + 0.75);
+        for (let k = 0; k < 4; k++) box('cloth', cols[R() * cols.length | 0], 0.35 + R() * 0.2, 0.5 + R() * 0.3, 0.01, -bw / 2 + 0.5 + k * (bw - 1) / 3, by + 1.45, D / 2 + 0.75);
+      }
+    }
+  }
+  // the ground floor front: a door, or a shop
+  if (p.shop) {
+    const sw = W - 0.8, [name, sub] = SHOPS[shopN++ % SHOPS.length], [bg, fg] = SHOP_BG[R() * SHOP_BG.length | 0];
+    box('concrete', '#1a1816', sw, 2.3, 0.6, 0, B + 1.15, D / 2 - 0.25);                     // the dark inside
+    box('tin', '#8a8a8a', sw, 0.5, 0.1, 0, B + 2.25, D / 2 + 0.02);                        // the rolled-up shutter
+    for (let k = 0; k < 5; k++) box('cloth', ['#d83a2a', '#2a6ad8', '#e8b020', '#3aa04a', '#e86aa0'][k], 0.5, 0.25, 0.35, -sw / 2 + 0.5 + k * (sw - 1) / 4, B + 0.9 + (k % 2) * 0.35, D / 2 - 0.1);   // goods
+    box('wood', '#6a4a2a', sw, 0.85, 0.5, 0, B + 0.43, D / 2 - 0.05);                       // the counter
+    board(sign([name, sub], { bg, fg }), sw, sw / 4, 0, B + 2.85, D / 2 + 0.08);
+    const ac = TINS[R() * TINS.length | 0];
+    box('tin', ac, sw + 0.4, 0.05, 1.3, 0, B + 3.45, D / 2 + 0.6, 0, 0.28);                    // the awning
+  } else {
+    box('wood', fr === '#f2f0ea' ? '#6a3e22' : fr, 1.0, 2.1, 0.08, 0, B + 1.05, D / 2 + 0.03);
+    box('concrete', '#c8c4bc', 1.4, 0.1, 0.6, 0, B + 2.25, D / 2 + 0.3);                     // a little hood over the door
+    if (!village && R() < 0.5) { cyl('cloth', '#ff9a1a', 0.05, 0.05, 1.0, 0, B + 2.1, D / 2 + 0.1, 6, true, 0, Math.PI / 2); }   // marigolds over the door
+  }
+  // steps up from the road where the terrace stands higher
+  const up = p.y - p.road;
+  if (up > 0.3) {
+    const n = Math.ceil(up / 0.2), sx = W / 2 - 0.2, st = Math.min(0.3, (W - 1) / n);
+    // a flight along the front, from the road (local y = -up) up to the terrace
+    for (let k = 0; k < n; k++) { const hk = (k + 1) * up / n + 0.3; bbox('stone', '#b8b0a4', st, hk, 1.0, sx - (n - 1 - k) * st - st / 2, -up - 0.3 + hk / 2, p.hd + 0.65); }
+    bbox('stone', '#c0b8ac', W + 0.5, up + 0.3, 0.3, 0, -(up + 0.3) / 2, p.hd + 0.05);   // the terrace wall facing the road
+  }
+  solidL(0, 0, W / 2 + 0.05, D / 2 + 0.05, 0, p.y - 3, p.y + H + 3);
+  return H;
+}
+let shopN = 0;
+
+/* ---------- the temple: a small stone shikhara with a wooden canopy, like those of Jageshwar ---------- */
+function temple(x, y, z, yaw) {
+  frame(x, y, z, yaw);
+  bbox('stone', '#d8d0c0', 4.2, 0.5, 4.6, 0, 0.25, 0, 0, 0, 0, 0.45);
+  bbox('stone', '#e0d8c8', 3.0, 2.6, 3.0, 0, 1.8, -0.4, 0, 0, 0, 0.45);
+  // the tower: courses stepping in, curving to the top
+  for (let k = 0; k < 9; k++) { const t = k / 9, w = 3.0 * (1 - t * t * 0.72); bbox('stone', k % 2 ? '#d4ccbc' : '#e4dccc', w, 0.42, w, 0, 3.3 + k * 0.42, -0.4, 0, 0, 0, 0.45); }
+  cyl('stone', '#d8d0c0', 0.75, 0.75, 0.28, 0, 7.2, -0.4, 16, false);              // the amalaka
+  cyl('wood', '#5a3a22', 1.6, 0.05, 0.9, 0, 7.8, -0.4, 4, false);                   // the wooden canopy over it
+  cyl('brass', '#c8a050', 0.12, 0.05, 0.5, 0, 8.4, -0.4, 8);                        // the kalash
+  cyl('wood', '#6a4a2a', 0.03, 0.03, 3, 1.2, 9, -0.4, 4); box('cloth', '#ff7a10', 0.9, 0.5, 0.01, 1.65, 10.2, -0.4);   // the flag
+  // the porch: two pillars, a slab, the bell
+  for (const s of [1, -1]) bbox('stone', '#d0c8b8', 0.3, 2.4, 0.3, s * 1.2, 1.7, 1.8, 0, 0, 0, 0.45);
+  bbox('stone', '#c8c0b0', 3.0, 0.22, 1.6, 0, 3.0, 1.5, 0, 0, 0, 0.45);
+  box('wood', '#3a2418', 0.9, 1.9, 0.08, 0, 1.45, 1.12);
+  box('cloth', '#c81e14', 0.95, 0.25, 0.02, 0, 2.3, 1.18);
+  cyl('brass', '#b08a40', 0.16, 0.1, 0.3, 0, 2.55, 1.8, 10); cyl('metal', '#3a3a3a', 0.01, 0.01, 0.4, 0, 2.85, 1.8, 4);
+  solidL(0, -0.4, 1.55, 1.55, 0, y - 1, y + 9); solidL(0, 0, 2.1, 2.3, 0, y - 1, y + 0.45);
+  const e = F.elements; town.bells.push({ x: e[12] + 1.8 * e[8], z: e[14] + 1.8 * e[10], y: y + 2.5 });
+}
+
+/* ---------- a stall on the trek: tin roof, tarp walls, a counter, a stove, chairs ---------- */
+function stall(p, label, idx) {
+  frame(p.x, p.y, p.z, p.yaw);
+  const W = 2 * p.hw - 0.8, D = 2 * p.hd - 0.8, hf = 2.4, hb = 2.0;
+  for (const [x, z, h] of [[-W / 2, D / 2, hf], [W / 2, D / 2, hf], [-W / 2, -D / 2, hb], [W / 2, -D / 2, hb]]) bbox('wood', '#5a3e26', 0.12, h, 0.12, x, h / 2, z);
+  const pitch = Math.atan2(hf - hb, D);
+  bbox('tin', TINS[idx % TINS.length], W + 0.8, 0.05, Math.hypot(D, hf - hb) + 0.7, 0, (hf + hb) / 2 + 0.06, 0, 0, -pitch, 0, 0.9);
+  bbox('cloth', '#2a5ab8', W, hb, 0.03, 0, hb / 2, -D / 2);                                 // the blue tarp at the back
+  bbox('cloth', '#2a5ab8', 0.03, hb, D, -W / 2, hb / 2, 0);
+  box('wood', '#7a5a3a', W * 0.55, 0.95, 0.6, -W * 0.2, 0.48, D / 2 - 0.4);                 // the counter
+  box('metal', '#2a2a2a', 0.5, 0.15, 0.35, -W * 0.35, 1.03, D / 2 - 0.4);                   // the stove
+  cyl('metal', '#9a9a9a', 0.17, 0.15, 0.22, -W * 0.35, 1.22, D / 2 - 0.4, 12);              // the Maggi pot
+  cyl('metal', '#b0884a', 0.09, 0.11, 0.2, -W * 0.15, 1.06, D / 2 - 0.35, 10);              // the chai kettle
+  cyl('glass', '#ffffff', 0.04, 0.035, 0.09, -W * 0.02, 1.0, D / 2 - 0.3, 8);
+  // strips of snack packets hanging from the front edge
+  const pk = ['#e8301e', '#f2c21e', '#2a7ad8', '#3aa04a', '#e86a10', '#8a3ac8'];
+  for (let s = 0; s < 4; s++) for (let k = 0; k < 6; k++) box('cloth', pk[(s * 2 + k) % pk.length], 0.16, 0.2, 0.015, -W / 2 + 0.4 + s * 0.22, hf - 0.25 - k * 0.22, D / 2 + 0.02);
+  board(sign([label, 'Hot \u00b7 Fresh'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
+  // a bench and plastic chairs in front
+  bbox('wood', '#6a4a2a', 1.8, 0.08, 0.4, W * 0.25, 0.45, D / 2 + 1.1);
+  for (const s of [-1, 1]) box('wood', '#5a3a22', 0.08, 0.45, 0.35, W * 0.25 + s * 0.8, 0.22, D / 2 + 1.1);
+  const chair = (x, z, c, ry) => { box('plastic', c, 0.45, 0.05, 0.45, x, 0.45, z, ry); box('plastic', c, 0.45, 0.45, 0.04, x - Math.sin(ry) * 0.21, 0.7, z - Math.cos(ry) * 0.21, ry); for (const a of [-1, 1]) for (const b of [-1, 1]) box('plastic', c, 0.04, 0.45, 0.04, x + a * 0.19, 0.22, z + b * 0.19, ry); };
+  chair(-W * 0.3, D / 2 + 1.6, '#c8281e', 0.3); chair(W * 0.05, D / 2 + 1.9, '#2a5ab8', -0.4);
+  box('plastic', '#f0f0f0', 0.6, 0.05, 0.6, -W * 0.1, 0.7, D / 2 + 1.7); for (const a of [-1, 1]) for (const b of [-1, 1]) box('plastic', '#f0f0f0', 0.04, 0.7, 0.04, -W * 0.1 + a * 0.26, 0.35, D / 2 + 1.7 + b * 0.26);
+  solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + 3); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.3, 0, p.y - 1, p.y + 1.2);
+  const e = F.elements; town.stalls.push({ x: e[12] + (D / 2 + 1.2) * e[8], z: e[14] + (D / 2 + 1.2) * e[10], y: p.y, label });
+}
+
+/* ---------- prayer flags on a line ---------- */
+const FLAG = ['#2a5ab8', '#f0f0f0', '#c02a20', '#2a8a3a', '#e8c020'];
+function flags(a, b, n, sag) {
+  const p0 = new THREE.Vector3(), p1 = new THREE.Vector3();
+  for (let k = 0; k < n; k++) {
+    const t0 = k / n, t1 = (k + 1) / n, s0 = Math.sin(Math.PI * t0) * sag, s1 = Math.sin(Math.PI * t1) * sag;
+    p0.lerpVectors(a, b, t0).y -= s0; p1.lerpVectors(a, b, t1).y -= s1; rodW('wire', '#6a6050', p0, p1, 0.006, 3);
+    const m = p0.clone().lerp(p1, 0.5), g = new THREE.PlaneGeometry(0.24, 0.3); g.translate(0, -0.17, 0);
+    _m.makeRotationY(Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2).setPosition(m);
+    areaAt(m.x, m.z).detail.add('cloth', g, _m, FLAG[k % 5]);
+  }
+}
+
+/* ---------- along the roads: parapets, retaining walls, milestones, signs, poles and wires ---------- */
+function roadside(road, dest, destDist) {
+  const P = road.pts, n = P.length, hw = road.w / 2, step = 2;
+  const tan = i => { const a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const heading = i => { const [tx, tz] = tan(i); return Math.atan2(tx, tz); };
+  // which side falls away: the valley side gets parapets, the hill side a stone wall where the cut is deep
+  let wall = [[], []];
+  for (let i = 0; i < n; i++) {
+    const [x, z, y] = P[i], [tx, tz] = tan(i);
+    for (const [si, s] of [[0, 1], [1, -1]]) {
+      const nx = -tz * s, nz = tx * s, ex = x + nx * (hw + 0.3), ez = z + nz * (hw + 0.3), out = hAt(x + nx * (hw + 3), z + nz * (hw + 3));
+      if (out < y - 1.0 && i % 2 === 0) {   // a parapet block every 2.4 m... (every other sample, with a gap)
+        frame(ex - nx * 0.35, y, ez - nz * 0.35, heading(i));
+        bbox('concrete', (i / 2 | 0) % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 1.15, 0, 0.27, 0, 0, 0, 0, 0.6);
+      }
+      // hill side: the cut face
+      const top = hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4));
+      if (top > y + 1.4) wall[si].push([ex, ez, y - 0.3, Math.min(top + 0.15, y + 6.5)]); else { if (wall[si].length > 2) stoneWall(wall[si]); wall[si] = []; }
+    }
+  }
+  for (const w of wall) if (w.length > 2) stoneWall(w);
+  // milestones every 250 m: whitewashed, a yellow top, the distance on to the next place
+  for (let i = 10, d = 0; i < n - 5; i += 125) {
+    const [x, z, y] = P[i], [tx, tz] = tan(i), left = 1, nx = -tz * left, nz = tx * left;
+    const km = Math.max(0, (destDist - i * step) / 1000);
+    frame(x + nx * (hw + 0.5), y, z + nz * (hw + 0.5), heading(i) + Math.PI);
+    bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0);
+    cyl('concrete', '#f2c21e', 0.25, 0.25, 0.2, 0, 0.6, 0, 12, true, Math.PI / 2, 0);
+    board(sign([dest.toUpperCase(), km.toFixed(1) + ' km'], { bg: '#f2f0ea', fg: '#1a1a1a' }), 0.46, 0.2, 0, 0.36, 0.115);
+    d++;
+  }
+  // hairpins: a warning sign before each, and BLOW HORN painted on the wall
+  const hp = sign([], { bg: '#f2f0ea', paint: (g, w, h) => {
+    g.fillStyle = '#f2f0ea'; g.fillRect(0, 0, w, h);
+    const tri = (cx) => { g.fillStyle = '#c8281e'; g.beginPath(); g.moveTo(cx, 8); g.lineTo(cx + 64, h - 8); g.lineTo(cx - 64, h - 8); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(cx, 26); g.lineTo(cx + 46, h - 20); g.lineTo(cx - 46, h - 20); g.closePath(); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 7; g.beginPath(); g.moveTo(cx - 12, h - 26); g.lineTo(cx - 12, 66); g.arc(cx, 66, 12, Math.PI, 0); g.lineTo(cx + 12, h - 26); g.stroke(); };
+    tri(64); g.fillStyle = '#1a1a1a'; g.font = '800 40px Manrope, sans-serif'; g.textBaseline = 'middle'; g.fillText('HAIRPIN BEND', 150, h / 2); } });
+  const horn = sign(['BLOW HORN'], { bg: 'rgba(0,0,0,0)', fg: '#f4f0e0' });
+  let lastHp = -100;
+  for (let i = 12; i < n - 12; i++) {
+    let turn = heading(i + 10) - heading(i - 10); turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (Math.abs(turn) < 2.0 || i - lastHp < 30) continue;
+    lastHp = i;
+    for (const k of [i - 18, i + 18]) {
+      if (k < 2 || k > n - 3) continue;
+      const [x, z, y] = P[k], [tx, tz] = tan(k), s = k < i ? 1 : -1, side = Math.sign(turn) * -1, nx = -tz * side, nz = tx * side;
+      frame(x + nx * (hw + 0.6), y, z + nz * (hw + 0.6), heading(k) + (s > 0 ? Math.PI : 0));
+      bbox('metal', '#e8e8e8', 0.06, 2.2, 0.06, 0, 1.1, 0);
+      board(hp, 1.3, 0.33, 0, 2.15, 0.04);
+    }
+    // painted on the wall at the bend
+    const [x, z, y] = P[i], [tx, tz] = tan(i);
+    for (const s of [1, -1]) { const nx = -tz * s, nz = tx * s; if (hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4)) > y + 1.6) { frame(x + nx * (hw + 0.12), y, z + nz * (hw + 0.12), heading(i) + (s > 0 ? -Math.PI / 2 : Math.PI / 2)); board(horn, 2.2, 0.55, 0, 1.0, 0, 0); break; } }
+  }
+  // electric poles on the hill side every ~38 m, wires sagging between; street lamps in town
+  let prev = null;
+  for (let i = 4; i < n - 2; i += 19) {
+    const [x, z, y] = P[i], [tx, tz] = tan(i);
+    let s = 1; if (hAt(x + tz * (hw + 3), z - tx * (hw + 3)) > hAt(x - tz * (hw + 3), z + tx * (hw + 3))) s = -1;
+    const nx = -tz * s, nz = tx * s, px = x + nx * (hw + 0.7), pz = z + nz * (hw + 0.7), py = hAt(px, pz) - 0.2;
+    frame(px, py, pz, heading(i));
+    bbox('concrete', '#a8a49c', 0.2, 8.2, 0.2, 0, 4.1, 0, 0, 0, 0, 0.6);
+    // (in this frame local x points across the road; the road lies toward +s x)
+    box('metal', '#3a3a3a', 1.4, 0.08, 0.08, 0, 7.8, 0);
+    for (const o of [-0.6, 0.6]) cyl('plastic', '#e8e8e0', 0.04, 0.05, 0.14, o, 7.92, 0, 6);
+    const lamp = road.town && Math.hypot(px - road.town.x, pz - road.town.z) < 150;
+    if (lamp) { box('metal', '#3a3a3a', 1.6, 0.05, 0.05, s * 0.8, 6.2, 0); box('metal', '#3a3a3a', 0.35, 0.1, 0.2, s * 1.55, 6.15, 0); box('bulb', '#ffffff', 0.25, 0.04, 0.14, s * 1.55, 6.08, 0); }
+    solid(px, pz, 0, 0.14, 0.14, py - 1, py + 9);
+    const e = F.elements, ax = [new THREE.Vector3(px - e[0] * 0.6, py + 7.95, pz - e[2] * 0.6), new THREE.Vector3(px + e[0] * 0.6, py + 7.95, pz + e[2] * 0.6)];
+    if (prev) for (let w = 0; w < 2; w++) {
+      const a = prev[w], b = ax[w], span = a.distanceTo(b), sag = 0.3 + span * 0.018, q0 = new THREE.Vector3(), q1 = new THREE.Vector3();
+      if (span > 70) continue;
+      for (let k = 0; k < 8; k++) { q0.lerpVectors(a, b, k / 8).y -= Math.sin(Math.PI * k / 8) * sag; q1.lerpVectors(a, b, (k + 1) / 8).y -= Math.sin(Math.PI * (k + 1) / 8) * sag; rodW('wire', '#1a1a1a', q0, q1, 0.012, 3); }
+    }
+    prev = ax;
+  }
+}
+// a dry-stone retaining wall along a road's cut: a ribbon from the road up to the slope's lip
+function stoneWall(pts) {
+  const pos = [], uv = [], nrm = []; let u = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az, ay0, ay1] = pts[i], [bx, bz, by0, by1] = pts[i + 1], seg = Math.hypot(bx - ax, bz - az);
+    if (seg > 6) { u += seg; continue; }
+    const nx = -(bz - az) / seg, nz = (bx - ax) / seg;
+    const quad = [[ax, ay0, az, u, ay0], [bx, by0, bz, u + seg, by0], [bx, by1, bz, u + seg, by1], [ax, ay0, az, u, ay0], [bx, by1, bz, u + seg, by1], [ax, ay1, az, u, ay1]];
+    for (const [x, y, z, uu, vv] of quad) { pos.push(x, y, z); uv.push(uu * 0.45, vv * 0.45); nrm.push(nx, 0, nz); }
+    u += seg;
+  }
+  if (!pos.length) return;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  areaAt(pts[0][0], pts[0][1]).base.add('stoneD', g, new THREE.Matrix4(), '#c0b8ac');
+}
+
+/* ---------- the places ---------- */
+function chowk(p, R) {
+  frame(p.x, p.y, p.z, p.yaw);
+  const W = p.hw * 2, D = p.hd * 2;
+  // the view railing round the back and sides (green iron), with benches looking out
+  const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0); box('metal', '#2e6a3a', 0.06, 0.06, len, (x0 + x1) / 2, 0.95, (z0 + z1) / 2, ry); box('metal', '#2e6a3a', 0.05, 0.05, len, (x0 + x1) / 2, 0.5, (z0 + z1) / 2, ry); for (let k = 0; k <= len / 2; k++) { const t = k / (len / 2); box('metal', '#2e6a3a', 0.07, 1.0, 0.07, lerp(x0, x1, t), 0.5, lerp(z0, z1, t)); } };
+  rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
+  solidL(0, -D / 2 - 0.1, W / 2, 0.12, 0, p.y - 2, p.y + 1.1);
+  for (const x of [-W / 3, 0, W / 3 - 2]) { bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
+  board(sign(['Lake View Point', 'Kafalgarh \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
+  for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
+  // lamp posts at the corners
+  for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { box('metal', '#2a2a2a', 0.1, 3.4, 0.1, x, 1.7, z); box('glassLit', '#ffffff', 0.32, 0.4, 0.32, x, 3.55, z); box('metal', '#2a2a2a', 0.42, 0.06, 0.42, x, 3.78, z); }
+  temple(...(() => { const e = F.elements, u = W / 2 - 3.2, v = D / 2 - 3.2; return [e[12] + u * e[0] + v * e[8], p.y, e[14] + u * e[2] + v * e[10], p.yaw + Math.PI]; })());
+  // a raised stone bed of marigolds in the middle, and a flagpole
+  frame(p.x, p.y, p.z, p.yaw);
+  bbox('stone', '#c8c0b0', 3.0, 0.5, 2.0, -2, 0.25, 0); box('concrete', '#5a4430', 2.7, 0.06, 1.7, -2, 0.5, 0);
+  for (let k = 0; k < 40; k++) { const u = -3.25 + (k % 8) * 0.36, v = -0.7 + Math.floor(k / 8) * 0.35; box('leaf', '#3a6a2a', 0.3, 0.22, 0.3, u, 0.62, v, k); box('cloth', k % 3 ? '#ff9a1a' : '#f2c21e', 0.16, 0.12, 0.16, u, 0.78, v, k * 0.7); }
+  cyl('metal', '#d8d8d8', 0.05, 0.035, 7, -0.2, 3.5, 0.6, 8);
+  box('cloth', '#ff7a10', 1.1, 0.7, 0.01, 0.37, 6.6, 0.6);
+  solidL(-2, 0, 1.5, 1.0, 0, p.y - 1, p.y + 0.6);
+}
+function junction(p) {
+  frame(p.x, p.y, p.z, p.yaw);
+  // the bus shelter
+  bbox('concrete', '#d8d4cc', 3.6, 2.4, 0.15, 0, 1.2, -1.2); for (const s of [-1, 1]) bbox('concrete', '#d8d4cc', 0.15, 2.4, 1.6, s * 1.75, 1.2, -0.5);
+  bbox('tin', '#2e5a7a', 4.0, 0.06, 2.4, 0, 2.5, -0.3, 0, -0.08); bbox('concrete', '#b8b4ac', 3.2, 0.08, 0.45, 0, 0.45, -0.9);
+  board(sign(['BUS STOP', 'Kafalgarh \u00b7 Bhairav Gaon \u00b7 Valley'], { bg: '#f2c21e', fg: '#1a1a1a' }), 2.0, 0.5, 0, 2.1, -1.1);
+  solidL(0, -1.2, 1.8, 0.1, 0, p.y - 1, p.y + 2.6);
+  // the signpost to the two places
+  bbox('metal', '#e8e8e8', 0.08, 2.6, 0.08, p.hw - 0.6, 1.3, p.hd - 0.4);
+  board(sign(['Kafalgarh \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
+  board(sign(['\u2190 Bhairav Gaon', 'Trek start \u00b7 Bhairav Dhar'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 1.9, p.hd - 0.35);
+}
+function trailhead(p, trek) {
+  frame(p.x, p.y, p.z, p.yaw);
+  // the trek board: two posts and a painted map
+  const climb = trek ? trek.climb : 0, len = trek ? (trek.len / 1000).toFixed(1) : '?';
+  for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.14, 2.6, 0.14, -p.hw + 2 + s * 1.3, 1.3, -p.hd + 1);
+  board(sign(['BHAIRAV DHAR TREK', `${len} km \u00b7 climb ${climb} m \u00b7 summit ${Math.round(ELEV + (trek ? trek.pts.at(-1)[2] : 0)).toLocaleString('en-US')} m`, 'Start here \u2191  Carry water \u00b7 Do not litter'], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 2.8, 1.0, -p.hw + 2, 1.95, -p.hd + 1.08);
+  bbox('wood', '#5a3e26', 3.2, 0.12, 0.3, -p.hw + 2, 2.55, -p.hd + 1);
+  // a jeep, parked
+  const jx = p.hw - 2.2, jz = 0.3;
+  bbox('plastic', '#e8e8e0', 1.7, 0.75, 3.9, jx, 0.85, jz); bbox('plastic', '#e8e8e0', 1.6, 0.75, 2.2, jx, 1.6, jz - 0.5);
+  box('glass', '#ffffff', 1.5, 0.55, 0.04, jx, 1.62, jz + 0.62, 0, -0.25);
+  for (const [a, b] of [[-0.85, 1.25], [0.85, 1.25], [-0.85, -1.25], [0.85, -1.25]]) cyl('metal', '#1a1a1a', 0.36, 0.36, 0.25, jx + a, 0.36, jz + b, 12, true, 0, Math.PI / 2);
+  box('metal', '#2a2a2a', 1.7, 0.18, 0.12, jx, 0.6, jz + 1.98); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx - 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx + 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0);
+  solidL(jx, jz, 0.9, 2.0, 0, p.y - 1, p.y + 2.1);
+  // the village name and some sacks of potatoes waiting for the jeep
+  for (let k = 0; k < 4; k++) box('cloth', '#b8a070', 0.55, 0.45, 0.4, -1 + k * 0.6, 0.22, p.hd - 1.0, k * 0.3);
+  frame(p.x, p.y, p.z, p.yaw);
+  board(sign(['BHAIRAV GAON', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
+  box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65);
+}
+function summit(p, name) {
+  frame(p.x, p.y, p.z, p.yaw);
+  // a cairn with a trident, red cloth and bells, and flags strung out from it
+  for (let k = 0; k < 6; k++) bbox('stone', '#a8a49c', 1.6 - k * 0.22, 0.35, 1.5 - k * 0.2, 0, 0.18 + k * 0.35, 0, k * 0.5);
+  const e = F.elements, top = new THREE.Vector3(p.x, p.y + 2.2, p.z);
+  cyl('metal', '#2a2a2a', 0.03, 0.03, 1.6, 0, 2.9, 0, 5);
+  for (const o of [-0.18, 0, 0.18]) cyl('metal', '#2a2a2a', 0.02, 0.008, o ? 0.35 : 0.45, o, 3.8, 0, 4);
+  box('metal', '#2a2a2a', 0.4, 0.03, 0.03, 0, 3.62, 0);
+  box('cloth', '#c8141e', 0.3, 0.5, 0.02, 0.05, 3.1, 0.05, 0.3);
+  for (const o of [-0.25, 0.25]) cyl('brass', '#b08a40', 0.07, 0.05, 0.12, o, 3.3, 0, 8);
+  solidL(0, 0, 0.9, 0.85, 0, p.y - 1, p.y + 4);
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.1 + 0.4, r = 6.5, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r, y = hAt(x, z);
+    frame(x, y, z, 0); bbox('wood', '#5a4a3a', 0.08, 1.6, 0.08, 0, 0.8, 0);
+    flags(top, new THREE.Vector3(x, y + 1.55, z), 14, 0.35);
+  }
+  frame(p.x, p.y, p.z, p.yaw);
+  board(sign([name, (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#f2f0ea', fg: '#8a1a0a', border: '#8a1a0a' }), 1.4, 0.35, 2.4, 1.25, 0.6, 0.5);
+  box('wood', '#4a3422', 0.08, 1.2, 0.08, 2.4, 0.6, 0.55);
+}
+function viewpoint(p, name) {
+  frame(p.x, p.y, p.z, p.yaw);
+  bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, 0, 0.46, -1.5); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, 0, 0.75, -1.72, 0, 0.15);
+  for (const s of [-1, 1]) box('wood', '#5a3a22', 0.07, 0.46, 0.45, s * 0.8, 0.23, -1.5);
+  board(sign([name, (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8' }), 1.6, 0.4, 2.2, 1.6, 0, -0.6);
+  box('wood', '#4a3422', 0.1, 1.6, 0.1, 2.2, 0.8, -0.05);
+  const a = new THREE.Vector3(p.x - 3, p.y + 2.4, p.z - 3), b = new THREE.Vector3(p.x + 3, p.y + 2.2, p.z + 3);
+  for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.08, q.y - hAt(q.x, q.z) + 0.05, 0.08, 0, (q.y - hAt(q.x, q.z)) / 2, 0); }
+  flags(a, b, 18, 0.5);
+}
+
+/* ---------- build ---------- */
+export function buildTown(scene) {
+  const hl = land.hills; if (!hl) return;
+  atlasInit(); areas.clear(); COLL.clear(); shopN = 0;
+  const T = makeTextures();
+  const std = o => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true, ...o });
+  atlas.tex = new THREE.CanvasTexture(atlas.canvas); atlas.tex.colorSpace = THREE.SRGBColorSpace; atlas.tex.anisotropy = 8;
+  const mats = {
+    plaster: std({ map: T.plaster, roughness: 0.94 }), stone: std({ map: T.stone }), stoneD: std({ map: T.stone, side: THREE.DoubleSide }),
+    tin: std({ map: T.tin, roughness: 0.5, metalness: 0.4 }), slate: std({ map: T.slate, roughness: 0.85 }), wood: std({ map: T.wood, roughness: 0.85 }),
+    concrete: std({ map: T.grain, roughness: 0.92 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
+    plastic: std({ roughness: 0.45 }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
+    glass: std({ color: '#1a1e22', roughness: 0.1, vertexColors: false }),
+    glassLit: std({ color: '#1a1e22', roughness: 0.15, vertexColors: false, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 }),
+    bulb: std({ color: '#e8e8e8', vertexColors: false, emissive: new THREE.Color('#ffd8a0'), emissiveIntensity: 0 }),
+    sign: std({ map: atlas.tex, roughness: 0.75, vertexColors: false, side: THREE.DoubleSide, transparent: false, alphaTest: 0.5 }),
+  };
+  town.mats = mats;
+  const R = rng(1717);
+  // roads first (their furniture), then the town, the village, the places
+  const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead');
+  town.chowk = chowkPad; town.trailhead = thPad;
+  hl.roads.forEach((r, i) => {
+    const len = (r.pts.length - 1) * 2;
+    roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Kafalgarh' : 'Bhairav Gaon', len);
+  });
+  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town !== 'Kafalgarh'); }
+  if (chowkPad) chowk(chowkPad, R);
+  // the town's gateway: an arch over the road where the houses begin, with its name
+  if (chowkPad) {
+    const r1 = hl.roads[0].pts; let gi = r1.findIndex(q => Math.hypot(q[0] - chowkPad.x, q[1] - chowkPad.z) < 140);
+    if (gi > 4) {
+      const [x, z, y] = r1[gi], a = r1[gi - 2], b = r1[gi + 2], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      frame(x, y, z, yaw);   // (local x runs across the road: a pillar on each side)
+      for (const s of [-1, 1]) { bbox('plaster', '#e8dcbc', 0.5, 5.2, 0.5, s * 3.6, 2.6, 0); solidL(s * 3.6, 0, 0.3, 0.3, 0, y - 1, y + 6); }
+      bbox('plaster', '#c8541e', 7.8, 0.9, 0.5, 0, 5.4, 0); bbox('tin', '#9a3a26', 8.4, 0.08, 1.1, 0, 5.95, 0);
+      board(sign(['Welcome to KAFALGARH', 'Altitude ' + Math.round(ELEV + y).toLocaleString('en-US') + ' m \u00b7 Drive slowly \u00b7 Keep the hills clean'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, 0.26);
+      board(sign(['Thank you for visiting', 'Kafalgarh \u00b7 Come again'], { bg: '#c8541e', fg: '#fff6d8' }), 6.4, 0.8, 0, 5.4, -0.26, Math.PI);
+    }
+  }
+  for (const p of hl.pads) if (p.kind === 'junction') junction(p);
+  // where the Kafal Top trail leaves the town: a small board by the path
+  const t2 = hl.treks[1];
+  if (t2) {
+    const [x, z] = t2.pts[3], a = t2.pts[1], b = t2.pts[6], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    frame(x + Math.cos(yaw) * 1.6, hAt(x + Math.cos(yaw) * 1.6, z - Math.sin(yaw) * 1.6), z - Math.sin(yaw) * 1.6, yaw + Math.PI);
+    for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.1, 1.9, 0.1, s * 0.75, 0.95, 0);
+    board(sign(['KAFAL TOP TRAIL \u2191', `${(t2.len / 1000).toFixed(1)} km \u00b7 climb ${t2.climb} m \u00b7 views of the lake and the snows`], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 1.8, 0.45, 0, 1.6, 0.06);
+  }
+  if (thPad) trailhead(thPad, hl.treks[0]);
+  const labels = ['Maggi Point', 'Chai \u00b7 Maggi', 'Pahadi Chai Stall'];
+  hl.pads.filter(p => p.kind === 'stall').forEach((p, i) => stall(p, labels[i % labels.length], i));
+  // a chai stall at the road head too
+  for (const p of hl.pads) {
+    if (p.kind === 'summit') summit(p, 'BHAIRAV DHAR');
+    if (p.kind === 'viewpoint') viewpoint(p, 'KAFAL TOP');
+  }
+  // prayer flags across the trek here and there (near the stalls)
+  for (const st of town.stalls) { const a = new THREE.Vector3(st.x - 3, st.y + 3, st.z), b = new THREE.Vector3(st.x + 3, st.y + 2.6, st.z + 2); flags(a, b, 12, 0.3); for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.07, q.y - hAt(q.x, q.z) + 0.05, 0.07, 0, (q.y - hAt(q.x, q.z)) / 2, 0); } }
+  atlas.tex.needsUpdate = true;
+  // meshes, area by area
+  for (const a of areas.values()) {
+    const base = a.base.build(mats, true), detail = a.detail.build(mats, true);
+    const g = new THREE.Group(); g.add(base, detail); town.group.add(g);
+    town.cells.push({ cx: a.cx, cz: a.cz, detail, group: g });
+  }
+  town.treks = hl.treks.map(t => {
+    // distance left to the top and climb left, from each point
+    const n = t.pts.length, left = new Float32Array(n), up = new Float32Array(n);
+    for (let i = n - 2; i >= 0; i--) { const a = t.pts[i], b = t.pts[i + 1]; left[i] = left[i + 1] + Math.hypot(b[0] - a[0], b[1] - a[1]); up[i] = up[i + 1] + Math.max(0, b[2] - a[2]); }
+    return { ...t, left, up };
+  });
+  scene.add(town.group);
+}
+
+/* ---------- each frame ---------- */
+let lastNear = 0;
+export function updateTown(dt, t, player, camera) {
+  if (!town.cells.length) return;
+  const cx = camera.position.x, cz = camera.position.z;
+  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); c.group.visible = d < 1100; c.detail.visible = d < 300; }
+  const glow = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4);
+  town.mats.glassLit.emissiveIntensity = glow * 2.4; town.mats.bulb.emissiveIntensity = glow * 6;
+  // what the wanderer can do here
+  town.prompt = ''; town.near = null;
+  const p = player.pos;
+  for (const s of town.stalls) if (Math.hypot(s.x - p.x, s.z - p.z) < 3.2 && Math.abs(s.y - p.y) < 2) { town.prompt = 'Have Maggi and chai'; town.near = s; }
+  for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6) { town.prompt = 'Ring the temple bell'; town.near = b; }
+}
+const FOOD = ['A plate of hot Maggi and a glass of kadak chai. Just right up here.', 'Maggi with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
+export function townInteract(player) {
+  const n = town.near; if (!n) return false;
+  if (n.label) { town.onToast?.(FOOD[Math.random() * FOOD.length | 0]); return true; }
+  templeBell(0.5); return true;
+}
+// where on a trek the wanderer is: the trek's name, how far to the top and how much climb is left
+export function trekInfo(p) {
+  for (const t of town.treks) {
+    let bi = -1, bd = 7;
+    for (let i = 0; i < t.pts.length; i += 2) { const q = t.pts[i], d = Math.abs(q[0] - p.x) + Math.abs(q[1] - p.z); if (d < bd) { bd = d; bi = i; } }
+    if (bi >= 0) return { name: t.name, top: t.top, left: t.left[bi], up: t.up[bi] };
+  }
+  return null;
+}
+// for the map and the HUD: where things are
+export function hillPlaces() {
+  const hl = land.hills; if (!hl) return [];
+  const out = [];
+  const ch = hl.pads.find(p => p.kind === 'chowk'), th = hl.pads.find(p => p.kind === 'trailhead');
+  if (ch) out.push({ name: 'Kafalgarh', col: '#e0a050', hill: 'town', x: ch.x - Math.sin(ch.yaw) * 2, z: ch.z - Math.cos(ch.yaw) * 2, look: [ch.x - Math.sin(ch.yaw) * 60, ch.z - Math.cos(ch.yaw) * 60] });
+  if (th) out.push({ name: 'Bhairav Gaon \u00b7 Trek start', col: '#c86a3a', hill: 'trek', x: th.x, z: th.z, look: [MASSIF.x, MASSIF.z] });
+  return out;
+}

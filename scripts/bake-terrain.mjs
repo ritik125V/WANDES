@@ -4,6 +4,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { clamp, sm, lerp, rng, nz, fbm } from '../src/core/math.js';
+import { buildHills } from './hills.mjs';
 import { W, HALF, N, CELL, M, MCELL, PEAK, LAKE, VAL, LL, H_OFF, H_SCALE, RIVER_CTRL, base, lakeCarve, riverIndex, rAt } from '../src/world/layout.js';
 
 const OUT = join(new URL('..', import.meta.url).pathname, 'public/assets/world');
@@ -61,6 +62,17 @@ log('base shape');
     for (let j = 1; j < M - 1; j++) for (let i = 1; i < M - 1; i++) {
       const k = j * M + i, h = E[k];
       for (const o of [1, -1, M, -M]) { const d = h - E[k + o]; if (d > talus) { const m = (d - talus) * 0.12; T[k] -= m; T[k + o] += m; } }
+    }
+    for (let k = 0; k < E.length; k++) E[k] += T[k];
+  }
+  // high ground: rock slides off whatever the water left standing as needles, until no slope there
+  // is steeper than the rock will hold (the big massif would otherwise keep thin spires)
+  const talusHi = Math.tan(36 * Math.PI / 180) * MCELL;
+  for (let it = 0; it < 90; it++) {
+    T.fill(0);
+    for (let j = 1; j < M - 1; j++) for (let i = 1; i < M - 1; i++) {
+      const k = j * M + i, h = E[k]; if (h < 220) continue;
+      for (const o of [1, -1, M, -M, M + 1, M - 1, -M + 1, -M - 1]) { const lim = (o === 1 || o === -1 || o === M || o === -M) ? talusHi : talusHi * 1.414, d = h - E[k + o]; if (d > lim) { const m = (d - lim) * 0.1; T[k] -= m; T[k + o] += m; } }
     }
     for (let k = 0; k < E.length; k++) E[k] += T[k];
   }
@@ -128,6 +140,9 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 }
 log('river');
 
+/* 5b. the hill country: roads, the town, the village, treks */
+const HILLS = buildHills(H, WL, RD, log), BUILT = HILLS.BUILT; delete HILLS.BUILT;
+
 /* 6. summit platform */
 let sx = PEAK.x, sz = PEAK.z, sh = -1;
 for (let a = 0; a < 20000; a++) { const r = Math.sqrt(a / 20000) * 170, an = a * 2.39996, x = PEAK.x + Math.cos(an) * r, z = PEAK.z + Math.sin(an) * r, h = hAt(x, z); if (h > sh) { sh = h; sx = x; sz = z; } }
@@ -150,8 +165,9 @@ for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
   let f = fz * (0.15 + 0.85 * patch) * (1 - sm(0.3, 0.55, s));
   f += 0.35 * sm(55, 85, h) * (1 - sm(130, 160, h)) * patch * (1 - sm(0.4, 0.6, s));
   f = clamp(f * (1 - BANK[mk]) * (grass > 0.05 ? 1 : 0), 0, 1);
+  f *= 1 - BUILT[mk];
   const hue = clamp(Math.floor((nz(x * 0.006 + 20, z * 0.006) * 0.5 + 0.5) * 5), 0, 4);
-  const forest = sm(0.05, 0.35, fbm(x * 0.005 + 40, z * 0.005, 3)) * sm(8, 20, h) * (1 - sm(150, 190, h)) * (1 - f);
+  const forest = sm(0.05, 0.35, fbm(x * 0.005 + 40, z * 0.005, 3)) * sm(8, 20, h) * (1 - sm(150, 190, h)) * (1 - f) * (1 - BUILT[mk]);
   const o = mk * 8;
   MASK[o] = grass * 255; MASK[o + 1] = f * 255; MASK[o + 2] = BANK[mk] * 255; MASK[o + 3] = snow * 255; MASK[o + 4] = hue; MASK[o + 5] = forest * 255; MASK[o + 6] = RD[mk]; MASK[o + 7] = clamp(s * 100, 0, 255);
 }
@@ -165,5 +181,5 @@ writeFileSync(join(OUT, 'height.bin'), Buffer.from(HB.buffer));
 writeFileSync(join(OUT, 'water.bin'), Buffer.from(WB.buffer));
 writeFileSync(join(OUT, 'masks.bin'), Buffer.from(MASK.buffer));
 const r2 = a => a.map(v => Math.round(v * 100) / 100);
-writeFileSync(join(OUT, 'meta.json'), JSON.stringify({ W, N, M, summit: { x: sx, z: sz, h: sh }, river: { step: RSTEP, x: r2(RX), z: r2(RZ), level: r2(RLV), width: r2(RWD), speed: RSP.map(v => Math.round(v * 1000) / 1000) } }));
+writeFileSync(join(OUT, 'meta.json'), JSON.stringify({ W, N, M, summit: { x: sx, z: sz, h: sh }, hills: HILLS, river: { step: RSTEP, x: r2(RX), z: r2(RZ), level: r2(RLV), width: r2(RWD), speed: RSP.map(v => Math.round(v * 1000) / 1000) } }));
 log('wrote ' + OUT);

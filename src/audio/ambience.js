@@ -326,3 +326,13 @@ export function grunt(vol, pan = 0) {
   f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 2; o.connect(f); f.connect(g); g.connect(out(pan, 0.2));
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.start(t); o.stop(t + len + 0.05);
 }
+// a temple bell: bronze, a few inharmonic partials ringing down slowly
+export function templeBell(vol) {
+  if (!live()) return;
+  const ctx = A.ctx, t = ctx.currentTime, o0 = out(0, 0.35);
+  for (const [f, a, d] of [[523, 1, 3.5], [1247, 0.5, 2.2], [1789, 0.35, 1.6], [2563, 0.2, 1.0], [262, 0.3, 4.5]]) {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.004);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * a * 0.25, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(o0); o.start(t); o.stop(t + d + 0.1);
+  }
+}
