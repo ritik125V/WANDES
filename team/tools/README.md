@@ -1,0 +1,40 @@
+# Test tools
+
+## Running the game
+
+```
+npm install        # once
+npm run dev        # serves http://localhost:5173/
+```
+
+Open `http://localhost:5173/?test` to skip the intro and get the test hooks on `window.__wl`.
+
+## `window.__wl` (test mode only)
+
+| Call | What it does |
+|---|---|
+| `__wl.travel(i)` | go to travel place `i` (0..9, same as keys 1..0) |
+| `__wl.places` | the travel places, with `name, x, z` |
+| `__wl.teleport(x, z)` | go to world position `x, z` |
+| `__wl.player.pos` | where you are (`x, y, z`) |
+| `__wl.cam` | camera: `yaw`, `pitch`, `dist`, `fpv` (first person) |
+| `__wl.setTime(h)` | time of day, 0..24 |
+| `__wl.setWeather(kind)` | weather (see `__wl.weather`) |
+| `__wl.input.keys.KeyW = true` | hold a key (set back to `false` to release) |
+| `__wl.updatePlayer(1/60, t)` | step the player once (to simulate movement fast in headless runs) |
+| `__wl.renderer.info.render` | `calls`, `triangles` of the last frame |
+| `await __wl.budget()` | measures the cost of each system (returns a breakdown) |
+| `__wl.gpu()` | GPU frame time, if the browser supports timer queries |
+| `__wl.prof()` | CPU time per update section since the last call (avg, max ms) |
+| `__wl.colliders(true)` | draws the collision shapes |
+| `__wl.jeeps.list` | the jeeps; `__wl.jeepInteract(__wl.player)` gets in or out of the nearest |
+| `__wl.openBigMap()` | opens the full map |
+
+## `drive.mjs`
+
+Drives Chrome from a small steps file. See the top of `drive.mjs` and `perf-example.mjs`.
+
+- Without `--gpu`: headless, software rendering (about 2 fps). Good for screenshots and logic checks.
+- With `--gpu`: a real Chrome window on the GPU. Use this for any FPS number.
+
+Put your own steps files in this folder (for example `t2-roads.mjs`).
