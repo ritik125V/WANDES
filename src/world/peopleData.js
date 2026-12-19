@@ -32,4 +32,10 @@ export const CLIPS = [
     ['look', 'idle_look_around_01', S], ['talk', 'gestic_talk_neutral_01', S], ['talk2', 'gestic_talk_neutral_02', S], ['wave', 'wave_01', S], ['sit', 'sit_chair_idle_neutral_01', S]]
     .flatMap(([name, f, dir]) => ['m', 'f'].map(g => ({ name: g + '_' + name, file: `${g}_${f}.max.fbx`, dir }))),
   { name: 'm_phone', file: 'm_cell_phone_talk_01.max.fbx', dir: S }, { name: 'f_phone', file: 'f_cell_phone_talk_01.max.fbx', dir: XYZ },
+  // moving like a person: setting off into a run and pulling up, easing between walk and run, turning on the spot,
+  // limping along when hurt, standing angry
+  ...[['runStart', 'run_start', XY], ['runStop', 'run_stop', XY], ['walkToRun', 'walk_to_run', XY], ['runToWalk', 'run_to_walk', XY],
+    ['turnL90', 'turn_left_90', XYZ], ['turnR90', 'turn_right_90', XYZ], ['turnL180', 'turn_left_180', XYZ], ['turnR180', 'turn_right_180', XYZ],
+    ['runHurt', 'run_injured', XY], ['idleAngry', 'idle_angry_01', S]]
+    .flatMap(([name, f, dir]) => ['m', 'f'].map(g => ({ name: g + '_' + name, file: `${g}_${f}.max.fbx`, dir }))),
 ];

@@ -185,6 +185,25 @@ export function townCollide(p, r) {
     p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
   }
 }
+// Something to vault or climb over, straight ahead of feet at (x, y, z) going (dx, dz): looks along the way for the
+// first wall, rail or fence standing at body height. Returns { top, enter, exit } (top: its height; enter, exit:
+// how far ahead it starts and ends), or null if nothing is there within `far` metres.
+export function townVaultScan(x, z, y, dx, dz, far = 2.4) {
+  let enter = -1, top = -1e9;
+  for (let s = 0.15; s <= far; s += 0.05) {
+    const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
+    let inside = false;
+    if (l) for (const o of l) {
+      if (o.y1 < y + 0.3 || o.y0 > y + 1.0) continue;   // (not in the way of a body: under the knee, or overhead)
+      const ex = px - o.x, ez = pz - o.z, u = ex * o.cs - ez * o.sn, v = ex * o.sn + ez * o.cs;
+      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02) { inside = true; top = Math.max(top, o.y1); }
+    }
+    if (inside && enter < 0) enter = s;
+    else if (!inside && enter >= 0) return { top, enter, exit: s };
+    if (enter < 0 && s > 1.0) return null;   // (nothing close enough to put a hand on)
+  }
+  return null;
+}
 export function townSolid(x, z) {
   const l = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG)); if (!l) return false;
   for (const o of l) { const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs; if (Math.abs(u) < o.hw + 0.6 && Math.abs(v) < o.hd + 0.6) return true; }

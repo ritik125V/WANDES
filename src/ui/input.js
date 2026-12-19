@@ -50,6 +50,7 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) 
   canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === tl) tl = null; });
   document.getElementById('jump').addEventListener('pointerdown', e => { jumpReq = true; e.preventDefault(); });
   document.getElementById('punchb')?.addEventListener('pointerdown', e => { if (isActive()) onPunch?.(); e.preventDefault(); });
+  document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); e.preventDefault(); });
   const rb = document.getElementById('runb');
   rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });
 }

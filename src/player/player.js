@@ -8,16 +8,30 @@ import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
 import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
 import { HALF, M as GRID } from '../world/layout.js';
-import { townCollide, townFloor } from '../world/town.js';
+import { townCollide, townFloor, townVaultScan, townSolid } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 import { driveStep, jeepCollide, leaveJeep, SEAT } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, bend } from '../world/folk.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 
-export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null };
+export const player = { emote: null, hand: null, vault: null, pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null };
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
 export const hooks = { pose: null, jump: null, land: null };
+// A move: one motion-capture clip over everything else (a punch, taking a blow, blacking out, a vault).
+// from/ts/len: where in the clip to start, how fast, how long (in seconds of play); hold: stay on the last frame.
+const moveState = { name: null, t: 0, w: 0, hold: false };
+export const hasMove = name => !!acts['M_' + name];
+export function playMove(name, from = 0, ts = 1, len = null, hold = false, loop = false) {
+  const a = acts['M_' + name]; if (!a) return 0;
+  for (const k in acts) if (k.startsWith('M_') && k !== 'M_' + name) acts[k].stop();
+  a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop; a.play(); a.time = from; a.timeScale = ts;
+  const l = len ?? (a.getClip().duration - from) / ts;
+  moveState.name = name; moveState.t = l; moveState.hold = hold; return l;
+}
+export function stopMove() { moveState.t = 0; moveState.hold = false; }
+export function pauseMove(name) { const a = acts['M_' + name]; if (a && moveState.name === name) a.paused = true; }   // (an emote held mid-way)
+export const moveName = () => (moveState.t > 0 || moveState.hold ? moveState.name : null);
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
@@ -48,7 +62,11 @@ async function loadWanderer(look, onProgress) {
   const [clips, b] = await Promise.all([loadClips(), buildLook(look)]); onProgress?.(1);
   const c = clipsFor(clips, b.body);
   const anims = [Object.assign(c.idle.clone(), { name: 'Idle' }), Object.assign(c.walk.clone(), { name: 'Walk' }), Object.assign(c.run.clone(), { name: 'Run' }),
-    Object.assign(c.walkSlow.clone(), { name: 'WalkSlow' }), Object.assign(c.look.clone(), { name: 'Look' })];
+    Object.assign(c.walkSlow.clone(), { name: 'WalkSlow' }), Object.assign(c.look.clone(), { name: 'Look' }),
+    ...(c.runStop ? [Object.assign(c.runStop.clone(), { name: 'RunStop' }), Object.assign(c.runHurt.clone(), { name: 'RunHurt' })] : []),
+    // the moves (motion capture: punches, being hit, falling, getting up), played one at a time over the rest
+    ...['punchCross', 'punchHook', 'hitHead', 'hitBody', 'knockedOut', 'getUp', 'dodge', 'vault', 'climb', 'jump', 'fall', ...Object.keys(c).filter(k => /^em[A-Z]/.test(k))].filter(n => c[n]).map(n => Object.assign(c[n].clone(), { name: 'M_' + n })),
+    ...(!c.emWave && c.wave ? [Object.assign(c.wave.clone(), { name: 'M_emWave' })] : [])];   // (a wave even before any Mixamo emotes)
   return { root: b.root, anims, face: 0, rig: 'biped', swim: Object.assign(c.walkSlow.clone(), { name: 'Swim' }), apply: b.apply, look: b.look };
 }
 let current = null;   // what the body on screen was built from
@@ -105,7 +123,7 @@ function useModel(m) {
   model.name = 'character'; sceneRef.add(model);
   mixer = new THREE.AnimationMixer(model);
   const find = re => m.anims.find(c => re.test(c.name));
-  const map = { Idle: find(/idle/i), Walk: find(/^walk$/i) || find(/walk/i), Run: find(/run|jog/i), Jump: find(/jump/i), Swim: m.swim || find(/swim/i), WalkSlow: find(/^walkslow$/i), Look: find(/^look$/i) };
+  const map = { Idle: find(/idle/i), Walk: find(/^walk$/i) || find(/walk/i), Run: find(/run|jog/i), Jump: find(/jump/i), Swim: m.swim || find(/swim/i), WalkSlow: find(/^walkslow$/i), Look: find(/^look$/i), RunStop: find(/^RunStop$/), RunHurt: find(/^RunHurt$/) };
   const bone = re => { let b = null; model.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; };
   legs = rig === 'biped' ? { L: [bone(/L_Thigh$/), bone(/L_Calf$/)], R: [bone(/R_Thigh$/), bone(/R_Calf$/)] }
     : { L: [bone(/^(mixamorig:?)?LeftUpLeg$/), bone(/^(mixamorig:?)?LeftLeg$/)], R: [bone(/^(mixamorig:?)?RightUpLeg$/), bone(/^(mixamorig:?)?RightLeg$/)] };
@@ -116,7 +134,11 @@ function useModel(m) {
   gait = {}; for (const k of ['WalkSlow', 'Walk', 'Run']) if (map[k]) gait[k] = measureGait(map[k]);
   model.rotation.order = 'YXZ';
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
+  for (const c of m.anims) if (/^M_/.test(c.name)) { acts[c.name] = mixer.clipAction(c); acts[c.name].setEffectiveWeight(0); }
+  moveState.name = null; moveState.w = 0; moveState.t = 0; moveState.hold = false;
   if (acts.Look) acts.Look.setLoop(THREE.LoopOnce, 1), acts.Look.clampWhenFinished = true, acts.Look.stop();
+  if (acts.RunStop) acts.RunStop.setLoop(THREE.LoopOnce, 1), acts.RunStop.clampWhenFinished = true, acts.RunStop.stop();
+  motion.stopT = 0; motion.stopW = 0; motion.hurtW = 0; motion.wasRun = 0;
   motion.lookT = 0; motion.lookW = 0; motion.nextLook = 9 + Math.random() * 8; motion.phase = -1;
 }
 // A walk or run clip, sampled: how fast the ground goes by under the planted foot (the speed the clip is made
@@ -190,14 +212,49 @@ function groundBody(p, ox, oz) {
   const pen1 = penAt(p.x, p.z, p.y, onGround);
   if (!onPath && pen1 > 0 && pen1 > pen0 - 1e-3) { p.x = ox; p.z = oz; }
 }
+// Over a wall: Space while heading into a wall, rail or fence up to chest height vaults it (a hand on top, legs
+// swung over); up to a little over head height, climbs over. Refused if the far side drops away (a road's edge
+// over the valley) or there is no room to land.
+const VAULT = { low: 0.35, vault: 1.35, climb: 2.1, deep: 1.4 };
+function startVault(mag, surface) {
+  if (mag < 0.3 || player.speed < 0.5 || player.drive || player.mount) return false;
+  const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), y = player.pos.y;
+  const v = townVaultScan(player.pos.x, player.pos.z, y, dx, dz); if (!v) return false;
+  const h = v.top - y; if (h < VAULT.low || h > VAULT.climb || v.exit - v.enter > VAULT.deep) return false;
+  const lx = player.pos.x + dx * (v.exit + 0.45), lz = player.pos.z + dz * (v.exit + 0.45);
+  const lg = Math.max(hAt(lx, lz), houseFloor(lx, lz, v.top) ?? -1e9);
+  if (lg < y - 1.8 || lg > v.top - 0.2 || townSolid(lx, lz) && townVaultScan(lx - dx * 0.3, lz - dz * 0.3, lg, dx, dz, 0.5)) return false;
+  if (waterAt(lx, lz) - lg > 1.0) return false;
+  const climb = h > VAULT.vault, dur = climb ? 1.6 + (h - VAULT.vault) * 0.6 : 0.62 + h * 0.22;
+  player.vault = { t: 0, dur, x0: player.pos.x, z0: player.pos.z, y0: y, x1: lx, z1: lz, y1: lg, top: v.top, climb, hand: v.enter / (v.exit + 0.45) };
+  const clip = climb && hasMove('climb') ? 'climb' : hasMove('vault') ? 'vault' : null;
+  if (clip) { const d = acts['M_' + clip].getClip().duration; playMove(clip, 0, d / dur, dur); }
+  player.vault.clip = clip; player.speed = 0; player.vy = 0;
+  jumpOff(surface); hooks.jump?.();
+  return true;
+}
+function vaulting(dt) {
+  const V = player.vault; V.t += dt; const k = Math.min(1, V.t / V.dur);
+  // across: slow while the hands are on top, quicker once over; up and down: onto the top, over, and down
+  const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  player.pos.x = lerp(V.x0, V.x1, e); player.pos.z = lerp(V.z0, V.z1, e);
+  const up = V.climb ? 0.62 : 0.4, over = V.climb ? 0.82 : 0.66, peak = V.top + (V.climb ? 0.02 : 0.08);
+  player.pos.y = k < up ? lerp(V.y0, peak, Math.sin(k / up * Math.PI / 2)) : k < over ? peak : lerp(peak, V.y1, Math.pow((k - over) / (1 - over), 1.6));
+  player.ground = !!V.clip;   // (no clip: the jump's tuck stands in for it)
+  player.speed = V.clip ? 0 : 2;
+  if (k >= 1) { player.vault = null; player.pos.y = V.y1; player.ground = true; player.vy = 0; player.speed = 1.2; motion.dip = 0.35; landing('rock', 4); }
+  if (model) animate(dt, 'rock', V.y1);
+}
 export function updatePlayer(dt, clockT) {
+  if (player.vault) { input.consumeJump(); vaulting(dt); return; }
   const out = player.knockedOut;   // (lying on the ground: no moving)
   const f = out ? 0 : input.forward(), s = out ? 0 : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
   if (out) input.consumeJump();
   if (player.mount) { ride(dt, f, s, run); return; }
   if (player.drive) { driving(dt, f, s, run); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
-  if (player.busy) { if (mag > 0.3) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0); mixer.update(dt); } return; } }
+  if (player.busy) { if (mag > 0.3) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'RunStop', 'RunHurt']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0); mixer.update(dt); } return; } }
+  if (player.emote && mag > 0.3) { player.emote = null; stopMove(); }   // (walking off ends an emote)
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   let target = mag * (run ? RUN_SPEED : WALK_SPEED);
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
@@ -231,11 +288,21 @@ export function updatePlayer(dt, clockT) {
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
   const surface = surfaceAt(player.pos.x, player.pos.z, hf != null && hf >= terrainG, w > g + 0.05, g);
-  if (input.consumeJump() && player.ground && !player.swimming) { player.vy = 6.8; player.ground = false; jumpOff(surface); hooks.jump?.(); }
+  if (input.consumeJump() && player.ground && !player.swimming) {
+    if (!startVault(mag, surface)) {
+      player.vy = 6.8; player.ground = false; jumpOff(surface); hooks.jump?.();
+      // the jump (motion capture): from just before the feet leave, its time in the air fitted to ours (~0.65 s)
+      if (hasMove('jump') && (!moveName() || player.emote)) { player.emote = null; playMove('jump', 1.05, 1.25, 1.05); }
+    }
+  }
   const wasAir = !player.ground, vyIn = player.vy;
   player.vy -= 21 * dt; player.pos.y += player.vy * dt;
   if (player.pos.y <= floor || (player.ground && player.vy <= 0 && player.pos.y - floor < 0.8)) { player.pos.y = floor; player.vy = 0; player.ground = true; }
   else player.ground = false;
+  // a long way down: arms and legs going (the fall, looped), till the ground
+  motion.airT = player.ground || player.swimming ? 0 : (motion.airT || 0) + dt;
+  if (motion.airT > 0.75 && player.vy < -4 && hasMove('fall') && moveName() !== 'fall') playMove('fall', 0, 1, null, true, true);
+  if ((player.ground || player.swimming) && moveName() === 'fall') stopMove();
   // coming down: the knees take it, and it is heard
   if (wasAir && player.ground && !player.swimming) hooks.land?.(-vyIn);
   if (wasAir && player.ground && !player.swimming && vyIn < -2.5) { motion.dip = Math.min(1, -vyIn / 11); landing(surface, -vyIn); motion.feetQuiet = 0.25; }
@@ -258,7 +325,7 @@ export function updatePlayer(dt, clockT) {
 // sped up to match, PACE < 1, so the legs do not scurry; the stride reads a little longer instead)
 const WALK_SPEED = 1.4, RUN_SPEED = 5.0, PACE = 0.7;
 const ANCHOR = { WalkSlow: 0.75, Walk: WALK_SPEED, Run: RUN_SPEED };
-const motion = { roll: 0, lean: 0, head: 0, dip: 0, prevYaw: 0, prevSpeed: 0, lookT: 0, lookW: 0, nextLook: 10, idleT: 0, effort: 0, breathT: 0, lastY: 0, feetQuiet: 0, phase: -1 };
+const motion = { roll: 0, lean: 0, head: 0, dip: 0, prevYaw: 0, prevSpeed: 0, lookT: 0, lookW: 0, nextLook: 10, idleT: 0, effort: 0, breathT: 0, lastY: 0, feetQuiet: 0, phase: -1, stopT: 0, stopW: 0, hurtW: 0, wasRun: 0 };
 export const motionDebug = { steps: 0, t: 0, gait: () => gait, motion };   // (read by the test page)
 const DIP = { thigh: -0.55, spread: 0.02, knee: 1.05 };
 function surfaceAt(x, z, onWood, wet, g) {
@@ -304,8 +371,32 @@ function animate(dt, surface, g) {
     motion.lookW = lerp(motion.lookW, motion.lookT > 0.6 ? 1 : 0, sm(2.5));
     acts.Look.setEffectiveWeight(motion.lookW * wIdle * k);
   }
-  acts.Idle?.setEffectiveWeight(wIdle * (1 - (acts.Look ? motion.lookW : 0)) * k);
-  for (const n of G) acts[n].setEffectiveWeight((wts[n] || 0) * k);
+  // pulling up from a run: the real stop (a couple of braking steps), not a run that turns into standing
+  if (acts.RunStop) {
+    motion.wasRun = sp > 3.6 ? 0.4 : Math.max(0, motion.wasRun - dt);
+    if (motion.stopT <= 0 && motion.wasRun > 0 && sp < 2.2 && accel < -3 && player.ground && !player.swimming) {
+      motion.stopT = acts.RunStop.getClip().duration * 0.85; motion.wasRun = 0; acts.RunStop.reset().play(); acts.RunStop.time = 0.12;
+    }
+    if (motion.stopT > 0) { motion.stopT -= dt; if (sp > 2.4 || !player.ground) motion.stopT = 0; }
+    motion.stopW = lerp(motion.stopW, motion.stopT > 0.25 ? 1 : 0, sm(motion.stopT > 0.25 ? 18 : 5));
+    acts.RunStop.setEffectiveWeight(motion.stopW * k);
+  }
+  // a move over it all: in fast, out softly
+  if (moveState.name) {
+    moveState.t -= dt; const on = moveState.t > 0 || moveState.hold;
+    moveState.w = lerp(moveState.w, on ? 1 : 0, sm(on ? 22 : 7));
+    acts['M_' + moveState.name]?.setEffectiveWeight(moveState.w);
+    if (!on && moveState.w < 0.01) { acts['M_' + moveState.name]?.stop(); moveState.name = null; moveState.w = 0; }
+  }
+  const keep = (1 - (acts.RunStop ? motion.stopW : 0)) * (1 - moveState.w);
+  acts.Idle?.setEffectiveWeight(wIdle * (1 - (acts.Look ? motion.lookW : 0)) * k * keep);
+  for (const n of G) acts[n].setEffectiveWeight((wts[n] || 0) * k * keep);
+  // badly hurt: the run becomes a limping one
+  if (acts.RunHurt && acts.Run) {
+    motion.hurtW = lerp(motion.hurtW, player.limp ? 1 : 0, sm(2));
+    const wr = (wts.Run || 0) * k * keep;
+    acts.Run.setEffectiveWeight(wr * (1 - motion.hurtW)); acts.RunHurt.setEffectiveWeight(wr * motion.hurtW);
+  }
   if (!G.length) {   // (no measured gaits: the old blend)
     const wW = sp < 0.15 ? 0 : sp < 2 ? sp / 2 : Math.max(0, 1 - (sp - 2) / 2.4), wR = sp < 2 ? 0 : Math.min(1, (sp - 2) / 2.4);
     acts.Idle?.setEffectiveWeight(Math.max(0, 1 - wW - wR) * k); acts.Walk?.setEffectiveWeight(wW * k); acts.Run?.setEffectiveWeight(wR * k);
@@ -318,13 +409,14 @@ function animate(dt, surface, g) {
       const ph = ((d.time / d.getClip().duration - gd.contact + gait[n].contact) % 1 + 1) % 1;
       acts[n].time = ph * acts[n].getClip().duration; acts[n].timeScale = d.timeScale * acts[n].getClip().duration / d.getClip().duration;
     }
+    if (acts.RunHurt && acts.Run && motion.hurtW > 0.01) acts.RunHurt.timeScale = acts.Run.timeScale * acts.RunHurt.getClip().duration / acts.Run.getClip().duration;
   }
-  acts.Jump?.setEffectiveWeight(air); acts.Swim?.setEffectiveWeight(swim);
+  acts.Jump?.setEffectiveWeight(air * (1 - moveState.w)); acts.Swim?.setEffectiveWeight(swim * (1 - moveState.w));
   if (acts.Swim && swim) acts.Swim.timeScale = 0.75;
   mixer.update(dt);
   // laid over the clips: the tuck of a jump, the knees taking a landing, the lean, the head
   jumpW = lerp(jumpW, !acts.Jump && !player.ground && !player.swimming ? 1 : 0, sm(12));
-  if (jumpW > 0.02) legPose(TUCK, jumpW);
+  if (jumpW > 0.02 && moveState.w < 0.3) legPose(TUCK, jumpW * (1 - moveState.w));
   if (dip > 0.01) legPose(DIP, dip);
   if (body.spine && Math.abs(motion.lean) > 0.002) bend(body.spine, model, 1, 0, 0, motion.lean);
   // the head turns a little toward where the camera looks (not when it looks back at you)
@@ -350,7 +442,7 @@ function ride(dt, f, s, run) {
   model.position.copy(a.seat); model.position.y -= RIDE.drop;
   model.rotation.set(a.pitch, player.yaw + faceOffset, 0, 'YXZ');
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'RunStop', 'RunHurt']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
     mixer.update(dt);
     legPose(RIDE);
   }
@@ -367,7 +459,7 @@ function driving(dt, f, s, run) {
   model.position.copy(SEAT).applyMatrix4(j.body.matrixWorld); model.position.y -= hipH - 0.12;
   model.quaternion.copy(j.body.getWorldQuaternion(_q1)).multiply(_q2.setFromAxisAngle(_up, faceOffset));
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'WalkSlow', 'Look']) acts[k]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
     mixer.update(dt * 0.5);
     legPose(DRIVE); armsToWheel(j.steer);
   }
@@ -401,7 +493,7 @@ function seated(dt) {
   model.position.set(s.x - Math.sin(s.yaw) * 0.08, s.y + 0.06 - hipH, s.z - Math.cos(s.yaw) * 0.08);
   model.rotation.set(0, s.yaw + faceOffset, 0);
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'RunStop', 'RunHurt']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
     mixer.update(dt * 0.6);
     legPose(SIT);
   }

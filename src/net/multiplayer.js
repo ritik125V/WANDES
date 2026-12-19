@@ -11,7 +11,7 @@ import { weather, setWeather } from '../world/weather.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'wanderlust-v1-', MAX = 8, RATE = 12;
 const COLORS = ['#e9c46a', '#5fb3d9', '#f28482', '#84c99a', '#c39bd3', '#f4a261', '#7fd1c7', '#e5989b'];
-export const net = { onHit: null, state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
+export const net = { onHit: null, onHand: null, state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
 try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
 let peer = null, conns = new Map(), sendT = 0, worldT = 0, joinTimer = 0, colorN = 1, lastTick = 0, hostSeen = 0;
 const now = () => performance.now() / 1000;
@@ -61,6 +61,7 @@ function hostAccept(c) {
       toast(info.name + ' joined'); changed();
     } else if (m.k === 's') { net.remotes.get(c.peer)?.push(m, now()); broadcast({ ...m, id: c.peer }, c.peer); }
     else if (m.k === 'hit') { if (m.to === net.myId) gotHit(m); else { const t = conns.get(m.to); if (t?.open) t.send({ ...m, by: c.peer }); } }
+    else if (m.k === 'hand') { if (m.to === net.myId) net.onHand?.({ ...m, by: c.peer }); else { const t = conns.get(m.to); if (t?.open) t.send({ ...m, by: c.peer }); } }
     else if (m.k === 'look') { const r = net.remotes.get(c.peer); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } broadcast({ ...m, id: c.peer }, c.peer); changed(); }
   });
   c.on('close', () => dropPeer(c.peer, true));
@@ -104,6 +105,7 @@ function guestData(m, code) {
   else if (m.k === 'look') { const r = net.remotes.get(m.id); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } changed(); }
   else if (m.k === 'world') applyWorld(m, false);
   else if (m.k === 'hit') gotHit(m);
+  else if (m.k === 'hand') net.onHand?.(m);
   else if (m.k === 'full') fail('That room is full (8 players)');
 }
 // the host's time and weather
@@ -118,6 +120,11 @@ function applyWorld(w, snap) {
 // you hit a friend: tell them (through the host)
 export function sendHit(id, dmg) {
   const m = { k: 'hit', to: id, dmg: Math.min(25, dmg), from: [+player.pos.x.toFixed(2), +player.pos.z.toFixed(2)] };
+  if (net.state === 'host') { const c = conns.get(id); if (c?.open) c.send(m); } else if (net.state === 'guest') conns.get('host')?.send(m);
+}
+// to one friend (through the host): a hand held out, taken, let go
+export function sendHand(id, a) {
+  const m = { k: 'hand', to: id, a, by: net.myId };
   if (net.state === 'host') { const c = conns.get(id); if (c?.open) c.send(m); } else if (net.state === 'guest') conns.get('host')?.send(m);
 }
 function gotHit(m) { const dmg = Math.min(25, +m.dmg || 0); if (dmg > 0) net.onHit?.(dmg, { x: m.from?.[0] ?? player.pos.x, z: m.from?.[1] ?? player.pos.z }); }
@@ -151,9 +158,12 @@ export function leaveRoom(quiet) {
 
 /* ---------- each frame ---------- */
 function localState() {
-  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : 'walk';
+  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.climb ? 'climb' : 'vault') : 'walk';
   const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m, pu: player.punchSeq || 0, ps: player.punchSide || 'R' };
   if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); }
+  if (player.vault) s.vd = +player.vault.dur.toFixed(2);
+  if (player.emote) { s.em = player.emote.name; s.es = player.emote.seq; }
+  if (player.hand) s.hh = player.hand.id;   // (how long their vault takes, to play it at that pace)
   return s;
 }
 export function netTick(dt) {

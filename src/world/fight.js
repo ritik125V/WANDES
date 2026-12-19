@@ -38,3 +38,16 @@ export function fightBones(root) {
     spine: bone(/Spine1$/), head: bone(/Head$/),
   };
 }
+
+// The wanderer's punches (motion capture, from moves.glb), quicker than the people's: a right cross, then a left hook.
+// from/ts: where in the clip to start and how fast; hit: when the fist lands; end: where to leave it (seconds of the clip)
+export const PUNCHES = { R: { name: 'punchCross', from: 0.78, ts: 1.6, hit: 1.15, end: 1.55 }, L: { name: 'punchHook', from: 0.22, ts: 1.4, hit: 0.48, end: 1.0 } };
+
+// which side someone stands on: 'L' or 'R' of a body at (x, z) facing yaw
+export function sideOf(x, z, yaw, ox, oz) { const dx = ox - x, dz = oz - z; return dx * Math.cos(yaw) - dz * Math.sin(yaw) > 0 ? 'L' : 'R'; }
+// the arm on the friend's side reaching down and across for their hand (laid over whatever the body is doing)
+export function handPose(arms, root, side, reach = 1) {
+  const sg = side === 'L' ? 1 : -1, [up, low] = arms[side] || [];
+  if (up) { bend(up, root, 0, 0, 1, sg * 0.32 * reach); bend(up, root, 1, 0, 0, -0.18 * reach); }
+  if (low) bend(low, root, 1, 0, 0, -0.22 * reach);
+}

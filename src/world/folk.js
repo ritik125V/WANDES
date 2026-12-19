@@ -18,10 +18,11 @@ export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
 
 // every clip by its name in the game ('m_walk', 'f_talk', ...)
 export function loadClips() {
-  if (!clipsP) clipsP = loader.loadAsync(BASE + 'clips.glb').then(g => {
-    const m = {}; for (const c of g.animations) m[c.name] = c;
+  // the everyday clips (Rocketbox), and the fighting and climbing ones (Mixamo motion capture, fitted to the same bones)
+  if (!clipsP) clipsP = Promise.all([loader.loadAsync(BASE + 'clips.glb'), loader.loadAsync(BASE + 'moves.glb').catch(() => ({ animations: [] }))]).then(([g, mv]) => {
+    const all = [...g.animations, ...mv.animations], m = {}; for (const c of all) m[c.name] = c;
     // the height of the hips in each clip, to fit the clips to shorter bodies
-    for (const c of g.animations) { const t = c.tracks.find(t => /^Bip01\.position$/.test(t.name)); c.userData = { hip: t ? t.values[1] : 0.9 }; }
+    for (const c of all) { const t = c.tracks.find(t => /^Bip01\.position$/.test(t.name)); c.userData = { hip: t ? t.values[1] : 0.9 }; }
     return m;
   });
   return clipsP;

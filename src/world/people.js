@@ -5,7 +5,7 @@
 // (a pool of Rocketbox avatars, loaded after the start). They greet you as you pass (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
 import * as THREE from 'three';
-import { clamp, rng } from '../core/math.js';
+import { clamp, rng, lerp } from '../core/math.js';
 import { hAt } from './data.js';
 import { land } from './landscape.js';
 import { town, townSolid, townFloor } from './town.js';
@@ -181,7 +181,7 @@ function acquire(m) {
 }
 function release(m) {
   const inst = m.body; if (!inst) return;
-  sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; people.live--;
+  sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
 }
 function addLoad(root) {   // a sack on the porter's back
   const sack = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.62, 9), new THREE.MeshStandardMaterial({ color: 0x8a7a56, roughness: 1 }));
@@ -200,6 +200,25 @@ function play(m, name, fade = 0.35, once = false) {
   const prev = inst.acts[m.cur]; if (prev && fade > 0) prev.crossFadeTo(a, fade, false); else if (prev) prev.stop();
   m.cur = name;
 }
+
+// A move (Mixamo motion capture): one clip over whatever they were doing, from a moment in it, at a pace, for a time.
+// MOVES gives each: where to start, how fast, and (punches) when the fist lands, in seconds of the clip.
+export const MOVES = {
+  punchCross: { from: 0.55, ts: 1.35, hit: 1.15, end: 1.6 },
+  punchHook: { from: 0.12, ts: 1.15, hit: 0.48, end: 1.05 },
+  hitHead: { from: 0, ts: 1.2, end: 1.25 }, hitBody: { from: 0, ts: 1.2, end: 1.05 },
+  dodge: { from: 0.05, ts: 1.3, end: 1.3 },
+  knockedOut: { from: 0.9, ts: 1.25, end: 1e9 },   // (held, lying, till they come round)
+  getUp: { from: 2.9, ts: 1.35, end: 8.3 },
+  terrified: { from: 1.6, ts: 1.2, end: 3.4 },
+};
+export const hasMoves = inst => !!inst?.clips?.fightIdle;
+function move(m, name, end) {
+  const M = MOVES[name]; if (!M || !m.body?.clips[name]) return 0;
+  const len = ((end ?? M.end) - M.from) / M.ts;
+  m.act = { name, t: len, fresh: true }; return len;
+}
+const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;   // seconds after it starts
 
 /* ---------- each frame ---------- */
 const _o = {}, _f = new THREE.Vector3();
@@ -226,18 +245,34 @@ export function updatePeople(dt, t, player, camera) {
     if (m.fight) { fightStep(m, dt, player, camera); people.fighting++; }
     const F = m.fight, down = F?.mode === 'down';
     inst.root.position.copy(m.pos);
-    if (down) { F.fall = Math.min(1, F.fall + dt * 2.6); inst.root.position.y += 0.1 * F.fall; inst.root.rotation.set(-Math.PI / 2 * F.fall, m.yaw, 0, 'YXZ'); }
+    const mc = hasMoves(inst);
+    if (down && !mc) { F.fall = Math.min(1, F.fall + dt * 2.6); inst.root.position.y += 0.1 * F.fall; inst.root.rotation.set(-Math.PI / 2 * F.fall, m.yaw, 0, 'YXZ'); }
     else inst.root.rotation.set(0, m.yaw, 0);
     const walking = m.speed > 0.05;
-    let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? 'idle' : m.clip);
+    let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? (mc && F.mode === 'chase' ? 'fightIdle' : inst.clips.idleAngry ? 'idleAngry' : 'idle') : m.clip);
+    if (F && mc && F.mode === 'chase' && walking && m.speed < 2.6 && F.guard > 0.5) clip = 'fightIdle';   // (closing in, fists up)
     if (m.waveT > 0 && !F) { m.waveT -= dt; clip = 'wave'; }
-    play(m, clip, F ? 0.15 : 0.35, clip === 'wave');
-    const a = inst.acts[m.cur]; if (a && walking) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5); else if (a) a.timeScale = 1;
+    // how they really move: setting off into a run and pulling up from one, stepping round when they turn on the spot
+    const turn = wrap(m.yaw - (m.lastYaw ?? m.yaw)) / Math.max(dt, 1e-3); m.lastYaw = m.yaw;
+    m.turnW = lerp(m.turnW || 0, !walking && !down && clip !== 'sit' && clip !== 'wave' && Math.abs(turn) > 0.9 ? 1 : 0, 1 - Math.exp(-6 * dt));
+    if (m.transT > 0) { m.transT -= dt; if ((m.cur === 'runStart' && clip === 'run') || (m.cur === 'runStop' && !walking)) clip = m.cur; else m.transT = 0; }
+    else if (inst.clips.runStart && !down) {
+      if (clip === 'run' && /idle|talk|look/.test(m.cur || '')) { clip = 'runStart'; m.transT = inst.clips.runStart.duration * 0.8; }
+      else if (!walking && m.cur === 'run' && clip !== 'sit') { clip = 'runStop'; m.transT = inst.clips.runStop.duration * 0.8; }
+      else if (m.turnW > 0.5 && inst.clips.turnL90) clip = turn > 0 ? 'turnL90' : 'turnR90';
+    }
+    if (/^turn/.test(m.cur || '') && /^turn/.test(clip) && m.turnW > 0.3) clip = m.cur;   // (keep stepping the same way round)
+    if (m.act) { m.act.t -= dt; if (m.act.t <= 0 && !(down && m.act.name === 'knockedOut')) m.act = null; }
+    if (m.act) {   // a move: over everything else
+      if (m.act.fresh) { m.act.fresh = false; const was = m.cur; m.cur = null; play(m, m.act.name, 0.12, true); if (was && was !== m.act.name) inst.acts[was]?.fadeOut(0.12); const a = inst.acts[m.act.name]; a.time = MOVES[m.act.name].from; a.timeScale = MOVES[m.act.name].ts; }
+    } else play(m, clip, F ? 0.15 : /^run(Start|Stop)/.test(clip) ? 0.2 : 0.35, clip === 'wave' || /^run(Start|Stop)/.test(clip));
+    const a = inst.acts[m.cur]; if (m.act) { /* (its own pace) */ } else if (a && walking && !/^run(Start|Stop)/.test(m.cur)) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5);
+    else if (a && /^turn/.test(m.cur)) a.timeScale = clamp(Math.abs(turn) / 0.7, 0.8, 2.2); else if (a) a.timeScale = 1;
     // the mixer: every frame near (and always in a fight: the fists are laid over it), every third frame further off
     m.mixT += dt;
     if (m.dist < 40 || F || (frame + m.seed) % 3 === 0) {
       inst.mixer.update(m.mixT); m.mixT = 0;
-      if (F && !down) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
+      if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
     }
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
@@ -398,8 +433,10 @@ function say(m, key, vol, camera) {
 const FIGHT_R = 22;
 let lastCam = null;
 export function hitPerson(m, dmg, from, kind = 'fist') {
-  if (!m.body || m.fight?.mode === 'down') return false;
-  const fresh = !m.fight;
+  if (!m.body || m.fight?.mode === 'down' || m.fight?.mode === 'rise') return false;
+  const fresh = !m.fight, mc = hasMoves(m.body);
+  // a fist seen coming, now and then, by someone already fighting: they sway out of it
+  if (mc && kind === 'fist' && m.fight?.mode === 'chase' && !m.act && R() < 0.22) { move(m, 'dodge'); punchWhoosh(0.05, panOf(m, lastCam)); return 'dodge'; }
   const F = m.fight ||= { mode: 'calm', hp: m.role === 'child' ? 30 : m.role === 'porter' ? 90 : 60, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, guard: 0, p: -1, side: 'R', cool: 0.7, flinch: 0, t: 0, lineT: 0, fall: 0 };
   F.cx = from.x; F.cz = from.z; F.r = FIGHT_R;   // the fight's ground: around where you struck
   F.hp -= dmg; F.flinch = 1; F.t = 0;
@@ -408,11 +445,17 @@ export function hitPerson(m, dmg, from, kind = 'fist') {
   tryMove(m, dx / l * push, dz / l * push);
   punchHit(kind === 'car' ? 0.5 : 0.32, panOf(m, lastCam), kind === 'car' || F.hp <= 0);
   if (m.seat) { m.seatWas = m.seat; m.seat = null; }   // (up off the bench, for now)
-  if (F.hp <= 0) { F.mode = 'down'; F.downT = 9; F.fall = 0; F.p = -1; setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), 280); say(m, 'aah', 0.8, lastCam); return true; }
+  if (F.hp <= 0) {
+    F.mode = 'down'; F.downT = 9; F.fall = 0; F.p = -1; m.yaw = Math.atan2(from.x - m.pos.x, from.z - m.pos.z);   // (facing the blow: they fall away from it)
+    if (mc) move(m, 'knockedOut');
+    setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), mc ? 900 : 280); say(m, 'aah', 0.8, lastCam); return true;
+  }
+  if (mc) { F.p = -1; move(m, kind === 'car' || R() < 0.55 ? 'hitHead' : 'hitBody'); }
   if (F.mode === 'flee') { say(m, m.role === 'child' ? 'mummy' : 'bachao', 0.9, lastCam); return true; }
   const runs = m.role === 'child' || (fresh && R() < (m.info?.g === 'f' ? 0.35 : 0.15));
   if (F.mode !== 'chase') {
     F.mode = runs ? 'flee' : 'chase';
+    if (runs && mc) { F.cower = move(m, 'terrified'); }   // (a moment frozen, hands up, before they run)
     say(m, runs ? (m.role === 'child' ? 'mummy' : 'bachao') : pick(kind === 'car' ? ['andha', 'dekh', 'pagal'] : ['oye', 'pagal', 'ruk', 'maarega', 'badtameez']), 0.9, lastCam);
     F.lineT = 4 + R() * 3;
     // their friends join in
@@ -440,9 +483,14 @@ function fightStep(m, dt, player, camera) {
   m.speed = 0;
   if (F.mode === 'down') {
     F.downT -= dt;
-    if (F.downT <= 0) { F.mode = 'return'; F.hp = 60; F.fall = 0; say(m, 'kamar', 0.8, camera); }
+    if (F.downT <= 0) {
+      F.hp = 60; F.fall = 0; say(m, 'kamar', 0.8, camera);
+      if (hasMoves(m.body)) { F.mode = 'rise'; F.riseT = move(m, 'getUp'); } else F.mode = 'return';
+    }
     return;
   }
+  if (F.mode === 'rise') { F.riseT -= dt; if (F.riseT <= 0.15) F.mode = 'return'; return; }
+  if (m.act && /^hit|dodge|terrified/.test(m.act.name)) { if (m.act.name === 'terrified') face(Math.atan2(dx, dz), 6); return; }   // (taking it, or swaying out of it)
   const inside = Math.hypot(player.pos.x - F.cx, player.pos.z - F.cz) < F.r && !player.knockedOut;
   if (F.mode === 'chase') {
     if (!inside) { F.mode = 'return'; F.guard = 0; F.p = -1; if (R() < 0.6) say(m, 'jaa', 0.9, camera); return; }
@@ -453,12 +501,17 @@ function fightStep(m, dt, player, camera) {
     } else {
       face(Math.atan2(dx, dz), 12); F.guard += (1 - F.guard) * (1 - Math.exp(-8 * dt));
       F.cool -= dt;
-      if (F.cool <= 0 && F.p < 0 && !player.drive && !player.mount) { F.p = 0; F.side = F.side === 'R' ? 'L' : 'R'; F.cool = 0.9 + R() * 0.8; punchWhoosh(0.06 * Math.max(0, 1 - d / 10), panOf(m, camera)); }
+      if (F.cool <= 0 && F.p < 0 && !player.drive && !player.mount) {
+        F.p = 0; F.side = F.side === 'R' ? 'L' : 'R'; F.cool = 0.9 + R() * 0.8;
+        if (hasMoves(m.body)) { const name = R() < 0.6 ? 'punchCross' : 'punchHook'; F.pLen = move(m, name); F.strike = moveHitAt(name); F.wh = F.strike - 0.12; }
+        else { F.pLen = PUNCH_T; F.strike = STRIKE_T; F.wh = 0; }
+      }
     }
     if (F.p >= 0) {
       const p0 = F.p; F.p += dt;
-      if (p0 < STRIKE_T && F.p >= STRIKE_T && d < 1.4 && Math.abs(player.pos.y - m.pos.y) < 1.2 && !player.drive && !player.mount) people.onAttack?.(m, 6 + R() * 4);
-      if (F.p > PUNCH_T) F.p = -1;
+      if (p0 < F.wh && F.p >= F.wh) punchWhoosh(0.06 * Math.max(0, 1 - d / 10), panOf(m, camera));
+      if (p0 < F.strike && F.p >= F.strike && d < 1.4 && Math.abs(player.pos.y - m.pos.y) < 1.2 && !player.drive && !player.mount) people.onAttack?.(m, 6 + R() * 4);
+      if (F.p > F.pLen) F.p = -1;
     }
   } else if (F.mode === 'flee') {
     F.guard = 0;
