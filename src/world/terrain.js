@@ -98,8 +98,9 @@ const GROUND_MAIN = /* glsl */`
     if(tH>0.0){
       // tarmac (6) has no layer of its own: the scree texture, fine and faint, so the road stays dark and even
       bool tar=hardL==6;
-      Det d=detail(tar?3:hardL,P,Nw,tar?nStr*0.35:nStr);
-      if(tar) d.ratio=mix(vec3(1.0),d.ratio,0.28);
+      // (on tarmac the scree, three times finer and faint: the fine grit of the aggregate, not pebbles)
+      Det d=detail(tar?3:hardL,tar?vec3(P.x*3.0,P.y,P.z*3.0):P,Nw,tar?nStr*0.25:nStr);
+      if(tar) d.ratio=mix(vec3(1.0),d.ratio,0.16);
       ratio=mix(ratio,d.ratio,tH); n=normalize(mix(n,d.n,tH));
     }
     alb*=mix(vec3(1.0),clamp(ratio,0.0,3.0),fd);

@@ -71,10 +71,10 @@ Ground groundMacro(vec3 P, vec3 Nw){
   HARD(wRock, 2, macroAlb(2,P.xz,mac)*vec3(1.08,1.06,1.06), macroRough(2))
   // the hill roads: worn grey tarmac, dusty at its broken edges; terraces and squares of packed
   // earth and stone flags
-  float wRoad=smoothstep(0.25,0.5,lnd.b), wEdge=wRoad*(1.0-smoothstep(0.45,0.7,lnd.b+(n1-0.5)*0.2));
+  float wRoad=smoothstep(0.25,0.5,lnd.b), wEdge=wRoad*(1.0-smoothstep(0.32,0.5,lnd.b+(n1-0.5)*0.12));
   float wPave=smoothstep(0.25,0.6,lnd.a+(n1-0.5)*0.2)*(1.0-wRoad);
-  vec3 tarmac=vec3(0.095,0.095,0.1)*(0.85+0.3*n1)*mix(1.0,1.1,mac);
-  tarmac=mix(tarmac,vec3(0.36,0.31,0.24)*(0.8+0.4*n2),wEdge*0.75);
+  vec3 tarmac=vec3(0.062,0.064,0.068)*(0.9+0.2*n1)*mix(1.0,1.08,mac);   // fresh-ish blacktop, patched in places
+  tarmac=mix(tarmac,vec3(0.3,0.27,0.22)*(0.8+0.4*n2),wEdge*0.6);
   HARD(wPave, 5, mix(macroAlb(5,P.xz,mac)*vec3(0.92,0.9,0.86),vec3(0.42,0.38,0.33)*(0.75+0.5*n1),0.45), 0.92)
   HARD(wSnow, 4, macroAlb(4,P.xz,mac)*1.05, macroRough(4)*0.8)
   // trodden paths, after everything else so they show across rock and through snow: packed

@@ -432,3 +432,21 @@ export function sayLine(name, vol, pan = 0) {
   const b = voices[name]; if (!A.ctx || !A.sound || !(b instanceof AudioBuffer)) return 0;
   const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(out(pan, 0.12)); s.start(); return b.duration;
 }
+// a bite: a soft crunch (biscuit, pastry) or a quiet squish (sweets, rice), close to the ear
+export function biteSound(vol, crisp = 1) {
+  if (!A.ctx || !A.sound) return;
+  const t = A.ctx.currentTime, o = out(0, 0.04);
+  if (crisp > 0.5) crunch(t, o, 14, 0.12, 1800, 5200, 2, vol * 0.5);
+  else crunch(t, o, 6, 0.1, 500, 1400, 1.5, vol * 0.35, A.pink);
+  knockTone(t, o, 180, 90, vol * 0.12, 0.06, 'sine');   // the jaw
+}
+// a shop's small noises: coins on the counter, a paper bag
+export function coinSound(vol, pan = 0) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, o0 = out(pan, 0.15);
+  for (let k = 0; k < 3; k++) for (const [f, a, d] of [[3900, 1, 0.25], [6100, 0.5, 0.15]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (0.94 + Math.random() * 0.12); o.connect(g); g.connect(o0); env(g, t + k * 0.09, 0.001, vol * a * 0.05, d); o.start(t + k * 0.09); o.stop(t + k * 0.09 + d + 0.05); }
+}
+export function bagSound(vol, pan = 0) {
+  if (!A.ctx || !A.sound) return;
+  const t = A.ctx.currentTime; crunch(t, out(pan, 0.1), 22, 0.35, 2500, 7000, 1.2, vol * 0.25);
+}

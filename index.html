@@ -53,6 +53,21 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #help.hide{opacity:0}
 #toast{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:10px 18px;font-size:14px;opacity:0;transition:opacity .6s;white-space:nowrap}
 #toast.on{opacity:1}
+#shop{position:absolute;right:clamp(16px,3vw,34px);top:50%;transform:translateY(-50%);width:min(380px,calc(100vw - 32px));max-height:min(620px,86vh);overflow:auto;padding:14px 16px;pointer-events:auto;font-size:14px}
+#shop[hidden]{display:none}
+#shop header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+#shop header b{display:block;font:400 22px/1.15 Marcellus,serif}#shop header small{color:var(--soft);font-size:12px}
+#shop .x{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer;font-size:16px}
+#shop ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+#shop li button{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;text-align:left;font-size:14px}
+#shop li button:hover,#shop li button:focus-visible{background:rgba(255,255,255,.12);border-color:var(--line);outline:none}
+#shop li button[aria-disabled=true]{opacity:.45}
+#shop kbd{flex:none;width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 12px Manrope,sans-serif;color:var(--soft)}
+#shop li span{flex:1}#shop li i{display:block;font-style:normal;font-size:11px;color:var(--soft)}
+#shop em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+#shop footer{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--soft);font-size:12px}#shop footer b{color:var(--ink)}
+#shop .msg{margin:8px 0 0;color:var(--petal);font-size:13px}
+@media (max-width:720px){#shop{top:auto;bottom:12px;transform:none;right:50%;translate:50% 0;max-height:55vh}}
 #prompt{position:absolute;left:50%;bottom:26%;transform:translateX(-50%);padding:8px 16px;font-size:15px;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:8px}#prompt[hidden]{display:none}
 /* touch */
 #touch{display:none}

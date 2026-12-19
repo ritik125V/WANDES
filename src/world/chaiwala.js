@@ -18,6 +18,7 @@ const BASE = import.meta.env.BASE_URL + 'assets/';
 const PROPS = ['small_lpg_tank', 'pot_enamel_01', 'metal_jug', 'plastic_monobloc_chair_01', 'plastic_crate_01', 'plastic_thermos', 'tea_set_01', 'food_ginger_01', 'wicker_basket_01', 'wooden_crate_01', 'Lantern_01', 'painted_wooden_bench', 'yellow_onion', 'metal_stool_01'];
 const LINES = ['greet1', 'greet2', 'greet3', 'order', 'give', 'after1', 'after2', 'bye'];
 let man = null, props = {};
+export const keeperModel = () => man;   // (the shops borrow him for their shopkeepers)
 
 export async function loadChai(onProgress) {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);

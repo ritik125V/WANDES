@@ -1,4 +1,5 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
+import { SHOP_KINDS } from '../world/shopData.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL } from '../world/layout.js';
@@ -353,7 +354,7 @@ function vectorLayer(g, proj, sc, k) {
     g.fillStyle = p.shop ? 'rgba(200,110,50,.95)' : 'rgba(150,70,50,.95)'; g.strokeStyle = 'rgba(30,15,10,.8)'; g.lineWidth = 1 * k;
     g.fillRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc); g.strokeRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc);
     g.restore();
-    if (view.z >= 3 && p.shopName) lab(g, 1.3 * k, p.shopName, x, y - p.hd * sc - 6 * k, '#ffe0a0', 10);
+    if (view.z >= 3 && p.shopName) lab(g, 1.3 * k, (SHOP_KINDS[p.shop]?.icon ? SHOP_KINDS[p.shop].icon + ' ' : '') + p.shopName, x, y - p.hd * sc - 6 * k, '#ffe0a0', 10);
   }
   if (view.z >= 3) for (const b of hl.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.strokeStyle = '#2a1a0a'; g.lineWidth = 1 * k; g.fillRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); g.strokeRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); }
 }

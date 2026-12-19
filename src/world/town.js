@@ -17,8 +17,9 @@ import { MASSIF, LAKE, LL } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
+import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS } from './shopData.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], chowk: null, trailhead: null, onToast: null };
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- textures painted at load ---------- */
@@ -230,10 +231,6 @@ export function colliderDebug(scene, on) {
 const WALLS = ['#e4dac2', '#e6d6a6', '#bccad2', '#dcc0b2', '#c2cfba', '#ebe7de', '#d6b78e', '#cbc3cf', '#ebdfca', '#d2dadf', '#dfcac6', '#e9e3d3'];
 const TINS = ['#9a4a3a', '#4e6a48', '#6e3a36', '#7a7e82', '#8a6448', '#46667a', '#a2604a'];
 const FRAMES = ['#f0eee8', '#4a6a46', '#3e5e80', '#5e3e26', '#7a3a34', '#e2dccb'];
-const SHOPS = [['Kafal General Store', 'Kirana \u00b7 Biscuits \u00b7 Soap'], ['Bal Mithai Bhandar', 'Pure ghee sweets since 1962'], ['Negi Medical Store', 'Chemist \u00b7 Druggist'],
-  ['Himalaya Woollens', 'Shawls \u00b7 Sweaters \u00b7 Caps'], ['Pahadi Dhaba', 'Daal Bhaat \u00b7 Aloo ke Gutke \u00b7 Chai'], ['Rawat Kirana Store', 'Atta \u00b7 Daal \u00b7 Chawal'],
-  ['Joshi Tailors', 'Gents \u00b7 Ladies \u00b7 School uniform'], ['Hotel Mountain View', 'Rooms available \u00b7 Hot water'], ['STD \u00b7 PCO \u00b7 Xerox', 'Mobile recharge'],
-  ['Bisht Sweets & Bakery', 'Singori \u00b7 Bun \u00b7 Rusk'], ['Tiwari Hardware', 'Paint \u00b7 Pipe \u00b7 Cement'], ['Kumaon Book Depot', 'Stationery \u00b7 Newspaper']];
 const SHOP_BG = [['#2a4a78', '#f4f0e4'], ['#b03a2e', '#fbf0d2'], ['#3a6a42', '#f4f0e4'], ['#e0b43a', '#3a1a0a'], ['#efebe0', '#a8322a'], ['#5a3a62', '#f6e2b0']];
 
 /* ---------- a hill-town house ---------- */
@@ -252,7 +249,16 @@ function house(p, R, village) {
   const y0 = -below * FH;
   if (below) bbox('plaster', wall, W, below * FH + 0.02, D, 0, y0 / 2, 0, 0, 0, 0, 0.45);
   // the walls: a village house has a stone ground floor (the cattle stall, the goth) under whitewashed living rooms
-  if (village) { bbox('vstone', '#c4beb4', W, FH + B, D, 0, (FH + B) / 2, 0, 0, 0, 0, 0.4); bbox('lime', wall, W, FH, D, 0, B + FH * 1.5, 0, 0, 0, 0, 0.45); }
+  const SD = 2.3;   // a shop: the ground floor's front is an open room this deep, closed by a shutter at night
+  if (p.shop) {
+    const gm = village ? 'vstone' : 'plaster', gc = village ? '#c4beb4' : wall, um = village ? 'lime' : 'plaster', sw = W - 0.8;
+    if (village) bbox('vstone', gc, W, B, D, 0, B / 2, 0, 0, 0, 0, 0.4);
+    bbox(um, wall, W, (floors - 1) * FH, D, 0, B + FH + (floors - 1) * FH / 2, 0, 0, 0, 0, 0.45);   // the floors above
+    bbox(gm, gc, W, FH, D - SD, 0, B + FH / 2, -SD / 2, 0, 0, 0, 0.45);                              // the back of the ground floor
+    for (const sd of [-1, 1]) bbox(gm, gc, 0.4, FH, SD, sd * (W / 2 - 0.2), B + FH / 2, D / 2 - SD / 2, 0, 0, 0, 0.45);
+    bbox(gm, gc, sw, FH - 2.45, 0.3, 0, B + 2.45 + (FH - 2.45) / 2, D / 2 - 0.15, 0, 0, 0, 0.45);   // over the opening
+    box('stone', '#b8b2a6', sw, 0.04, SD - 0.05, 0, B + 0.02, D / 2 - SD / 2, 0, 0, 0, 1.6);         // the floor tiles
+  } else if (village) { bbox('vstone', '#c4beb4', W, FH + B, D, 0, (FH + B) / 2, 0, 0, 0, 0, 0.4); bbox('lime', wall, W, FH, D, 0, B + FH * 1.5, 0, 0, 0, 0, 0.45); }
   else bbox('plaster', wall, W, floors * FH, D, 0, B + floors * FH / 2, 0, 0, 0, 0, 0.45);
   // the frame of a concrete house shows: corner columns and a beam at every floor
   if (!village) {
@@ -337,15 +343,19 @@ function house(p, R, village) {
   if (!village) { box('plastic', '#d8d4cc', 0.3, 0.4, 0.12, W / 2 - 0.5, B + 1.6, D / 2 + 0.08); box('metal', '#1a1a1a', 0.04, H - B - 1.8, 0.04, W / 2 - 0.5, (H + B + 1.8) / 2 + 0.2, D / 2 + 0.06); }
   // the ground floor front: a door, or a shop
   if (p.shop) {
-    const sw = W - 0.8, [name, sub] = SHOPS[shopN++ % SHOPS.length], [bg, fg] = SHOP_BG[R() * SHOP_BG.length | 0];
-    p.shopName = name;   // (for the zoomed map)
-    box('concrete', '#1a1816', sw, 2.3, 0.6, 0, B + 1.15, D / 2 - 0.25);                     // the dark inside
-    box('shutter', '#a8aaa8', sw, 0.5, 0.1, 0, B + 2.25, D / 2 + 0.02);                        // the rolled-up shutter
-    for (let k = 0; k < 5; k++) box('cloth', ['#d83a2a', '#2a6ad8', '#e8b020', '#3aa04a', '#e86aa0'][k], 0.5, 0.25, 0.35, -sw / 2 + 0.5 + k * (sw - 1) / 4, B + 0.9 + (k % 2) * 0.35, D / 2 - 0.1);   // goods
-    box('wood', '#6a4a2a', sw, 0.85, 0.5, 0, B + 0.43, D / 2 - 0.05);                       // the counter
-    board(sign([name, sub], { bg, fg }), sw, sw / 4, 0, B + 2.85, D / 2 + 0.08);
-    const ac = TINS[R() * TINS.length | 0];
-    box('tin', ac, sw + 0.4, 0.05, 1.3, 0, B + 3.45, D / 2 + 0.6, 0, 0.28);                    // the awning
+    const sw = W - 0.8, K = SHOP_KINDS[p.shop], [bg, fg] = K.board;
+    p.shopName = K.name;   // (for the zoomed map)
+    // the rolling shutter, rolled up into its drum under the lintel, and its side channels
+    cyl('shutter', '#9a9c9a', 0.16, 0.16, sw, 0, B + 2.3, D / 2 - 0.05, 12, true, 0, Math.PI / 2);
+    for (const sd of [-1, 1]) box('metal', '#6a6c6a', 0.06, 2.3, 0.08, sd * (sw / 2 - 0.03), B + 1.15, D / 2 - 0.02);
+    // the board: a printed flex banner on a frame, a little faded
+    board(sign([K.name, K.sub], { bg, fg }), sw + 0.3, (sw + 0.3) / 4.2, 0, B + FH + 0.55, D / 2 + 0.1);
+    box('metal', '#3a3a3a', sw + 0.4, (sw + 0.3) / 4.2 + 0.1, 0.04, 0, B + FH + 0.55, D / 2 + 0.07);
+    if (!village) box('tin', TINS[R() * TINS.length | 0], sw + 0.4, 0.04, 1.1, 0, B + 2.62, D / 2 + 0.5, 0, 0.22);   // a tin awning
+    else box('wood', '#5a3a22', sw + 0.4, 0.06, 1.0, 0, B + 2.62, D / 2 + 0.45, 0, 0.18);
+    const e = F.elements;
+    town.shops.push({ kind: p.shop, name: K.name, x: e[12], y: e[13], z: e[14], yaw: p.yaw, W, D, B, SD, sw, village,
+      spot: { x: e[12] + (D / 2 + 0.85) * e[8], z: e[14] + (D / 2 + 0.85) * e[10] } });
   } else if (village) {
     // the kholi: a low door in a deep carved frame of nested wooden posts, a carved lintel, a Ganesh block
     box('wood', '#3a2416', 0.95, 1.85, 0.08, 0, B + 0.93, D / 2 + 0.03);
@@ -376,7 +386,6 @@ function house(p, R, village) {
   solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3);
   return H;
 }
-let shopN = 0;
 
 /* ---------- the temple: a small stone shikhara with a wooden canopy, like those of Jageshwar ---------- */
 function temple(x, y, z, yaw) {
@@ -611,6 +620,30 @@ function chowk(p, R) {
   cyl('metal', '#d8d8d8', 0.05, 0.035, 7, -0.2, 3.5, 0.6, 8);
   box('cloth', '#ff7a10', 1.1, 0.7, 0.01, 0.37, 6.6, 0.6);
   solidL(-2, 0, 1.5, 1.0, 0, p.y - 1, p.y + 0.6);
+  // the tapri along the left railing, facing into the square
+  tapri(p, -W / 2 + 1.6, 0.6, Math.PI / 2);
+}
+// a tea tapri: a plank counter under a blue tarp on bamboo poles, a bench in front; (u, v) on the pad, facing ry
+function tapri(p, u, v, ry) {
+  const c = Math.cos(p.yaw), s = Math.sin(p.yaw), wx = p.x + u * c + v * s, wz = p.z - u * s + v * c, yaw = p.yaw + ry;
+  frame(wx, p.y, wz, yaw);
+  // (local: x along the counter, +z toward the customer)
+  bbox('wood', '#7a5a3a', 2.2, 0.95, 0.55, 0, 0.475, 0.2, 0, 0, 0, 1.2);                 // the counter: planks
+  for (let k = 0; k < 5; k++) box('wood', k % 2 ? '#6a4a2e' : '#7e5e3e', 2.22, 0.02, 0.57, 0, 0.12 + k * 0.19, 0.2);
+  bbox('wood', '#8a6a48', 2.3, 0.05, 0.65, 0, 0.97, 0.22);                                // its top
+  bbox('wood', '#6a4a2e', 2.2, 1.0, 0.06, 0, 1.45, -0.95);                                // the back: a shelf board
+  box('wood', '#7a5a3a', 2.1, 0.04, 0.3, 0, 1.3, -0.8); box('wood', '#7a5a3a', 2.1, 0.04, 0.3, 0, 1.7, -0.8);
+  for (const [x, z] of [[-1.15, 0.5], [1.15, 0.5], [-1.15, -1.0], [1.15, -1.0]]) cyl('wood', '#a8905a', 0.045, 0.04, 2.45, x, 1.22, z, 6);
+  bbox('cloth', '#2a5a9a', 2.8, 0.03, 2.2, 0, 2.42, -0.2, 0, 0.12);                       // the blue tarp
+  box('cloth', '#2a5a9a', 2.8, 0.35, 0.02, 0, 2.3, 0.88, 0, 0.05);
+  board(sign(['CHAI', 'Bun \u00b7 Maggi \u00b7 Omelette'], { bg: '#f2f0ea', fg: '#a8281e' }), 1.3, 0.38, 0, 2.05, 0.53);
+  // the bench in front, for sitting with the glass
+  bbox('wood', '#6a4a2e', 1.6, 0.06, 0.36, 0, 0.45, 1.75); for (const x of [-0.7, 0.7]) bbox('wood', '#5a3e26', 0.06, 0.45, 0.32, x, 0.22, 1.75);
+  seatHere(0, 0.5, 1.75, yaw + Math.PI, 'the tapri');
+  solidL(0, -0.25, 1.2, 0.8, 0, p.y - 1, p.y + 2.4);
+  const e = F.elements;
+  town.shops.push({ kind: 'tapri', name: SHOP_KINDS.tapri.name, x: wx, y: p.y, z: wz, yaw, W: 2.2, D: 1.1, B: 0, SD: 0, sw: 2.2, tapri: true,
+    spot: { x: wx + 1.15 * e[8], z: wz + 1.15 * e[10] } });
 }
 function junction(p) {
   frame(p.x, p.y, p.z, p.yaw);
@@ -643,6 +676,7 @@ function trailhead(p, trek) {
   frame(p.x, p.y, p.z, p.yaw);
   board(sign(['SANKRI', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
   box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65);
+  tapri(p, -p.hw + 2.4, 1.0, Math.PI / 2);   // and a tapri, for the chai before the climb
 }
 function summit(p, name) {
   frame(p.x, p.y, p.z, p.yaw);
@@ -840,7 +874,7 @@ export function townFloor(x, z, y) {
 /* ---------- build ---------- */
 export function buildTown(scene, lite = false) {
   const hl = land.hills; if (!hl) return;
-  atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0; shopN = 0;
+  atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0;
   const T = makeTextures();
   // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
   const TL = new THREE.TextureLoader(), TB = import.meta.env.BASE_URL + 'assets/town/';
@@ -879,6 +913,10 @@ export function buildTown(scene, lite = false) {
     const len = (r.pts.length - 1) * 2;
     roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Nainital' : 'Sankri', len);
   });
+  // the shops: Nainital's in plot order, and in Sankri the two houses nearest the road head
+  town.shops = [];
+  hl.plots.filter(p => p.shop && p.town === 'Nainital').forEach((p, i) => { p.shop = NAINITAL_SHOPS[i % NAINITAL_SHOPS.length]; });
+  if (thPad) hl.plots.filter(p => p.town !== 'Nainital').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
   for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town !== 'Nainital'); }
   if (chowkPad) chowk(chowkPad, R);
   // the town's gateway: an arch over the road where the houses begin, with its name
