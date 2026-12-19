@@ -10,8 +10,8 @@ import { footstep } from '../audio/ambience.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 import { land } from '../world/landscape.js';
-import { PEOPLE } from '../world/peopleData.js';
-import { loadClips, loadBody, cloneBody, clipsFor, addGear, bend } from '../world/folk.js';
+import { loadClips, clipsFor, bend } from '../world/folk.js';
+import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null, busy: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
@@ -19,11 +19,19 @@ let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, rig
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
-// The wanderer: one of the Rocketbox hikers picked in the menu (localStorage 'wl-char'), or the Soldier.
-export const CHARACTERS = [{ id: 'soldier', name: 'The Soldier', sub: 'classic' },
-  ...PEOPLE.filter(p => p.player).map(p => ({ id: p.id, name: p.player, sub: 'hiker' }))];
-export const character = { id: 'soldier' };
-try { const c = localStorage.getItem('wl-char'); if (c && CHARACTERS.some(x => x.id === c)) character.id = c; } catch (e) { }
+// The wanderer: your own (a look put together in the menu, localStorage 'wl-look'), or the Soldier ('wl-char').
+export const character = { id: 'custom', look: cleanLook(null) };
+try {
+  const saved = localStorage.getItem('wl-look'), c = localStorage.getItem('wl-char');
+  if (saved) character.look = cleanLook(JSON.parse(saved));
+  else if (c && c !== 'soldier' && c !== 'custom') {   // one of the six hikers picked before: start from them, as they were
+    const p = PRESETS.find(p => p.outfit === c); if (p) character.look = cleanLook({ ...p, top: null, hat: 'cap', hatCol: '#24364f', pack: '#2f5d8a' });
+  }
+  if (c === 'soldier') character.id = 'soldier';
+} catch (e) { }
+const save = () => { try { localStorage.setItem('wl-char', character.id); localStorage.setItem('wl-look', JSON.stringify(character.look)); } catch (e) { } };
+// the people about should not wear your face or your clothes
+export const playerBodies = () => character.id === 'soldier' ? [] : [character.look.outfit, character.look.face];
 
 async function loadSoldier(onProgress) {
   const loader = new GLTFLoader(), base = import.meta.env.BASE_URL + 'assets/character/';
@@ -32,31 +40,56 @@ async function loadSoldier(onProgress) {
   }
   return null;
 }
-async function loadHiker(id, onProgress) {
-  const [clips, body] = await Promise.all([loadClips(), loadBody(id)]); onProgress?.(1);
-  const root = cloneBody(body), c = clipsFor(clips, body);
-  root.traverse(o => { if (o.isMesh && o.material) o.material.envMapIntensity = 0.8; });
-  addGear(root, [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0), { pole: false });   // (a pole in the hand of the one you play gets in the way)
-  const anims = [Object.assign(c.idle.clone(), { name: 'Idle' }), Object.assign(c.walk.clone(), { name: 'Walk' }), Object.assign(c.run.clone(), { name: 'Run' })];
-  return { root, anims, face: 0, rig: 'biped', swim: Object.assign(c.walkSlow.clone(), { name: 'Swim' }) };
+async function loadWanderer(look, onProgress) {
+  const [clips, b] = await Promise.all([loadClips(), buildLook(look)]); onProgress?.(1);
+  const c = clipsFor(clips, b.body);
+  const anims = [Object.assign(c.idle.clone(), { name: 'Idle' }), Object.assign(c.walk.clone(), { name: 'Walk' }), Object.assign(c.run.clone(), { name: 'Run' }),
+    Object.assign(c.walkSlow.clone(), { name: 'WalkSlow' }), Object.assign(c.look.clone(), { name: 'Look' })];
+  return { root: b.root, anims, face: 0, rig: 'biped', swim: Object.assign(c.walkSlow.clone(), { name: 'Swim' }), apply: b.apply, look: b.look };
 }
+let current = null;   // what the body on screen was built from
 export async function loadCharacter(scene, onProgress) {
   sceneRef = scene;
   let m = null;
-  if (character.id !== 'soldier') m = await loadHiker(character.id, onProgress).catch(e => { console.warn('character: could not load', character.id, e); return null; });
+  if (character.id !== 'soldier') m = await loadWanderer(character.look, onProgress).catch(e => { console.warn('character: could not build', e); return null; });
   if (!m) { character.id = 'soldier'; m = await loadSoldier(onProgress); }
-  if (m) useModel(m);
+  if (m) { current = m; useModel(m); }
 }
-// pick another wanderer: the old body goes, the new one stands where it stood
-export async function setCharacter(id) {
-  if (id === character.id || !CHARACTERS.some(x => x.id === id)) return;
-  const m = id === 'soldier' ? await loadSoldier() : await loadHiker(id).catch(e => { console.warn(e); return null; });
-  if (!m) return;
-  character.id = id; try { localStorage.setItem('wl-char', id); } catch (e) { }
-  // (a hiker's body shares its mesh with the people about; only the Soldier's own is freed)
-  if (model) { sceneRef.remove(model); mixer?.stopAllAction(); if (rig === 'mixamo') model.traverse(o => { if (o.isMesh) o.geometry?.dispose(); }); }
-  useModel(m);
+// the old body goes, the new one stands where it stood
+function swapModel(m) {
+  if (model) {
+    sceneRef.remove(model); mixer?.stopAllAction();
+    if (rig === 'mixamo') model.traverse(o => { if (o.isMesh) o.geometry?.dispose(); }); else disposeLook(model);
+  }
+  current = m; useModel(m);
   model.position.copy(player.pos); model.visible = !cam.fpv;
+}
+// builds one at a time; a change asked for meanwhile is built after (only the latest)
+let building = null, queued = null;
+async function rebuild() {
+  if (building) { queued = true; return building; }
+  building = (async () => {
+    do {
+      queued = false;
+      const id = character.id, look = character.look;
+      const m = id === 'soldier' ? await loadSoldier() : await loadWanderer(look).catch(e => { console.warn(e); return null; });
+      if (m && !queued) swapModel(m); else if (m && m.rig === 'biped') disposeLook(m.root);
+    } while (queued);
+    building = null;
+  })();
+  return building;
+}
+// 'custom' (your own wanderer) or 'soldier'
+export async function setCharacter(id) {
+  if (id === character.id || !['custom', 'soldier'].includes(id)) return;
+  character.id = id; save(); await rebuild();
+}
+// a new look for your wanderer: colours change in place, anything else builds a new body
+export async function setLook(look) {
+  const prev = character.look; character.look = cleanLook(look); save();
+  if (character.id !== 'custom') return;
+  if (current?.apply && !building && SHAPE_KEYS.every(k => prev[k] === character.look[k]) && current.look && SHAPE_KEYS.every(k => current.look[k] === character.look[k])) { current.apply(character.look); current.look = character.look; return; }
+  await rebuild();
 }
 function useModel(m) {
   model = m.root; faceOffset = m.face; rig = m.rig; acts = {}; legs = null; hipH = 0.94;

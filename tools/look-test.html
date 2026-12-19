@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>look test</title><style>body{margin:0;background:#888}</style></head>
+<body><script type="module">
+// Renders a row of wanderer looks: ?l=<json array of looks>&close (head and shoulders)&ry=<turn>&y=<look-at height>
+import * as THREE from 'three';
+import { buildLook } from '/src/player/look.js';
+const q = new URLSearchParams(location.search);
+const looks = JSON.parse(q.get('l') || '[{}]'), close = q.has('close');
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.AgXToneMapping; document.body.append(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color(0x8a9099);
+sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2.2)); const d = new THREE.DirectionalLight(0xfff4e0, 3); d.position.set(2, 4, 5); sc.add(d);
+const n = looks.length, gap = close ? 0.55 : 0.9;
+const cam = new THREE.PerspectiveCamera(close ? 14 : 30, innerWidth / innerHeight, 0.1, 100);
+for (let i = 0; i < n; i++) {
+  const b = await buildLook(looks[i]);
+  if (q.has('regions')) b.root.traverse(o => { if (o.isSkinnedMesh && o.geometry.attributes.aRegion) { const a = o.geometry.attributes.aRegion, c = new Float32Array(a.count * 3), P = [[1, .8, .6], [.2, .8, .2], [.2, .3, 1], [1, .1, .1]]; for (let k = 0; k < a.count; k++) c.set(P[a.getX(k)], k * 3); o.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.material = new THREE.MeshBasicMaterial({ vertexColors: true }); } });
+  b.root.position.x = (i - (n - 1) / 2) * gap; b.root.rotation.y = +(q.get('ry') || 0); sc.add(b.root);
+}
+const y = +(q.get('y') || (close ? 1.55 : 0.95));
+cam.position.set(0, y, close ? 0.9 + n * 0.75 : 3.2 + n * 0.6); cam.lookAt(0, y, 0);
+r.render(sc, cam); requestAnimationFrame(() => { r.render(sc, cam); window.__ready = true; });
+</script></body></html>

@@ -37,11 +37,20 @@ im = Image.open(sys.argv[1]).convert('RGB'); g = im.convert('L').point(lambda v:
 h = im.height; im = im.crop((0, 0, im.width, int(h * 0.42))); w = min(im.width, int(im.height * 0.8)); x0 = (im.width - w) // 2
 im = im.crop((x0, 0, x0 + w, im.height)).resize((200, 250), Image.LANCZOS); im.save(sys.argv[2], quality=86)
 `;
+// the outfit alone, for the wardrobe: neck to feet, arms cropped
+const OUTFIT = `
+import sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB'); g = im.convert('L').point(lambda v: 255 if v > 12 else 0); im = im.crop(g.getbbox())
+h = im.height; w = int(h * 0.34); x0 = (im.width - w) // 2
+im = im.crop((x0, int(h * 0.158), x0 + w, h)).resize((120, 300), Image.LANCZOS); im.save(sys.argv[2], quality=86)
+`;
 for (const p of PEOPLE) {
   const dir = join(SRC, p.id); mkdirSync(dir, { recursive: true });
   const base = `${REPO}/Avatars/${p.group}/${p.id}`, out = join(OUT, p.id + '.glb');
   await get(`${base}/${p.id}.png`, join(dir, 'thumb.png'));
   py(PORTRAIT, join(dir, 'thumb.png'), join(OUT, 'portraits', p.id + '.jpg'));
+  if (p.role !== 'child') py(OUTFIT, join(dir, 'thumb.png'), join(OUT, 'portraits', p.id + '_outfit.jpg'));
   if (existsSync(out)) continue;
   console.log(p.id);
   await get(`${base}/Export/${p.id}.fbx`, join(dir, p.id + '.fbx'));

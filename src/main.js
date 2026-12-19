@@ -9,7 +9,6 @@ import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug } fr
 import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
 import { buildShops, updateShops, shopInteract, shops } from './world/shops.js';
 import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlayerBody, setPlayerGender, simPeople } from './world/people.js';
-import { PEOPLE } from './world/peopleData.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
@@ -18,7 +17,7 @@ import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { buildPost, buildViewPost, updatePost, post } from './post.js';
-import { player, cam, loadCharacter, setCharacter, character, CHARACTERS, updatePlayer, updateCamera, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
+import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, weatherLabel, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
@@ -30,8 +29,8 @@ import { gpuTier } from './core/gpuTier.js';
 import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
 import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
-import { portraitUrl } from './world/folk.js';
-import { $, toast, status, buildPlaces, bindTravel, bindCharacters, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
+import { bindWardrobe } from './ui/wardrobe.js';
+import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -106,7 +105,7 @@ async function boot() {
     status('Bringing in the flocks', 0.97);
     try { await buildAnimals(scene, places); animals.onToast = toast; } catch (e) { console.warn('animals', e); }
     bindTravel(i => { travel(i); closeMenu(); });
-    bindCharacters(CHARACTERS, character.id, portraitUrl, pickCharacter);
+    wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
     buildMap((x, z, name) => { teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
@@ -125,7 +124,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { setCharacter: pickCharacter, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -139,12 +138,12 @@ export function refreshShadows() { shadowsAll = 2; }
 function travel(i) { const p = buildPlaces()[i]; if (!p) return; teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
 const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
 
-// the wanderer's body changes: nobody about wears the same one, and the children say didi or bhaiya
-async function pickCharacter(id) {
-  await setCharacter(id); setPlayerBody(character.id);
-  setPlayerGender(PEOPLE.find(p => p.id === character.id)?.g === 'f');
-}
-setPlayerGender(PEOPLE.find(p => p.id === character.id)?.g === 'f');
+// the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
+let wardrobe = null;
+const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.id !== 'soldier' && character.look.g === 'f'); };
+async function pickCharacter(id) { await setCharacter(id); bodyChanged(); }
+async function wearLook(look) { await setLook(look); bodyChanged(); }
+setPlayerGender(character.id !== 'soldier' && character.look.g === 'f');
 function start() {
   if (started) return; started = true;
   $('intro').classList.add('gone'); $('hud').classList.add('on');
@@ -152,7 +151,7 @@ function start() {
   if (!TEST) { try { initAudio(); A.ctx.resume(); } catch (e) { console.warn(e); } }
   setTimeout(() => $('help').classList.add('hide'), 14000);
   canvas.focus();
-  setTimeout(() => loadPeople(character.id), 1500);   // the people come after the start
+  setTimeout(() => loadPeople(playerBodies()), 1500);   // the people come after the start
 }
 
 let budgetText = '', budgetBusy = false;
@@ -401,8 +400,8 @@ addEventListener('keydown', e => {
 });
 bindMenu({
   onEscape: () => { if (isBigMapOpen()) { closeBigMap(); return true; } return false; },
-  onOpenChange: open => { if (open) for (const k in input.keys) input.keys[k] = false; },
-  onTabShown: name => { if (name === 'graphics') gfx.refresh(); if (name === 'world') renderWorld(); if (name === 'sound') renderSound(); if (name === 'display') renderDisplay(); },
+  onOpenChange: open => { if (open) for (const k in input.keys) input.keys[k] = false; wardrobe?.show(open && $('menu').querySelector('[data-tab="who"]').getAttribute('aria-selected') === 'true'); },
+  onTabShown: name => { wardrobe?.show(name === 'who' && isMenuOpen()); if (name === 'graphics') gfx.refresh(); if (name === 'world') renderWorld(); if (name === 'sound') renderSound(); if (name === 'display') renderDisplay(); },
 });
 // releasing the mouse (the browser's own Esc) opens the menu, like a pause screen
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && document.hasFocus()) openMenu(); });

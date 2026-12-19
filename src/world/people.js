@@ -44,10 +44,10 @@ class Route {
 const NAMES = { m: ['Rakesh', 'Mohan', 'Deepak', 'Sunil', 'Vikram', 'Arjun', 'Naveen', 'Harish', 'Pankaj', 'Gopal', 'Kunal', 'Manoj'], f: ['Sunita', 'Kavita', 'Pooja', 'Neha', 'Priya', 'Asha', 'Rekha', 'Geeta', 'Shalini', 'Divya', 'Ritu', 'Anjali'],
   cm: ['Bittu', 'Chintu', 'Golu', 'Monu'], cf: ['Guddi', 'Pinky', 'Munni', 'Chhavi'] };
 const CITIES = ['Delhi', 'Dehradun', 'Pune', 'Bengaluru', 'Kolkata', 'Mumbai', 'Lucknow', 'Jaipur', 'Chandigarh', 'Hyderabad'];
-let avoidId = null;   // the player's own body: nobody else wears it
+let avoid = new Set();   // the player's own face and outfit: nobody else wears them
 const usedIds = new Map();
 function chooseId(role, not = []) {
-  let ids = ROLE_IDS(role).filter(i => i !== avoidId && !not.includes(i)); if (!ids.length) ids = ROLE_IDS(role);
+  let ids = ROLE_IDS(role).filter(i => !avoid.has(i) && !not.includes(i)); if (!ids.length) ids = ROLE_IDS(role);
   ids.sort((a, b) => (usedIds.get(a) || 0) - (usedIds.get(b) || 0) + (R() - 0.5) * 0.9);   // spread the faces about
   const id = ids[0]; usedIds.set(id, (usedIds.get(id) || 0) + 1); return id;
 }
@@ -67,7 +67,7 @@ function group(kind, route, opts = {}) {
 export function buildPeople(scene, q = 1) {
   sceneRef = scene; const hl = land.hills; if (!hl) return;
   people.max = [6, 10, 14, 16][q] ?? 10; shadowsNear = q === 0 ? 22 : 35;
-  avoidId = null;
+  avoid = new Set();
   const roads = hl.roads.map(r => r.pts.map(p => [p[0], p[1], p[2]]));
   const plots = hl.plots, near = (pts, town_) => pts.map((p, i) => plots.some(q => q.town === town_ && Math.hypot(q.x - p[0], q.z - p[1]) < 34) ? i : -1).filter(i => i >= 0);
   // the road through Nainital, the road out to the junction, the Sankri road and the stretch through the village
@@ -150,8 +150,8 @@ function addShopStops(g) {
   for (const sh of town.shops) if (!sh.village && sh.spot) { const n = g.route.nearest(sh.spot.x, sh.spot.z); if (n.d < 9) g.stops.push({ s: n.s, kind: 'shop', x: sh.x, z: sh.z }); }
 }
 // the bodies come after the start, one at a time, so the walk does not stall
-export async function loadPeople(playerId) {
-  avoidId = playerId;
+export async function loadPeople(playerIds) {
+  avoid = new Set(playerIds);
   try { clips = await loadClips(); } catch (e) { console.warn('people: no clips', e); return; }
   const ids = [...new Set(people.list.map(m => m.id))].sort((a, b) => nearestOf(a) - nearestOf(b));
   for (const id of ids) {
@@ -212,7 +212,7 @@ export function updatePeople(dt, t, player, camera) {
   const want = people.list.filter(m => m.dist < 110).sort((a, b) => a.dist - b.dist).slice(0, people.max);
   const wantSet = new Set(want);
   for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 || people.live >= people.max))) release(m);
-  for (const m of want) if (!m.body && people.live < people.max) { if (m.id === avoidId) swapAway(m); acquire(m); }
+  for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2;
   for (const m of want) {
@@ -242,10 +242,10 @@ export function updatePeople(dt, t, player, camera) {
   if (people.talking) updateTalk(dt, player);
 }
 function swapAway(m) {   // the player picked this body: wear another
-  const ids = ROLE_IDS(m.role).filter(i => i !== avoidId); if (!ids.length) return;
+  const ids = ROLE_IDS(m.role).filter(i => !avoid.has(i)); if (!ids.length) return;
   m.id = pick(ids); m.info = PEOPLE.find(p => p.id === m.id);
 }
-export function setPlayerBody(id) { avoidId = id; for (const m of people.list) if (m.id === id && m.body) release(m); }
+export function setPlayerBody(ids) { avoid = new Set(ids); for (const m of people.list) if (avoid.has(m.id) && m.body) release(m); }
 const roleName = m => ({ hiker: 'the hiker', town: m.where === 'road' ? 'the walker' : 'the local', village: 'the villager', porter: 'the porter', child: 'the child' })[m.role];
 
 /* ---------- moving along ---------- */

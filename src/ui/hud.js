@@ -52,18 +52,6 @@ export function bindTravel(travel) {
 }
 
 // the character chooser: a portrait for each wanderer, the current one ticked
-export function bindCharacters(list, currentId, portrait, pick) {
-  const el = $('who');
-  const draw = cur => {
-    el.innerHTML = list.map(c => `<button role="radio" aria-checked="${c.id === cur}" data-id="${c.id}">${c.id === 'soldier' ? '<span class="ph" aria-hidden="true">&#9876;</span>' : `<img src="${portrait(c.id)}" alt="" loading="lazy">`}<b>${c.name}</b><small>${c.sub}</small></button>`).join('');
-    el.querySelectorAll('button').forEach(b => b.onclick = async () => {
-      if (b.getAttribute('aria-checked') === 'true') return;
-      b.classList.add('busy'); await pick(b.dataset.id); draw(b.dataset.id); el.querySelector(`[data-id="${b.dataset.id}"]`)?.focus();
-    });
-  };
-  draw(currentId);
-}
-
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
   let name = 'Bugyal Meadows';
