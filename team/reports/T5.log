@@ -1,0 +1,103 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+meta [
+  1128,
+  608,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+meta [
+  802,
+  493,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[console.error] ERROR PeerJS:  Error: Could not connect to peer wanderlust-v1-000000
+{"tag":"wrong","h":{"state":"host","error":"","size":0,"world":[18.299999999999997,"fair"],"pos":{"x":-89.97956605417902,"y":6.206768750176699,"z":194.34993525829452},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[]},"g":{"state":"off","error":"No room with that code","size":0,"world":[18.299999999999997,"clear"],"pos":{"x":-89.97956605417902,"y":6.206768750176699,"z":194.34993525829452},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[]}}
+{"tag":"joined","h":{"state":"host","error":"","size":1,"world":[18.299999999999997,"fair"],"pos":{"x":-89.97956605417902,"y":6.206768750176699,"z":194.34993525829452},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[["Lake",{"x":-89.98,"y":6.21,"z":194.35},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[18.299999999999997,"fair"],"pos":{"x":-89.97956605417902,"y":6.206768750176699,"z":194.34993525829452},"jeep":{"x":-91.814,"y":9.159,"z":287.767},"drive":false,"others":[["Hills",{"x":-89.98,"y":6.21,"z":194.35},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+{"tag":"world","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-40,"y":5.739999771118164,"z":240},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[["Lake",{"x":-46,"y":5.76,"z":240},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-46,"y":5.760000228881836,"z":240},"jeep":{"x":-91.814,"y":9.159,"z":287.767},"drive":false,"others":[["Hills",{"x":-40,"y":5.74,"z":240},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T5-near.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T5-guest.png
+fps [{"fps":57.3,"avgMs":17.47,"p95Ms":25.1},{"fps":121.5,"avgMs":8.23,"p95Ms":10.6}]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T5-map.png
+{"tag":"walk","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-40,"y":5.739999771118164,"z":240},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[["Lake",{"x":-44.79,"y":5.76,"z":240},1.39,"walk",-1,true,true,0.9928571428571429,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-44.57295066961962,"y":5.75145904678656,"z":240},"jeep":{"x":-91.814,"y":9.159,"z":287.767},"drive":false,"others":[["Hills",{"x":-40,"y":5.74,"z":240},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+{"tag":"run","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-40,"y":5.739999771118164,"z":240},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":false,"others":[["Lake",{"x":-41.23198815725628,"y":5.74,"z":240},4.92690989836889,"walk",-1,true,true,0.02030280600864176,0.9796971939913582,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-40.208533164340054,"y":5.739999771118164,"z":240},"jeep":{"x":-91.814,"y":9.159,"z":287.767},"drive":false,"others":[["Hills",{"x":-40,"y":5.74,"z":240},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+stop 250
+stop 272
+stop 458
+stop 291
+{"tag":"seat","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"jeep":{"x":-91.81424109721137,"y":9.158716283041588,"z":287.7669641305036},"drive":true,"others":[["Lake",{"x":-27.39,"y":4.4,"z":240},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-89.214,"y":9.054580313682557,"z":287.767},"jeep":{"x":-91.814,"y":9.159,"z":287.767},"drive":false,"others":[["Hills",{"x":-91.81,"y":9.16,"z":287.77},0,"drive",0,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T5-seat.png
+{"tag":"driving","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-93.28132555090743,"y":9.346208802398856,"z":289.83739500455073},"jeep":{"x":-93.28132555090743,"y":9.346208802398856,"z":289.83739500455073},"drive":true,"others":[["Lake",{"x":-89.21,"y":9.05,"z":287.77},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-89.214,"y":9.054580313682557,"z":287.767},"jeep":{"x":-92.80391006259926,"y":9.281945187962494,"z":289.1637364911471},"drive":false,"others":[["Hills",{"x":-92.8062403508194,"y":9.283302882201385,"z":289.16275476182636},2.786148997423548,"drive",0,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T5-drive.png
+{"tag":"left","h":{"state":"host","error":"","size":0,"world":[17,"rain"],"pos":{"x":-95.78450756902154,"y":9.632571715963524,"z":293.37002417297145},"jeep":{"x":-95.78450756902154,"y":9.632571715963524,"z":293.37002417297145},"drive":true,"others":[]},"g":{"state":"off","error":"","size":0,"world":[17,"rain"],"pos":{"x":-89.214,"y":9.054580313682557,"z":287.767},"jeep":{"x":-94.1748582628266,"y":9.452778562795094,"z":291.09745347214357},"drive":false,"others":[]}}
+capacity error {"exceptionId":1,"text":"Uncaught (in promise) TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5189/node_modules/.vite/deps/peerjs.js","lineNumber":0,"columnNumber":0,"exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:5189/node_modules/.vite/deps/peerjs.js","objectId":"-4797810090695629634.2.1"}}
+{"tag":"rejoined","h":{"state":"host","error":"","size":1,"world":[17,"rain"],"pos":{"x":-97.46470133326545,"y":9.794065468678797,"z":295.74120671471877},"jeep":{"x":-97.46470133326545,"y":9.794065468678797,"z":295.74120671471877},"drive":true,"others":[["Lake",{"x":-89.21,"y":9.05,"z":287.77},0,"walk",-1,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#ff2200\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"cap\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]},"g":{"state":"guest","error":"","size":1,"world":[17,"rain"],"pos":{"x":-89.214,"y":9.054580313682557,"z":287.767},"jeep":{"x":-97.465,"y":9.794,"z":295.741},"drive":false,"others":[["Hills",{"x":-97.46,"y":9.79,"z":295.74},0,"drive",0,true,true,0,0,"{\"g\":\"m\",\"outfit\":\"Male_Adult_17\",\"face\":\"Male_Adult_10\",\"top\":\"#2f5d4a\",\"legs\":null,\"shoes\":null,\"hair\":null,\"hat\":\"topi\",\"hatCol\":\"#5d6b56\",\"pack\":\"#b8452f\",\"scarf\":null,\"glasses\":false}"]]}}
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+file:///home/ritikk/Projects/wanderlust/team/tools/t5.mjs:15
+let ask=async(op,val)=>{await ready;return new Promise((r,j)=>{c.once('message',m=>m.error?j(Error(m.error)):r(m.data));c.send([op,val])})}
+                                                                                             ^
+
+Error: {"exceptionId":2,"text":"Uncaught","lineNumber":0,"columnNumber":0,"scriptId":"73","stackTrace":{"callFrames":[{"functionName":"","scriptId":"73","url":"","lineNumber":0,"columnNumber":0}]},"exception":{"type":"object","subtype":"error","className":"ReferenceError","description":"ReferenceError: state is not defined\n    at <anonymous>:1:1","objectId":"-4797810090695629634.3.2"}}
+    at ChildProcess.<anonymous> (file:///home/ritikk/Projects/wanderlust/team/tools/t5.mjs:15:94)
+    at Object.onceWrapper (node:events:631:26)
+    at ChildProcess.emit (node:events:509:28)
+    at emit (node:internal/child_process:972:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:91:21)
+
+Node.js v24.18.0

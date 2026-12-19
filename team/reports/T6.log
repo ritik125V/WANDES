@@ -1,0 +1,93 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+{"tag":"T2-01","name":"Sankri Road","i":58,"x":-111.12553812537236,"z":313.0781603164813,"y":14.41,"nx":0.832242781585252,"nz":0.554411356755291,"type":"base","value":3.186260137106217,"start":{"x":-114.03838786092074,"y":14.40969268498265,"z":311.13772056783773},"end":{"x":-111.51731998114016,"y":14.142407601912065,"z":312.80049216140935},"ground":11.223739862893783,"box":0.000010462946603821054}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-01.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-01-side.png
+{"tag":"T2-02","name":"Sankri Road","i":345,"x":-346.4123917359752,"z":200.8247834719503,"y":56.6,"nx":0.44721359549995804,"nz":-0.8944271909999159,"type":"base","value":2.5661881628836696,"start":{"x":-347.977639320225,"y":56.594715299442285,"z":203.95527864045},"end":{"x":-345.97055210931387,"y":54.01133684301581,"z":200.7816090502804},"ground":54.03381183711633,"box":0.000007704169930223807}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-02.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-02-side.png
+{"tag":"T2-03","name":"Sankri Road","i":48,"x":-100.13093942742395,"z":296.0515667955654,"y":12.8,"nx":0.8729748091763506,"nz":0.4877652945254657,"type":"base","value":2.530221466348399,"start":{"x":-103.18635125954118,"y":12.808117216638738,"z":294.34438826472626},"end":{"x":-101.03506760171122,"y":12.796189843784079,"z":295.43483681683676},"ground":10.269778533651602,"box":0.000007911665584691738}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-03.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-03-side.png
+{"tag":"T2-04","name":"Sankri Road","i":202,"x":-280.2812217036344,"z":272.6189376040633,"y":33.24,"nx":0.9151488158776239,"nz":-0.4031161678694901,"type":"base","value":2.276587849418391,"start":{"x":-283.4842425592061,"y":33.24361445540566,"z":274.0298441916065},"end":{"x":-282.08090889553483,"y":33.266795007102694,"z":273.63282058503705},"ground":30.96341215058161,"box":0.000013844242847833312}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-04.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-04-side.png
+{"tag":"T2-05","name":"Sankri Road","i":250,"x":-282.24256853966085,"z":345.8653990917907,"y":42.36,"nx":0.9739243550251041,"nz":0.22687298360301733,"type":"base","value":1.5253607695546663,"start":{"x":-285.6513037822487,"y":42.35621745002567,"z":345.07134364918016},"end":{"x":-282.735158103248,"y":40.9714414234489,"z":345.8667473730316},"ground":40.83463923044533,"box":0.000003159297621226828}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-05.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-05-side.png
+{"tag":"T2-06","name":"Nainital Road","i":443,"x":131.95929391857098,"z":557.0617357706919,"y":54.97,"nx":0.6364208221326769,"nz":-0.7713420364248066,"type":"base","value":0.8703872322053599,"start":{"x":129.7318210411066,"y":54.96423108256614,"z":559.7614328981788},"end":{"x":131.65381192394773,"y":54.622913251962686,"z":557.431979948176},"ground":54.09961276779464,"box":0.000003507391002877672}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-06.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-06-side.png
+{"tag":"T2-07","name":"Sankri Road","i":64,"x":-117.77622145510065,"z":323.06918569659956,"y":15.15,"nx":0.8320502943378447,"nz":0.5547001962252275,"type":"base","value":0.8697899089421135,"start":{"x":-120.6883974852831,"y":15.15344122345552,"z":321.12773500981126},"end":{"x":-118.17560559638274,"y":15.152380037249396,"z":322.8029296024113},"ground":14.280210091057887,"box":0.000003841196579686528}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-07.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-07-side.png
+{"tag":"T2-08","name":"Nainital Road","i":499,"x":221.80032476980028,"z":591.144733368839,"y":65.11,"nx":-0.5323028817463951,"nz":-0.8465539806087284,"type":"base","value":0.6762754855746493,"start":{"x":223.66338485591265,"y":65.11796982244519,"z":594.1076723009695},"end":{"x":222.05583015303858,"y":64.80121812451469,"z":591.5510792795311},"ground":64.43372451442535,"box":0.00002004442509422576}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-08.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-08-side.png
+{"tag":"T2-09","name":"Sankri Road","i":10,"x":-59.49133547528231,"z":239.5498616998397,"y":7.12,"nx":-0.008826894445722473,"nz":0.9999610422083672,"type":"base","value":0.4590794469582766,"start":{"x":-59.460441344722284,"y":7.116835196154954,"z":236.04999805211042},"end":{"x":-59.487098565948315,"y":7.0605883913367755,"z":239.0698803995797},"ground":6.6609205530417235,"box":0.000003849990469485851}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-09.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-09-side.png
+{"tag":"T2-10","name":"Nainital Road","i":388,"x":208.20550803949712,"z":512.0855637183239,"y":46.91,"nx":-0.753378017043067,"nz":-0.6575876849791641,"type":"spacing","value":2.9352047243752843,"start":{"x":210.84233109914786,"y":46.90953389170398,"z":514.387120615751},"end":{"x":208.56712948767782,"y":46.8581513511045,"z":512.4012058071138},"ground":46.7924813342822,"box":0.000008027232370746874}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-10.png
+{"tag":"T2-11","name":"Sankri Road","i":194,"x":-285.7582223216191,"z":260.03322088561777,"y":31.48,"nx":0.3413458248960445,"nz":-0.939937778699228,"type":"spacing","value":2.870488769303485,"start":{"x":-286.95293270875527,"y":31.47685460612973,"z":263.3230031110651},"end":{"x":-285.9220683175695,"y":31.51420575220184,"z":260.48439101939323},"ground":31.47337619436654,"box":0.0000033089788427118076}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-11.png
+{"tag":"T2-12","name":"Sankri Road","i":215,"x":-265.9539140566716,"z":294.8333432193736,"y":36.05,"nx":0.9988974488249007,"nz":-0.04694557200743115,"type":"spacing","value":2.8555397795844137,"start":{"x":-269.45005512755876,"y":36.05073951342089,"z":294.9976527213996},"end":{"x":-266.43338483210755,"y":36.04847127690906,"z":294.85587709393724},"ground":36.0085708377886,"box":0.000004409675649572333}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-12.png
+{"tag":"T2-13","name":"Nainital Road","i":87,"x":-76.92460312921118,"z":351.07348363837275,"y":13.24,"nx":0.6437737664193854,"nz":-0.7652158765147248,"type":"spacing","value":2.827340498754976,"start":{"x":-79.17781131167902,"y":13.231478498203163,"z":353.7517392061743},"end":{"x":-77.23361453709259,"y":13.232714731913866,"z":351.4407872590997},"ground":13.199593855758957,"box":0.000012584351909770067}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-13.png
+{"tag":"T2-14","name":"Sankri Road","i":279,"x":-307.1171662585697,"z":294.6254530562728,"y":46.07,"nx":0.9979813356141776,"nz":0.06350790317544906,"type":"spacing","value":1.2693579191830395,"start":{"x":-310.6101009332193,"y":46.08000183105469,"z":294.40317539515877},"end":{"x":-307.5961972996645,"y":46.08000183105469,"z":294.5949692627483},"ground":46.08000183105469,"box":0.000012129461135305515}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-14.png
+{"tag":"T2-15","name":"Nainital Road","i":112,"x":-50.732350625494306,"z":386.3201719009601,"y":14.13,"nx":-0.19784524661811395,"nz":-0.9802332673351878,"type":"spacing","value":1.2796777444343126,"start":{"x":-50.03989226233091,"y":14.13760679084344,"z":389.7509883366332},"end":{"x":-50.63738490711759,"y":14.095839631762644,"z":386.79068386928094},"ground":13.99560435940634,"box":0.000003493531613973011}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-15.png
+{"tag":"T2-16","name":"Nainital Road","i":277,"x":219.2075137805594,"z":449.9415832008645,"y":31.71,"nx":-0.13309470970157886,"nz":-0.9911033237001339,"type":"spacing","value":2.6684162507933773,"start":{"x":219.67334526451492,"y":31.704652892339624,"z":453.41044483381495},"end":{"x":219.27139924121613,"y":31.71628457246959,"z":450.41731279624054},"ground":31.66274176975326,"box":0.000006434957802588853}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-16.png
+{"tag":"T2-17","name":"Nainital Road","i":65,"x":-112.30538663029472,"z":334.8941509663496,"y":11.18,"nx":0.9872150337197968,"nz":-0.1593940939860081,"type":"spacing","value":1.3969737984224826,"start":{"x":-115.760639248314,"y":11.189040686915156,"z":335.45203029530063},"end":{"x":-112.77924984648024,"y":11.16701457739396,"z":334.97066013146286},"ground":11.088226997361886,"box":0.0000030169296785478886}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-17.png
+{"tag":"T2-18","name":"Sankri Road","i":151,"x":-236.74710411461865,"z":328.2377380631608,"y":25.89,"nx":0.738843911375028,"nz":-0.673876601926532,"type":"spacing","value":1.398212241937586,"start":{"x":-239.33305780443123,"y":25.889470201456188,"z":330.59630616990364},"end":{"x":-237.10174919207884,"y":25.89023441692327,"z":328.5611988320854},"ground":25.790446752120612,"box":0.000006954120990101121}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-18.png
+{"tag":"T2-19","name":"Nainital Road","i":350,"x":280.1742708045234,"z":498.1414062067852,"y":41.94,"nx":0.5547001962252275,"nz":0.8320502943378448,"type":"invisible","value":2,"start":{"x":278.2328201177351,"y":41.94344412234362,"z":495.2292301766027},"end":{"x":280.02528478732165,"y":42.31064194431435,"z":497.917927180983},"ground":42.46115146350881,"box":5.999000800564299}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-19.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-19-wire.png
+{"tag":"T2-20","name":"Nainital Road","i":399,"x":191.92180702042555,"z":527.885429186363,"y":48.32,"nx":-0.10931536087182091,"nz":0.9940071186251452,"type":"invisible","value":2,"start":{"x":192.30441078347692,"y":48.30999279453997,"z":524.406404271175},"end":{"x":191.98193046890506,"y":48.62728951591018,"z":527.3387252711193},"ground":49.13940063682444,"box":0.000007855277524722357}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-20.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-20-wire.png
+{"tag":"T2-21","name":"Nainital Road","i":507,"x":210.0191145775604,"z":603.6487403248829,"y":66.68,"nx":0.31685721403912503,"nz":0.9484732499714286,"type":"invisible","value":2,"start":{"x":208.91011432842348,"y":66.68636316285466,"z":600.3290839499829},"end":{"x":209.84484310983902,"y":66.83763177002459,"z":603.1270800373985},"ground":67.49285952255678,"box":0.0000037676767365606984}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-21.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-21-wire.png
+{"tag":"T2-22","name":"Nainital Road","i":22,"x":-77.7000000862923,"z":260.1402130176693,"y":7.09,"nx":-0.9390244112908069,"nz":-0.3438504834953026,"type":"invisible","value":2,"start":{"x":-74.41341464677448,"y":7.0860478662675455,"z":261.34368970990283},"end":{"x":-77.18353666008227,"y":7.280793809926088,"z":260.3293307835914},"ground":7.90133813554347,"box":6.766654285471641e-7}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-22.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-22-wire.png
+{"tag":"T2-23","name":"Nainital Road","i":182,"x":41.21120055477622,"z":453.15179909848865,"y":20.75,"nx":-0.5240974256643371,"nz":0.8516583167045424,"type":"invisible","value":2,"start":{"x":43.0455415446014,"y":20.749572195623934,"z":450.17099499002273},"end":{"x":41.4994541388918,"y":21.00044305347071,"z":452.6833870243013},"ground":21.464367892852067,"box":0.000010595092314513294}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-23.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-23-wire.png
+{"tag":"T2-24","name":"Nainital Road","i":234,"x":135.54926567876916,"z":456.46034944619316,"y":26.79,"nx":-0.3928620295684964,"nz":0.9195974259007699,"type":"invisible","value":2,"start":{"x":136.9242827822589,"y":26.783321161206032,"z":453.2417584555405},"end":{"x":135.76533979503176,"y":26.888477766501136,"z":455.9545708619477},"ground":27.517020534302485,"box":0.000007531284038718013}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-24.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-24-wire.png
+{"tag":"T2-25","name":"Sankri Road","i":315,"x":-339.453704641089,"z":229.89910708598296,"y":51.75,"nx":-0.9228547905095108,"nz":0.3851480697519421,"type":"invisible","value":2,"start":{"x":-336.2237128743057,"y":51.751409154111286,"z":228.55108884185117},"end":{"x":-339.08021465776767,"y":51.99407233456859,"z":229.74323321760494},"ground":52.526599078908895,"box":6.274641378504277}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-25.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-25-wire.png
+{"tag":"T2-26","name":"Sankri Road","i":234,"x":-277.2023618164827,"z":330.6319458562271,"y":38.93,"nx":-0.9469175162153026,"nz":-0.32147662043240727,"type":"invisible","value":2,"start":{"x":-273.88815050972914,"y":38.931236775849186,"z":331.75711402774056},"end":{"x":-276.6815571825642,"y":39.19256117304161,"z":330.8087579974646},"ground":39.660065936814604,"box":0.0000031167742850103755}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-26.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-26-wire.png
+{"tag":"T2-27","name":"Sankri Road","i":337,"x":-362.27986283646567,"z":193.12171887327662,"y":55.49,"nx":-0.9219177649916264,"nz":-0.38738564066424086,"type":"invisible","value":2,"start":{"x":-359.053150658995,"y":55.48904345980978,"z":194.47756861560146},"end":{"x":-361.7728080657202,"y":55.71647892022342,"z":193.33478097564185},"ground":56.272262861869145,"box":0.0000014693493449583023}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-27.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T2-27-wire.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-6.4.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-12.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-19.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-6.4.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-12.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-19.png

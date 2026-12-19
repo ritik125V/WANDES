@@ -1,0 +1,63 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+[ 'sit', 1100, [ true, '' ] ]
+[
+  'travel',
+  [
+    {
+      x: 84.07752034545214,
+      y: 1.99278880271021,
+      z: 272.02523918224034
+    },
+    false
+  ]
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-travel-1100.png
+[ 'sit', 60, [ false, 'Sit and take in the view' ] ]
+[
+  'travel',
+  [
+    {
+      x: 84.07752034545214,
+      y: 1.99278880271021,
+      z: 272.02523918224034
+    },
+    false
+  ]
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-travel-60.png
+[
+  'rock',
+  [
+    {
+      x: -546.8342900401677,
+      y: 70.86017262846427,
+      z: -48.51714364321533
+    },
+    1.3274893807996433
+  ]
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-rock.png
+{"tag":"drive0","result":[[-90.672,9.161,288.576,0,0,0,0,0],"Drive the olive jeep",[-90.672,9.161,288.576,0,0,0,0,1],[-93.522,9.372,290.177,3.679,0,0,0,1],[-93.522,9.372,290.177,3.679,0,0,0,1],[-93.905,9.419,290.717,0.204,0,0,0,1],[-93.253,9.351,290.025,1.852,0,0,0,1],0.5385579224134603,[-93.369,9.36,290.097,0.207,0,0,0,1],-0.5528911919224436,[-92.439,9.381,291.074,0,0,0,0,0]]}
+{"tag":"drive1","result":[[-327.57,51.154,237.648,0,0,0,0,0],"Drive the white jeep",[-327.57,51.154,237.648,0,0,0,0,1],[-326.906,51.042,241.399,4.516,0,0,0,1],[-326.906,51.042,241.399,4.516,0,0,0,1],[-326.454,50.994,242.307,1.178,0,0,0,1],[-326.585,51.006,241.988,0.102,0,0,0,1],0.5706084074180865,[-326.345,50.958,242.988,2.497,0,0,0,1],-0.5128442552702513,[-327.689,50.981,242.876,0,0,0,0,0]]}
+{"tag":"rocks","result":[[-413.0074157714844,209.85031127929688,6.46585539042139,[-420.473,93.154,209.85,0,0,0,0,0],[-416.267,89.168,209.85,1.327,0,0,0,0]]]}
+{"tag":"wild","result":[[330.028,10.457,-60.143,0,0,0,0,0],false]}
+{"tag":"calm","result":[true,0,true,true,{"x":328.4277691436407,"y":10.6502359077876,"z":-60.143104979838235}]}
+{"tag":"mount","result":[true,1.0082500000009313,true,true,[330.313,10.492,-59.916,0,0,0,1,0]]}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-T4-horse.png
+{"tag":"ride","result":[[313.527,9.776,-62.458,10.124,0,0,1,0],[309.136,9.069,-64.034,9.58,0,0,1,0],[309.136,9.069,-64.034,9.58,0,0,1,0]]}
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-dismount.png
+[ true, 0.28043450087807015 ]

@@ -5,33 +5,33 @@ Work top to bottom unless a task says otherwise.
 
 ## Round 1 (opened 2026-12-19)
 
-- [ ] **T1 Performance baseline.** Measure FPS and frame time at each of the 10 travel places (keys `1`–`0`,
+- [x] **T1 Performance baseline.** Measure FPS and frame time at each of the 10 travel places (keys `1`–`0`,
   or `__wl.travel(i)` for i = 0..9), plus driving a jeep along the Nainital road for 60 s.
   For each: average FPS, p95 frame time (ms), draw calls and triangles (`__wl.renderer.info.render`), and
   `await __wl.budget()` once per place (cost per system). Do it on the **High** and **Low** graphics presets
   (menu → Graphics). Hand back: one table, the 3 worst places, and what dominates the cost there.
-  Use a real browser window with a GPU, not headless SwiftShader.
-- [ ] **T2 Map and geometry bugs.** Walk and drive the roads, the towns (Nainital, Sankri), the treks and the
+  Use a real browser window with a GPU, not headless SwiftShader. → reports/2026-12-19-T1-gpu-baseline.md
+- [x] **T2 Map and geometry bugs.** Walk and drive the roads, the towns (Nainital, Sankri), the treks and the
   lake. Look for: road barriers or dividers overlapping the road or each other, objects floating or sunk in the
   ground, houses or walls cutting into the road, trees or rocks standing on the road, z-fighting (flickering
   surfaces), gaps or seams in the ground, steps that do not meet the ground, things you can walk through or get
   stuck in. Hand back: a list, worst first, each with `x, z`, a screenshot and one line on what is wrong.
-  Aim for at least 15 findings.
-- [ ] **T3 Realism review.** Compare what you see with real Uttarakhand hill country (Nainital and its Mall
+  Aim for at least 15 findings. → reports/2026-12-19-T2-road-geometry.md
+- [x] **T3 Realism review.** Compare what you see with real Uttarakhand hill country (Nainital and its Mall
   Road, the Sankri / Kedarkantha trek, Himalayan hill roads): road width and markings, crash barriers and
   parapets, houses and roofs, shops, vegetation by altitude, light at dawn, noon and dusk, weather, people,
   sounds. Hand back: the 10 changes that would add the most realism, ranked, each with what is wrong now,
   what it looks like in reality (describe it; add public reference links if you have browsing), and how hard
-  you think it is (S / M / L).
-- [ ] **T4 Movement and vehicles.** Test walking (slopes, stairs, rocks, water, house interiors), running,
+  you think it is (S / M / L). → reports/2026-12-19-T3-uttarakhand-realism.md
+- [x] **T4 Movement and vehicles.** Test walking (slopes, stairs, rocks, water, house interiors), running,
   jumping, swimming, riding a horse (calm one first: stand still beside it), and driving both jeeps (E near a
   jeep; W/S, A/D, Shift, Space horn): hills, hairpins, crash barriers, water, getting in and out in tight
   places. Hand back: bugs (with steps to reproduce) and anything that feels unrealistic, with what a real one
-  would do.
+  would do. → reports/2026-12-19-T4-movement-vehicles.md
 
 ## Round 2
 
-- [ ] **T5 Multiplayer.** Menu (Esc) → **Play together**. One window creates a room and gets a 6-letter code;
+- [x] **T5 Multiplayer.** Menu (Esc) → **Play together**. One window creates a room and gets a 6-letter code;
   others join with it (up to 8). Test with at least two browser windows or two machines (two different Chrome
   profiles, or Chrome + Firefox; two tabs in one profile also work). Check: creating and joining, a wrong code,
   joining a full room, each player seeing the others (their own chosen character, name tag, walking and running
@@ -41,4 +41,23 @@ Work top to bottom unless a task says otherwise.
   friend appears (time a jump or a stop), and FPS with 2+ players near each other.
   Test hooks: `__wl.net` (state, code, remotes), `__wl.createRoom()`, `__wl.joinRoom(code)`, `__wl.leaveRoom()`.
   Known limits (no need to report): horses are not shared (a friend on a horse appears to glide), NPC people, the
-  dog and shop purchases are each player's own.
+  dog and shop purchases are each player's own. → reports/2026-12-19-T5-multiplayer.md
+
+## Round 2 (opened 2026-12-20)
+
+Fixes from Round 1 are in (see DECISIONS.md). Re-test them first, then the new tasks.
+
+- [x] **T6 Verify the Round 1 fixes.** Re-run your T2 scan and shots at every logged spot; T4 F1 to F3; T5 F1
+  (with the controlled suspension of guest frames for 20 s: both sides should end in the same state, and the
+  dropped side should see a message) and F2. Also look at the Nainital skyline at keys 9 and 3 at dawn, noon and
+  dusk. Report per finding: fixed / partly / not fixed / new problem, with before and after shots. → reports/2026-12-20-T6-regression.md
+- [ ] **T7 Confirm the slow places.** On one build, High then Low, a 30 s warm-up at each place before
+  sampling, travel order both forwards and backwards, fixed resolution (turn adaptive resolution off if you can;
+  say how). Is The Old House / Clover Nook / Sunlit Garden / Deodar Forest really slow, or was it first-visit
+  loading? For any place still under 40 FPS on High, isolate the biggest cost with the toggles and repeat 3 times.
+- [ ] **T8 Road surface edges.** Find where the asphalt edge is wavy or cut against the ground, or where road
+  paint leaves the asphalt (both roads, end to end, every 10 m). Same format as T2: coordinates, shot, measure.
+- [ ] **T9 Multiplayer across networks.** If you can, run host and guest on different networks (for example
+  one through a phone hotspot) against the deployed site, and report whether joining works and how long it
+  takes. If you cannot, say so and skip.
+

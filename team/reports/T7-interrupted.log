@@ -1,0 +1,18 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+{"meta":["?test&q=high&autoRes=false&fixedres&res=1",1256,688,"ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)",["Valley of Flowers","Kosi River","Naini Lake","Deodar Forest","Naina Peak","Sunlit Garden","Clover Nook","The Old House","Nainital","Sankri · Trek start"]]}
+{"dir":1,"i":0,"name":"Valley of Flowers","early":{"n":153,"fps":30.67,"p95":24.9},"warm":{"n":128,"fps":23.69,"p95":517.2},"ms":30016.60000000149,"size":[1256,688],"gpu":{"ok":true,"ms":41.9},"pos":{"x":-89.97956605417902,"y":6.206768750176699,"z":194.34993525829452},"draw":{"frame":35341,"calls":731,"triangles":3858807,"points":12600,"lines":0}}
+{"dir":1,"i":1,"name":"Kosi River","early":{"n":106,"fps":23.78,"p95":433.5},"warm":{"n":114,"fps":22.24,"p95":452.5},"ms":30562.199999999255,"size":[1256,688],"gpu":{"ok":true,"ms":45.37},"pos":{"x":47.26680126862979,"y":3.281242478719463,"z":67.28045122323972},"draw":{"frame":60593,"calls":554,"triangles":3825876,"points":18000,"lines":0}}

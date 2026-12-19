@@ -1,0 +1,48 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+[
+  6.399999999999999,
+  { x: 175.49519208149096, y: 48.97999954223633, z: 509.1821751565787 }
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-6.4.png
+[
+  12,
+  { x: 175.49519208149096, y: 48.97999954223633, z: 509.1821751565787 }
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-12.png
+[
+  19,
+  { x: 175.49519208149096, y: 48.97999954223633, z: 509.1821751565787 }
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key9-19.png
+[ 6.399999999999999, { x: 84, y: 2, z: 272 } ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-6.4.png
+[ 12, { x: 84, y: 2, z: 272 } ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-12.png
+[ 19, { x: 84, y: 2, z: 272 } ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T6-key3-19.png
+[ 'sit', 1100, [ true, '' ] ]
+[
+  'travel',
+  [
+    {
+      x: 84.07752034545214,
+      y: 1.99278880271021,
+      z: 272.02523918224034
+    },
+    false
+  ]
+]
