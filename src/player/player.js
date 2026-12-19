@@ -10,11 +10,12 @@ import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
 import { HALF, M as GRID } from '../world/layout.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
+import { driveStep, jeepCollide, leaveJeep, SEAT } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, bend } from '../world/folk.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 
-export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null, busy: null };
+export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
@@ -109,7 +110,7 @@ function useModel(m) {
   if (!legs.L[0] || !legs.R[0]) legs = null;
   if (legs) { model.updateMatrixWorld(true); const v = new THREE.Vector3(); legs.L[0].getWorldPosition(v); if (v.y > 0.5 && v.y < 1.3) hipH = v.y; }
   // the bones the motion is shaped with, and the gaits measured from the clips (before any of them plays)
-  body = { feet: [bone(/L_Foot$|^(mixamorig:?)?LeftFoot$/), bone(/R_Foot$|^(mixamorig:?)?RightFoot$/)], spine: bone(/Spine1$|^(mixamorig:?)?Spine1$/), head: bone(/Head$/) };
+  body = { arms: { L: [bone(/L_UpperArm$|^(mixamorig:?)?LeftArm$/), bone(/L_Forearm$|^(mixamorig:?)?LeftForeArm$/)], R: [bone(/R_UpperArm$|^(mixamorig:?)?RightArm$/), bone(/R_Forearm$|^(mixamorig:?)?RightForeArm$/)] }, feet: [bone(/L_Foot$|^(mixamorig:?)?LeftFoot$/), bone(/R_Foot$|^(mixamorig:?)?RightFoot$/)], spine: bone(/Spine1$|^(mixamorig:?)?Spine1$/), head: bone(/Head$/) };
   gait = {}; for (const k of ['WalkSlow', 'Walk', 'Run']) if (map[k]) gait[k] = measureGait(map[k]);
   model.rotation.order = 'YXZ';
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
@@ -190,6 +191,7 @@ function groundBody(p, ox, oz) {
 export function updatePlayer(dt, clockT) {
   const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
   if (player.mount) { ride(dt, f, s, run); return; }
+  if (player.drive) { driving(dt, f, s, run); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
   if (player.busy) { if (mag > 0.3) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0); mixer.update(dt); } return; } }
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
@@ -210,7 +212,7 @@ export function updatePlayer(dt, clockT) {
   for (let i = 0; i < nSub; i++) {
     const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
-    treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
+    treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3); jeepCollide(player.pos, 0.3);
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
   const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
@@ -345,6 +347,32 @@ function ride(dt, f, s, run) {
   }
 }
 
+/* ---- at the wheel of a jeep: seated, hands on the wheel, moving with the body of it ---- */
+const DRIVE = { thigh: -1.45, spread: 0.12, knee: 1.35 };
+const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
+function driving(dt, f, s, run) {
+  driveStep(dt, player, f, s, run, input.consumeJump() || !!input.keys.Space);
+  if (!model) return;
+  const j = player.drive;
+  j.body.updateMatrixWorld(true);
+  model.position.copy(SEAT).applyMatrix4(j.body.matrixWorld); model.position.y -= hipH - 0.12;
+  model.quaternion.copy(j.body.getWorldQuaternion(_q1)).multiply(_q2.setFromAxisAngle(_up, faceOffset));
+  if (mixer) {
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim', 'WalkSlow', 'Look']) acts[k]?.setEffectiveWeight(0);
+    mixer.update(dt * 0.5);
+    legPose(DRIVE); armsToWheel(j.steer);
+  }
+}
+// the arms forward and down to the wheel, turning it a little with the steering
+export const ARMS = { up: -0.6, out: -0.3, low: -1.0, steer: 0.4 };
+function armsToWheel(steer) {
+  for (const [side, sg] of [['L', 1], ['R', -1]]) {
+    const up = body.arms?.[side]?.[0], low = body.arms?.[side]?.[1]; if (!up) continue;
+    if (rig === 'biped') { bend(up, model, 1, 0, 0, ARMS.up + sg * steer * ARMS.steer); bend(up, model, 0, 0, 1, sg * ARMS.out); if (low) bend(low, model, 1, 0, 0, ARMS.low); }
+    else { up.rotateX(-1.0); low?.rotateX(-0.5); }
+  }
+}
+
 /* ---- sitting on a bench: thighs forward, knees bent, facing the view ---- */
 const SIT = { thigh: -1.5, spread: 0.1, knee: 1.5 };
 let sitFpv = false;
@@ -377,17 +405,18 @@ export function updateCamera(dt, camera, clockT) {
     // first person: from the eyes, looking where the mouse points
     tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;
     if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
-    cam.tgt.lerp(tmp, 1 - Math.exp(-(player.sit ? 30 : 20) * dt));
+    if (player.drive) { player.drive.body.updateMatrixWorld(true); tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += 0.76; }
+    cam.tgt.lerp(tmp, 1 - Math.exp(-(player.sit || player.drive ? 30 : 20) * dt));
     const cp = Math.cos(cam.pitch);
     _dir.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.tgt);
     camera.lookAt(_dir.add(cam.tgt));
     return;
   }
-  if (player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-0.8 * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.sit ? 1.1 : 1.55;
+  if (player.drive ? player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55;
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
-  const cp = Math.cos(cam.pitch), dist = cam.dist + (player.mount ? 1.8 : 0);
+  const cp = Math.cos(cam.pitch), dist = cam.dist + (player.mount ? 1.8 : player.drive ? 3.2 : 0);
   camera.position.set(cam.tgt.x + Math.sin(cam.yaw) * cp * dist, cam.tgt.y + Math.sin(cam.pitch) * dist, cam.tgt.z + Math.cos(cam.yaw) * cp * dist);
   const gh = hAt(camera.position.x, camera.position.z) + 0.4; if (camera.position.y < gh) camera.position.y = gh;
   // look slightly over the shoulder for a more cinematic framing
@@ -395,6 +424,7 @@ export function updateCamera(dt, camera, clockT) {
 }
 
 export function teleport(x, z, lx, lz) {
+  if (player.drive) leaveJeep(player);   // (the jeep stays where it was)
   player.pos.set(x, hAt(x, z), z); player.vy = 0; player.speed = 0;
   if (player.mount) player.mount.pos.copy(player.pos);
   if (lx != null) { player.yaw = Math.atan2(lx - x, lz - z); cam.yaw = player.yaw + Math.PI; }

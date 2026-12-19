@@ -1,0 +1,3 @@
+jeep.glb is based on "Willy Jeep" (https://sketchfab.com/3d-models/willy-jeep-b635f6d5a7a045cf9bae3cc71952cd23)
+by Ranger_08 (https://sketchfab.com/AnilkumarG), licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/).
+Changes: geometry simplified, textures resized and recompressed; recoloured in the game.

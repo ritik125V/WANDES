@@ -9,6 +9,7 @@ import { PEAK, MASSIF } from '../world/layout.js';
 import { hillPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
+import { jeeps } from '../world/jeeps.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -164,6 +165,19 @@ function hillIcons(g, proj, k, labels) {
     }
   }
 }
+// the old jeeps where they stand: a little jeep seen from above, in its own colour, nose the way it faces
+function jeepIcons(g, proj, k, turn, labels, S) {
+  for (const j of jeeps.list) {
+    const [x, y] = proj(j.pos.x, j.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
+    g.save(); g.translate(x, y); g.rotate(-(j.yaw - turn) + Math.PI);
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(-5.5 * k, -8.5 * k, 11 * k, 17 * k, 3 * k); g.fill();
+    g.fillStyle = j.color; g.beginPath(); g.roundRect(-4.2 * k, -7.2 * k, 8.4 * k, 14.4 * k, 2.2 * k); g.fill();
+    g.fillStyle = 'rgba(20,24,28,.85)'; g.fillRect(-3.4 * k, -2.6 * k, 6.8 * k, 1.6 * k);    // the windscreen
+    g.fillStyle = '#fff6d0'; g.fillRect(-3.6 * k, -7.4 * k, 1.6 * k, 1.2 * k); g.fillRect(2 * k, -7.4 * k, 1.6 * k, 1.2 * k);   // the lamps
+    g.restore();
+    if (labels) lab(g, k, 'Jeep', x, y + 17 * k, '#f2ecd2', 11);
+  }
+}
 function arrow(g, x, y, yaw, k) {
   g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
@@ -290,6 +304,7 @@ export function drawMap(p, yaw, camYaw = 0) {
     lab(g, 1.4, pl.name, x, y - 12, '#ffffff', 13);
   }
   hillIcons(g, proj, 1.4, true);
+  jeepIcons(g, proj, 1.5, camYaw, false, S);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
   if (nav.target) {
     let [x, y] = proj(nav.target.x, nav.target.z); const dx = x - S / 2, dy = y - S / 2, m = S / 2 - 22, f = Math.max(Math.abs(dx), Math.abs(dy)) / m;
@@ -327,6 +342,7 @@ function drawBig(p, yaw) {
     label(`${(i + 1) % 10}  ${pl.name}`, x, y - 13 * k);
   });
   hillIcons(g, proj, 1.5 * k, true);
+  jeepIcons(g, proj, 1.9 * k, 0, true);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#ffd870', 13); }
   if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target) travelBtn.innerHTML = `<kbd>F</kbd> Travel to ${nav.target.name}`; }
   // north, and the scale bar
@@ -381,5 +397,6 @@ export const CREDITS = `<h3>Credits</h3>
 <p>Stall props: Poly Haven (CC0): small_lpg_tank, pot_enamel_01, metal_jug, plastic_monobloc_chair_01, plastic_crate_01, plastic_thermos, tea_set_01, food_ginger_01, wicker_basket_01, wooden_crate_01, Lantern_01, painted_wooden_bench, yellow_onion, metal_stool_01.</p>
 <p>Horses and sheep: Quaternius, Ultimate Animated Animals and Farm Animals (CC0).</p>
 <p>Dog: "Barry" by the PetFlow team, the University of Hong Kong (<a href="https://github.com/jackysywk/barry" target="_blank" rel="noopener">CC BY 4.0</a>), textures resized.</p>
+<p>The jeeps: based on <a href="https://sketchfab.com/3d-models/willy-jeep-b635f6d5a7a045cf9bae3cc71952cd23" target="_blank" rel="noopener">"Willy Jeep"</a> by <a href="https://sketchfab.com/AnilkumarG" target="_blank" rel="noopener">Ranger_08</a> (<a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), simplified, the markings painted out and one repainted white.</p>
 <p>Rendering: <a href="https://threejs.org" target="_blank" rel="noopener">three.js</a> (MIT), <a href="https://github.com/pmndrs/postprocessing" target="_blank" rel="noopener">postprocessing</a> (Zlib), <a href="https://github.com/N8python/n8ao" target="_blank" rel="noopener">N8AO</a> (ISC).</p>
 <p>Sound is generated live in the browser.</p>`;

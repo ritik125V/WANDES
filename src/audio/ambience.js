@@ -486,3 +486,62 @@ export function bagSound(vol, pan = 0) {
   if (!A.ctx || !A.sound) return;
   const t = A.ctx.currentTime; crunch(t, out(pan, 0.1), 22, 0.35, 2500, 7000, 1.2, vol * 0.25);
 }
+
+/* ---- the old jeep: a four-cylinder engine (a growl at the firing rate, brighter as it works), the tyres on
+   the road or the rough, and its horn. engine(on); engineSet(rpm, load, speed, rough) each frame. ---- */
+const E = { on: false };
+export function engine(on) {
+  if (!A.ctx) return;
+  const ctx = A.ctx, t = ctx.currentTime;
+  if (on && !E.on) {
+    E.on = true;
+    if (!E.g) {
+      const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+      E.g = gain(0); E.g.connect(A.master); const rg = gain(0.12); E.g.connect(rg); rg.connect(A.rev);
+      E.f = ctx.createBiquadFilter(); E.f.type = 'lowpass'; E.f.frequency.value = 400; E.f.Q.value = 2; E.f.connect(E.g);
+      E.o1 = ctx.createOscillator(); E.o1.type = 'sawtooth'; E.o2 = ctx.createOscillator(); E.o2.type = 'square';
+      const g1 = gain(0.5), g2 = gain(0.16); E.o1.connect(g1); g1.connect(E.f); E.o2.connect(g2); g2.connect(E.f);
+      // the lumpy idle: the loudness pulsed at the firing rate, unevenly
+      E.lfo = ctx.createOscillator(); E.lfo.type = 'triangle'; E.lg = gain(0.35); E.am = gain(0.65); E.lfo.connect(E.lg); E.lg.connect(E.am.gain); E.f.disconnect(); E.f.connect(E.am); E.am.connect(E.g);
+      // intake and exhaust breath
+      E.n = ctx.createBufferSource(); E.n.buffer = A.brown; E.n.loop = true; E.nf = ctx.createBiquadFilter(); E.nf.type = 'bandpass'; E.nf.frequency.value = 300; E.nf.Q.value = 1.2; E.ng = gain(0.4); E.n.connect(E.nf); E.nf.connect(E.ng); E.ng.connect(E.g);
+      // the tyres: a low rumble on tarmac, a crunching hiss on the rough
+      E.tg = gain(0); E.tg.connect(A.master); E.t = ctx.createBufferSource(); E.t.buffer = A.pink; E.t.loop = true; E.tf = ctx.createBiquadFilter(); E.tf.type = 'lowpass'; E.tf.frequency.value = 500; E.t.connect(E.tf); E.tf.connect(E.tg);
+      E.o1.start(); E.o2.start(); E.lfo.start(); E.n.start(0, Math.random() * 2); E.t.start(0, Math.random() * 2);
+    }
+    // the starter: a few groaning turns, then it catches
+    for (let i = 0; i < 5; i++) grain(t + i * 0.13, out(0, 0.05), A.brown, 'bandpass', 160 + i * 12, 2, 0.12, 0.02, 0.1);
+    E.g.gain.cancelScheduledValues(t); E.g.gain.setValueAtTime(0.0001, t); E.g.gain.setTargetAtTime(0.16, t + 0.6, 0.08);
+    engineSet(1300, 0.3, 0, 0, 0.6); setTimeout(() => E.on && engineSet(800, 0, 0, 0), 900);
+  } else if (!on && E.on) {
+    E.on = false; E.g.gain.cancelScheduledValues(t); E.g.gain.setTargetAtTime(0.0001, t, 0.18); E.tg.gain.setTargetAtTime(0, t, 0.2);
+    knockTone(t + 0.25, out(0, 0.05), 70, 40, 0.06, 0.2, 'sine');   // the last shudder as it stops
+  }
+}
+export function engineSet(rpm, load, speed, rough, lag = 0.06) {
+  if (!E.on || !E.g) return;
+  const t = A.ctx.currentTime, fire = rpm / 30;   // four cylinders, four strokes: two firings a turn
+  E.o1.frequency.setTargetAtTime(fire, t, lag); E.o2.frequency.setTargetAtTime(fire * 2.01, t, lag);
+  E.lfo.frequency.setTargetAtTime(fire * 0.5, t, lag);
+  E.lg.gain.setTargetAtTime(0.35 * (1 - Math.min(1, rpm / 2500)), t, 0.1);
+  E.f.frequency.setTargetAtTime(220 + rpm * 0.12 + load * 900, t, 0.08);
+  E.nf.frequency.setTargetAtTime(200 + rpm * 0.15, t, 0.08); E.ng.gain.setTargetAtTime(0.25 + load * 0.6, t, 0.1);
+  E.g.gain.setTargetAtTime(0.13 + load * 0.08 + rpm / 40000, t, 0.12);
+  E.tf.frequency.setTargetAtTime(rough ? 1800 : 380, t, 0.2);
+  E.tg.gain.setTargetAtTime(Math.min(0.11, speed * (rough ? 0.008 : 0.005)), t, 0.15);
+}
+// the horn: two reedy notes together, a little out of tune, as on an old jeep
+let hornNodes = null;
+export function horn(on) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime;
+  if (on && !hornNodes) {
+    const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); f.connect(g); g.connect(out(0, 0.15));
+    const os = [392, 497].map(fr => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = fr * (0.995 + Math.random() * 0.01); o.connect(f); o.start(t); return o; });
+    hornNodes = { g, os };
+  } else if (!on && hornNodes) {
+    const { g, os } = hornNodes; hornNodes = null;
+    g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.03); os.forEach(o => o.stop(t + 0.2));
+  }
+}
