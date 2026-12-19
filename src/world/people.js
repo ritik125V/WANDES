@@ -1,0 +1,492 @@
+// The people of the hills: walkers on the road through Nainital and out to the junction and Sankri,
+// people standing about the chowk and the shops, sitting on the benches, villagers and a porter in
+// Sankri, and groups of hikers going up and down each trek (resting at the benches and stalls, taking
+// photos at the top). Every person is a cheap point on a route; only the nearest few get a real body
+// (a pool of Rocketbox avatars, loaded after the start). They greet you as you pass (a bubble over
+// the head), step aside on a narrow path, and stop to talk when you press E.
+import * as THREE from 'three';
+import { clamp, rng } from '../core/math.js';
+import { hAt } from './data.js';
+import { land } from './landscape.js';
+import { town, townSolid, townFloor } from './town.js';
+import { sky } from './sky.js';
+import { weather } from './weather.js';
+import { PEOPLE } from './peopleData.js';
+import { SHOP_KINDS } from './shopData.js';
+import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
+
+export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null };
+let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
+const bodies = {};          // id -> loaded body (template)
+const pool = {};            // id -> free instances
+const ROLE_IDS = r => PEOPLE.filter(p => p.role === r).map(p => p.id);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const pick = a => a[R() * a.length | 0];
+
+/* ---------- routes: a polyline with distance along it ---------- */
+class Route {
+  constructor(pts, name = '') {
+    this.p = pts; this.name = name; const n = pts.length; this.c = new Float32Array(n);
+    for (let i = 1; i < n; i++) this.c[i] = this.c[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    this.len = this.c[n - 1];
+  }
+  at(s, o) {
+    const c = this.c, n = c.length; s = clamp(s, 0, this.len);
+    let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
+    const a = this.p[lo], b = this.p[hi], seg = (c[hi] - c[lo]) || 1, f = (s - c[lo]) / seg;
+    o.x = a[0] + (b[0] - a[0]) * f; o.z = a[1] + (b[1] - a[1]) * f; o.tx = (b[0] - a[0]) / seg; o.tz = (b[1] - a[1]) / seg;
+    o.y = a[2] != null ? a[2] + (b[2] - a[2]) * f : null; o.i = lo; return o;
+  }
+  nearest(x, z) { let bi = 0, bd = 1e18; for (let i = 0; i < this.p.length; i++) { const d = (this.p[i][0] - x) ** 2 + (this.p[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return { s: this.c[bi], d: Math.sqrt(bd) }; }
+}
+
+/* ---------- who they are ---------- */
+const NAMES = { m: ['Rakesh', 'Mohan', 'Deepak', 'Sunil', 'Vikram', 'Arjun', 'Naveen', 'Harish', 'Pankaj', 'Gopal', 'Kunal', 'Manoj'], f: ['Sunita', 'Kavita', 'Pooja', 'Neha', 'Priya', 'Asha', 'Rekha', 'Geeta', 'Shalini', 'Divya', 'Ritu', 'Anjali'],
+  cm: ['Bittu', 'Chintu', 'Golu', 'Monu'], cf: ['Guddi', 'Pinky', 'Munni', 'Chhavi'] };
+const CITIES = ['Delhi', 'Dehradun', 'Pune', 'Bengaluru', 'Kolkata', 'Mumbai', 'Lucknow', 'Jaipur', 'Chandigarh', 'Hyderabad'];
+let avoidId = null;   // the player's own body: nobody else wears it
+const usedIds = new Map();
+function chooseId(role, not = []) {
+  let ids = ROLE_IDS(role).filter(i => i !== avoidId && !not.includes(i)); if (!ids.length) ids = ROLE_IDS(role);
+  ids.sort((a, b) => (usedIds.get(a) || 0) - (usedIds.get(b) || 0) + (R() - 0.5) * 0.9);   // spread the faces about
+  const id = ids[0]; usedIds.set(id, (usedIds.get(id) || 0) + 1); return id;
+}
+function person(role, g, where, not) {
+  const id = chooseId(role, not), info = PEOPLE.find(p => p.id === id);
+  const child = role === 'child', names = child ? NAMES['c' + info.g] : NAMES[info.g];
+  const m = { id, info, role, where, name: pick(names), from: role === 'hiker' ? pick(CITIES) : '', g, k: g.members.length, pos: new THREE.Vector3(), yaw: R() * 6.28, tyaw: 0,
+    speed: 0, clip: 'idle', rest: 'idle', body: null, mixer: null, acts: null, cur: '', dist: 1e9, greetT: -1e9, mixT: 0, shadow: null, seed: R() * 1000 | 0 };
+  g.members.push(m); people.list.push(m); return m;
+}
+function group(kind, route, opts = {}) {
+  const g = { kind, route, s: 0, dir: 1, speed0: 1.3, state: 'walk', t: 0, members: [], stops: [], lastStop: -1, ylat: 0, hold: 0, base: 0.3, ...opts };
+  people.groups.push(g); return g;
+}
+
+/* ---------- build ---------- */
+export function buildPeople(scene, q = 1) {
+  sceneRef = scene; const hl = land.hills; if (!hl) return;
+  people.max = [6, 10, 14, 16][q] ?? 10; shadowsNear = q === 0 ? 22 : 35;
+  avoidId = null;
+  const roads = hl.roads.map(r => r.pts.map(p => [p[0], p[1], p[2]]));
+  const plots = hl.plots, near = (pts, town_) => pts.map((p, i) => plots.some(q => q.town === town_ && Math.hypot(q.x - p[0], q.z - p[1]) < 34) ? i : -1).filter(i => i >= 0);
+  // the road through Nainital, the road out to the junction, the Sankri road and the stretch through the village
+  const nIdx = near(roads[0], 'Nainital'), sIdx = near(roads[1], 'Sankri');
+  const nTown = nIdx.length ? new Route(roads[0].slice(Math.max(0, nIdx[0] - 6), nIdx.at(-1) + 6), 'Nainital') : null;
+  const nOut = new Route(roads[0].slice(0, Math.max(30, (nIdx[0] || 200) - 4)), 'Nainital Road');
+  const sOut = new Route(roads[1].slice(0, Math.max(30, (sIdx[0] || 300) - 4)), 'Sankri Road');
+  const sTown = sIdx.length ? new Route(roads[1].slice(Math.max(0, sIdx[0] - 10)), 'Sankri') : null;
+  const walk = (route, n, where, roles, pair = 0) => {
+    for (let i = 0; i < n; i++) {
+      const g = group('road', route, { s: R() * route.len, dir: R() < 0.5 ? 1 : -1, speed0: 1.15 + R() * 0.3, base: 2.5, where });
+      const r0 = pick(roles), a = person(r0, g, where);
+      if (i < pair) person(r0 === 'child' ? 'town' : R() < 0.35 && where === 'Nainital' ? 'child' : pick(roles), g, where, [a.id]);
+      if (g.members.some(m => m.role === 'child')) g.speed0 = 1.0;
+      if (route === nTown) addShopStops(g);
+    }
+  };
+  if (nTown) walk(nTown, 6, 'Nainital', ['town', 'town', 'town', 'village'], 2);
+  walk(nOut, 2, 'road', ['town', 'village']);
+  walk(sOut, 2, 'road', ['village', 'town']);
+  if (sTown) { walk(sTown, 1, 'Sankri', ['village']); const g = group('road', sTown, { s: R() * sTown.len, dir: -1, speed0: 0.9, base: 2.4, where: 'Sankri' }); person('porter', g, 'Sankri'); }
+  // standing about: the chowk, the shops, the benches in town, the trailhead in Sankri
+  const fixed = (where, x, z, yaw, rest, role, not) => { const g = group('fixed', null, { where }); const m = person(role, g, where, not); m.fx = { x, z, yaw }; m.rest = rest; m.yaw = yaw; return m; };
+  const pairAt = (where, x, z, role) => {   // two people talking, facing each other
+    const a = R() * 6.28, dx = Math.sin(a) * 0.55, dz = Math.cos(a) * 0.55;
+    const g = group('fixed', null, { where }); const p1 = person(role, g, where), p2 = person(role === 'child' ? 'child' : pick([role, 'town']), g, where, [p1.id]);
+    p1.fx = { x: x - dx, z: z - dz, yaw: a }; p2.fx = { x: x + dx, z: z + dz, yaw: a + Math.PI }; p1.rest = 'talk'; p2.rest = 'talk2';
+  };
+  // (never at a counter: the shops and the chai stalls are for the wanderer)
+  const counters = [...town.shops.filter(s => s.spot).map(s => [s.spot.x, s.spot.z]), ...town.stalls.map(s => [s.x, s.z])];
+  const atCounter = (x, z) => counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 3.5);
+  const freeSpot = (cx, cz, r, tries = 30) => { for (let i = 0; i < tries; i++) { const a = R() * 6.28, d = Math.sqrt(R()) * r, x = cx + Math.sin(a) * d, z = cz + Math.cos(a) * d; if (!townSolid(x, z) && !taken(x, z) && !atCounter(x, z)) return [x, z]; } return null; };
+  const spots = []; const taken = (x, z) => spots.some(s => Math.hypot(s[0] - x, s[1] - z) < 2.2); const mark = s => (s && spots.push(s), s);
+  const ch = hl.pads.find(p => p.kind === 'chowk');
+  if (ch) {
+    for (let i = 0; i < 2; i++) { const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s) pairAt('Nainital', s[0], s[1], 'town'); }
+    const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s) fixed('Nainital', s[0], s[1], R() * 6.28, 'phone', 'town');
+    const s2 = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s2) fixed('Nainital', s2[0], s2[1], R() * 6.28, 'look', 'town');
+  }
+  // at two of the shops: one standing a little to the side of the counter, looking in
+  const shopsN = town.shops.filter(s => !s.village && !s.tapri && s.spot);
+  for (const sh of shopsN.sort(() => R() - 0.5).slice(0, 2)) {
+    const fx = sh.spot.x - sh.x, fz = sh.spot.z - sh.z, l = Math.hypot(fx, fz) || 1, sx = fz / l, sz = -fx / l;
+    const x = sh.spot.x + sx * 2.4, z = sh.spot.z + sz * 2.4;   // (aside, so the counter stays the shop's)
+    if (townSolid(x, z) || taken(x, z) || counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 2.2)) continue;
+    mark([x, z]); const m = fixed('Nainital', x, z, Math.atan2(sh.x - x, sh.z - z), pick(['idle', 'idle2', 'look']), 'town'); m.fx.y = sh.spot.y;
+  }
+  // on benches in town (not the ones by the lake: those are the wanderer's)
+  for (const seat of town.seats.filter(s => !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
+    const m = fixed(seat.name && /sankri/i.test(seat.name) ? 'Sankri' : 'Nainital', seat.x, seat.z, seat.yaw, 'sit', R() < 0.4 ? 'village' : 'town'); m.seat = seat;
+  }
+  const th = hl.pads.find(p => p.kind === 'trailhead');
+  if (th) {
+    const s = mark(freeSpot(th.x, th.z, 6)); if (s) pairAt('Sankri', s[0], s[1], 'village');
+    const s2 = mark(freeSpot(th.x + 6, th.z + 4, 8)); if (s2) pairAt('Sankri', s2[0], s2[1], 'child');
+  }
+  // hikers: groups of one to three on each trek, going up or down
+  hl.treks.forEach((t, ti) => {
+    const route = new Route(t.pts.map(p => [p[0], p[1], p[2]]), t.name); route.top = t.top; route.trek = ti;
+    const stops = [];
+    for (const b of hl.benches) if (b.where === 'trek' && b.trek === ti) { const n = route.nearest(b.x, b.z); if (n.d < 12) stops.push({ s: n.s, kind: 'bench', x: b.x, z: b.z }); }
+    for (const p of hl.pads) if (p.kind === 'stall' || p.kind === 'viewpoint') { const n = route.nearest(p.x, p.z); if (n.d < 18) stops.push({ s: n.s, kind: p.kind, x: p.x, z: p.z }); }
+    route.stops = stops.sort((a, b) => a.s - b.s);
+    // the ends of the way, clear of anything built there (the summit cairn, the trailhead arch)
+    const solidAt = s => { route.at(s, _o); return townSolid(_o.x, _o.z); };
+    let s0 = 0, s1 = route.len; while (s0 < 25 && solidAt(s0)) s0 += 1; while (s1 > route.len - 25 && solidAt(s1)) s1 -= 1;
+    route.s0 = s0 > 0 ? s0 + 1.5 : 0; route.s1 = s1 < route.len ? s1 - 1.5 : route.len;
+    const nG = route.len > 1200 ? 5 : 3;
+    for (let i = 0; i < nG; i++) {
+      const g = group('trek', route, { s: route.s0 + (i + R() * 0.7) / nG * (route.s1 - route.s0), dir: R() < 0.55 ? 1 : -1, speed0: 0.9 + R() * 0.2, base: 0.3, where: t.name, stops: route.stops });
+      const n = R() < 0.25 ? 1 : R() < 0.65 ? 2 : 3, ids = [];
+      for (let k = 0; k < n; k++) ids.push(person('hiker', g, t.name, ids).id);
+      if (n > 1) g.members.forEach(m => { m.from = g.members[0].from; });
+    }
+  });
+  people.ready = true;
+}
+function addShopStops(g) {
+  for (const sh of town.shops) if (!sh.village && sh.spot) { const n = g.route.nearest(sh.spot.x, sh.spot.z); if (n.d < 9) g.stops.push({ s: n.s, kind: 'shop', x: sh.x, z: sh.z }); }
+}
+// the bodies come after the start, one at a time, so the walk does not stall
+export async function loadPeople(playerId) {
+  avoidId = playerId;
+  try { clips = await loadClips(); } catch (e) { console.warn('people: no clips', e); return; }
+  const ids = [...new Set(people.list.map(m => m.id))].sort((a, b) => nearestOf(a) - nearestOf(b));
+  for (const id of ids) {
+    try { bodies[id] = await loadBody(id); } catch (e) { console.warn('people: could not load', id, e); }
+    await new Promise(r => setTimeout(r, 60));
+  }
+}
+const nearestOf = id => Math.min(...people.list.filter(m => m.id === id).map(m => m.dist));
+
+/* ---------- bodies ---------- */
+function acquire(m) {
+  const b = bodies[m.id]; if (!b) return false;
+  let inst = pool[m.id]?.pop();
+  if (!inst) {
+    const root = cloneBody(b, false);
+    if (m.role === 'hiker') addGear(root, m.seed, { pole: true });
+    if (m.role === 'porter') addLoad(root);
+    const mixer = new THREE.AnimationMixer(root);
+    inst = { root, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5 };
+    const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
+  }
+  m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
+  sceneRef.add(inst.root); people.live++;
+  play(m, m.clip, 0); return true;
+}
+function release(m) {
+  const inst = m.body; if (!inst) return;
+  sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; people.live--;
+}
+function addLoad(root) {   // a sack on the porter's back
+  const sack = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.62, 9), new THREE.MeshStandardMaterial({ color: 0x8a7a56, roughness: 1 }));
+  sack.rotation.z = Math.PI / 2; sack.scale.set(1, 1, 0.8); sack.castShadow = true;
+  root.updateMatrixWorld(true); let sp = null; root.traverse(o => { if (!sp && o.isBone && /Spine2$/.test(o.name)) sp = o; }); if (!sp) return;
+  const p = new THREE.Vector3().setFromMatrixPosition(sp.matrixWorld); sack.position.set(p.x, p.y + 0.12, p.z - 0.24);
+  sack.updateMatrix(); sack.matrix.premultiply(new THREE.Matrix4().copy(sp.matrixWorld).invert()); sack.matrix.decompose(sack.position, sack.quaternion, sack.scale); sp.add(sack);
+}
+function play(m, name, fade = 0.35, once = false) {
+  const inst = m.body; if (!inst) return;
+  const clip = inst.clips[name] || inst.clips.idle; if (!clip) return;
+  if (m.cur === name) return;
+  let a = inst.acts[name]; if (!a) a = inst.acts[name] = inst.mixer.clipAction(clip);
+  a.reset(); a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat); a.clampWhenFinished = once; a.timeScale = 1; a.time = once ? 0 : Math.random() * clip.duration;
+  a.play();
+  const prev = inst.acts[m.cur]; if (prev && fade > 0) prev.crossFadeTo(a, fade, false); else if (prev) prev.stop();
+  m.cur = name;
+}
+
+/* ---------- each frame ---------- */
+const _o = {}, _f = new THREE.Vector3();
+let frame = 0, greetGap = 0, bubbles = null;
+export function updatePeople(dt, t, player, camera) {
+  people.prompt = '';
+  if (!people.ready) return;
+  frame++; greetGap -= dt;
+  for (const g of people.groups) stepGroup(g, dt, player);
+  // who gets a body: the nearest few within ~110 m
+  for (const m of people.list) m.dist = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z);
+  const want = people.list.filter(m => m.dist < 110).sort((a, b) => a.dist - b.dist).slice(0, people.max);
+  const wantSet = new Set(want);
+  for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 || people.live >= people.max))) release(m);
+  for (const m of want) if (!m.body && people.live < people.max) { if (m.id === avoidId) swapAway(m); acquire(m); }
+  // the bodies: where they are, what they do
+  let nearM = null, nd = 2.2;
+  for (const m of want) {
+    const inst = m.body; if (!inst) continue;
+    inst.root.position.copy(m.pos); inst.root.rotation.y = m.yaw;
+    const walking = m.speed > 0.05;
+    let clip = walking ? (m.speed > 1.05 ? 'walk' : 'walkSlow') : m.clip;
+    if (m.waveT > 0) { m.waveT -= dt; clip = 'wave'; }
+    play(m, clip, 0.35, clip === 'wave');
+    const a = inst.acts[m.cur]; if (a && walking) a.timeScale = clamp(m.speed / (m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5); else if (a) a.timeScale = 1;
+    // the mixer: every frame near, every third frame further off
+    m.mixT += dt;
+    if (m.dist < 40 || (frame + m.seed) % 3 === 0) { inst.mixer.update(m.mixT); m.mixT = 0; }
+    const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
+    // you cannot walk through people
+    if (m.dist < 0.55 && !player.mount && !player.sit) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
+    if (m.dist < nd && !people.talking && Math.abs(player.pos.y - m.pos.y) < 1.5) { nd = m.dist; nearM = m; }
+    // a greeting as you pass
+    if (m.dist < 4.2 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy) {
+      m.greetT = t; greetGap = 1.4; bubble(m, greetLine(m, player));
+      if (!walking && m.clip !== 'sit' && R() < 0.4) m.waveT = 2.2;
+    }
+  }
+  people.near = nearM;
+  if (nearM && !player.busy && !player.mount && !player.sit) people.prompt = (nearM.role === 'child' ? 'Say hello to ' : 'Talk to ') + roleName(nearM);
+  updateBubbles(dt, camera);
+  if (people.talking) updateTalk(dt, player);
+}
+function swapAway(m) {   // the player picked this body: wear another
+  const ids = ROLE_IDS(m.role).filter(i => i !== avoidId); if (!ids.length) return;
+  m.id = pick(ids); m.info = PEOPLE.find(p => p.id === m.id);
+}
+export function setPlayerBody(id) { avoidId = id; for (const m of people.list) if (m.id === id && m.body) release(m); }
+const roleName = m => ({ hiker: 'the hiker', town: m.where === 'road' ? 'the walker' : 'the local', village: 'the villager', porter: 'the porter', child: 'the child' })[m.role];
+
+/* ---------- moving along ---------- */
+const DOWN8 = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
+function stepGroup(g, dt, player) {
+  if (g.kind === 'fixed') { for (const m of g.members) placeFixed(m, dt, player); return; }
+  const r = g.route, talking = people.talking && people.talking.g === g;
+  if (talking || g.hold > 0) { g.hold -= dt; for (const m of g.members) { m.speed = 0; if (m !== people.talking) m.clip = m.rest; } if (!talking && g.hold <= 0) g.hold = 0; placeAll(g, dt, g.state !== 'walk'); return; }
+  if (g.state === 'walk') {
+    r.at(g.s, _o); const y0 = _o.y ?? hAt(_o.x, _o.z); r.at(g.s + g.dir * 3, _o); const y1 = _o.y ?? hAt(_o.x, _o.z);
+    const grade = (y1 - y0) / 3;
+    let sp = g.speed0 * (grade > 0 ? clamp(1 - grade * 1.7, 0.5, 1) : clamp(1 + grade * 0.7, 0.72, 1));
+    // the wanderer in the way: slow, stop, and step aside (on a trek, to the downhill side)
+    const yld = yieldTo(g, player); sp *= yld.k;
+    g.ylat += (yld.side - g.ylat) * (1 - Math.exp(-3 * dt));
+    const s0 = g.s; g.s += g.dir * sp * dt;
+    for (const m of g.members) m.speed = sp;
+    // a stop on the way (a bench, a stall, a shop): perhaps
+    for (let i = 0; i < g.stops.length; i++) {
+      const st = g.stops[i]; if (i === g.lastStop) continue;
+      if ((s0 - st.s) * (g.s - st.s) <= 0) { g.lastStop = i; if (R() < (st.kind === 'shop' ? 0.22 : 0.5)) startRest(g, st.kind, st); break; }
+    }
+    const e0 = r.s0 ?? 0, e1 = r.s1 ?? r.len;
+    if (g.s >= e1 || g.s <= e0) {   // the end of the way: the top, the trailhead, the end of the road
+      g.s = clamp(g.s, e0, e1); const top = g.s >= e1;
+      startRest(g, g.kind === 'trek' ? (top ? 'summit' : 'base') : 'end', null); g.dir = top ? -1 : 1; g.lastStop = -1;
+    }
+  } else {
+    g.t -= dt; for (const m of g.members) m.speed = 0;
+    g.ylat *= 1 - Math.min(1, dt * 2);
+    if (g.t <= 0) { g.state = 'walk'; for (const m of g.members) m.clip = m.rest = 'idle'; }
+  }
+  placeAll(g, dt, g.state !== 'walk');
+}
+function startRest(g, kind, st) {
+  g.state = kind; g.stop = st;
+  g.t = { summit: 40 + R() * 50, base: 25 + R() * 40, bench: 20 + R() * 30, stall: 30 + R() * 40, viewpoint: 25 + R() * 30, shop: 6 + R() * 10, end: 3 + R() * 8 }[kind] || 10;
+  const opts = kind === 'summit' || kind === 'viewpoint' ? ['phone', 'look', 'idle2', 'phone'] : kind === 'shop' ? ['idle', 'look'] : g.members.length > 1 ? ['talk', 'talk2', 'idle', 'look'] : ['idle', 'idle2', 'look', 'phone'];
+  g.members.forEach((m, k) => { m.rest = m.clip = g.members.length > 1 && k < 2 && R() < 0.6 ? (k ? 'talk2' : 'talk') : pick(opts); });
+  // a lone hiker looks out at the view (the lowest ground round about)
+  if (g.kind === 'trek') { const p = g.members[0].pos; let best = 1e9; for (const [dx, dz] of DOWN8) { const h = hAt(p.x + dx * 14, p.z + dz * 14); if (h < best) { best = h; g.view = Math.atan2(dx, dz); } } }
+}
+function yieldTo(g, player) {
+  if (g.state !== 'walk') return { k: 1, side: 0 };
+  r_at(g, g.members[0]);
+  for (const m of g.members) {
+    const dx = player.pos.x - m.pos.x, dz = player.pos.z - m.pos.z, tx = _o.tx * g.dir, tz = _o.tz * g.dir;
+    const along = dx * tx + dz * tz, lat = dx * tz - dz * tx;   // lat > 0: the player is to the left of the way
+    if (along > -0.3 && along < 2.8 && Math.abs(lat) < 1.3 && Math.abs(player.pos.y - m.pos.y) < 1.5) {
+      let side;
+      if (g.kind === 'trek') { const lx = m.pos.x + tz * 1.2, lz = m.pos.z - tx * 1.2, rx = m.pos.x - tz * 1.2, rz = m.pos.z + tx * 1.2; side = hAt(lx, lz) < hAt(rx, rz) ? 0.75 : -0.75; }
+      else side = lat > 0 ? -1.0 : 1.0;
+      return { k: along < 1.4 ? 0 : 0.4, side };
+    }
+  }
+  return { k: 1, side: 0 };
+}
+const r_at = (g, m) => g.route.at(g.s, _o);
+function placeAll(g, dt, resting) {
+  const r = g.route, n = g.members.length;
+  let cx = 0, cz = 0;
+  g.members.forEach((m, k) => {
+    const single = g.kind === 'trek';
+    const s = clamp(g.s - g.dir * k * (single ? (resting ? 1.1 : 1.8) : 0), r.s0 ?? 0, r.s1 ?? r.len); r.at(s, _o);
+    const tx = _o.tx * g.dir, tz = _o.tz * g.dir;             // the way they go
+    let off = single ? (resting ? (k % 2 ? 0.95 : -0.15) : g.base + (k % 2) * 0.15) : g.base + (n > 1 ? (k ? 0.42 : -0.42) : 0);
+    off += g.ylat;
+    // never into a wall or a parapet: come in from the edge until clear
+    let x = _o.x + tz * off, z = _o.z - tx * off;
+    if (townSolid(x, z)) for (const o of [off * 0.5, 0, -0.5 * Math.sign(off || 1), -off, -1.2 * Math.sign(off || 1)]) { const qx = _o.x + tz * o, qz = _o.z - tx * o; if (!townSolid(qx, qz)) { x = qx; z = qz; break; } }
+    m.pos.x = x; m.pos.z = z; m.pos.y = hAt(x, z);
+    cx += x; cz += z;
+  });
+  cx /= n; cz /= n;
+  for (const m of g.members) {
+    if (m === people.talking) continue;
+    let ty;
+    if (!resting) { r.at(clamp(g.s - g.dir * m.k * (g.kind === 'trek' ? 1.8 : 0), 0, r.len), _o); ty = Math.atan2(_o.tx * g.dir, _o.tz * g.dir); }
+    else if (g.state === 'shop' && g.stop) ty = Math.atan2(g.stop.x - m.pos.x, g.stop.z - m.pos.z);
+    else if (n > 1 && (m.clip === 'talk' || m.clip === 'talk2')) ty = Math.atan2(cx - m.pos.x, cz - m.pos.z);
+    else ty = g.view != null ? g.view + (m.k - 1) * 0.4 : m.yaw;
+    m.yaw += wrap(ty - m.yaw) * (1 - Math.exp(-5 * dt));
+  }
+}
+function placeFixed(m, dt, player) {
+  m.speed = 0;
+  const f = m.fx; let x = f.x, z = f.z, yaw = f.yaw;
+  if (m.seat) {
+    // someone else wants the bench: get up and stand by it
+    const ps = player.sit, away = ps && Math.hypot(ps.x - m.seat.x, ps.z - m.seat.z) < 1.2;
+    if (away) { x = f.x + Math.sin(f.yaw) * 1.0 + Math.cos(f.yaw) * 0.9; z = f.z + Math.cos(f.yaw) * 1.0 - Math.sin(f.yaw) * 0.9; m.clip = 'idle'; m.pos.set(x, hAt(x, z), z); }
+    else {
+      m.clip = 'sit'; const hip = m.body?.sitHip ?? 0.5;
+      m.pos.set(f.x - Math.sin(f.yaw) * 0.06, m.seat.y + 0.04 - hip, f.z - Math.cos(f.yaw) * 0.06);
+    }
+  } else {
+    if (m !== people.talking) m.clip = m.rest;
+    let y = hAt(x, z);
+    if (f.y != null) { const tf = townFloor(x, z, f.y + 0.3); if (tf != null) y = Math.max(y, tf); else y = Math.max(y, f.y); }
+    m.pos.set(x, y, z);
+  }
+  if (m !== people.talking) m.yaw += wrap(yaw - m.yaw) * (1 - Math.exp(-4 * dt));
+}
+
+/* ---------- greetings ---------- */
+const hour = () => sky.tod;
+function greetLine(m, player) {
+  const h = hour(), trek = m.role === 'hiker';
+  const time = h < 11.5 ? 'Good morning!' : h > 17 ? 'Good evening!' : 'Hello!';
+  const A = {
+    hiker: ['Namaste!', 'Hi!', time, 'Jai Bholenath!', m.g.dir > 0 ? 'Up we go!' : 'Almost down!', 'Hello there!'],
+    town: ['Namaste ji', time, 'Namaste!', 'Ram Ram'],
+    village: ['Ram Ram ji', 'Namaste', 'Jai Bholenath', 'Namaste ji'],
+    porter: ['Ram Ram', 'Namaste ji'],
+    child: ['Hello! Hello!', 'Bye bye!', 'Hi ' + (playerIsF() ? 'didi' : 'bhaiya') + '!', 'Namaste!'],
+  }[m.role] || ['Namaste'];
+  if (trek && player.speed > 0.5 && m.g.dir < 0) A.push('Keep going, it\u2019s worth it!');
+  return pick(A);
+}
+let playerF = false;
+export const setPlayerGender = f => { playerF = f; };
+const playerIsF = () => playerF;
+function bubble(m, text) {
+  if (!bubbles) {
+    const hud = document.getElementById('hud') || document.body;
+    bubbles = Array.from({ length: 3 }, () => { const d = document.createElement('div'); d.className = 'bubble'; d.hidden = true; hud.appendChild(d); return { el: d, m: null, t: 0 }; });
+  }
+  const b = bubbles.find(b => !b.m) || bubbles.reduce((a, c) => (a.t < c.t ? a : c));
+  b.m = m; b.t = 2.4; b.el.textContent = text; b.el.hidden = false;
+}
+const _v = new THREE.Vector3();
+function updateBubbles(dt, camera) {
+  if (!bubbles) return;
+  for (const b of bubbles) {
+    if (!b.m) continue;
+    b.t -= dt;
+    if (b.t <= 0 || !b.m.body) { b.m = null; b.el.hidden = true; continue; }
+    _v.copy(b.m.pos); _v.y += b.m.clip === 'sit' && !b.m.speed ? 1.55 : b.m.role === 'child' ? 1.55 : 2.05; _v.project(camera);
+    if (_v.z > 1 || Math.abs(_v.x) > 1.1 || Math.abs(_v.y) > 1.1) { b.el.style.opacity = 0; continue; }
+    b.el.style.opacity = Math.min(1, b.t * 2.5);
+    b.el.style.left = ((_v.x + 1) / 2 * innerWidth) + 'px'; b.el.style.top = ((1 - _v.y) / 2 * innerHeight) + 'px';
+  }
+}
+
+/* ---------- talking (E) ---------- */
+let panel = null, lines = [], li = 0, playerRef = null;
+const km = m => m >= 950 ? (m / 1000).toFixed(1).replace(/\.0$/, '') + ' km' : Math.max(50, Math.round(m / 50) * 50) + ' m';
+function makeLines(m) {
+  const h = hour(), w = weather.to, wet = weather.l.rain > 0.2 || /rain|storm/.test(w), snow = weather.l.snow > 0.2 || /snow/.test(w), fog = weather.l.fog > 0.3 || /fog|mist/.test(w);
+  const L = [];
+  if (m.role === 'hiker') {
+    const g = m.g, r = g.route, left = Math.max(0, r.len - g.s), up = climbLeft(r, g.s), top = r.top || 'the top';
+    const first = g.members.length > 1 ? 'we' : 'I', our = g.members.length > 1 ? 'Our' : 'My';
+    if (g.state === 'summit') L.push(pick([`We made it! ${top}, finally.`, 'Look at those peaks! Worth every step, no?']), 'The snow peaks are clearest in the morning, before the clouds come up from the valleys.');
+    else if (g.dir > 0) L.push(pick([`Namaste! I'm ${m.name}, from ${m.from}. ${first === 'we' ? 'We are' : 'I am'} going up to ${top}.`, `Hi! ${m.name}, from ${m.from}. Heading up to ${top} too?`]),
+      left > 60 ? `From here it's about ${km(left)} to the top, and ${Math.round(up / 10) * 10} m more of climbing.` : 'The top is just there. Nearly done!',
+      left < 400 ? 'The view from the top is unreal. Keep going.' : up > 300 ? 'The last part is steep. Go slow, small steps, and drink water.' : 'Steady pace. The mountain is not going anywhere.');
+    else L.push(pick([`Namaste! We've just come down from ${top}.`, `Hi! ${m.name}, from ${m.from}. Coming down from ${top}.`]),
+      `If you're going up: about ${km(left)} more to the top from here, ${Math.round(up / 10) * 10} m of climb.`, 'Save some energy for the way down. It is harder on the knees than going up!');
+    if (g.state === 'stall' || r.stops?.some(s => s.kind === 'stall')) L.push('There is a chai stall on the way. Maggi and chai up here taste like the best thing in the world.');
+    if (snow) L.push('There is snow higher up. Careful on the ridge, it gets slippery.');
+    else if (wet) L.push('The stones get slippery in the rain. Take it easy.');
+    else if (fog) L.push('The clouds are coming in. Stay on the trail, it is easy to lose in the fog.');
+    if (h > 15.5 && g.dir > 0) L.push('It gets dark quickly in the hills. Don\u2019t stay up there too long.');
+    if (R() < 0.6) L.push(pick([`A dog from Sankri walked with ${first === 'we' ? 'us' : 'me'} half the way, then just wandered off on its own!`, 'The village dogs know the trail better than the guides. One showed us the way for an hour.']));
+    L.push(pick(['Chalo, see you around! Enjoy the trek.', 'All the best! Take lots of photos.', `${our} legs say rest, but the peaks say go. Bye!`]));
+  } else if (m.role === 'child') {
+    const bd = playerIsF() ? 'didi' : 'bhaiya';
+    L.push(`Hello ${bd}! My name is ${m.name}.`, pick([`${bd}, one photo please!`, 'Are you going up the mountain? I went up with my papa once!', 'Toffee hai? ...No? Okay.']), 'Bye bye!');
+  } else if (m.role === 'porter') {
+    L.push('Ram Ram ji! This load is for the camp up the trail.', 'I go up and down two, three times a week. The mountain is my office!', 'Follow the stone steps past the village. And keep a stick, it helps on the snow.', 'Chalo, jaana hai. Ram Ram!');
+  } else if (m.where === 'Sankri' || m.role === 'village') {
+    L.push(pick(['Ram Ram ji! Going up to Kedarkantha?', 'Namaste! Come for the trek?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
+    L.push(`Eat at ${SHOP_KINDS.dhaba.name} before you climb. Daal bhaat, ghee on top. It will carry you to the top.`);
+    L.push('Our dogs will walk up with you. They know the way better than anyone. Then one day, they just turn around and come home!');
+    if (snow) L.push('With this snow, wear good shoes. And go slow above the meadows.'); else if (h > 16) L.push('It is late to start up now. Stay the night, go early in the morning.');
+    L.push('Jai Bholenath. Have a good trek!');
+  } else if (m.where === 'road') {
+    L.push(pick(['Namaste! Walking all the way? Good, good.', 'Namaste ji. Long walk, but the views are worth it.']), 'Keep to the edge of the road. The buses take the bends fast.',
+      pick(['Nainital is up that way. Sankri, and the trek, the other way.', 'The junction has the bus stop. Buses for Dehradun in the morning.']), 'Chalo, take care!');
+  } else {
+    L.push(pick(['Namaste! First time in Nainital?', `Namaste ji. I'm ${m.name}. Come for the hills?`]));
+    L.push(pick([`Try the jalebis at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the bal mithai is famous.`, `The chai at the tapri by the chowk is the best in town. Ask for it kadak.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
+    L.push(pick(['Take a boat out on the lake from the jetty. In the evening it is beautiful.', 'Walk up to Snow View in the morning. On a clear day you can see the whole Himalaya.']));
+    if (wet) L.push('This rain will pass. Up here it always does.'); else if (h > 19 || h < 5) L.push('Late for a walk! Careful on the road in the dark.'); else if (!fog) L.push('Such a clear day today. Enjoy it!');
+    L.push('Achha, chalta hoon. Enjoy!');
+  }
+  return L;
+}
+function climbLeft(r, s) { let up = 0; for (let i = 1; i < r.p.length; i++) if (r.c[i] > s) up += Math.max(0, r.p[i][2] - r.p[i - 1][2]); return up; }
+function buildPanel() {
+  panel = document.createElement('div'); panel.id = 'talk'; panel.className = 'glass'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-live', 'polite'); panel.hidden = true;
+  (document.getElementById('hud') || document.body).appendChild(panel);
+  panel.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'bye') endTalk(); else nextLine(); });
+}
+function renderTalk() {
+  const m = people.talking, sub = m.role === 'hiker' ? `Hiker from ${m.from} \u00b7 ${m.g.dir > 0 && m.g.state !== 'summit' ? 'going up' : 'coming down'}` : m.role === 'porter' ? 'Porter \u00b7 Sankri' : m.role === 'child' ? (m.where === 'Sankri' ? 'Sankri' : 'Nainital') : m.where === 'road' ? 'On the road' : m.where;
+  const last = li >= lines.length - 1;
+  panel.innerHTML = `<header><b>${m.name}</b><small>${sub}</small></header><p>${lines[li]}</p><footer><button data-a="next"><kbd>E</kbd> ${last ? 'Bye' : 'Next'}</button>${last ? '' : '<button data-a="bye"><kbd>Esc</kbd> Bye</button>'}<span>${li + 1}/${lines.length}</span></footer>`;
+}
+function onKey(e) {
+  if (!people.talking) return;
+  if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') nextLine();
+  else if (e.code === 'Escape' || e.code === 'KeyQ') endTalk();
+  else if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { endTalk(); return; }
+  else return;
+  e.preventDefault(); e.stopImmediatePropagation();
+}
+export function peopleInteract(player) {
+  const m = people.near; if (!m || people.talking || player.mount || player.sit || player.busy) return false;
+  if (!panel) buildPanel();
+  people.talking = m; playerRef = player; lines = makeLines(m); li = 0; renderTalk(); panel.hidden = false;
+  window.addEventListener('keydown', onKey, true);
+  player.busy = { cancel: () => endTalk() };
+  player.yaw = Math.atan2(m.pos.x - player.pos.x, m.pos.z - player.pos.z);
+  if (m.clip !== 'sit') m.clip = R() < 0.5 ? 'talk' : 'talk2';
+  return true;
+}
+function nextLine() { if (++li >= lines.length) endTalk(); else renderTalk(); }
+function endTalk() {
+  const m = people.talking; if (!m) return;
+  people.talking = null; panel.hidden = true; window.removeEventListener('keydown', onKey, true);
+  if (playerRef) playerRef.busy = null;
+  if (m.clip !== 'sit') { m.waveT = 2.2; m.clip = m.rest === 'talk' || m.rest === 'talk2' ? m.rest : 'idle'; }
+  if (m.g.kind !== 'fixed') m.g.hold = 2.5;
+}
+function updateTalk(dt, player) {
+  const m = people.talking;
+  if (!m || m.dist > 4) { endTalk(); return; }
+  m.yaw += wrap(Math.atan2(player.pos.x - m.pos.x, player.pos.z - m.pos.z) - m.yaw) * (1 - Math.exp(-6 * dt));
+}
+
+// (tests) run the walks forward: how often anyone stands in a solid, and how far the hikers get
+export function simPeople(secs, player) {
+  const far = { pos: new THREE.Vector3(1e5, 0, 1e5), speed: 0 }, out = { solid: 0, samples: 0, tops: 0, bases: 0, maxSolid: [], by: {} };
+  const st = new Map(people.groups.map(g => [g, g.state]));
+  for (let t = 0; t < secs; t += 0.2) {
+    for (const g of people.groups) {
+      stepGroup(g, 0.2, player || far);
+      if (g.state !== st.get(g)) { if (g.state === 'summit') out.tops++; if (g.state === 'base') out.bases++; st.set(g, g.state); }
+    }
+    for (const m of people.list) { if (m.seat) continue; out.samples++; if (townSolid(m.pos.x, m.pos.z)) { out.solid++; const k = m.where + ':' + m.g.kind + ':' + m.g.state; out.by[k] = (out.by[k] || 0) + 1; if (out.maxSolid.length < 4) out.maxSolid.push([k, Math.round(m.pos.x), Math.round(m.pos.z)]); } }
+  }
+  return out;
+}
