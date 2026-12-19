@@ -78,12 +78,13 @@ function crunch(t, dest, n, span, lo, hi, q, vol, buf = A.white) {
   for (let i = 0; i < n; i++) grain(t + Math.random() * span, dest, buf, 'bandpass', lo + Math.random() * (hi - lo), q, vol * (0.4 + Math.random() * 0.6), 0.001, 0.008 + Math.random() * 0.018);
 }
 let stepSide = 1;
-// a human footstep: heel strike, then the roll onto the toe, shaped per surface
-export function footstep(surface, run) {
+// a human footstep: heel strike, then the roll onto the toe, shaped per surface. side: -1 left foot, 1 right
+// (alternates when not given); k: how hard the foot comes down (0.5 a slow step .. 1.4 a sprint)
+export function footstep(surface, run, side = null, k = 1) {
   if (!A.ctx || !A.sound) return;
-  const ctx = A.ctx, t = ctx.currentTime + 0.01, v = (run ? 1.3 : 1) * (0.85 + Math.random() * 0.3);
-  stepSide = -stepSide;
-  const p = out(stepSide * 0.08, 0.05), toe = t + (run ? 0.05 : 0.08) + Math.random() * 0.02;
+  const ctx = A.ctx, t = ctx.currentTime + 0.005, v = k * (run ? 1.3 : 1) * (0.85 + Math.random() * 0.3);
+  stepSide = side ?? -stepSide;
+  const p = out(stepSide * 0.12, 0.05), toe = t + (run ? 0.05 : 0.09) + Math.random() * 0.02;
   if (surface === 'water') {
     grain(t, p, A.pink, 'lowpass', 1400, 0.7, 0.09 * v, 0.01, 0.22);
     grain(t + 0.05, p, A.white, 'bandpass', 2600, 1.2, 0.025 * v, 0.02, 0.18);
@@ -101,12 +102,47 @@ export function footstep(surface, run) {
     grain(t, p, A.white, 'bandpass', 1600, 1.5, 0.035 * v, 0.002, 0.03);
     crunch(t, p, run ? 8 : 5, 0.1, 2500, 5500, 2.5, 0.03 * v);            // grit under the sole
     grain(toe, p, A.white, 'bandpass', 2200, 2, 0.02 * v, 0.002, 0.025);
+  } else if (surface === 'gravel') {   // a road or a beaten path: stones shifting under the boot
+    knockTone(t, p, 100, 55, 0.04 * v, 0.05, 'sine');
+    grain(t, p, A.pink, 'lowpass', 900, 0.7, 0.04 * v, 0.004, 0.05);
+    crunch(t + 0.005, p, run ? 16 : 11, run ? 0.12 : 0.17, 1200, 4800, 2, 0.032 * v);
+    crunch(toe, p, run ? 6 : 4, 0.06, 2000, 6000, 2.5, 0.018 * v);       // the toe pushing off
   } else {   // grass and earth: a soft thud and a brush of blades
     knockTone(t, p, 90, 50, 0.045 * v, 0.06, 'sine');
     grain(t, p, A.pink, 'lowpass', 700, 0.7, 0.05 * v, 0.006, 0.07);
     grain(toe, p, A.pink, 'bandpass', 1800 + Math.random() * 800, 0.8, 0.022 * v, 0.02, 0.09);   // blades swish past the boot
     if (Math.random() < 0.5) crunch(t + 0.02, p, 3, 0.12, 2500, 4500, 2, 0.012 * v);          // a dry stalk or two
   }
+  // the clothes: a jacket brushing as the arm swings past, softer than the step
+  if (Math.random() < (run ? 0.9 : 0.55)) grain(t + 0.03 + Math.random() * 0.06, out(-stepSide * 0.2, 0), A.pink, 'bandpass', 2600 + Math.random() * 1500, 0.9, (run ? 0.011 : 0.006) * k, 0.04, run ? 0.12 : 0.18);
+}
+// breath, when the walk is hard (running, climbing, the thin air up high): effort 0..1. In, then out.
+export function breath(effort) {
+  if (!A.ctx || !A.sound || effort < 0.05) return;
+  const ctx = A.ctx, t = ctx.currentTime + 0.01, p = out(0, 0.04), e = Math.min(1, effort), inT = 0.22 + 0.2 * (1 - e), outT = 0.28 + 0.25 * (1 - e);
+  // in: a rising hiss through the nose and mouth; out: lower, a soft 'hah' when it is hard
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = A.pink; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(1100, t); f.frequency.linearRampToValueAtTime(1700, t + inT);
+  s.connect(f); f.connect(g); g.connect(p); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03 * e, t + inT * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + inT);
+  s.start(t, Math.random() * 2, inT + 0.05);
+  const t2 = t + inT + 0.04, s2 = ctx.createBufferSource(), f2 = ctx.createBiquadFilter(), g2 = ctx.createGain();
+  s2.buffer = A.pink; f2.type = 'bandpass'; f2.Q.value = 0.8 + 1.2 * e; f2.frequency.setValueAtTime(900 + 300 * e, t2); f2.frequency.linearRampToValueAtTime(600, t2 + outT);
+  s2.connect(f2); f2.connect(g2); g2.connect(p); g2.gain.setValueAtTime(0.0001, t2); g2.gain.linearRampToValueAtTime(0.04 * e, t2 + 0.05); g2.gain.exponentialRampToValueAtTime(0.0001, t2 + outT);
+  s2.start(t2, Math.random() * 2, outT + 0.05);
+}
+// pushing off into a jump, and coming down: v is how fast the fall was (m/s)
+export function jumpOff(surface) {
+  if (!A.ctx || !A.sound) return;
+  const t = A.ctx.currentTime + 0.005, p = out(0, 0.05);
+  grain(t, p, A.pink, 'bandpass', surface === 'snow' ? 1500 : 1900, 0.9, 0.03, 0.005, 0.08);
+  if (surface === 'gravel' || surface === 'rock') crunch(t, p, 5, 0.05, 2000, 5000, 2, 0.02);
+}
+export function landing(surface, v) {
+  if (!A.ctx || !A.sound) return;
+  const k = Math.min(1.6, 0.5 + v / 8);
+  footstep(surface, true, -1, k); setTimeout(() => footstep(surface, true, 1, k * 0.8), 45 + Math.random() * 25);
+  const t = A.ctx.currentTime + 0.01;
+  if (surface !== 'water') knockTone(t, out(0, 0.08), 75, 40, 0.05 * k, 0.1, 'sine');   // the body's weight coming down
 }
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 function musicTick(now, mood) {

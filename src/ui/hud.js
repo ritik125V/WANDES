@@ -69,15 +69,17 @@ export function zoneInfo(p) {
 }
 const nearestGarden = p => land.gardens.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
 let lastZone = '', zoneT = 0;
-export function showZone(name, elev, wx, trek) {
-  if (name !== lastZone) { lastZone = name; $('place').querySelector('b').textContent = name; $('place').style.opacity = 1; zoneT = 6; }
-  // on a trek: how far to the top, and how much climbing is left
-  const tk = trek ? ' \u00b7 ' + trek.name + ': ' + (trek.left > 30 ? (trek.left >= 1000 ? (trek.left / 1000).toFixed(1) + ' km' : Math.round(trek.left / 10) * 10 + ' m') + ' to ' + trek.top + ', \u2191 ' + Math.round(trek.up) + ' m' : 'you made it to ' + trek.top + '!') : '';
-  $('place').querySelector('span').textContent = 'Elevation ' + Math.round(1340 + elev).toLocaleString('en-US') + ' m' + (wx ? ' \u00b7 ' + wx : '') + tk;
-  if (trek) $('place').style.opacity = 1;
+// above the corner map: where you are and the time, small. On a trek, one quiet line of how far is left.
+const clock = t => { const h = Math.floor(t) % 24, m = Math.floor((t % 1) * 60); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' am' : ' pm'); };
+export function showZone(name, tod, trek) {
+  const el = $('place');
+  if (name !== lastZone) { lastZone = name; el.querySelector('b').textContent = name; el.style.opacity = 1; zoneT = 6; }
+  el.querySelector('time').textContent = clock(tod);
+  el.querySelector('small').textContent = trek ? (trek.left > 30 ? (trek.left >= 1000 ? (trek.left / 1000).toFixed(1) + ' km' : Math.round(trek.left / 10) * 10 + ' m') + ' to ' + trek.top + ' \u00b7 \u2191 ' + Math.round(trek.up) + ' m' : 'you made it to ' + trek.top) : '';
+  if (trek) el.style.opacity = 1;
 }
 export function resetZone() { lastZone = ''; }
-export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.55; } }
+export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.7; } }
 
 /* maps: one shaded-relief picture of the land, drawn once. The corner map is a close view that
    follows the wanderer and turns with the camera (as in most open-world games); M opens the
