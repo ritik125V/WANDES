@@ -51,13 +51,31 @@ Fixes from Round 1 are in (see DECISIONS.md). Re-test them first, then the new t
   (with the controlled suspension of guest frames for 20 s: both sides should end in the same state, and the
   dropped side should see a message) and F2. Also look at the Nainital skyline at keys 9 and 3 at dawn, noon and
   dusk. Report per finding: fixed / partly / not fixed / new problem, with before and after shots. → reports/2026-12-20-T6-regression.md
-- [ ] **T7 Confirm the slow places.** On one build, High then Low, a 30 s warm-up at each place before
+- [x] **T7 Confirm the slow places.** On one build, High then Low, a 30 s warm-up at each place before
   sampling, travel order both forwards and backwards, fixed resolution (turn adaptive resolution off if you can;
   say how). Is The Old House / Clover Nook / Sunlit Garden / Deodar Forest really slow, or was it first-visit
-  loading? For any place still under 40 FPS on High, isolate the biggest cost with the toggles and repeat 3 times.
-- [ ] **T8 Road surface edges.** Find where the asphalt edge is wavy or cut against the ground, or where road
-  paint leaves the asphalt (both roads, end to end, every 10 m). Same format as T2: coordinates, shot, measure.
+  loading? For any place still under 40 FPS on High, isolate the biggest cost with the toggles and repeat 3 times. → reports/2026-12-20-T7-warm-performance.md
+- [x] **T8 Road surface edges.** Find where the asphalt edge is wavy or cut against the ground, or where road
+  paint leaves the asphalt (both roads, end to end, every 10 m). Same format as T2: coordinates, shot, measure. → reports/2026-12-20-T8-asphalt-edges.md
 - [ ] **T9 Multiplayer across networks.** If you can, run host and guest on different networks (for example
   one through a phone hotspot) against the deployed site, and report whether joining works and how long it
   takes. If you cannot, say so and skip.
 
+
+## Round 3 (opened 2026-12-20)
+
+New: motion-capture fights, vaulting, emotes and holding hands. The lead cannot look at them (headless Chrome
+overheats this laptop), so these need your eyes. Use the GPU window (`--gpu`), short sessions, and close Chrome
+between tasks. Keep each run under 10 minutes.
+
+- [ ] **T10 Fights look right.** At The Mall, punch someone (right click or R) and let them fight back. Shots of:
+  their guard, each of their two punches at the moment the fist lands, a hit reaction (head and body), a dodge,
+  the knockdown, lying down, getting up, and someone cowering then running (keep punching women and children
+  until one runs). Your own punches (cross, then hook) and your blackout. Flag anything twisted, sliding, sunk into
+  the ground, floating or facing the wrong way, and when the fist lands compared with the hit sound. → reports/<date>-T10-fights.md
+- [ ] **T11 Vaulting.** Run at low walls, road barriers, benches and fences in Nainital and Sankri and press
+  Space. Report where it vaults (shot mid-vault), where it refuses and whether the refusal was right (a drop to the
+  valley must be refused), and anywhere you end up inside a wall or under the ground. → reports/<date>-T11-vault.md
+- [ ] **T12 Emotes and holding hands (two players).** X opens the panel; try each emote; walk to cancel. In a room,
+  stand next to the other player, Hold hands, Y on the other side, walk together, walk apart. Shots from both
+  sides. → reports/<date>-T12-emotes.md
