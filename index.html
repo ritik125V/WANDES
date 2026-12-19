@@ -109,6 +109,14 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #travel button:hover{background:rgba(255,255,255,.1)}
 #travel i{width:12px;height:12px;border-radius:50%;flex:none}
 #travel small{margin-left:auto;color:var(--soft)}
+#who{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px;margin-top:8px}
+#who button{display:flex;flex-direction:column;align-items:stretch;padding:0;border:2px solid var(--line);border-radius:14px;overflow:hidden;background:rgba(255,255,255,.04);cursor:pointer;text-align:left;color:var(--ink)}
+#who button:hover{background:rgba(255,255,255,.1)}
+#who button[aria-checked=true]{border-color:#e9c46a;background:rgba(233,196,106,.12)}
+#who img,#who .ph{width:100%;aspect-ratio:4/5;object-fit:cover;background:#1a1d22;display:block}
+#who .ph{display:grid;place-items:center;font-size:44px;color:var(--soft)}
+#who b{padding:8px 10px 0;font-size:15px}#who small{padding:0 10px 9px;color:var(--soft);font-size:13px}
+#who button.busy{opacity:.55;cursor:progress}
 #mControls dl{display:grid;grid-template-columns:auto 1fr;gap:10px 20px;margin:12px 0;align-items:center}
 #mControls dt{white-space:nowrap}#mControls dd{margin:0;color:var(--soft)}
 #gfx{font-size:14px}
@@ -187,6 +195,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <h2 id="mTitle">Wanderlust</h2>
     <nav role="tablist" aria-orientation="vertical" aria-label="Menu sections">
       <button role="tab" data-tab="travel">Travel</button>
+      <button role="tab" data-tab="who">Character</button>
       <button role="tab" data-tab="world">Time &amp; weather</button>
       <button role="tab" data-tab="sound">Sound</button>
       <button role="tab" data-tab="graphics">Graphics</button>
@@ -198,6 +207,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   </div>
   <div class="mmain">
     <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
+    <section role="tabpanel" data-pane="who"><h3>Character</h3><p class="sub">Who walks the hills. The change is immediate, and remembered next time.</p><div id="who" role="radiogroup" aria-label="Character"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
     <section role="tabpanel" data-pane="sound"><h3>Sound</h3><div class="rows" id="mSound"></div></section>
     <section role="tabpanel" data-pane="graphics"><h3>Graphics</h3><div id="gfx"></div></section>

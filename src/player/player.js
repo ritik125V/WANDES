@@ -10,36 +10,83 @@ import { footstep } from '../audio/ambience.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 import { land } from '../world/landscape.js';
+import { PEOPLE } from '../world/peopleData.js';
+import { loadClips, loadBody, cloneBody, clipsFor, addGear, bend } from '../world/folk.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null, busy: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
-let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94;
+let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, rig = 'mixamo', jumpW = 0, sceneRef = null;
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
-// A Mixamo hiker (public/assets/character/hiker.glb) is used when present; otherwise the Soldier.
-export async function loadCharacter(scene, onProgress) {
+// The wanderer: one of the Rocketbox hikers picked in the menu (localStorage 'wl-char'), or the Soldier.
+export const CHARACTERS = [{ id: 'soldier', name: 'The Soldier', sub: 'classic' },
+  ...PEOPLE.filter(p => p.player).map(p => ({ id: p.id, name: p.player, sub: 'hiker' }))];
+export const character = { id: 'soldier' };
+try { const c = localStorage.getItem('wl-char'); if (c && CHARACTERS.some(x => x.id === c)) character.id = c; } catch (e) { }
+
+async function loadSoldier(onProgress) {
   const loader = new GLTFLoader(), base = import.meta.env.BASE_URL + 'assets/character/';
-  let gltf;
   for (const [file, face] of [['hiker.glb', 0], ['Soldier.glb', Math.PI]]) {
-    try { gltf = await loader.loadAsync(base + file, e => e.total && onProgress?.(e.loaded / e.total)); faceOffset = face; break; } catch (e) { /* try next */ }
+    try { const g = await loader.loadAsync(base + file, e => e.total && onProgress?.(e.loaded / e.total)); return { root: g.scene, anims: g.animations, face, rig: 'mixamo' }; } catch (e) { /* try next */ }
   }
-  if (!gltf) return;
-  model = gltf.scene;
-  // normalise to 1.78 m tall
-  const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y;
-  if (h > 0.5 && Math.abs(h - 1.78) > 0.2) model.scale.multiplyScalar(1.78 / h);
-  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material) { o.material.envMapIntensity = 0.8; candleLit(o.material); } } });
-  model.name = 'character'; scene.add(model);
+  return null;
+}
+async function loadHiker(id, onProgress) {
+  const [clips, body] = await Promise.all([loadClips(), loadBody(id)]); onProgress?.(1);
+  const root = cloneBody(body), c = clipsFor(clips, body);
+  root.traverse(o => { if (o.isMesh && o.material) o.material.envMapIntensity = 0.8; });
+  addGear(root, [...id].reduce((a, ch) => a + ch.charCodeAt(0), 0), { pole: false });   // (a pole in the hand of the one you play gets in the way)
+  const anims = [Object.assign(c.idle.clone(), { name: 'Idle' }), Object.assign(c.walk.clone(), { name: 'Walk' }), Object.assign(c.run.clone(), { name: 'Run' })];
+  return { root, anims, face: 0, rig: 'biped', swim: Object.assign(c.walkSlow.clone(), { name: 'Swim' }) };
+}
+export async function loadCharacter(scene, onProgress) {
+  sceneRef = scene;
+  let m = null;
+  if (character.id !== 'soldier') m = await loadHiker(character.id, onProgress).catch(e => { console.warn('character: could not load', character.id, e); return null; });
+  if (!m) { character.id = 'soldier'; m = await loadSoldier(onProgress); }
+  if (m) useModel(m);
+}
+// pick another wanderer: the old body goes, the new one stands where it stood
+export async function setCharacter(id) {
+  if (id === character.id || !CHARACTERS.some(x => x.id === id)) return;
+  const m = id === 'soldier' ? await loadSoldier() : await loadHiker(id).catch(e => { console.warn(e); return null; });
+  if (!m) return;
+  character.id = id; try { localStorage.setItem('wl-char', id); } catch (e) { }
+  // (a hiker's body shares its mesh with the people about; only the Soldier's own is freed)
+  if (model) { sceneRef.remove(model); mixer?.stopAllAction(); if (rig === 'mixamo') model.traverse(o => { if (o.isMesh) o.geometry?.dispose(); }); }
+  useModel(m);
+  model.position.copy(player.pos); model.visible = !cam.fpv;
+}
+function useModel(m) {
+  model = m.root; faceOffset = m.face; rig = m.rig; acts = {}; legs = null; hipH = 0.94;
+  if (rig === 'mixamo') {   // normalise to 1.78 m tall
+    const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y;
+    if (h > 0.5 && Math.abs(h - 1.78) > 0.2) model.scale.multiplyScalar(1.78 / h);
+  }
+  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material && rig === 'mixamo') { o.material.envMapIntensity = 0.8; candleLit(o.material); } } });
+  model.name = 'character'; sceneRef.add(model);
   mixer = new THREE.AnimationMixer(model);
-  const find = re => gltf.animations.find(c => re.test(c.name));
-  const map = { Idle: find(/idle/i), Walk: find(/walk/i), Run: find(/run|jog/i), Jump: find(/jump/i), Swim: find(/swim/i) };
-  const bone = n => { let b = null; model.traverse(o => { if (o.isBone && o.name.replace(/^mixamorig:?/, '') === n) b = o; }); return b; };
-  legs = { L: [bone('LeftUpLeg'), bone('LeftLeg')], R: [bone('RightUpLeg'), bone('RightLeg')] };
+  const find = re => m.anims.find(c => re.test(c.name));
+  const map = { Idle: find(/idle/i), Walk: find(/walk/i), Run: find(/run|jog/i), Jump: find(/jump/i), Swim: m.swim || find(/swim/i) };
+  const bone = re => { let b = null; model.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; };
+  legs = rig === 'biped' ? { L: [bone(/L_Thigh$/), bone(/L_Calf$/)], R: [bone(/R_Thigh$/), bone(/R_Calf$/)] }
+    : { L: [bone(/^(mixamorig:?)?LeftUpLeg$/), bone(/^(mixamorig:?)?LeftLeg$/)], R: [bone(/^(mixamorig:?)?RightUpLeg$/), bone(/^(mixamorig:?)?RightLeg$/)] };
   if (!legs.L[0] || !legs.R[0]) legs = null;
   if (legs) { model.updateMatrixWorld(true); const v = new THREE.Vector3(); legs.L[0].getWorldPosition(v); if (v.y > 0.5 && v.y < 1.3) hipH = v.y; }
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
 }
+// a leg pose over the clip: thigh forward (and out), knee bent. Mixamo bones turn about their own axes; the
+// biped's are found from the body's axes (x across, z forward)
+function legPose(P, k = 1) {
+  if (!legs) return;
+  for (const [side, sg] of [['L', 1], ['R', -1]]) {
+    const [up, low] = legs[side];
+    if (rig === 'biped') { bend(up, model, 1, 0, 0, P.thigh * k); bend(up, model, 0, 0, 1, sg * P.spread * k); if (low) bend(low, model, 1, 0, 0, P.knee * k); }
+    else { up.rotateX(P.thigh * k); up.rotateZ(sg * P.spread * k); low?.rotateX(P.knee * k); }
+  }
+}
+const TUCK = { thigh: -0.75, spread: 0.06, knee: 1.15 };
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
 // The ground round the body: where it rises above the knee within the body's reach (a rock face, a cut
@@ -132,7 +179,11 @@ export function updatePlayer(dt, clockT) {
       if (acts.Walk) { acts.Walk.setEffectiveWeight(wW * k); acts.Walk.timeScale = clamp(sp / 1.6, 0.7, 1.5); }
       if (acts.Run) { acts.Run.setEffectiveWeight(wR * k); acts.Run.timeScale = clamp(sp / 5.4, 0.7, 1.3); }
       acts.Jump?.setEffectiveWeight(air); acts.Swim?.setEffectiveWeight(swim);
+      if (acts.Swim && swim) acts.Swim.timeScale = 0.75;
       mixer.update(dt);
+      // no jump clip (the hikers): tuck the legs while in the air
+      jumpW = lerp(jumpW, !acts.Jump && !player.ground && !player.swimming ? 1 : 0, 1 - Math.exp(-12 * dt));
+      if (jumpW > 0.02) legPose(TUCK, jumpW);
     }
   }
 }
@@ -147,7 +198,7 @@ function ride(dt, f, s, run) {
   if (mixer) {
     acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
     mixer.update(dt);
-    if (legs) for (const [side, sg] of [['L', 1], ['R', -1]]) { const [up, low] = legs[side]; up.rotateX(RIDE.thigh); up.rotateZ(sg * RIDE.spread); low?.rotateX(RIDE.knee); }
+    legPose(RIDE);
   }
 }
 
@@ -172,7 +223,7 @@ function seated(dt) {
   if (mixer) {
     acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Jump', 'Swim']) acts[k]?.setEffectiveWeight(0);
     mixer.update(dt * 0.6);
-    if (legs) for (const [side, sg] of [['L', 1], ['R', -1]]) { const [up, low] = legs[side]; up.rotateX(SIT.thigh); up.rotateZ(sg * SIT.spread); low?.rotateX(SIT.knee); }
+    legPose(SIT);
   }
 }
 

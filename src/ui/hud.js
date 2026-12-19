@@ -51,6 +51,19 @@ export function bindTravel(travel) {
   $('travel').querySelectorAll('button').forEach(b => b.onclick = () => travel(+b.dataset.i));
 }
 
+// the character chooser: a portrait for each wanderer, the current one ticked
+export function bindCharacters(list, currentId, portrait, pick) {
+  const el = $('who');
+  const draw = cur => {
+    el.innerHTML = list.map(c => `<button role="radio" aria-checked="${c.id === cur}" data-id="${c.id}">${c.id === 'soldier' ? '<span class="ph" aria-hidden="true">&#9876;</span>' : `<img src="${portrait(c.id)}" alt="" loading="lazy">`}<b>${c.name}</b><small>${c.sub}</small></button>`).join('');
+    el.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      if (b.getAttribute('aria-checked') === 'true') return;
+      b.classList.add('busy'); await pick(b.dataset.id); draw(b.dataset.id); el.querySelector(`[data-id="${b.dataset.id}"]`)?.focus();
+    });
+  };
+  draw(currentId);
+}
+
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
   let name = 'Bugyal Meadows';
@@ -374,6 +387,7 @@ export const CREDITS = `<h3>Credits</h3>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>
 <p>Character: Soldier from the three.js examples (Mixamo).</p>
 <p>The chai uncle: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT). His voice: generated with <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper</a>, Hindi voice 'rohan' trained on the IIT Madras IndicTTS Hindi data (non-commercial use).</p>
+<p>The people, the hikers and the characters you can play: 19 avatars and their motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT), converted with FBX2glTF. Rucksacks, caps and poles are drawn in the game.</p>
 <p>Stall props: Poly Haven (CC0): small_lpg_tank, pot_enamel_01, metal_jug, plastic_monobloc_chair_01, plastic_crate_01, plastic_thermos, tea_set_01, food_ginger_01, wicker_basket_01, wooden_crate_01, Lantern_01, painted_wooden_bench, yellow_onion, metal_stool_01.</p>
 <p>Horses and sheep: Quaternius, Ultimate Animated Animals and Farm Animals (CC0).</p>
 <p>Dog: "Barry" by the PetFlow team, the University of Hong Kong (<a href="https://github.com/jackysywk/barry" target="_blank" rel="noopener">CC BY 4.0</a>), textures resized.</p>

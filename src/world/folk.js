@@ -1,0 +1,119 @@
+// The people's bodies: Rocketbox avatars (public/assets/people/<id>.glb) and the clips they share
+// (clips.glb, one Bip01 skeleton for all), loaded once and copied for each person. Also the hiking
+// gear (a rucksack, a cap, a pole), put on the bones, and a bend for any limb about the body's own axes.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { PEOPLE } from './peopleData.js';
+import { candleLit } from './houses.js';
+
+const BASE = import.meta.env.BASE_URL + 'assets/people/';
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const cache = new Map();
+let clipsP = null;
+export const personInfo = id => PEOPLE.find(p => p.id === id);
+export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
+
+// every clip by its name in the game ('m_walk', 'f_talk', ...)
+export function loadClips() {
+  if (!clipsP) clipsP = loader.loadAsync(BASE + 'clips.glb').then(g => {
+    const m = {}; for (const c of g.animations) m[c.name] = c;
+    // the height of the hips in each clip, to fit the clips to shorter bodies
+    for (const c of g.animations) { const t = c.tracks.find(t => /^Bip01\.position$/.test(t.name)); c.userData = { hip: t ? t.values[1] : 0.9 }; }
+    return m;
+  });
+  return clipsP;
+}
+// one avatar, loaded once; returns { scene, info, hip (rest height of the hips) }
+export function loadBody(id) {
+  if (!cache.has(id)) cache.set(id, loader.loadAsync(BASE + id + '.glb').then(g => {
+    const s = g.scene; let hip = 0.9;
+    s.traverse(o => {
+      if (o.name === 'Bip01') hip = o.position.y;
+      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } }
+    });
+    return { scene: s, info: personInfo(id), hip };
+  }));
+  return cache.get(id);
+}
+// a person's own copy, and their clips (by short name: walk, run, idle, talk, ...), fitted to their height
+const fitted = new Map();
+export function clipsFor(clips, body) {
+  const g = body.info?.g || 'm', key = g + (body.hip * 50 | 0);
+  if (fitted.has(key)) return fitted.get(key);
+  const out = {};
+  for (const [name, c] of Object.entries(clips)) {
+    if (!name.startsWith(g + '_')) continue;
+    let clip = c; const k = body.hip / c.userData.hip;
+    if (Math.abs(k - 1) > 0.04) {   // (a child: the hips sit lower)
+      clip = c.clone(); const t = clip.tracks.find(t => /^Bip01\.position$/.test(t.name));
+      if (t) { t.values = t.values.slice(); for (let i = 0; i < t.values.length; i++) t.values[i] *= k; }
+    }
+    out[name.slice(2)] = clip;
+  }
+  fitted.set(key, out); return out;
+}
+export function cloneBody(body, shadows = true) {
+  const o = SkeletonUtils.clone(body.scene);
+  o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; m.frustumCulled = false; } });
+  return o;
+}
+export function findBone(root, re) { let b = null; root.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }
+
+/* ---- the hiking gear: put on in the rest pose (the T pose), so it moves with its bone ---- */
+const GEAR = (() => {
+  const std = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+  return {
+    packs: [0xb3402a, 0x2f5d8a, 0x4f6b35, 0xd49a2a, 0x37373b, 0x7a2f55].map(std),
+    trim: std(0x1c1c1e), mat: [std(0x3f8f8c), std(0xc9a13a), std(0x8a3b3b)].map(m => m),
+    caps: [0x24364f, 0x9a2b2b, 0x3c3c3c, 0xc7b48c, 0x6b4b8a, 0x2e6b4a].map(std),
+    pole: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.4 }),
+    box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+    dome: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+  };
+})();
+const _m = new THREE.Matrix4(), _p = new THREE.Vector3();
+function attach(bone, mesh, root) {
+  // the mesh is placed in the body's space (rest pose); keep it there relative to the bone
+  root.updateMatrixWorld(true);
+  _m.copy(bone.matrixWorld).invert().multiply(root.matrixWorld);   // body space -> bone space
+  mesh.updateMatrix(); mesh.matrix.premultiply(_m); mesh.matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+  bone.add(mesh);
+}
+const part = (geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); m.castShadow = true; return m; };
+// seed picks the colours and which pieces; returns the meshes added
+export function addGear(root, seed = 0, { pack = true, cap = true, pole = true } = {}) {
+  const r = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
+  const spine = findBone(root, /Spine2$/) || findBone(root, /Spine1$/), head = findBone(root, /Head$/), hand = findBone(root, /R_Hand$|RightHand$/);
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), at = b => _p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(inv).clone();
+  if (pack && spine) {   // behind the shoulders: the bag, its lid and pocket, a rolled mat under it on some
+    const c = at(spine), mat = GEAR.packs[r(1) * GEAR.packs.length | 0], g = new THREE.Group();
+    g.add(part(GEAR.box, mat, 0, -0.07, -0.17, 0.28, 0.42, 0.16));
+    g.add(part(GEAR.box, mat, 0, 0.15, -0.165, 0.26, 0.06, 0.15, 0.12));
+    g.add(part(GEAR.box, GEAR.trim, 0, -0.14, -0.255, 0.19, 0.17, 0.03));
+    if (r(2) < 0.6) g.add(part(GEAR.cyl, GEAR.mat[r(3) * 3 | 0], 0, -0.32, -0.17, 0.055, 0.32, 0.055, 0, 0, Math.PI / 2));
+    for (const m of [...g.children]) { m.position.add(c); attach(spine, m, root); }
+  }
+  if (cap && head) {   // a cap with its peak, or a woollen beanie
+    const c = at(head), top = c.y + 0.11, mat = GEAR.caps[r(4) * GEAR.caps.length | 0];
+    if (r(5) < 0.55) { attach(head, part(GEAR.dome, mat, c.x, top, c.z + 0.015, 0.108, 0.085, 0.118), root); attach(head, part(GEAR.cyl, mat, c.x, top + 0.004, c.z + 0.115, 0.085, 0.008, 0.065), root); }
+    else { attach(head, part(GEAR.dome, mat, c.x, top - 0.005, c.z + 0.01, 0.11, 0.11, 0.118), root); attach(head, part(GEAR.cyl, mat, c.x, top, c.z + 0.01, 0.112, 0.03, 0.12), root); }
+  }
+  if (pole && hand && r(6) < 0.7) {   // a trekking pole in the right fist, along the arm and a little forward (down by the side when walking)
+    const c = at(hand), d = new THREE.Vector3(c.x < 0 ? -0.82 : 0.82, 0, 0.57).normalize(), L = 1.05;
+    const m = part(GEAR.cyl, GEAR.pole, c.x + d.x * L * 0.42, c.y - 0.02, c.z + 0.04 + d.z * L * 0.42, 0.011, L, 0.011);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); attach(hand, m, root);
+    const grip = part(GEAR.cyl, GEAR.trim, c.x + d.x * 0.03, c.y - 0.02, c.z + 0.04 + d.z * 0.03, 0.02, 0.13, 0.02); grip.quaternion.copy(m.quaternion); attach(hand, grip, root);
+  }
+}
+
+// bend a bone about an axis of the body (x: across, z: forward), after the clip has posed it
+const _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _bq = new THREE.Quaternion();
+export function bend(bone, root, ax, ay, az, angle) {
+  bone.parent.updateWorldMatrix(true, false);
+  bone.updateMatrixWorld(false);
+  _a.set(ax, ay, az).applyQuaternion(root.getWorldQuaternion(_q)).applyQuaternion(bone.getWorldQuaternion(_bq).invert());
+  bone.rotateOnAxis(_a.normalize(), angle);
+}
