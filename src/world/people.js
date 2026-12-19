@@ -14,8 +14,10 @@ import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
 import { SHOP_KINDS } from './shopData.js';
 import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
+import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
+import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 
-export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null };
+export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null, onAttack: null, fighting: 0 };
 let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
 const bodies = {};          // id -> loaded body (template)
 const pool = {};            // id -> free instances
@@ -202,6 +204,7 @@ function play(m, name, fade = 0.35, once = false) {
 /* ---------- each frame ---------- */
 const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
+const steps = [];
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
   if (!people.ready) return;
@@ -215,27 +218,42 @@ export function updatePeople(dt, t, player, camera) {
   for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2;
+  people.fighting = 0;
+  for (const m of people.list) if (m.fight && !m.body) m.fight = null;   // (too far off to keep it up)
+  steps.length = 0;
   for (const m of want) {
     const inst = m.body; if (!inst) continue;
-    inst.root.position.copy(m.pos); inst.root.rotation.y = m.yaw;
+    if (m.fight) { fightStep(m, dt, player, camera); people.fighting++; }
+    const F = m.fight, down = F?.mode === 'down';
+    inst.root.position.copy(m.pos);
+    if (down) { F.fall = Math.min(1, F.fall + dt * 2.6); inst.root.position.y += 0.1 * F.fall; inst.root.rotation.set(-Math.PI / 2 * F.fall, m.yaw, 0, 'YXZ'); }
+    else inst.root.rotation.set(0, m.yaw, 0);
     const walking = m.speed > 0.05;
-    let clip = walking ? (m.speed > 1.05 ? 'walk' : 'walkSlow') : m.clip;
-    if (m.waveT > 0) { m.waveT -= dt; clip = 'wave'; }
-    play(m, clip, 0.35, clip === 'wave');
-    const a = inst.acts[m.cur]; if (a && walking) a.timeScale = clamp(m.speed / (m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5); else if (a) a.timeScale = 1;
-    // the mixer: every frame near, every third frame further off
+    let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? 'idle' : m.clip);
+    if (m.waveT > 0 && !F) { m.waveT -= dt; clip = 'wave'; }
+    play(m, clip, F ? 0.15 : 0.35, clip === 'wave');
+    const a = inst.acts[m.cur]; if (a && walking) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5); else if (a) a.timeScale = 1;
+    // the mixer: every frame near (and always in a fight: the fists are laid over it), every third frame further off
     m.mixT += dt;
-    if (m.dist < 40 || (frame + m.seed) % 3 === 0) { inst.mixer.update(m.mixT); m.mixT = 0; }
+    if (m.dist < 40 || F || (frame + m.seed) % 3 === 0) {
+      inst.mixer.update(m.mixT); m.mixT = 0;
+      if (F && !down) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
+    }
+    // their feet, heard when near
+    if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
     // you cannot walk through people
-    if (m.dist < 0.55 && !player.mount && !player.sit) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
-    if (m.dist < nd && !people.talking && Math.abs(player.pos.y - m.pos.y) < 1.5) { nd = m.dist; nearM = m; }
+    if (m.dist < 0.55 && !player.mount && !player.sit && !down) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
+    if (m.dist < nd && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5) { nd = m.dist; nearM = m; }
     // a greeting as you pass
-    if (m.dist < 4.2 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy) {
-      m.greetT = t; greetGap = 1.4; bubble(m, greetLine(m, player));
+    if (m.dist < 4.2 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting) {
+      m.greetT = t; greetGap = 1.4; const line = greetLine(m, player); bubble(m, line); say(m, GREET_VOICE[line.replace(/ (didi|bhaiya)!$/, '')], 0.55, camera);
       if (!walking && m.clip !== 'sit' && R() < 0.4) m.waveT = 2.2;
     }
   }
+  // the nearest few feet only (a crowd is a murmur, not a drum roll)
+  steps.sort((a, b) => a.dist - b.dist);
+  for (const m of steps.slice(0, 4)) { const k = Math.pow(1 - m.dist / 16, 2); footstep(m.where === 'road' || (m.role === 'town' && m.where !== 'Sankri') ? 'rock' : m.role === 'hiker' ? 'gravel' : 'gravel', m.speed > 2.6, null, 0.75 * k, panOf(m, camera)); }
   people.near = nearM;
   if (nearM && !player.busy && !player.mount && !player.sit) people.prompt = (nearM.role === 'child' ? 'Say hello to ' : 'Talk to ') + roleName(nearM);
   updateBubbles(dt, camera);
@@ -252,6 +270,7 @@ const roleName = m => ({ hiker: 'the hiker', town: m.where === 'road' ? 'the wal
 const DOWN8 = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
 function stepGroup(g, dt, player) {
   if (g.kind === 'fixed') { for (const m of g.members) placeFixed(m, dt, player); return; }
+  if (g.members.some(m => m.fight)) g.hold = Math.max(g.hold, 1.5);
   const r = g.route, talking = people.talking && people.talking.g === g;
   if (talking || g.hold > 0) { g.hold -= dt; for (const m of g.members) { m.speed = 0; if (m !== people.talking) m.clip = m.rest; } if (!talking && g.hold <= 0) g.hold = 0; placeAll(g, dt, g.state !== 'walk'); return; }
   if (g.state === 'walk') {
@@ -308,6 +327,7 @@ function placeAll(g, dt, resting) {
   const r = g.route, n = g.members.length;
   let cx = 0, cz = 0;
   g.members.forEach((m, k) => {
+    if (m.fight) { cx += m.pos.x; cz += m.pos.z; return; }
     const single = g.kind === 'trek';
     const s = clamp(g.s - g.dir * k * (single ? (resting ? 1.1 : 1.8) : 0), r.s0 ?? 0, r.s1 ?? r.len); r.at(s, _o);
     const tx = _o.tx * g.dir, tz = _o.tz * g.dir;             // the way they go
@@ -321,7 +341,7 @@ function placeAll(g, dt, resting) {
   });
   cx /= n; cz /= n;
   for (const m of g.members) {
-    if (m === people.talking) continue;
+    if (m === people.talking || m.fight) continue;
     let ty;
     if (!resting) { r.at(clamp(g.s - g.dir * m.k * (g.kind === 'trek' ? 1.8 : 0), 0, r.len), _o); ty = Math.atan2(_o.tx * g.dir, _o.tz * g.dir); }
     else if (g.state === 'shop' && g.stop) ty = Math.atan2(g.stop.x - m.pos.x, g.stop.z - m.pos.z);
@@ -331,6 +351,7 @@ function placeAll(g, dt, resting) {
   }
 }
 function placeFixed(m, dt, player) {
+  if (m.fight) return;
   m.speed = 0;
   const f = m.fx; let x = f.x, z = f.z, yaw = f.yaw;
   if (m.seat) {
@@ -348,6 +369,112 @@ function placeFixed(m, dt, player) {
     m.pos.set(x, y, z);
   }
   if (m !== people.talking) m.yaw += wrap(yaw - m.yaw) * (1 - Math.exp(-4 * dt));
+}
+
+/* ---------- voices ---------- */
+const VOICE_KEYS = ['namaste', 'namaste2', 'ramram', 'jai', 'hello', 'morning', 'evening', 'upwego', 'almost', 'keepgoing', 'oye', 'pagal', 'ruk', 'maarega', 'chal', 'badtameez', 'le', 'aur', 'bhaag', 'aah', 'uff', 'hay', 'arre', 'bachao', 'jaa', 'kamar', 'dekh', 'andha'];
+const CHILD_KEYS = ['mummy', 'bachao', 'hello', 'bye', 'namaste2', 'hi', 'aah'];
+const GREET_VOICE = { 'Namaste ji': 'namaste', 'Namaste!': 'namaste2', 'Namaste': 'namaste2', 'Ram Ram ji': 'ramram', 'Ram Ram': 'ramram', 'Jai Bholenath!': 'jai', 'Jai Bholenath': 'jai', 'Hello!': 'hello', 'Hi!': 'hello', 'Hello there!': 'hello', 'Good morning!': 'morning', 'Good evening!': 'evening', 'Up we go!': 'upwego', 'Almost down!': 'almost', 'Keep going, it\u2019s worth it!': 'keepgoing', 'Hello! Hello!': 'hello', 'Bye bye!': 'bye', 'Hi': 'hi' };
+let voicesAsked = false;
+const voiceOf = m => m.role === 'child' ? 'c1' : m.info?.g === 'f' ? 'f1' : (m.seed % 2 ? 'm1' : 'm2');
+const _cv = new THREE.Vector3(), _cr = new THREE.Vector3();
+function panOf(m, camera) {
+  if (!camera) return 0;
+  _cv.set(m.pos.x - camera.position.x, 0, m.pos.z - camera.position.z).normalize(); _cr.setFromMatrixColumn(camera.matrixWorld, 0).setY(0).normalize();
+  return clamp(_cv.dot(_cr), -1, 1) * 0.8;
+}
+// a line from this person, as loud as they are near; returns its length (0 if none)
+function say(m, key, vol, camera) {
+  if (!key) return 0;
+  if (!voicesAsked) { voicesAsked = true; const base = import.meta.env.BASE_URL + 'assets/audio/folk/'; loadVoices([...['m1', 'm2', 'f1'].flatMap(v => VOICE_KEYS.map(k => v + '_' + k)), ...CHILD_KEYS.map(k => 'c1_' + k)], base); }
+  const v = voiceOf(m); if (v === 'c1' && !CHILD_KEYS.includes(key)) return 0;
+  const k = Math.pow(clamp(1 - m.dist / 32, 0, 1), 1.5); if (k < 0.02) return 0;
+  return sayLine(v + '_' + key, vol * k, panOf(m, camera));
+}
+
+/* ---------- a fight: hit someone and they hit back, as long as you stay near where it started ---------- */
+// m.fight = { mode: chase | flee | return | down, hp, cx, cz (where it started), r, home, guard, p (into a punch),
+//   side, cool, flinch, t, lineT, fall }
+const FIGHT_R = 22;
+let lastCam = null;
+export function hitPerson(m, dmg, from, kind = 'fist') {
+  if (!m.body || m.fight?.mode === 'down') return false;
+  const fresh = !m.fight;
+  const F = m.fight ||= { mode: 'calm', hp: m.role === 'child' ? 30 : m.role === 'porter' ? 90 : 60, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, guard: 0, p: -1, side: 'R', cool: 0.7, flinch: 0, t: 0, lineT: 0, fall: 0 };
+  F.cx = from.x; F.cz = from.z; F.r = FIGHT_R;   // the fight's ground: around where you struck
+  F.hp -= dmg; F.flinch = 1; F.t = 0;
+  // knocked back a step
+  const dx = m.pos.x - from.x, dz = m.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.5 : 0.3;
+  tryMove(m, dx / l * push, dz / l * push);
+  punchHit(kind === 'car' ? 0.5 : 0.32, panOf(m, lastCam), kind === 'car' || F.hp <= 0);
+  if (m.seat) { m.seatWas = m.seat; m.seat = null; }   // (up off the bench, for now)
+  if (F.hp <= 0) { F.mode = 'down'; F.downT = 9; F.fall = 0; F.p = -1; setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), 280); say(m, 'aah', 0.8, lastCam); return true; }
+  if (F.mode === 'flee') { say(m, m.role === 'child' ? 'mummy' : 'bachao', 0.9, lastCam); return true; }
+  const runs = m.role === 'child' || (fresh && R() < (m.info?.g === 'f' ? 0.35 : 0.15));
+  if (F.mode !== 'chase') {
+    F.mode = runs ? 'flee' : 'chase';
+    say(m, runs ? (m.role === 'child' ? 'mummy' : 'bachao') : pick(kind === 'car' ? ['andha', 'dekh', 'pagal'] : ['oye', 'pagal', 'ruk', 'maarega', 'badtameez']), 0.9, lastCam);
+    F.lineT = 4 + R() * 3;
+    // their friends join in
+    if (!runs) for (const o of m.g.members) if (o !== m && o.body && !o.fight && o.role !== 'child' && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 10) {
+      o.fight = { mode: 'chase', hp: 60, home: { x: o.pos.x, z: o.pos.z, yaw: o.yaw }, cx: F.cx, cz: F.cz, r: FIGHT_R, guard: 0, p: -1, side: 'L', cool: 1.2 + R(), flinch: 0, t: 0, lineT: 1 + R() * 2, fall: 0 };
+      if (o.seat) { o.seatWas = o.seat; o.seat = null; }
+    }
+  } else if (R() < 0.5) say(m, pick(['aah', 'uff', 'hay']), 0.75, lastCam);
+  return true;
+}
+// a step, unless it would go into a wall (then along it)
+function tryMove(m, dx, dz) {
+  const x = m.pos.x + dx, z = m.pos.z + dz;
+  if (!townSolid(x, z)) { m.pos.x = x; m.pos.z = z; }
+  else if (!townSolid(m.pos.x + dx, m.pos.z)) m.pos.x += dx;
+  else if (!townSolid(m.pos.x, m.pos.z + dz)) m.pos.z += dz;
+  m.pos.y = hAt(m.pos.x, m.pos.z);
+}
+function fightStep(m, dt, player, camera) {
+  lastCam = camera;
+  const F = m.fight; F.t += dt; F.flinch = Math.max(0, F.flinch - dt * 3.5); F.lineT -= dt;
+  const dx = player.pos.x - m.pos.x, dz = player.pos.z - m.pos.z, d = Math.hypot(dx, dz);
+  const face = (ty, k = 10) => { m.yaw += wrap(ty - m.yaw) * (1 - Math.exp(-k * dt)); };
+  const toward = (tx, tz, sp) => { const ex = tx - m.pos.x, ez = tz - m.pos.z, l = Math.hypot(ex, ez); if (l < 1e-3) return l; const st = Math.min(l, sp * dt); tryMove(m, ex / l * st, ez / l * st); face(Math.atan2(ex, ez)); return l; };
+  m.speed = 0;
+  if (F.mode === 'down') {
+    F.downT -= dt;
+    if (F.downT <= 0) { F.mode = 'return'; F.hp = 60; F.fall = 0; say(m, 'kamar', 0.8, camera); }
+    return;
+  }
+  const inside = Math.hypot(player.pos.x - F.cx, player.pos.z - F.cz) < F.r && !player.knockedOut;
+  if (F.mode === 'chase') {
+    if (!inside) { F.mode = 'return'; F.guard = 0; F.p = -1; if (R() < 0.6) say(m, 'jaa', 0.9, camera); return; }
+    if (F.lineT <= 0) { F.lineT = 4 + R() * 4; say(m, d > 4 ? 'bhaag' : pick(['le', 'aur', 'chal']), 0.8, camera); }
+    if (d > 0.85 && F.p < 0) {   // after them: running if far, closing in if near
+      const sp = d > 3 ? 4.3 : 1.8; toward(player.pos.x, player.pos.z, sp); m.speed = sp;
+      F.guard += ((d < 3 ? 1 : 0) - F.guard) * (1 - Math.exp(-6 * dt));
+    } else {
+      face(Math.atan2(dx, dz), 12); F.guard += (1 - F.guard) * (1 - Math.exp(-8 * dt));
+      F.cool -= dt;
+      if (F.cool <= 0 && F.p < 0 && !player.drive && !player.mount) { F.p = 0; F.side = F.side === 'R' ? 'L' : 'R'; F.cool = 0.9 + R() * 0.8; punchWhoosh(0.06 * Math.max(0, 1 - d / 10), panOf(m, camera)); }
+    }
+    if (F.p >= 0) {
+      const p0 = F.p; F.p += dt;
+      if (p0 < STRIKE_T && F.p >= STRIKE_T && d < 1.4 && Math.abs(player.pos.y - m.pos.y) < 1.2 && !player.drive && !player.mount) people.onAttack?.(m, 6 + R() * 4);
+      if (F.p > PUNCH_T) F.p = -1;
+    }
+  } else if (F.mode === 'flee') {
+    F.guard = 0;
+    if (d > 20 || F.t > 9) { F.mode = 'return'; return; }
+    const l = d || 1; toward(m.pos.x - dx / l * 3, m.pos.z - dz / l * 3, 4.4); m.speed = 4.4;
+    if (F.lineT <= 0) { F.lineT = 3 + R() * 3; say(m, m.role === 'child' ? 'mummy' : 'bachao', 0.8, camera); }
+  } else {   // back to where they were, and on with their day
+    F.guard = Math.max(0, F.guard - dt * 2); F.p = -1;
+    const l = toward(F.home.x, F.home.z, 1.4); m.speed = 1.4;
+    if (l < 0.4) { m.speed = 0; m.yaw = F.home.yaw; m.fight = null; if (m.seatWas) { m.seat = m.seatWas; m.seatWas = null; } }
+  }
+}
+// your jeep running into people: knocked down if it was fast
+export function jeepHits(j, touches) {
+  if (Math.abs(j.speed) < 2.5) return;
+  for (const m of people.list) if (m.body && m.fight?.mode !== 'down' && touches(j, m.pos.x, m.pos.z, 0.25) && Math.abs(m.pos.y - j.pos.y) < 2) hitPerson(m, Math.abs(j.speed) * 9, { x: j.pos.x, z: j.pos.z }, 'car');
 }
 
 /* ---------- greetings ---------- */

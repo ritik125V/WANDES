@@ -167,7 +167,7 @@ function blocked(j, pen0) {
   if (pen(j) > pen0 + 0.01) return 'hit';
   const [fx, fz] = local(j, 0, j.speed < 0 ? TAIL : NOSE);
   if (waterAt(fx, fz) - hAt(fx, fz) > 0.95) return 'water';
-  if (hAt(fx, fz) - j.y > 1.0) return 'hit';
+  if (hAt(fx, fz) - j.y > 1.0 && !onRoad(fx, fz)) return 'bank';   // (on the road it is never a bank: the inside of a hairpin climbs)
   return null;
 }
 // keep the wanderer (on foot) out of the jeeps
@@ -181,6 +181,12 @@ export function jeepCollide(p, r) {
     let nu = u, nv = v; if (pu < pv) nu = Math.sign(u || 1) * hu; else nv = v - v0 < v1 - v ? v0 : v1;
     p.x = j.pos.x + nu * c + nv * s; p.z = j.pos.z - nu * s + nv * c;
   }
+}
+
+// is x, z within `m` metres of the jeep's body? (for a jeep running someone down)
+export function jeepTouches(j, x, z, m) {
+  const dx = x - j.pos.x, dz = z - j.pos.z, c = Math.cos(j.yaw), s = Math.sin(j.yaw), u = dx * c - dz * s, v = dx * s + dz * c;
+  return Math.abs(u) < HW + m && v > TAIL - m && v < NOSE + m;
 }
 
 /* ---------- driving (called from the player's update while in the driver's seat) ---------- */
@@ -203,7 +209,7 @@ export function driveStep(dt, player, f, s, run, hornDown) {
   if (Math.sign(nv) !== Math.sign(v) && v !== 0 && Math.abs(f) < 0.05) nv = 0;   // (drag stops it, never pushes it back)
   j.speed = nv;
   // steering: less lock the faster it goes
-  const lock = 0.6 / (1 + Math.abs(nv) * 0.07);
+  const lock = 0.72 / (1 + Math.abs(nv) * 0.09);   // (full lock at a crawl, for the hairpins; little at speed)
   j.steer = lerp(j.steer, -s * lock, 1 - Math.exp(-6 * dt));
   const yawRate = nv * Math.tan(j.steer) / WB;
   // move in short steps, so nothing is driven through
@@ -213,6 +219,7 @@ export function driveStep(dt, player, f, s, run, hornDown) {
     j.yaw += yawRate * h; j.pos.x += Math.sin(j.yaw) * nv * h; j.pos.z += Math.cos(j.yaw) * nv * h;
     const b = blocked(j, p0);
     if (b) {
+      jeeps.lastBlock = { why: b, x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), pen: +pen(j).toFixed(3), p0: +p0.toFixed(3), ground: +(hAt(...local(j, 0, NOSE)) - j.y).toFixed(2) };   // (for the tests)
       j.pos.x = ox; j.pos.z = oz; j.yaw = oy;
       if (b === 'water') { j.speed = 0; if (performance.now() - waterWarned > 4000) { waterWarned = performance.now(); jeeps.onToast?.('Too deep for the jeep'); } }
       else { if (Math.abs(j.speed) > 2.5) thud(Math.min(0.35, Math.abs(j.speed) * 0.03)); j.speed = -j.speed * 0.2; }

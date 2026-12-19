@@ -55,6 +55,18 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-events:none}
 #mapbox,#help,#wp{transition:opacity .6s}
 #maptip{font-size:12px;color:var(--soft);text-align:center;padding-top:4px}
+#vitals{order:3;display:flex;gap:6px;width:min(214px,34vw)}
+#vitals .vb{flex:1;display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:9px;background:rgba(14,18,22,.55);backdrop-filter:blur(6px)}
+#vitals svg{width:13px;height:13px;flex:none}
+#vitals .hp svg{fill:#ff7a6b}#vitals .en svg{fill:#ffd166}
+#vitals span{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}
+#vitals b{display:block;height:100%;border-radius:4px;transition:width .25s linear}
+#vitals .hp b{background:linear-gradient(90deg,#d94b3d,#ff7a6b)}#vitals .en b{background:linear-gradient(90deg,#e0a422,#ffd166)}
+#vitals.low .hp{animation:vpulse 1s ease-in-out infinite}#vitals.tired .en b{background:#8a7a50}
+@keyframes vpulse{50%{background:rgba(160,30,20,.55)}}
+@media (prefers-reduced-motion:reduce){#vitals.low .hp{animation:none;background:rgba(160,30,20,.55)}}
+#hurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(170,10,0,.85) 100%)}
+#punchb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 130px)}
 #help{position:absolute;left:clamp(12px,2vw,24px);bottom:clamp(12px,2vw,24px);padding:12px 16px;font-size:13px;color:var(--soft);line-height:2;transition:opacity 1s}
 #help.hide{opacity:0}
 #toast{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:10px 18px;font-size:14px;opacity:0;transition:opacity .6s;white-space:nowrap}
@@ -91,7 +103,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .touch #help{display:none}
 #stick{position:absolute;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;pointer-events:auto;touch-action:none}
 #nub{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.35)}
-#jump,#runb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
+#jump,#runb,#punchb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
 #jump{right:28px;bottom:calc(clamp(120px,17vw,180px) + 60px)}
 #runb{right:104px;bottom:calc(clamp(120px,17vw,180px) + 40px)}
 #runb.on{background:rgba(244,169,200,.45)}
@@ -242,13 +254,15 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 <div id="hud">
   <div id="wp" class="glass" hidden><i></i><span></span></div>
   <div id="fade"></div>
+  <div id="hurt" aria-hidden="true"></div>
   <button id="bMenu" class="glass" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="corner">
     <div id="place" aria-live="polite"><div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><b>Valley of Flowers</b><time></time></div><small></small></div>
+    <div id="vitals" role="img" aria-label="Health and energy"><div class="vb hp" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg><span><b></b></span></div><div class="vb en" title="Energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span><b></b></span></div></div>
     <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   </div>
   <div id="help" class="glass">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump<br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Right click</kbd> or <kbd>R</kbd> punch<br>
     drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> door / horse / jeep &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="toast" class="glass"></div>
@@ -258,6 +272,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <div id="stick" class="glass"><div id="nub"></div></div>
     <button id="runb" class="glass">RUN</button>
     <button id="jump" class="glass">JUMP</button>
+    <button id="punchb" class="glass">PUNCH</button>
   </div>
 </div>
 <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mTitle">

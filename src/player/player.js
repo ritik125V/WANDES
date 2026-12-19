@@ -16,6 +16,8 @@ import { loadClips, clipsFor, bend } from '../world/folk.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null };
+// set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
+export const hooks = { pose: null, jump: null, land: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
@@ -189,7 +191,9 @@ function groundBody(p, ox, oz) {
   if (!onPath && pen1 > 0 && pen1 > pen0 - 1e-3) { p.x = ox; p.z = oz; }
 }
 export function updatePlayer(dt, clockT) {
-  const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
+  const out = player.knockedOut;   // (lying on the ground: no moving)
+  const f = out ? 0 : input.forward(), s = out ? 0 : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  if (out) input.consumeJump();
   if (player.mount) { ride(dt, f, s, run); return; }
   if (player.drive) { driving(dt, f, s, run); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
@@ -208,7 +212,7 @@ export function updatePlayer(dt, clockT) {
   }
   player.speed = lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 5 : 9) * dt));
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
-  const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12));
+  const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
   for (let i = 0; i < nSub; i++) {
     const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
@@ -216,6 +220,9 @@ export function updatePlayer(dt, clockT) {
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
   const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
+  // pushing against something: the legs slow to the ground actually covered (sliding along a wall still counts)
+  const made = Math.hypot(player.pos.x - sx, player.pos.z - sz) / Math.max(dt, 1e-3);
+  if (stepLen > 1e-4 && made < player.speed * 0.7) player.speed = made < player.speed * 0.25 ? made : lerp(player.speed, made, 1 - Math.exp(-12 * dt));   // (against a wall: the speed really made)
   // floors and porches of houses count as ground (null when not over one)
   const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
   const jf = townFloor(player.pos.x, player.pos.z, player.pos.y);   // (the boating jetty's deck)
@@ -224,12 +231,13 @@ export function updatePlayer(dt, clockT) {
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
   const surface = surfaceAt(player.pos.x, player.pos.z, hf != null && hf >= terrainG, w > g + 0.05, g);
-  if (input.consumeJump() && player.ground && !player.swimming) { player.vy = 6.8; player.ground = false; jumpOff(surface); }
+  if (input.consumeJump() && player.ground && !player.swimming) { player.vy = 6.8; player.ground = false; jumpOff(surface); hooks.jump?.(); }
   const wasAir = !player.ground, vyIn = player.vy;
   player.vy -= 21 * dt; player.pos.y += player.vy * dt;
   if (player.pos.y <= floor || (player.ground && player.vy <= 0 && player.pos.y - floor < 0.8)) { player.pos.y = floor; player.vy = 0; player.ground = true; }
   else player.ground = false;
   // coming down: the knees take it, and it is heard
+  if (wasAir && player.ground && !player.swimming) hooks.land?.(-vyIn);
   if (wasAir && player.ground && !player.swimming && vyIn < -2.5) { motion.dip = Math.min(1, -vyIn / 11); landing(surface, -vyIn); motion.feetQuiet = 0.25; }
   // the effort of it: running, climbing, the thin air above the tree line; heard as breath
   const climb = Math.max(0, (player.pos.y - motion.lastY) / Math.max(dt, 1e-3)); motion.lastY = player.pos.y;
@@ -323,6 +331,7 @@ function animate(dt, surface, g) {
   let look = (cam.yaw + Math.PI) - player.yaw; look = Math.atan2(Math.sin(look), Math.cos(look));
   motion.head = lerp(motion.head, Math.abs(look) < 1.7 && !cam.fpv ? clamp(look * 0.45, -0.6, 0.6) : 0, sm(3));
   if (body.head && Math.abs(motion.head) > 0.002) bend(body.head, model, 0, 1, 0, motion.head);
+  hooks.pose?.(body, model);   // (a punch, a flinch, lying knocked out)
   // the feet: heard at each heel strike of the leading gait (left at its measured contact, right half a cycle on),
   // from the clip's own time, so it keeps step at any frame rate
   motion.feetQuiet -= dt;
@@ -411,6 +420,7 @@ export function updateCamera(dt, camera, clockT) {
     _dir.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.tgt);
     camera.lookAt(_dir.add(cam.tgt));
+    shake(camera, dt);
     return;
   }
   if (player.drive ? player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
@@ -421,10 +431,18 @@ export function updateCamera(dt, camera, clockT) {
   const gh = hAt(camera.position.x, camera.position.z) + 0.4; if (camera.position.y < gh) camera.position.y = gh;
   // look slightly over the shoulder for a more cinematic framing
   camera.lookAt(cam.tgt);
+  shake(camera, dt);
+}
+// a blow or a crash jolts the view for a moment
+function shake(camera, dt) {
+  if (!(cam.shake > 0.005)) return;
+  const k = cam.shake * cam.shake * 0.06; camera.rotateX((Math.random() - 0.5) * k); camera.rotateY((Math.random() - 0.5) * k);
+  cam.shake = Math.max(0, cam.shake - dt * 2.5);
 }
 
 export function teleport(x, z, lx, lz) {
   if (player.drive) leaveJeep(player);   // (the jeep stays where it was)
+  if (player.sit) { player.sit = null; cam.fpv = sitFpv; }   // (off the bench: you stand at the new place)
   player.pos.set(x, hAt(x, z), z); player.vy = 0; player.speed = 0;
   if (player.mount) player.mount.pos.copy(player.pos);
   if (lx != null) { player.yaw = Math.atan2(lx - x, lz - z); cam.yaw = player.yaw + Math.PI; }

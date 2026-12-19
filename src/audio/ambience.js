@@ -80,11 +80,11 @@ function crunch(t, dest, n, span, lo, hi, q, vol, buf = A.white) {
 let stepSide = 1;
 // a human footstep: heel strike, then the roll onto the toe, shaped per surface. side: -1 left foot, 1 right
 // (alternates when not given); k: how hard the foot comes down (0.5 a slow step .. 1.4 a sprint)
-export function footstep(surface, run, side = null, k = 1) {
+export function footstep(surface, run, side = null, k = 1, pan = null) {
   if (!A.ctx || !A.sound) return;
   const ctx = A.ctx, t = ctx.currentTime + 0.005, v = k * (run ? 1.3 : 1) * (0.85 + Math.random() * 0.3);
   stepSide = side ?? -stepSide;
-  const p = out(stepSide * 0.12, 0.05), toe = t + (run ? 0.05 : 0.09) + Math.random() * 0.02;
+  const p = out(pan ?? stepSide * 0.12, 0.05), toe = t + (run ? 0.05 : 0.09) + Math.random() * 0.02;
   if (surface === 'water') {
     grain(t, p, A.pink, 'lowpass', 1400, 0.7, 0.09 * v, 0.01, 0.22);
     grain(t + 0.05, p, A.white, 'bandpass', 2600, 1.2, 0.025 * v, 0.02, 0.18);
@@ -395,6 +395,29 @@ export function bark(vol, pan = 0, n = 1) {
     s.buffer = A.white; sf.type = 'bandpass'; sf.frequency.value = 1600; sf.Q.value = 0.8; s.connect(sf); sf.connect(sg); sg.connect(p); env(sg, t, 0.005, vol * 0.5, 0.08);
     o.start(t); o.stop(t + 0.2); s.start(t, Math.random() * 2, 0.15);
   }
+}
+/* ---- a fight: the swing, the blow landing, someone going down ---- */
+export function punchWhoosh(vol = 0.1, pan = 0) {
+  if (!A.ctx || !A.sound) return;
+  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = A.white; f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(500, t); f.frequency.exponentialRampToValueAtTime(2200, t + 0.12); f.frequency.exponentialRampToValueAtTime(900, t + 0.22);
+  s.connect(f); f.connect(g); g.connect(out(pan, 0.05)); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+  s.start(t, Math.random()); s.stop(t + 0.3);
+}
+// the blow: a low body thump with the slap of knuckles on cloth and skin; hard = a heavier one
+export function punchHit(vol = 0.3, pan = 0, hard = false) {
+  if (!A.ctx || !A.sound) return;
+  const t = A.ctx.currentTime, o = out(pan, 0.12);
+  knockTone(t, o, hard ? 95 : 120, 45, vol * (hard ? 0.9 : 0.7), hard ? 0.16 : 0.11, 'sine');
+  grain(t, o, A.pink, 'lowpass', 900, 0.8, vol * 0.5, 0.002, 0.08);
+  grain(t, o, A.white, 'bandpass', 2400 + Math.random() * 900, 1.1, vol * 0.35, 0.001, 0.035);
+}
+// someone falling: a heavy thud on the ground and the rustle of clothes
+export function bodyFall(vol = 0.3, pan = 0) {
+  if (!A.ctx || !A.sound) return;
+  const t = A.ctx.currentTime, o = out(pan, 0.15);
+  knockTone(t, o, 70, 38, vol, 0.28, 'sine'); grain(t, o, A.pink, 'lowpass', 600, 0.7, vol * 0.6, 0.004, 0.25);
+  knockTone(t + 0.14, o, 90, 45, vol * 0.45, 0.14, 'sine'); grain(t + 0.05, o, A.pink, 'bandpass', 2200, 0.9, vol * 0.12, 0.03, 0.3);
 }
 // a yak's low grunt
 export function grunt(vol, pan = 0) {

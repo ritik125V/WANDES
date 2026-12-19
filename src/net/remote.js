@@ -6,6 +6,7 @@ import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
 import { jeeps, SEAT, poseJeep } from '../world/jeeps.js';
 import { clamp, lerp } from '../core/math.js';
+import { fightPose, fightBones, PUNCH_T } from '../world/fight.js';
 
 const DELAY = 0.15;   // seconds behind the latest update: enough to always have two to blend between
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -24,7 +25,7 @@ function nameTag(name, color) {
 export class Remote {
   constructor(scene, info) {
     this.scene = scene; this.id = info.id; this.name = info.name || 'Wanderer'; this.color = info.color || '#e9c46a';
-    this.snaps = []; this.pos = new THREE.Vector3(); this.yaw = 0; this.speed = 0; this.mode = 'walk'; this.jeep = -1;
+    this.snaps = []; this.flinch = 0; this.punchT = -1; this.pu = null; this.fall = 0; this.pos = new THREE.Vector3(); this.yaw = 0; this.speed = 0; this.mode = 'walk'; this.jeep = -1;
     this.group = new THREE.Group(); this.group.name = 'remote:' + this.id; scene.add(this.group);
     this.tag = nameTag(this.name, this.color); this.group.add(this.tag);
     this.look = null; this.setLook(info.look);
@@ -62,6 +63,10 @@ export class Remote {
     const k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 0;
     this.pos.set(lerp(a.p[0], b.p[0], k), lerp(a.p[1], b.p[1], k), lerp(a.p[2], b.p[2], k));
     this.yaw = a.yaw + wrap(b.yaw - a.yaw) * k; this.speed = lerp(a.sp, b.sp, k); this.mode = b.m; this.jeep = b.m === 'drive' ? b.j : -1;
+    // a punch thrown (their count went up): play it here too
+    if (b.pu != null) { if (this.pu != null && b.pu !== this.pu) { this.punchT = 0; this.punchSide = b.ps || 'R'; } this.pu = b.pu; }
+    if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > PUNCH_T) this.punchT = -1; }
+    this.flinch = Math.max(0, this.flinch - dt * 3.5);
     // at the wheel: the jeep moves as they drive it, and they sit in it
     const J = this.jeep >= 0 ? jeeps.list[this.jeep] : null;
     if (J && a.js && b.js) {
@@ -78,6 +83,9 @@ export class Remote {
     } else {
       this.body.position.copy(this.pos); this.body.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
       if (this.mode === 'swim') this.body.position.y -= 1.1;
+      // knocked out: on the ground
+      this.fall = this.mode === 'down' ? Math.min(1, this.fall + dt * 2.6) : 0;
+      if (this.fall) { this.body.rotation.set(-Math.PI / 2 * this.fall, this.yaw, 0, 'YXZ'); this.body.position.y += 0.12 * this.fall; }
     }
     // the walk: idle, walk and run blended by speed, the legs keeping pace
     const sp = J ? 0 : this.speed, A = this.acts;
@@ -91,7 +99,8 @@ export class Remote {
         const [ua, la] = this.arms[side]; if (ua) { bend(ua, this.body, 1, 0, 0, -0.6 + sg * (J.steer || 0) * 0.4); bend(ua, this.body, 0, 0, 1, sg * -0.3); } if (la) bend(la, this.body, 1, 0, 0, -1.0);
       }
     }
-    this.tag.position.copy(this.body.position).y += (J ? 1.6 : 2.05);
+    if (!J && (this.punchT >= 0 || this.flinch > 0.01)) { this.fb ||= fightBones(this.body); fightPose(this.fb, this.body, this.punchT >= 0 ? 0.6 : 0, this.punchT, this.punchSide, this.flinch); }
+    this.tag.position.copy(this.body.position).y += (J ? 1.6 : this.fall ? 0.7 : 2.05);
   }
   dispose() {
     this.gone = true; this.scene.remove(this.group);

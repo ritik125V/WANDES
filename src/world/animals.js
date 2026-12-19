@@ -623,6 +623,7 @@ function nearestDog(player, r) {
 // E: get off, get on, or begin calming a wild horse; false when there is no horse at hand
 export function animalInteract(player) {
   if (player.mount) {
+    if (Math.abs(player.mount.speed) > 1.5) { animals.onToast?.('Slow the horse to a walk to get off'); return true; }
     const a = player.mount, lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw);
     let x = a.pos.x + lx * 1.2, z = a.pos.z + lz * 1.2;
     if (waterAt(x, z) > hAt(x, z) + 0.3) { x = a.pos.x - lx * 1.2; z = a.pos.z - lz * 1.2; }

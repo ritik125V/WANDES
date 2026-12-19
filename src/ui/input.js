@@ -10,7 +10,7 @@ export const input = {
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 
-export function bindInput({ canvas, onLook, onKey, onZoom, isActive }) {
+export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }
@@ -23,10 +23,13 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive }) {
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {
-    if (!isActive()) return; dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
+    if (!isActive()) return;
+    if (e.button === 2) { onPunch?.(); e.preventDefault(); if (locked) return; }   // right button: a punch
+    dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
     if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch (err) { /* refused */ } }
   });
   addEventListener('mouseup', () => { dragging = false; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!isActive()) return;
     if (locked) onLook(e.movementX, e.movementY, 0.0026);
@@ -46,6 +49,7 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive }) {
   canvas.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === tl) { onLook(t.clientX - lx, t.clientY - ly, 0.005); lx = t.clientX; ly = t.clientY; } }, { passive: true });
   canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === tl) tl = null; });
   document.getElementById('jump').addEventListener('pointerdown', e => { jumpReq = true; e.preventDefault(); });
+  document.getElementById('punchb')?.addEventListener('pointerdown', e => { if (isActive()) onPunch?.(); e.preventDefault(); });
   const rb = document.getElementById('runb');
   rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });
 }

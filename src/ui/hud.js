@@ -184,7 +184,9 @@ function friendIcons(g, proj, k, turn, labels, S) {
   for (const r of net.remotes.values()) {
     if (!r.snaps.length) continue;
     const [x, y] = proj(r.pos.x, r.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
-    g.save(); g.translate(x, y); g.rotate(-(r.yaw - turn) + Math.PI);
+    g.save(); g.translate(x, y);
+    g.strokeStyle = r.color; g.lineWidth = 2 * k; g.beginPath(); g.arc(0, 0, 10.5 * k, 0, Math.PI * 2); g.stroke();   // (a ring: seen even under your own arrow)
+    g.rotate(-(r.yaw - turn) + Math.PI);
     g.fillStyle = r.color; g.strokeStyle = 'rgba(0,0,0,.75)'; g.lineWidth = 1.6 * k;
     g.beginPath(); g.moveTo(0, -8 * k); g.lineTo(5.5 * k, 5 * k); g.lineTo(0, 2.5 * k); g.lineTo(-5.5 * k, 5 * k); g.closePath(); g.fill(); g.stroke();
     g.restore();
@@ -408,6 +410,7 @@ export const CREDITS = `<h3>Credits</h3>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>
 <p>Character: Soldier from the three.js examples (Mixamo).</p>
 <p>The chai uncle: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT). His voice: generated with <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper</a>, Hindi voice 'rohan' trained on the IIT Madras IndicTTS Hindi data (non-commercial use).</p>
+<p>The people's voices: generated with Piper, Hindi voices 'rohan' (as above), 'pratham' and 'priyamvada' (AI4Bharat data, CC BY-NC-SA 4.0); the lines are shared under CC BY-NC-SA 4.0, non-commercial use only.</p>
 <p>The people, the hikers and the characters you can play: 19 avatars and their motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT), converted with FBX2glTF. Rucksacks, caps and poles are drawn in the game.</p>
 <p>Stall props: Poly Haven (CC0): small_lpg_tank, pot_enamel_01, metal_jug, plastic_monobloc_chair_01, plastic_crate_01, plastic_thermos, tea_set_01, food_ginger_01, wicker_basket_01, wooden_crate_01, Lantern_01, painted_wooden_bench, yellow_onion, metal_stool_01.</p>
 <p>Horses and sheep: Quaternius, Ultimate Animated Animals and Farm Animals (CC0).</p>

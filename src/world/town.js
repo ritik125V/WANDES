@@ -439,6 +439,28 @@ function flags(a, b, n, sag) {
 }
 
 /* ---------- along the roads: parapets, retaining walls, milestones, signs, poles and wires ---------- */
+// every road's centreline in a grid, to ask whether a point stands on asphalt: on a hairpin the inside edge of
+// one stretch runs over the road itself (or over the next stretch), and no barrier may stand there
+const RSEG = new Map(), RG = 10;
+function indexRoads(roads) {
+  RSEG.clear();
+  for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = r.pts[i], b = r.pts[i + 1], seg = [a[0], a[1], b[0], b[1], r.w / 2];
+    for (let gx = Math.floor((Math.min(a[0], b[0]) - 8) / RG); gx <= Math.floor((Math.max(a[0], b[0]) + 8) / RG); gx++)
+      for (let gz = Math.floor((Math.min(a[1], b[1]) - 8) / RG); gz <= Math.floor((Math.max(a[1], b[1]) + 8) / RG); gz++) { const k = gx + ',' + gz; if (!RSEG.has(k)) RSEG.set(k, []); RSEG.get(k).push(seg); }
+  }
+}
+// a roadside thing (a sign, a pole, a milestone) may stand here: off every road, with a little room
+const offRoad = (x, z, room = 0.25) => roadClear(x, z) >= room;
+// how far x, z is outside the nearest road's asphalt (negative: on it)
+function roadClear(x, z) {
+  let best = 1e9;
+  for (const [ax, az, bx, bz, hw] of RSEG.get(Math.floor(x / RG) + ',' + Math.floor(z / RG)) || []) {
+    const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - hw);
+  }
+  return best;
+}
 function roadside(road, dest, destDist) {
   const P = road.pts, n = P.length, hw = road.w / 2, step = 2;
   const tan = i => { const a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -454,6 +476,7 @@ function roadside(road, dest, destDist) {
       const [ax, az, ay] = P[i], [bx, bz, by] = P[i + 1], [tx, tz] = tan(i), [ux, uz] = tan(i + 1);
       const q = (x, z, y, tx, tz, o) => [x - tz * o, y + 0.035, z + tx * o];
       if (kept(ax - tz * off, az + tx * off) && off) continue;   // break the edge line at side roads and steps
+      if (off && (roadClear(ax - tz * off, az + tx * off) < -0.45 || roadClear(bx - uz * off, bz + ux * off) < -0.45)) continue;   // (on a hairpin the inside line would fold back over the road)
       const a0 = q(ax, az, ay, tx, tz, off - lw / 2), a1 = q(ax, az, ay, tx, tz, off + lw / 2), b0 = q(bx, bz, by, ux, uz, off - lw / 2), b1 = q(bx, bz, by, ux, uz, off + lw / 2);
       for (const v of [a0, b0, b1, a0, b1, a1]) pos.push(...v);
     }
@@ -466,37 +489,51 @@ function roadside(road, dest, destDist) {
       areaAt(part[0], part[2]).base.add('paint', g, new THREE.Matrix4(), '#e8e6de');
     }
   }
-  // which side falls away: the valley side gets parapets, the hill side a stone wall where the cut is deep
-  let wall = [[], []];
+  // which side falls away: the valley side gets parapets, the hill side a stone wall where the cut is deep.
+  // Both are built as continuous runs from one edge point to the next (2 m apart), so they bend with the road
+  // without gaps or overlaps, and are made up to the ground below; a wall and its collider are made together.
+  const rail = [null, null], wall = [[], []];
+  const flushWall = si => {
+    const w = wall[si]; wall[si] = [];
+    if (w.length < 2) return;   // (a single sample: no wall, and no invisible collider either)
+    // a level-ish top: the highest cut nearby, then smoothed (no sawtooth along the slope)
+    const hi = w.map((_, k) => Math.max(...w.slice(Math.max(0, k - 2), k + 3).map(q => q[3])));
+    const top = hi.map((_, k) => { const sl = hi.slice(Math.max(0, k - 2), k + 3); return sl.reduce((a, b) => a + b, 0) / sl.length; });
+    stoneWall(w.map((q, k) => [q[0], q[1], q[2], Math.max(q[2] + 1.2, top[k])]));
+    for (const q of w) solid(...q[4]);
+  };
   for (let i = 0; i < n; i++) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     for (const [si, s] of [[0, 1], [1, -1]]) {
       const nx = -tz * s, nz = tx * s, ex = x + nx * (hw + 0.3), ez = z + nz * (hw + 0.3), out = hAt(x + nx * (hw + 3), z + nz * (hw + 3));
       const clear = kept(ex, ez);   // a house front, steps, a pad or a path crossing: leave the edge open
-      if (out < y - 1.0 && !clear) {
-        frame(ex - nx * 0.35, y, ez - nz * 0.35, heading(i));
-        if (bend[i]) {   // on a bend a steel W-beam crash barrier on posts, with a reflector every other post
-          bbox('metal', '#7e8488', 0.12, 0.78, 0.12, 0, 0.39, 0, 0, 0, 0, 0.8);
-          box('metal', '#9aa0a4', 0.04, 0.1, 2.04, s * 0.08, 0.7, 0); box('metal', '#868c90', 0.06, 0.12, 2.04, s * 0.1, 0.62, 0); box('metal', '#9aa0a4', 0.04, 0.1, 2.04, s * 0.08, 0.54, 0);
-          if (i % 2) box('bulb', '#f2b81e', 0.02, 0.08, 0.1, s * 0.13, 0.62, 0);
-        } else   // a continuous parapet, painted in alternate black and white lengths
-          bbox('concrete', i % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 2.0, 0, 0.27, 0, 0, 0, 0, 0.6);
-        solid(ex - nx * 0.35, ez - nz * 0.35, heading(i), 0.18, 1.05, y - 1.5, y + 0.9);
-      }
+      const cx = ex - nx * 0.15, cz = ez - nz * 0.15;   // (the barrier: just off the asphalt, on the verge)
+      if (out < y - 1.0 && !clear && roadClear(cx, cz) >= 0.1) {   // (not on the inside of a hairpin: that is road)
+        const here = { i, x: cx, z: cz, y, nx, nz, g: hAt(cx, cz), bend: bend[i] };
+        const prev = rail[si];
+        if (prev && prev.i === i - 1) railSeg(prev, here, s);
+        if (bend[i]) {   // steel W-beam on a bend: a post at each sample, down to the ground; a reflector every other one
+          const post = y + 0.78 - Math.min(y, here.g - 0.05);
+          frame(cx, y + 0.78 - post, cz, heading(i)); bbox('metal', '#7e8488', 0.12, post, 0.12, 0, post / 2, 0);
+          if (i % 2) { frame(cx, y, cz, heading(i)); box('bulb', '#f2b81e', 0.02, 0.08, 0.1, -s * 0.13, 0.62, 0); }
+        }
+        rail[si] = here;
+        solid(cx, cz, heading(i), 0.18, 1.05, y - 1.5, y + 0.9);
+      } else rail[si] = null;
       // hill side: the cut face (a solid wall: the slope behind it cannot be walked through)
       const top = hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4));
-      if (top > y + 1.4 && !clear) {
+      if (top > y + 1.4 && !clear && roadClear(ex + nx * 0.2, ez + nz * 0.2) > 0.25) {
         const wt = Math.min(top + 0.15, y + 6.5);
-        wall[si].push([ex, ez, y - 0.3, wt]);
-        solid(ex + nx * 0.2, ez + nz * 0.2, heading(i), 0.25, 1.05, y - 1, wt - 0.2);
-      } else { if (wall[si].length > 2) stoneWall(wall[si]); wall[si] = []; }
+        wall[si].push([ex, ez, y - 0.3, wt, [ex + nx * 0.2, ez + nz * 0.2, heading(i), 0.25, 1.05, y - 1, wt - 0.2]]);
+      } else flushWall(si);
     }
   }
-  for (const w of wall) if (w.length > 2) stoneWall(w);
+  flushWall(0); flushWall(1);
   // milestones every 250 m: whitewashed, a yellow top, the distance on to the next place
   for (let i = 10, d = 0; i < n - 5; i += 125) {
     const [x, z, y] = P[i], [tx, tz] = tan(i), left = 1, nx = -tz * left, nz = tx * left;
     const km = Math.max(0, (destDist - i * step) / 1000);
+    if (!offRoad(x + nx * (hw + 0.5), z + nz * (hw + 0.5))) continue;
     frame(x + nx * (hw + 0.5), y, z + nz * (hw + 0.5), heading(i) + Math.PI);
     bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0); solidL(0, 0, 0.26, 0.13, 0, y - 1, y + 0.8);
     cyl('concrete', '#f2c21e', 0.25, 0.25, 0.2, 0, 0.6, 0, 12, true, Math.PI / 2, 0);
@@ -517,6 +554,7 @@ function roadside(road, dest, destDist) {
     for (const k of [i - 18, i + 18]) {
       if (k < 2 || k > n - 3) continue;
       const [x, z, y] = P[k], [tx, tz] = tan(k), s = k < i ? 1 : -1, side = Math.sign(turn) * -1, nx = -tz * side, nz = tx * side;
+      if (!offRoad(x + nx * (hw + 0.6), z + nz * (hw + 0.6))) continue;
       frame(x + nx * (hw + 0.6), y, z + nz * (hw + 0.6), heading(k) + (s > 0 ? Math.PI : 0));
       bbox('metal', '#e8e8e8', 0.06, 2.2, 0.06, 0, 1.1, 0);
       board(hp, 1.3, 0.33, 0, 2.15, 0.04);
@@ -525,7 +563,7 @@ function roadside(road, dest, destDist) {
     {
       const [x, z, y] = P[i], [tx, tz] = tan(i), side = Math.sign(turn), nx = -tz * side, nz = tx * side;
       const mx = x + nx * (hw + 0.9), mz = z + nz * (hw + 0.9);
-      if (!kept(mx, mz)) {
+      if (!kept(mx, mz) && offRoad(mx, mz)) {
         frame(mx, hAt(mx, mz), mz, heading(i) + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
         bbox('metal', '#e06a1a', 0.08, 2.6, 0.08, 0, 1.3, 0); solid(mx, mz, 0, 0.1, 0.1, y - 1, y + 3);
         cyl('metal', '#e06a1a', 0.42, 0.42, 0.06, 0, 2.75, 0.06, 16, true, Math.PI / 2, 0);
@@ -534,7 +572,7 @@ function roadside(road, dest, destDist) {
       for (let k = i - 10; k <= i + 10; k += 4) {
         if (k < 1 || k > n - 2) continue;
         const [x2, z2, y2] = P[k], [t2x, t2z] = tan(k), px = x2 - t2z * side * -(hw + 0.5), pz = z2 + t2x * side * -(hw + 0.5);
-        if (kept(px, pz)) continue;
+        if (kept(px, pz) || !offRoad(px, pz, 0.15)) continue;
         frame(px, hAt(px, pz), pz, heading(k));
         box('concrete', '#f0f0ea', 0.14, 0.75, 0.14, 0, 0.37, 0); box('concrete', '#1a1a1a', 0.15, 0.14, 0.15, 0, 0.55, 0); box('bulb', '#e8b020', 0.155, 0.06, 0.04, 0, 0.66, 0);
       }
@@ -550,7 +588,7 @@ function roadside(road, dest, destDist) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     for (const s of [1, -1]) {
       const nx = -tz * s, nz = tx * s, high = hAt(x + nx * (hw + 3), z + nz * (hw + 3)) > y + 5, px = x + nx * (hw + 0.6), pz = z + nz * (hw + 0.6);
-      if ((!high && i !== 40) || kept(px, pz)) continue;
+      if ((!high && i !== 40) || kept(px, pz) || !offRoad(px, pz, 0.9)) continue;
       frame(px, hAt(px, pz), pz, heading(i) + Math.PI);
       for (const o of [-0.55, 0.55]) bbox('metal', '#d8d8d8', 0.06, 2.0, 0.06, o, 1.0, 0);
       board(high ? slide : slow, 1.4, 0.6, 0, 1.75, 0.04); box('metal', '#5a5a5a', 1.44, 0.64, 0.02, 0, 1.75, 0.01);
@@ -564,7 +602,7 @@ function roadside(road, dest, destDist) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     let s = 1; if (hAt(x + tz * (hw + 3), z - tx * (hw + 3)) > hAt(x - tz * (hw + 3), z + tx * (hw + 3))) s = -1;
     const nx = -tz * s, nz = tx * s, px = x + nx * (hw + 0.7), pz = z + nz * (hw + 0.7), py = hAt(px, pz) - 0.2;
-    if (kept(px, pz)) { prev = null; continue; }
+    if (kept(px, pz) || !offRoad(px, pz, 0.3)) { prev = null; continue; }
     frame(px, py, pz, heading(i));
     bbox('concrete', '#a8a49c', 0.2, 8.2, 0.2, 0, 4.1, 0, 0, 0, 0, 0.6);
     // (in this frame local x points across the road; the road lies toward +s x)
@@ -583,6 +621,45 @@ function roadside(road, dest, destDist) {
   }
 }
 // a dry-stone retaining wall along a road's cut: a ribbon from the road up to the slope's lip
+// a straight piece of a run between two samples a and b (each {x, z, y, nx, nz (outward), g (ground)}):
+// a box whose corners follow both ends, `off` out from the sample line, `w` thick, from y + y0 to y + y1
+// (y0 = null: from the ground, a little below it)
+function prism(mat, c, a, b, off, w, y0, y1) {
+  const corner = (p, side, up) => { const o = off + side * w / 2, yy = up ? p.y + y1 : (y0 == null ? Math.min(p.y, p.g) - 0.25 : p.y + y0); return [p.x + p.nx * o, yy, p.z + p.nz * o]; };
+  const V = [corner(a, -1, 0), corner(a, 1, 0), corner(a, 1, 1), corner(a, -1, 1), corner(b, -1, 0), corner(b, 1, 0), corner(b, 1, 1), corner(b, -1, 1)];
+  const mid = V.reduce((m, v) => [m[0] + v[0] / 8, m[1] + v[1] / 8, m[2] + v[2] / 8], [0, 0, 0]);
+  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1, dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, pos = [], nrm = [], uv = [];
+  // the faces: inner, outer, top, the two ends (the bottom is in the ground); each turned to face outwards
+  for (const [q0, q1, q2, q3, kind] of [[0, 4, 7, 3, 0], [1, 5, 6, 2, 0], [3, 7, 6, 2, 1], [0, 1, 2, 3, 2], [4, 5, 6, 7, 2]]) {
+    const A = V[q0], B = V[q1], C = V[q2], D = V[q3];
+    const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [D[0] - A[0], D[1] - A[1], D[2] - A[2]];
+    let nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    const l = Math.hypot(...nn) || 1; nn = nn.map(v => v / l);
+    const fc = [(A[0] + C[0]) / 2 - mid[0], (A[1] + C[1]) / 2 - mid[1], (A[2] + C[2]) / 2 - mid[2]];
+    const flip = nn[0] * fc[0] + nn[1] * fc[1] + nn[2] * fc[2] < 0;
+    const tris = flip ? [A, C, B, A, D, C] : [A, B, C, A, C, D];
+    for (const v of tris) {
+      pos.push(...v); nrm.push(...(flip ? nn.map(x => -x) : nn));
+      // texture: sides along the run and up, the top along and across, the ends across and up
+      const along = (v[0] - a.x) * dx + (v[2] - a.z) * dz, across = (v[0] - a.x) * a.nx + (v[2] - a.z) * a.nz;
+      uv.push((kind === 2 ? across : along) * 0.5, (kind === 1 ? across : v[1]) * 0.5);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  areaAt(a.x, a.z).base.add(mat, g, new THREE.Matrix4(), c);
+}
+// the valley-side barrier between two samples: black-and-white parapet on the straights, steel W-beam on the
+// bends, with stone made up to the ground under a parapet wherever the ground falls away below it
+function railSeg(a, b, s) {
+  if (a.bend && b.bend) {
+    prism('metal', '#9aa0a4', a, b, -0.1, 0.05, 0.52, 0.78);
+    prism('metal', '#80868a', a, b, -0.13, 0.04, 0.6, 0.7);
+  } else {
+    prism('concrete', a.i % 2 ? '#f0f0ea' : '#1c1c1c', a, b, 0, 0.3, 0, 0.55);
+    if (Math.min(a.g, b.g) < Math.max(a.y, b.y) - 0.02) prism('stone', '#b4ab9e', a, b, 0, 0.36, null, 0.02);
+  }
+}
 function stoneWall(pts) {
   const pos = [], uv = [], nrm = []; let u = 0;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -904,11 +981,13 @@ export function buildTown(scene, lite = false) {
   town.chowk = chowkPad; town.trailhead = thPad;
   // ground to keep open at the road's edge: every plot and pad front, and wherever a trek or path meets a road
   for (const p of [...hl.plots, ...hl.pads]) keepFront(p);
+  for (const p of hl.plots) keep(p.x, p.z, p.yaw, p.hw + 1.5, p.hd + 1.5);   // (and its sides: no rail through a shop)
   const crossings = [...hl.treks.map(t => t.pts), ...(hl.paths || [])];
   for (const r of hl.roads) for (let i = 0; i < r.pts.length; i += 2) {
     const [x, z] = r.pts[i];
     for (const pts of crossings) for (let k = 0; k < pts.length; k += 2) { const q = pts[k]; if (Math.abs(q[0] - x) + Math.abs(q[1] - z) < r.w / 2 + 3) { keep(q[0], q[1], 0, 3, 3); break; } }
   }
+  indexRoads(hl.roads); town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
     roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Nainital' : 'Sankri', len);

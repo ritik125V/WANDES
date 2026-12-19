@@ -33,6 +33,9 @@ import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
 import { net, initNet, netTick, shareLook, createRoom, joinRoom, leaveRoom } from './net/multiplayer.js';
 import { bindPlayTogether } from './ui/playTogether.js';
+import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
+import { hitPerson } from './world/people.js';
+import { FIGHT } from './world/fight.js';
 import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
 
 const params = new URLSearchParams(location.search);
@@ -101,7 +104,10 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit;
-    status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
+    status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
+    vitals.onToast = toast;
+    // blacking out: you come to at the nearest of the places
+    vitals.onBlackout = () => { const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
@@ -128,7 +134,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -139,7 +145,7 @@ async function boot() {
 }
 
 export function refreshShadows() { shadowsAll = 2; }
-function travel(i) { const p = buildPlaces()[i]; if (!p) return; teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
+function travel(i) { const p = buildPlaces()[i]; if (!p) return; if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
 const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
 
 // the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
@@ -165,7 +171,9 @@ async function runBudget() {
   finally { budgetBusy = false; }
 }
 let shownPrompt = '', shownWp = '';
-let timeFlow = false, infoT = 0, info = { trees: 0, flowers: 0, day: 1 };
+// the clock runs unless paused in the menu: a whole day in one real hour (an hour of game time every 2.5 min)
+const DAY_SECONDS = 3600;
+let timeFlow = (() => { try { return localStorage.getItem('wl-timeflow') !== '0'; } catch (e) { return true; } })(), infoT = 0, info = { trees: 0, flowers: 0, day: 1 };
 // test-mode CPU profiler: per-section sum and worst case, read with __wl.prof()
 const PROF = {}; let profT = 0;
 const mark = TEST ? name => { const n = performance.now(); if (name) { const e = PROF[name] ||= { sum: 0, max: 0, n: 0 }, d = n - profT; e.sum += d; e.n++; if (d > e.max) e.max = d; } profT = n; } : () => {};
@@ -173,7 +181,7 @@ function frame() {
   renderer.info.reset();
   mark();
   const rdt = clock.getDelta(), dt = Math.min(rdt, 0.05), t = clock.elapsedTime;
-  if (timeFlow && started) { setTime(sky.tod + dt / 30); showTime(); }
+  if (timeFlow && started) { setTime(sky.tod + rdt * 24 / DAY_SECONDS); showTime(); }
   // indoors the camera comes in close and level, so the room is seen and not just the floor
   if (houses.inside > 0.5) { cam.dist = Math.min(cam.dist, 3.4); cam.pitch = Math.min(cam.pitch, 0.22); }
   if (started) { updatePlayer(dt, t); if (view.on !== !!player.sit) setViewMode(!!player.sit); updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
@@ -207,6 +215,7 @@ function frame() {
   updateAnimals(dt, t, player, camera); mark('animals');
   updateJeeps(dt, player, sky.night);
   netTick(rdt);
+  if (started) combatTick(dt);
   const pr = player.sit ? 'Stand up' : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || animals.prompt;
   if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
   csm.update(); scheduleShadows();
@@ -293,9 +302,10 @@ function viewResolution(rdt) {
   else if (avg < 1 / 40 && renderScale < view.max) setRenderScale(Math.min(view.max, renderScale * 1.06));
 }
 // sitting down: a short fade to black hides the switch (the first time, its shaders compile)
+let sitT = 0;
 function onSit(seat) {
   const f = $('fade'); f.classList.add('on');
-  setTimeout(() => {
+  clearTimeout(sitT); sitT = setTimeout(() => {
     sitDown(seat); setViewMode(true);
     toast('You sit and take in the view. V: first or third person \u00b7 E or move to stand up');
     setTimeout(() => f.classList.remove('on'), 380);
@@ -306,6 +316,7 @@ function onSit(seat) {
 bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),
   onLook: (dx, dy, k) => look(dx, dy, k, clock.elapsedTime),
+  onPunch: () => { if (started) tryPunch(); },
   onZoom: s => { cam.dist = Math.min(18, Math.max(2.2, cam.dist * (1 + s * 0.1))); },
   onKey: code => {
     if (code === 'KeyH') $('help').classList.toggle('hide');
@@ -318,6 +329,7 @@ bindInput({
     if (code === 'KeyP') { $('stats').classList.toggle('on'); gfx.refresh(); }
     if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
     if (code === 'KeyG') openMenu('graphics');
+    if (code === 'KeyR') { tryPunch(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
     if (code === 'KeyJ') { if (!travelToMarker()) toast('Set a marker on the map first (M)'); }
     if (/^Digit[0-9]$/.test(code) && !shops.open && !player.busy) travel((+code.slice(5) + 9) % 10);
@@ -346,13 +358,13 @@ const gfx = buildSettingsPanel({
 const WEATHER_OPTS = [['natural', 'Natural'], ...Object.entries(KINDS).map(([k, v]) => [k, v.label === 'Thunderstorm' ? 'Storm' : v.label])];
 const renderWorld = buildRows($('mWorld'), [
   { key: 'tod', label: 'Time of day', type: 'range', min: 0, max: 23.75, step: 0.25, fmt: fmtTime },
-  { key: 'flow', label: 'Time', type: 'seg', opts: [[false, 'Paused'], [true, 'Flowing']], hint: 'When flowing, a whole day passes in 12 minutes.' },
+  { key: 'flow', label: 'Time', type: 'seg', opts: [[false, 'Paused'], [true, 'Flowing']], hint: 'When flowing, a whole day passes in one hour: an hour of game time every 2½ minutes. T jumps an hour ahead.' },
   { key: 'weather', label: 'Weather', type: 'seg', opts: WEATHER_OPTS, hint: 'Natural: the weather changes by itself, slowly, like the real thing. Mountains gather cloud, so the heights see more rain, snow and thunderstorms than the valley.' },
   { key: 'freq', label: 'Weather changes', type: 'seg', opts: [['rare', 'Rarely'], ['some', 'Sometimes'], ['often', 'Often']], show: () => weather.mode === 'natural' },
 ], k => k === 'tod' ? Math.round(sky.tod * 4) / 4 : k === 'flow' ? timeFlow : k === 'weather' ? weather.mode : weather.freq,
 (k, v) => {
   if (k === 'tod') { shadowsAll = 2; setTime(v); }
-  if (k === 'flow') timeFlow = v;
+  if (k === 'flow') { timeFlow = v; try { localStorage.setItem('wl-timeflow', v ? '1' : '0'); } catch (e) { } }
   if (k === 'weather') setWeatherMode(v);
   if (k === 'freq') setWeatherFreq(v);
 });
@@ -381,6 +393,7 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk (arrow keys work too)</dd>
   <dt><kbd>Shift</kbd></dt><dd>Run</dd>
   <dt><kbd>Space</kbd></dt><dd>Jump</dd>
+  <dt>Right click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
   <dt>Mouse</dt><dd>Click the view to look around with the mouse; drag also works. Wheel to zoom.</dd>
   <dt><kbd>E</kbd></dt><dd>Open or close a door; calm a wild horse, get on or off a horse; pet a dog (it follows you)</dd>
   <dt><kbd>C</kbd></dt><dd>Whistle for your horse</dd>
@@ -389,7 +402,7 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>V</kbd></dt><dd>First person or third person view</dd>
   <dt><kbd>E</kbd> at a bench</dt><dd>Sit and take in the view (the game draws at its best while you sit)</dd>
   <dt><kbd>1</kbd> – <kbd>8</kbd></dt><dd>Travel to a place</dd>
-  <dt><kbd>T</kbd></dt><dd>One hour later</dd>
+  <dt><kbd>T</kbd></dt><dd>One hour later (time flows on its own: a whole day in one real hour)</dd>
   <dt><kbd>Esc</kbd></dt><dd>Open or close this menu</dd>
   <dt><kbd>G</kbd></dt><dd>Graphics settings</dd>
   <dt><kbd>N</kbd> / <kbd>U</kbd></dt><dd>Sound / music on or off</dd>
