@@ -1,0 +1,156 @@
+// Play together: one player opens a room and gets a six-letter code; friends type the code to join. Browsers
+// talk to each other directly (WebRTC, through PeerJS: its free public server only introduces them). The one
+// who opened the room is the host: everyone sends their state to the host about 12 times a second and the host
+// passes it on to the rest, along with the time of day, the weather and where the jeeps stand. Up to 8 players.
+import { Peer } from 'peerjs';
+import { Remote } from './remote.js';
+import { player, character } from '../player/player.js';
+import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
+import { sky, setTime } from '../world/sky.js';
+import { weather, setWeather } from '../world/weather.js';
+
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'wanderlust-v1-', MAX = 8, RATE = 12;
+const COLORS = ['#e9c46a', '#5fb3d9', '#f28482', '#84c99a', '#c39bd3', '#f4a261', '#7fd1c7', '#e5989b'];
+export const net = { state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
+try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
+let peer = null, conns = new Map(), sendT = 0, worldT = 0, joinTimer = 0, colorN = 1;
+const now = () => performance.now() / 1000;
+const changed = () => net.onChange?.();
+const toast = t => net.onToast?.(t);
+const myName = () => (net.name || '').trim().slice(0, 20) || 'Wanderer';
+const look = () => character.id === 'soldier' ? null : character.look;
+const me = () => ({ id: net.myId, name: myName(), look: look(), color: net.color });
+
+export function initNet(scene) { net.scene = scene; }
+export function setName(n) { net.name = (n || '').slice(0, 20); try { localStorage.setItem('wl-name', net.name); } catch (e) { } if (net.state === 'host' || net.state === 'guest') broadcast({ k: 'look', ...me() }); }
+// your wanderer changed: the others see it too
+export function shareLook() { if (net.state === 'host' || net.state === 'guest') broadcast({ k: 'look', ...me() }); }
+export const normCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, 6);
+const newCode = () => Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
+
+function fail(msg) { net.error = msg; leaveRoom(true); toast(msg); }
+// to everyone else: from the host, every guest (but `except`); from a guest, the host
+function broadcast(m, except) {
+  for (const [id, c] of conns) if (id !== except && c.open) { try { c.send(m); } catch (e) { } }
+}
+
+/* ---------- the host ---------- */
+export function createRoom(tries = 0) {
+  if (tries === 0) leaveRoom(true);
+  net.state = 'connecting'; net.error = ''; changed();
+  const code = newCode();
+  peer = new Peer(PREFIX + code, { debug: 1 });
+  peer.on('open', id => { net.state = 'host'; net.code = code; net.myId = id; net.color = COLORS[0]; colorN = 1; changed(); toast(`Room ${code} is open. Share the code with your friends.`); });
+  peer.on('connection', c => hostAccept(c));
+  peer.on('disconnected', () => { if (net.state === 'host') try { peer.reconnect(); } catch (e) { } });   // (from the introducer only: players stay connected)
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id' && tries < 5) { peer.destroy(); createRoom(tries + 1); return; }
+    if (net.state === 'connecting') fail(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' ? 'Could not reach the room service. Check the internet connection.' : 'Could not open a room (' + e.type + ')');
+    else console.warn('net', e);
+  });
+}
+function hostAccept(c) {
+  c.on('data', m => {
+    if (!m || typeof m !== 'object') return;
+    if (m.k === 'hello') {
+      if (conns.size >= MAX - 1) { c.send({ k: 'full' }); setTimeout(() => c.close(), 300); return; }
+      const info = { id: c.peer, name: String(m.name || 'Wanderer').slice(0, 20), look: m.look || null, color: COLORS[colorN++ % COLORS.length] };
+      conns.set(c.peer, c); addRemote(info);
+      c.send({ k: 'welcome', you: { id: c.peer, color: info.color }, roster: [me(), ...[...net.remotes.values()].filter(r => r.id !== c.peer).map(r => ({ id: r.id, name: r.name, look: r.lookData, color: r.color }))], world: world(), jeeps: jeeps.list.map(jeepState) });
+      broadcast({ k: 'join', p: info }, c.peer);
+      toast(info.name + ' joined'); changed();
+    } else if (m.k === 's') { net.remotes.get(c.peer)?.push(m, now()); broadcast({ ...m, id: c.peer }, c.peer); }
+    else if (m.k === 'look') { const r = net.remotes.get(c.peer); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } broadcast({ ...m, id: c.peer }, c.peer); changed(); }
+  });
+  c.on('close', () => dropPeer(c.peer, true));
+  c.on('error', () => dropPeer(c.peer, true));
+}
+const world = () => ({ tod: +sky.tod.toFixed(3), kind: weather.to });
+
+/* ---------- a guest ---------- */
+export function joinRoom(raw) {
+  const code = normCode(raw);
+  if (code.length !== 6) { net.error = 'A room code has 6 letters and numbers'; changed(); return; }
+  leaveRoom(true); net.state = 'connecting'; net.error = ''; changed();
+  peer = new Peer({ debug: 1 });
+  peer.on('open', id => {
+    net.myId = id;
+    const c = peer.connect(PREFIX + code, { reliable: true });
+    clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (net.state === 'connecting') fail('No room with that code (or it could not be reached)'); }, 15000);
+    c.on('open', () => { conns.set('host', c); c.send({ k: 'hello', ...me() }); });
+    c.on('data', m => guestData(m, code));
+    c.on('close', () => { if (net.state === 'guest') { toast('The room was closed by its host'); leaveRoom(true); } });
+  });
+  peer.on('error', e => {
+    if (e.type === 'peer-unavailable') fail('No room with that code');
+    else if (net.state === 'connecting') fail(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' ? 'Could not reach the room service. Check the internet connection.' : 'Could not join (' + e.type + ')');
+    else console.warn('net', e);
+  });
+}
+function guestData(m, code) {
+  if (!m || typeof m !== 'object') return;
+  if (m.k === 'welcome') {
+    clearTimeout(joinTimer); net.state = 'guest'; net.code = code; net.color = m.you.color;
+    for (const p of m.roster) if (p.id !== net.myId) addRemote(p);
+    applyWorld(m.world, true);
+    m.jeeps?.forEach((s, i) => { const j = jeeps.list[i]; if (j && player.drive !== j) poseJeep(j, ...s.slice(0, 7), 0, 0); });
+    toast(`Joined room ${code}` + (net.remotes.size ? ' with ' + [...net.remotes.values()].map(r => r.name).join(', ') : '')); changed();
+  } else if (m.k === 'join') { addRemote(m.p); toast(m.p.name + ' joined'); changed(); }
+  else if (m.k === 'leave') dropPeer(m.id, false);
+  else if (m.k === 's') net.remotes.get(m.id)?.push(m, now());
+  else if (m.k === 'look') { const r = net.remotes.get(m.id); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } changed(); }
+  else if (m.k === 'world') applyWorld(m, false);
+  else if (m.k === 'full') fail('That room is full (8 players)');
+}
+// the host's time and weather
+function applyWorld(w, snap) {
+  if (!w) return;
+  const d = Math.abs(w.tod - sky.tod), off = Math.min(d, 24 - d);
+  if (snap || off > 0.05) setTime(w.tod);   // (only when it has drifted: three minutes of game time)
+  if (w.kind && weather.to !== w.kind) setWeather(w.kind, snap ? 0 : 40);
+}
+
+/* ---------- players coming and going ---------- */
+function addRemote(info) {
+  if (!info?.id || info.id === net.myId || net.remotes.has(info.id) || !net.scene) return;
+  const r = new Remote(net.scene, info); r.lookData = info.look; r.seen = now(); net.remotes.set(info.id, r);
+}
+function dropPeer(id, announce) {
+  const r = net.remotes.get(id); conns.delete(id);
+  if (!r) return;
+  r.dispose(); net.remotes.delete(id);
+  if (announce && net.state === 'host') broadcast({ k: 'leave', id });
+  toast(r.name + ' left'); changed();
+}
+export function leaveRoom(quiet) {
+  clearTimeout(joinTimer);
+  const was = net.state;
+  for (const c of conns.values()) { try { c.close(); } catch (e) { } }
+  conns.clear();
+  for (const r of net.remotes.values()) r.dispose();
+  net.remotes.clear();
+  if (peer) { try { peer.destroy(); } catch (e) { } peer = null; }
+  net.state = 'off'; net.code = ''; net.myId = '';
+  if (!quiet && (was === 'host' || was === 'guest')) toast('You left the room');
+  changed();
+}
+
+/* ---------- each frame ---------- */
+function localState() {
+  const p = player.pos, m = player.drive ? 'drive' : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : 'walk';
+  const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m };
+  if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); }
+  return s;
+}
+export function netTick(dt) {
+  if (net.state !== 'host' && net.state !== 'guest') return;
+  const t = now();
+  for (const r of net.remotes.values()) {
+    r.update(dt, t);
+    if (net.state === 'host' && t - r.seen > 12) dropPeer(r.id, true);   // (gone quiet: a closed laptop)
+  }
+  sendT -= dt;
+  if (sendT <= 0) { sendT = 1 / RATE; const s = localState(); broadcast(net.state === 'host' ? { ...s, id: net.myId } : s); }
+  if (net.state === 'host') { worldT -= dt; if (worldT <= 0) { worldT = 2; broadcast({ k: 'world', ...world() }); } }
+}
+addEventListener('pagehide', () => leaveRoom(true));

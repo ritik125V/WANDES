@@ -13,6 +13,7 @@
   "dependencies": {
     "@dgreenheck/ez-tree": "1.1.0",
     "n8ao": "2.1.1",
+    "peerjs": "^1.5.5",
     "postprocessing": "6.39.6",
     "three": "0.185.0"
   },

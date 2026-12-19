@@ -31,6 +31,8 @@ import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
 import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
+import { net, initNet, netTick, shareLook, createRoom, joinRoom, leaveRoom } from './net/multiplayer.js';
+import { bindPlayTogether } from './ui/playTogether.js';
 import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
 
 const params = new URLSearchParams(location.search);
@@ -99,13 +101,14 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit;
-    status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast; buildPeople(scene, Q.trees);
+    status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);
     try { await buildAnimals(scene, places); animals.onToast = toast; } catch (e) { console.warn('animals', e); }
     bindTravel(i => { travel(i); closeMenu(); });
+    bindPlayTogether($('mp'));
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
     buildMap((x, z, name) => { teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
@@ -125,7 +128,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -141,7 +144,7 @@ const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.
 
 // the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
 let wardrobe = null;
-const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.id !== 'soldier' && character.look.g === 'f'); };
+const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.id !== 'soldier' && character.look.g === 'f'); shareLook(); };
 async function pickCharacter(id) { await setCharacter(id); bodyChanged(); }
 async function wearLook(look) { await setLook(look); bodyChanged(); }
 setPlayerGender(character.id !== 'soldier' && character.look.g === 'f');
@@ -203,6 +206,7 @@ function frame() {
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); mark('animals');
   updateJeeps(dt, player, sky.night);
+  netTick(rdt);
   const pr = player.sit ? 'Stand up' : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || animals.prompt;
   if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
   csm.update(); scheduleShadows();

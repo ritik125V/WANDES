@@ -121,6 +121,28 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .mmain section[data-pane=who]{max-width:1040px}
 .mmain h3{margin:0 0 6px;font:400 32px/1.1 Marcellus,serif}
 .mmain .sub{margin:0 0 16px;color:var(--soft)}
+#mp h4{margin:18px 0 8px;font-size:15px}
+#mp .mpfield{display:flex;flex-direction:column;gap:6px;max-width:320px;margin:4px 0 14px}
+#mp .mpfield span{font-size:13px;color:var(--soft)}
+#mp input{min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:600 16px Manrope,sans-serif}
+#mp #mpCode{width:140px;letter-spacing:.18em;text-transform:uppercase;font-variant-numeric:tabular-nums}
+#mp .mpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+#mp .mpcard{padding:16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04)}
+#mp .mpcard h4{margin:0 0 4px}
+#mp .mprow{display:flex;gap:8px;align-items:center}
+#mp .mpbtn{min-height:44px;padding:0 20px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.92);color:#16211c;font:700 15px Manrope,sans-serif;cursor:pointer}
+#mp .mpbtn:hover:not(:disabled){background:#fff}
+#mp .mpbtn:disabled{opacity:.5;cursor:progress}
+#mp .mpbtn.ghost{background:transparent;color:var(--ink);border-color:var(--line);margin-top:14px}
+#mp .mpbtn:focus-visible,#mp input:focus-visible{outline:2px solid var(--petal);outline-offset:3px}
+#mp .mpcode{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.05);max-width:460px}
+#mp .mpcode small{color:var(--soft);font-size:13px}
+#mp .mpcode b{font:700 34px/1 Manrope,sans-serif;letter-spacing:.2em;font-variant-numeric:tabular-nums}
+#mp .mplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#mp .mplist li{display:flex;align-items:center;gap:10px;font-size:15px}
+#mp .mplist i{width:10px;height:10px;border-radius:50%;flex:none}
+#mp .mplist small{color:var(--soft);font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+#mp .mperr{color:#ff9a8a;min-height:20px;font-size:14px}
 #travel{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}
 #travel button{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.04);cursor:pointer;text-align:left;font-size:15px}
 #travel button:hover{background:rgba(255,255,255,.1)}
@@ -244,6 +266,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <nav role="tablist" aria-orientation="vertical" aria-label="Menu sections">
       <button role="tab" data-tab="travel">Travel</button>
       <button role="tab" data-tab="who">Character</button>
+      <button role="tab" data-tab="mp">Play together</button>
       <button role="tab" data-tab="world">Time &amp; weather</button>
       <button role="tab" data-tab="sound">Sound</button>
       <button role="tab" data-tab="graphics">Graphics</button>
@@ -256,6 +279,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   <div class="mmain">
     <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
     <section role="tabpanel" data-pane="who"><h3>Character</h3><p class="sub">Who walks the hills: put together your own wanderer, face, hair, clothes, hat and gear. Every change is worn at once, and remembered next time.</p><div id="who" role="radiogroup" aria-label="Character"></div></section>
+    <section role="tabpanel" data-pane="mp"><h3>Play together</h3><p class="sub">Walk the hills with friends: one of you opens a room, the others join with its code.</p><div id="mp"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
     <section role="tabpanel" data-pane="sound"><h3>Sound</h3><div class="rows" id="mSound"></div></section>
     <section role="tabpanel" data-pane="graphics"><h3>Graphics</h3><div id="gfx"></div></section>

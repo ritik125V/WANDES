@@ -239,6 +239,17 @@ export function driveStep(dt, player, f, s, run, hornDown) {
   player.vy = 0; player.ground = true; player.swimming = false;
 }
 
+/* ---------- a jeep someone else in the room is driving: where their game says it is ---------- */
+export function poseJeep(j, x, y, z, yaw, pitch, roll, steer, speed, dt) {
+  j.pos.set(x, y, z); j.y = y; j.yaw = yaw; j.pitch = pitch; j.roll = roll; j.steer = steer; j.speed = speed;
+  j.root.position.copy(j.pos); j.root.rotation.set(-pitch, yaw, roll, 'YXZ');
+  j.spin += speed * dt / WR;
+  for (const w of j.wheels) { w.w.rotation.x = j.spin; if (w.front) w.pivot.rotation.y = steer; }
+}
+// what the others need to draw the jeep you are driving
+export const jeepState = j => [j.pos.x, j.y, j.pos.z, j.yaw, j.pitch, j.roll, j.steer, j.speed].map(v => +v.toFixed(3));
+const taken = j => !!j.remote;   // (someone else in the room is at its wheel)
+
 /* ---------- getting in and out ---------- */
 function nearest(player, r) {
   let best = null, bd = r;
@@ -249,6 +260,7 @@ export function jeepInteract(player) {
   if (player.drive) { if (Math.abs(player.drive.speed) > 1.5) return true; leaveJeep(player); return true; }
   if (player.mount || player.sit) return false;
   const j = nearest(player, 3.4); if (!j) return false;
+  if (taken(j)) { jeeps.onToast?.('Someone is driving that jeep'); return true; }
   player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true);
   if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space the horn, E to get out'); }
   return true;
@@ -275,6 +287,6 @@ export function updateJeeps(dt, player, night) {
   }
   let pr = '';
   if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? 'Get out of the jeep' : '';
-  else if (!player.mount && !player.sit) { const j = nearest(player, 3.4); if (j) pr = 'Drive ' + j.name; }
+  else if (!player.mount && !player.sit) { const j = nearest(player, 3.4); if (j) pr = taken(j) ? 'Someone is driving ' + j.name : 'Drive ' + j.name; }
   jeeps.prompt = pr;
 }

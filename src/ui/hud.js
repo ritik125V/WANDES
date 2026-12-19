@@ -10,6 +10,7 @@ import { hillPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
+import { net } from '../net/multiplayer.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -178,6 +179,18 @@ function jeepIcons(g, proj, k, turn, labels, S) {
     if (labels) lab(g, k, 'Jeep', x, y + 17 * k, '#f2ecd2', 11);
   }
 }
+// the friends in the room: a dot in their colour, pointing the way they face, their name on the big map
+function friendIcons(g, proj, k, turn, labels, S) {
+  for (const r of net.remotes.values()) {
+    if (!r.snaps.length) continue;
+    const [x, y] = proj(r.pos.x, r.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
+    g.save(); g.translate(x, y); g.rotate(-(r.yaw - turn) + Math.PI);
+    g.fillStyle = r.color; g.strokeStyle = 'rgba(0,0,0,.75)'; g.lineWidth = 1.6 * k;
+    g.beginPath(); g.moveTo(0, -8 * k); g.lineTo(5.5 * k, 5 * k); g.lineTo(0, 2.5 * k); g.lineTo(-5.5 * k, 5 * k); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+    if (labels) lab(g, k, r.name, x, y - 12 * k, r.color, 12);
+  }
+}
 function arrow(g, x, y, yaw, k) {
   g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
   g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
@@ -305,6 +318,7 @@ export function drawMap(p, yaw, camYaw = 0) {
   }
   hillIcons(g, proj, 1.4, true);
   jeepIcons(g, proj, 1.5, camYaw, false, S);
+  friendIcons(g, proj, 1.4, camYaw, false, S);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
   if (nav.target) {
     let [x, y] = proj(nav.target.x, nav.target.z); const dx = x - S / 2, dy = y - S / 2, m = S / 2 - 22, f = Math.max(Math.abs(dx), Math.abs(dy)) / m;
@@ -343,6 +357,7 @@ function drawBig(p, yaw) {
   });
   hillIcons(g, proj, 1.5 * k, true);
   jeepIcons(g, proj, 1.9 * k, 0, true);
+  friendIcons(g, proj, 1.7 * k, 0, true);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#ffd870', 13); }
   if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target) travelBtn.innerHTML = `<kbd>F</kbd> Travel to ${nav.target.name}`; }
   // north, and the scale bar
