@@ -18,6 +18,7 @@ import { treeColliders } from './flora.js';
 import { houseCollide, houseFloor } from './houses.js';
 import { townCollide, townSolid } from './town.js';
 import { land, nearBuilt } from './landscape.js';
+import { people } from './people.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 
@@ -135,6 +136,20 @@ export async function buildAnimals(scene, places) {
     const x = hs.x + Math.sin(hs.yaw) * 7, z = hs.z + Math.cos(hs.yaw) * 7;
     const d = spawn('dog', null, x, z, hs.yaw); d.home = { x, z, r: 6 }; d.state = 'lie'; d.timer = 20 + R() * 30; d.village = true;
   }
+  // the trek dogs: one at the start of each trail and one at a stall on it; they walk up with whoever comes by
+  const hl = land.hills;
+  if (hl) hl.treks.forEach((t, ti) => {
+    const homes = [[t.pts[2][0], t.pts[2][1]]];
+    const st = hl.pads.find(p => p.kind === 'stall' && t.pts.some(q => Math.hypot(q[0] - p.x, q[1] - p.z) < 20)); if (st) homes.push([st.x, st.z]);
+    homes.forEach((h, k) => {
+      let x = h[0], z = h[1];
+      for (let i = 0; i < 20; i++) { const a = R() * 6.28, r = 3 + R() * 4, qx = h[0] + Math.sin(a) * r, qz = h[1] + Math.cos(a) * r; if (!townSolid(qx, qz) && waterAt(qx, qz) < hAt(qx, qz)) { x = qx; z = qz; break; } }
+      const d = spawn('dog', null, x, z, R() * 6.28); d.home = { x, z, r: 4 }; d.state = 'lie'; d.timer = 10 + R() * 20; d.village = true;
+      d.trekDog = { ti }; d.cool = 0; d.tagT = 5;
+      const coat = DOG_COATS[(ti * 2 + k) % DOG_COATS.length];
+      d.root.traverse(o => { if (o.isSkinnedMesh && o.material) { o.material = o.material.clone(); o.material.color.multiply(new THREE.Color(...coat)); } });
+    });
+  });
   animals.ready = true;
 }
 
@@ -266,9 +281,148 @@ function wild(a, dt, player) {
   }
 }
 
+/* ---------- the trek dog ---------- */
+// Every trail has its dogs. One gets up as you pass, walks ahead of you up the path (waiting when you stop,
+// coming back when you fall behind, nosing about now and then), and after a while, as suddenly as it
+// came, trots off on its own business. Back home unseen, it waits for the next walker, or the next group
+// of hikers.
+const DOG_COATS = [[0.34, 0.26, 0.2], [0.17, 0.16, 0.16], [1, 1, 1], [0.86, 0.68, 0.46]];
+let TREKS = null;
+function trekRoutes() {
+  if (TREKS) return TREKS;
+  TREKS = (land.hills?.treks || []).map(t => { const p = t.pts, c = new Float32Array(p.length); for (let i = 1; i < p.length; i++) c[i] = c[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return { p, c, len: c[p.length - 1] }; });
+  return TREKS;
+}
+const _t = {};
+function tAt(T, s) {
+  const c = T.c, n = c.length; s = clamp(s, 0, T.len);
+  let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
+  const a = T.p[lo], b = T.p[hi], seg = (c[hi] - c[lo]) || 1, f = (s - c[lo]) / seg;
+  _t.x = a[0] + (b[0] - a[0]) * f; _t.z = a[1] + (b[1] - a[1]) * f; _t.tx = (b[0] - a[0]) / seg; _t.tz = (b[1] - a[1]) / seg; return _t;
+}
+function tNear(T, x, z, hint = -1) {
+  const n = T.p.length, scan = (lo, hi) => { let bi = lo, bd = 1e18; for (let i = lo; i <= hi; i++) { const d = (T.p[i][0] - x) ** 2 + (T.p[i][1] - z) ** 2; if (d < bd) { bd = d; bi = i; } } return { i: bi, s: T.c[bi], d: Math.sqrt(bd) }; };
+  if (hint >= 0) { const r = scan(Math.max(0, hint - 40), Math.min(n - 1, hint + 40)); if (r.d < 10) return r; }
+  return scan(0, n - 1);
+}
+const _cf = new THREE.Vector3(), _cd = new THREE.Vector3();
+function inView(p, camera) { camera.getWorldDirection(_cf); _cd.copy(p).sub(camera.position); const l = _cd.length(); return l < 1 || _cd.dot(_cf) / l > 0.6; }
+function trekDog(a, dt, player, camera) {
+  const T = trekRoutes()[a.trekDog.ti]; if (!T) return false;
+  const K = a.K, dp = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
+  a.cool = Math.max(0, a.cool - dt);
+  // gone: back at home where nobody sees it come
+  if (a.gone) {
+    a.speed = 0;
+    if (Math.hypot(player.pos.x - a.home.x, player.pos.z - a.home.z) > 70) { a.pos.set(a.home.x, hAt(a.home.x, a.home.z), a.home.z); a.gone = false; a.state = 'lie'; a.timer = 20 + Math.random() * 30; a.met = false; }
+    return true;
+  }
+  // off on its own: away from the path into the trees, until out of sight
+  if (a.leaving) {
+    const L = a.leaving; L.t -= dt; a.state = 'walk';
+    steer(a, L.x, L.z, K.trot, dt);
+    if (a.blocked > 1.5) { const ang = Math.random() * 6.28; L.x = a.pos.x + Math.sin(ang) * 50; L.z = a.pos.z + Math.cos(ang) * 50; a.blocked = 0; }   // (too steep that way: another)
+    if ((dp > 35 && !inView(a.pos, camera)) || dp > 80 || (L.t <= 0 && dp > 25) || L.t < -30) { a.leaving = null; a.gone = true; a.cool = 150; }
+    return true;
+  }
+  const G = a.guide;
+  if (!G) {
+    // someone on the trail coming past: get up and lead the way
+    if (a.cool <= 0 && dp < 14 && player.speed > 0.6 && !player.mount && !player.sit) {
+      const pn = tNear(T, player.pos.x, player.pos.z);
+      if (pn.d < 7) {
+        const o = tAt(T, pn.s), dir = player.dir.x * o.tx + player.dir.y * o.tz >= 0 ? 1 : -1;
+        a.guide = { who: 'player', dir, ps: pn.s, pi: pn.i, di: tNear(T, a.pos.x, a.pos.z).i, budget: 300 + Math.random() * 600, time: 240 + Math.random() * 300, went: 0, vel: 0, flip: 0, sniffT: 20 + Math.random() * 25, sniff: null, stopT: 0 };
+        bark(0.08, panOf(a.pos, camera), 1); a.state = 'wag'; a.timer = 1;
+        animals.onToast?.('A pahadi dog has decided to show you the way.');
+        return true;
+      }
+    }
+    // or hikers going by: tag along with them for a while
+    a.tagT -= dt;
+    if (a.tagT <= 0 && a.cool <= 0 && dp > 30) {
+      a.tagT = 6;
+      for (const g of people.groups) {
+        if (g.kind !== 'trek' || g.route.trek !== a.trekDog.ti || g.dog || g.state !== 'walk') continue;
+        const m = g.members[0]; if (Math.hypot(m.pos.x - a.pos.x, m.pos.z - a.pos.z) > 12 || Math.random() > 0.4) continue;
+        g.dog = a; a.guide = { who: 'group', g, dir: g.dir, ps: g.s, pi: -1, di: tNear(T, a.pos.x, a.pos.z).i, budget: 250 + Math.random() * 500, time: 200 + Math.random() * 300, went: 0, vel: 0, flip: 0, sniffT: 20 + Math.random() * 25, sniff: null, stopT: 0 };
+        break;
+      }
+    }
+    return false;
+  }
+  // leading: where the one it walks with is along the trail, and which way they are going
+  let ls, lspeed, lpos, off = false;
+  if (G.who === 'player') {
+    const pn = tNear(T, player.pos.x, player.pos.z, G.pi); G.pi = pn.i; ls = pn.s; lspeed = player.speed; lpos = player.pos; off = pn.d > 12;
+    if (dp > 150 || player.mount) { endGuide(a, false); a.gone = true; return true; }   // (travelled away, or rode off)
+  } else {
+    const g = G.g, m = g.members[0]; ls = g.s; lspeed = m.speed; lpos = m.pos; G.dir = g.dir;
+    if (Math.hypot(m.pos.x - a.pos.x, m.pos.z - a.pos.z) > 80) { endGuide(a, false); a.gone = true; return true; }
+    if (dp < 9 && player.speed > 0.6 && Math.random() < dt * 0.3) { G.who = 'player'; g.dog = null; G.g = null; G.pi = -1; animals.onToast?.('The hikers\u2019 dog has decided you are more interesting.'); return true; }
+  }
+  const dS = ls - G.ps; G.ps = ls;
+  if (G.who === 'player') {   // which way they walk: turn round only when they clearly have
+    G.vel += (dS / Math.max(dt, 1e-3) - G.vel) * (1 - Math.exp(-1.5 * dt));
+    if (Math.abs(G.vel) > 0.6 && Math.sign(G.vel) !== G.dir) { G.flip += dt; if (G.flip > 1.5) { G.dir = Math.sign(G.vel); G.flip = 0; } } else G.flip = 0;
+  }
+  if (!off) G.went += Math.abs(dS);
+  G.time -= dt;
+  const dn = tNear(T, a.pos.x, a.pos.z, G.di); G.di = dn.i; const ds = dn.s, ahead = (ds - ls) * G.dir;
+  // enough of this: off it goes, while it is ahead
+  if ((G.went > G.budget || G.time < 0) && ahead > 2) { endGuide(a, true, T, ds); return true; }
+  const face = () => { a.yaw += clamp(wrap(Math.atan2(lpos.x - a.pos.x, lpos.z - a.pos.z) - a.yaw), -dt * 2.5, dt * 2.5); };
+  // something smells interesting just off the path
+  G.sniffT -= dt;
+  if (G.sniff) {
+    const S = G.sniff, d = Math.hypot(S.x - a.pos.x, S.z - a.pos.z);
+    if (ahead < -18 || S.t > 8) G.sniff = null;
+    else if (d > 0.9) { a.state = 'walk'; steer(a, S.x, S.z, K.trot, dt); if (a.blocked > 1) G.sniff = null; }
+    else { brake(a, dt); a.state = 'idle'; a.idle = 'Fafa_v004_Curious'; S.t += dt; }
+    return true;
+  }
+  if (G.sniffT <= 0 && lspeed > 0.3 && ahead > 3 && !off) {
+    G.sniffT = 25 + Math.random() * 35; const o = tAt(T, ds), sg = Math.random() < 0.5 ? 1 : -1, r = 3 + Math.random() * 3;
+    const x = a.pos.x + o.tz * sg * r, z = a.pos.z - o.tx * sg * r;
+    if (!townSolid(x, z) && Math.abs(hAt(x, z) - a.pos.y) < 1.5) { G.sniff = { x, z, t: 0 }; return true; }
+  }
+  // wait at the path's edge while they wander off it, and when they are far behind
+  const lead = 7 + 3 * Math.sin(G.time * 0.13 + a.id);
+  if (off || ahead > lead + 16) {
+    brake(a, dt); face(); G.stopT += dt;
+    a.state = G.stopT > 3 ? 'sit' : 'idle'; a.idle = 'Fafa_v004_Look_At_Owner';
+    return true;
+  }
+  const target = clamp(ls + G.dir * lead, 0, T.len), gap = (target - ds) * G.dir;
+  if (Math.abs(gap) < 1.3 || (gap < 0 && gap > -4 && lspeed < 0.3)) {
+    brake(a, dt);
+    if (lspeed < 0.3) { G.stopT += dt; face(); a.state = G.stopT > 2.5 ? 'sit' : 'idle'; a.idle = 'Fafa_v004_Look_At_Owner'; }
+    else { G.stopT = 0; a.state = 'idle'; a.idle = 'pant'; }
+    return true;
+  }
+  G.stopT = 0;
+  // along the path (not across the bends): towards a point a little way along it
+  const way = Math.sign(target - ds), o = tAt(T, ds + way * 3), want = clamp(Math.abs(gap) * 0.6 + lspeed * 0.9, K.walk * 0.8, Math.abs(gap) > 22 ? K.run : K.trot * 1.15);
+  a.state = 'walk'; steer(a, o.x + o.tz * 0.4 * G.dir, o.z - o.tx * 0.4 * G.dir, want, dt);
+  if (a.blocked > 1.2) { const q = tAt(T, ds + way * 1.5); a.pos.set(q.x, hAt(q.x, q.z), q.z); a.blocked = 0; }   // (a step too steep, a stall's post)
+  return true;
+}
+function endGuide(a, leave, T, ds) {
+  const G = a.guide; if (!G) return;
+  if (G.g) G.g.dog = null;
+  a.guide = null; a.cool = 150;
+  if (!leave) return;
+  // away from the trail, to whichever side drops away (into the trees), or on up it
+  const o = tAt(T, ds), sides = [[o.tz, -o.tx], [-o.tz, o.tx]];
+  let best = sides[0], bh = 1e9; for (const s of sides) { const h = hAt(a.pos.x + s[0] * 30, a.pos.z + s[1] * 30); if (h < bh) { bh = h; best = s; } }
+  a.leaving = { x: a.pos.x + best[0] * 60, z: a.pos.z + best[1] * 60, t: 25 };
+  if (G.who === 'player') { bark(0.06, 0, 1); animals.onToast?.('The dog has gone off on its own business.'); }
+}
+
 /* ---------- dogs ---------- */
 const DOG_REST = ['sit', 'lie', 'idle', 'idle', 'wag'];
 function dogAI(a, dt, player, idx, camera) {
+  if (a.trekDog && !a.tamed && trekDog(a, dt, player, camera)) return;
   const K = a.K, dp = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
   a.timer -= dt;
   const rest = () => { if (a.state === 'walk' || a.state === 'greet' || a.timer <= 0) { a.state = DOG_REST[Math.random() * DOG_REST.length | 0]; a.timer = a.state === 'lie' ? 15 + Math.random() * 25 : 5 + Math.random() * 9; a.idle = K.idles[Math.random() * K.idles.length | 0]; } };
@@ -479,7 +633,7 @@ export function animalInteract(player) {
   if (!a) {
     const d = nearestDog(player, 2.6); if (!d) return false;
     if (d.tamed) { d.tamed = false; d.home = { x: d.pos.x, z: d.pos.z, r: 4 }; d.herd = null; d.state = 'sit'; d.timer = 30; animals.onToast?.('The dog will wait here'); }
-    else { d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.06, 0); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
+    else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.06, 0); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
     return true;
   }
   if (a.tamed) { player.mount = a; animals.ridden = a; a.speed = 0; snort(0.08, 0); return true; }
@@ -501,6 +655,7 @@ export function updateAnimals(dt, t, player, camera) {
     a.root.visible = !far; if (a.saddle) a.saddle.visible = !far;
     if (far) continue;
     if (a.kind === 'dog') dogAI(a, dt, player, a.tamed ? di++ : 0, camera); else if (a.tamed) follow(a, dt, player, ti++); else wild(a, dt, player);
+    if (a.gone) { a.root.visible = false; continue; }
     // keep the wanderer from walking through them
     if (!player.mount && dp < a.K.r + 0.35 && dp > 1e-3) { const k = (a.K.r + 0.35) / dp; player.pos.x = a.pos.x + (player.pos.x - a.pos.x) * k; player.pos.z = a.pos.z + (player.pos.z - a.pos.z) * k; }
     _sph.center.copy(a.pos); _sph.radius = a.kind === 'horse' || a.kind === 'yak' ? 2.5 : 1.2;

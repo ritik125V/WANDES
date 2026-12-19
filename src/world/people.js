@@ -117,7 +117,8 @@ export function buildPeople(scene, q = 1) {
   }
   // on benches in town (not the ones by the lake: those are the wanderer's)
   for (const seat of town.seats.filter(s => !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
-    const m = fixed(seat.name && /sankri/i.test(seat.name) ? 'Sankri' : 'Nainital', seat.x, seat.z, seat.yaw, 'sit', R() < 0.4 ? 'village' : 'town'); m.seat = seat;
+    const inTown = ch && Math.hypot(seat.x - ch.x, seat.z - ch.z) < 200;   // (in Nainital, or out on a trail above Sankri)
+    const m = fixed(inTown ? 'Nainital' : 'Sankri', seat.x, seat.z, seat.yaw, 'sit', inTown && R() < 0.6 ? 'town' : 'village'); m.seat = seat;
   }
   const th = hl.pads.find(p => p.kind === 'trailhead');
   if (th) {
