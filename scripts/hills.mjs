@@ -156,7 +156,7 @@ export function buildHills(H, WL, RD, log) {
   const padSpread = p => { let lo = 1e9, hi = -1e9; for (let a = -1; a <= 1; a += 0.5) for (let b = -1; b <= 1; b += 0.5) { const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), x = p.x + a * p.hw * cs + b * p.hd * sn, z = p.z - a * p.hw * sn + b * p.hd * cs, h = hAt(x, z); lo = Math.min(lo, h); hi = Math.max(hi, h); } return [lo, hi]; };
 
   /* ---- 1. roads ---- */
-  const RHW = 3.0;   // half the road's width: a lane and a half with its edges
+  const RHW = 3.6;   // half the road's width: two lanes with their edges, as on a good hill road
   // where the town road ends: up the hillside past the town's middle
   const townTop = { x: TOWN.x + TOWN_UP.x * 60, z: TOWN.z + TOWN_UP.z * 60 };
   const used = new Uint8Array(GN * GN);
@@ -221,6 +221,19 @@ export function buildHills(H, WL, RD, log) {
   // the junction: a chai stall and a bus shelter by the road
   for (let i = 6; i < 40; i += 2) { const p = tryPad(r1, i, 1, 4, 3, 0.3, 4) || tryPad(r1, i, -1, 4, 3, 0.3, 4); if (p) { p.kind = 'junction'; pads.push(p); break; } }
   for (const p of [...pads, ...plots]) carvePad(p);
+  // in front of a raised plot: the ground between its terrace wall and the road (or the row below)
+  // is cut down to that level, so the steps rise from flat ground instead of out of an earth bank
+  for (const p of plots) {
+    const up = p.y - p.road; if (up < 0.3) continue;
+    const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), len = p.row === 2 ? 2.0 : 2.2, uw = p.hw + 0.3, r = Math.hypot(uw, p.hd + len);
+    for (let z = Math.floor(p.z - r); z <= p.z + r; z++) for (let x = Math.floor(p.x - r); x <= p.x + r; x++) {
+      const dx = x - p.x, dz = z - p.z, u = dx * cs - dz * sn, v = dx * sn + dz * cs;
+      if (Math.abs(u) > uw || v <= p.hd || v > p.hd + len) continue;
+      const i = x + HALF, j = z + HALF; if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const c = j * N + i; if (LOCK[c] && H[c] < p.road + 0.05) continue;
+      H[c] = p.road; LOCK[c] = 1;
+    }
+  }
   log(`town: ${plots.filter(p => p.town === 'Nainital').length} houses, village ${plots.filter(p => p.town === 'Sankri').length}, chowk ${!!chowk}, road head ${!!rh}`);
 
   /* ---- 3. treks ---- */

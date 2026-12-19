@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, sm, lerp, rng } from '../core/math.js';
 import { land } from './landscape.js';
+import { hAt } from './data.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
@@ -334,7 +335,7 @@ function buildCabin(h, mats, flameMat) {
   kit.cyl('log', 0.09, CW + 0.3, 0, 2.3, pz + 0.8, 'x');
   const pl = Math.hypot(2.1, top - 0.25 - 2.3);
   kit.box('slate', CW + 0.7, 0.1, pl + 0.3, 0, (top - 0.25 + 2.3) / 2 + 0.08, pz - 0.05, Math.atan2(top - 0.25 - 2.3, 2.1));
-  for (let i = 0; i < 2; i++) { const t = -0.2 * (i + 1); kit.box('stone', 1.4, t - fb, 0.35, -1.3, (t + fb) / 2, pz + 1.12 + i * 0.35, 0, 0, 0, 0.6); }
+  const stepF = []; flight(kit, h, 'stone', -1.3, 1.4, pz + 0.95, -0.07, fb - 0.4, stepF);
   // door frame, windows and shutters, a lantern by the door
   for (const [w, hh, x, y] of [[0.12, 2.16, -1.91, 1.08], [0.12, 2.16, -0.69, 1.08], [1.5, 0.16, -1.3, 2.2]]) kit.box('carve', w, hh, 0.42, x, y, hd);
   // a toran of marigolds and mango leaves over the door
@@ -395,7 +396,7 @@ function buildCabin(h, mats, flameMat) {
   grp.add(lamp(h, mats, flameMat, 0.6, 0.79, -1.4, 1.5));
   grp.position.set(h.x, h.floor, h.z); grp.rotation.y = h.yaw;
   // where the wanderer can stand, and what stops them (house-local; walls: x0 z0 x1 z1 half-thickness [y0 y1])
-  h.floors = [[-hw - 0.35, hw + 0.35, -hd - 0.35, pz + 0.95, 0]];
+  h.floors = [[-hw - 0.35, hw + 0.35, -hd - 0.35, pz + 0.95, 0], ...stepF];
   h.walls = [[-hw, -hd, hw, -hd, 0.16], [hw, -hd, hw, hd, 0.16], [-hw, hd, -hw, -hd, 0.16], [-hw, hd, -1.85, hd, 0.16], [-0.75, hd, hw, hd, 0.16],
     [cx - 0.5, cz - 0.5, cx - 0.5, cz + 0.5, 0], [cx + 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0], [cx - 0.5, cz - 0.5, cx + 0.5, cz - 0.5, 0], [cx - 0.5, cz + 0.5, cx + 0.5, cz + 0.5, 0],
     [-2.2, -2.55, -2.2, -0.45, 0.02], [-3.3, -0.45, -2.2, -0.45, 0.02],
@@ -471,7 +472,7 @@ function buildHaunted(h, mats, T, flameMat) {
   flagLine(kit, new THREE.Vector3(3, H1 + 2.3, pz + 0.95), new THREE.Vector3(7.6, gy + 1.0, 3.5), 16, 0.7, () => R() > 0.35 ? 'rag' : null);
   for (const sd of [-1, 1]) { kit.box('logH', 0.08, 0.08, 2.1, sd * 3.05, 0.85, pz); for (let i = 0; i < 4; i++) kit.box('logH', 0.06, 0.85, 0.06, sd * 3.05, 0.42, pz - 0.9 + i * 0.55); }
   kit.box('logH', 1.9, 0.08, 0.08, -2.0, 0.85, pz + 0.95); kit.box('logH', 1.6, 0.07, 0.07, 2.0, 0.35, pz + 1.15, 0.4, 0.3, 0.5);
-  for (let i = 0; i < 3; i++) { const t = -0.11 - i * 0.18; kit.box('stoneH', 1.6, t - fb, 0.36, 0, (t + fb) / 2, pz + 1.28 + i * 0.36, 0, 0, (R() - 0.5) * 0.04, 0.7); }   // solid steps down to the ground
+  const stepH = []; flight(kit, h, 'stoneH', 0, 1.6, pz + 1.1, -0.02, fb - 0.4, stepH, R);   // solid steps down to the real ground
   // the yard: three old gravestones and a broken fence
   for (let i = 0; i < 3; i++) {
     const gx = -6.5 - i * 1.4, gz = 3 + i * 1.6, tilt = (R() - 0.5) * 0.35, ht = 0.7 + R() * 0.3;
@@ -590,7 +591,7 @@ function buildHaunted(h, mats, T, flameMat) {
   h.parts = P; h.clock = new THREE.Vector3(0, 2.0, cz);
   // floors: the hall, the porch and its steps, the sixteen stairs, the upper floor round the stairwell
   h.floors = [[-hw, hw, -hd, hd + 0.1, 0], [-3.2, 3.2, hd, pz + 1.1, -0.02]];
-  for (let i = 0; i < 3; i++) h.floors.push([-0.8, 0.8, pz + 1.1 + i * 0.36, pz + 1.46 + i * 0.36, -0.11 - i * 0.18]);
+  h.floors.push(...stepH);
   for (let k = 1; k <= 16; k++) h.floors.push([SX + 0.05, hw, SZ1 - k * 0.25, SZ1 - (k - 1) * 0.25 + (k === 1 ? 0.05 : 0), k * 0.2]);
   h.floors.push([-hw, SX, -hd, hd, H1], [SX, hw, -hd, SZ0, H1], [SX, hw, SZ1, hd, H1]);
   // walls: x0 z0 x1 z1 half-thickness [y0 y1] (heights above the hall floor)
@@ -644,6 +645,7 @@ export function buildHouses(scene) {
   houses.mats = mats;
   const flameMat = new THREE.SpriteMaterial({ map: T.flame, color: new THREE.Color(3, 2.4, 1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
   for (const h of land.houses) {
+    h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw);
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
     scene.add(g); houses.list.push(h);
@@ -655,6 +657,21 @@ export function buildHouses(scene) {
 // world <-> house-local (x right, z out of the front door)
 const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
 const toWorld = (h, u, v) => [h.x + u * h.cos + v * h.sin, h.z - u * h.sin + v * h.cos];
+// a flight of solid stone steps out from a porch edge (local z0, at height top) down to the real ground,
+// however far it falls away; each tread is a floor. Returns the z where the flight ends.
+function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
+  const RISE = 0.18, RUN = 0.32;
+  let y = top, z = z0;
+  for (let k = 0; k < 14; k++) {
+    const [wx, wz] = toWorld(h, x, z + RUN * 0.5), g = hAt(wx, wz) - h.floor;
+    if (y - g < 0.1) break;
+    const ny = Math.max(g, y - RISE);
+    kit.box(mat, w, ny - fb + 0.05, RUN + 0.04, x, (ny + fb) / 2, z + RUN / 2, 0, 0, R ? (R() - 0.5) * 0.03 : 0, 0.7);
+    floors.push([x - w / 2, x + w / 2, z, z + RUN, ny]);
+    y = ny; z += RUN;
+  }
+  return z;
+}
 function nearHouse(x, z, r) { for (const h of houses.list) if (Math.abs(x - h.x) < r && Math.abs(z - h.z) < r) return h; return null; }
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 

@@ -164,8 +164,10 @@ function gable(mat, c, w, rise, x, y, z, ry = 0) {
 
 /* ---------- colliders: turned boxes, in a grid ---------- */
 const COLL = new Map(), CG = 16;
+const SOLIDS = [];
 function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1 }, r = Math.hypot(hw, hd);
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1 }, r = Math.hypot(hw, hd) + 0.8;
+  SOLIDS.push(o);
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
 }
 // in the frame: a solid box at local (u, v), size hw x hd
@@ -186,6 +188,42 @@ export function townSolid(x, z) {
   const l = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG)); if (!l) return false;
   for (const o of l) { const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs; if (Math.abs(u) < o.hw + 0.6 && Math.abs(v) < o.hd + 0.6) return true; }
   return false;
+}
+
+/* ---------- keep-clear ground: house fronts, steps, pads and path crossings (no road walls there) ---------- */
+const KEEP = [];
+function keep(x, z, yaw, hw, hd) { KEEP.push({ x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd }); }
+function kept(x, z) {
+  for (const o of KEEP) { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.cs - dz * o.sn) < o.hw && Math.abs(dx * o.sn + dz * o.cs) < o.hd) return true; }
+  return false;
+}
+// a plot or pad: its whole frontage, from just inside the front out past the road edge
+function keepFront(p) { const v = p.hd + 0.9; keep(p.x + Math.sin(p.yaw) * v, p.z + Math.cos(p.yaw) * v, p.yaw, p.hw + 0.4, 1.6); }
+
+/* ---------- floors to stand on (steps, landings): turned boxes with a top height ---------- */
+const FLOORS = new Map();
+function floorBox(x, z, yaw, hw, hd, y) {
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y }, r = Math.hypot(hw, hd) + 0.5;
+  for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!FLOORS.has(k)) FLOORS.set(k, []); FLOORS.get(k).push(o); }
+}
+function floorL(u, v, hw, hd, yWorld) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; floorBox(x, z, Math.atan2(e[8], e[10]), hw, hd, yWorld); }
+
+/* ---------- debug: wireframes of every collider (__wl.colliders(true)) ---------- */
+let dbg = null;
+export function colliderDebug(scene, on) {
+  if (dbg) { scene.remove(dbg); dbg.geometry.dispose(); dbg = null; }
+  if (!on) return 0;
+  const pos = [];
+  const boxL = (o, y0, y1, col) => {
+    const c = [[-o.hw, -o.hd], [o.hw, -o.hd], [o.hw, o.hd], [-o.hw, o.hd]].map(([u, v]) => [o.x + u * o.cs + v * o.sn, o.z - u * o.sn + v * o.cs]);
+    for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; for (const y of [y0, y1]) pos.push(a[0], y, a[1], b[0], y, b[1]); pos.push(a[0], y0, a[1], a[0], y1, a[1]); }
+  };
+  for (const o of SOLIDS) boxL(o, Math.max(o.y0, -50), Math.min(o.y1, 400), 0);
+  for (const l of FLOORS.values()) for (const o of l) boxL(o, o.y - 0.02, o.y, 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  dbg = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ff2a6a', depthTest: false, transparent: true }));
+  dbg.renderOrder = 999; scene.add(dbg);
+  return SOLIDS.length;
 }
 
 /* ---------- the palette of the hills ---------- */
@@ -262,6 +300,7 @@ function house(p, R, village) {
   // the ground floor front: a door, or a shop
   if (p.shop) {
     const sw = W - 0.8, [name, sub] = SHOPS[shopN++ % SHOPS.length], [bg, fg] = SHOP_BG[R() * SHOP_BG.length | 0];
+    p.shopName = name;   // (for the zoomed map)
     box('concrete', '#1a1816', sw, 2.3, 0.6, 0, B + 1.15, D / 2 - 0.25);                     // the dark inside
     box('tin', '#8a8a8a', sw, 0.5, 0.1, 0, B + 2.25, D / 2 + 0.02);                        // the rolled-up shutter
     for (let k = 0; k < 5; k++) box('cloth', ['#d83a2a', '#2a6ad8', '#e8b020', '#3aa04a', '#e86aa0'][k], 0.5, 0.25, 0.35, -sw / 2 + 0.5 + k * (sw - 1) / 4, B + 0.9 + (k % 2) * 0.35, D / 2 - 0.1);   // goods
@@ -279,8 +318,15 @@ function house(p, R, village) {
   if (up > 0.3) {
     const n = Math.ceil(up / 0.2), sx = W / 2 - 0.2, st = Math.min(0.3, (W - 1) / n);
     // a flight along the front, from the road (local y = -up) up to the terrace
-    for (let k = 0; k < n; k++) { const hk = (k + 1) * up / n + 0.3; bbox('stone', '#b8b0a4', st, hk, 1.0, sx - (n - 1 - k) * st - st / 2, -up - 0.3 + hk / 2, p.hd + 0.65); }
-    bbox('stone', '#c0b8ac', W + 0.5, up + 0.3, 0.3, 0, -(up + 0.3) / 2, p.hd + 0.05);   // the terrace wall facing the road
+    // the terrace wall: deep enough to hide the ground's step down to the road; the flight runs along its face
+    for (let k = 0; k < n; k++) {
+      const hk = (k + 1) * up / n + 0.3, u = sx - (n - 1 - k) * st - st / 2;
+      bbox('stone', '#b8b0a4', st, hk, 0.75, u, -up - 0.3 + hk / 2, p.hd + 0.975);
+      floorL(u, p.hd + 0.975, st / 2 + 0.02, 0.375, p.y - up + (k + 1) * up / n);
+    }
+    bbox('stone', '#c0b8ac', W + 0.5, up + 0.3, 0.6, 0, -(up + 0.3) / 2, p.hd + 0.3);
+    box('stone', '#a8a094', W + 0.6, 0.08, 0.7, 0, 0.04, p.hd + 0.3);   // its coping
+    solidL(0, p.hd + 0.3, (W + 0.5) / 2, 0.3, 0, p.y - up - 1, p.y - 0.12);
   }
   solidL(0, 0, W / 2 + 0.05, D / 2 + 0.05, 0, p.y - 3, p.y + H + 3);
   return H;
@@ -349,13 +395,19 @@ function roadside(road, dest, destDist) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     for (const [si, s] of [[0, 1], [1, -1]]) {
       const nx = -tz * s, nz = tx * s, ex = x + nx * (hw + 0.3), ez = z + nz * (hw + 0.3), out = hAt(x + nx * (hw + 3), z + nz * (hw + 3));
-      if (out < y - 1.0 && i % 2 === 0) {   // a parapet block every 2.4 m... (every other sample, with a gap)
+      const clear = kept(ex, ez);   // a house front, steps, a pad or a path crossing: leave the edge open
+      if (out < y - 1.0 && !clear) {   // a continuous parapet, painted in alternate black and white lengths
         frame(ex - nx * 0.35, y, ez - nz * 0.35, heading(i));
-        bbox('concrete', (i / 2 | 0) % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 1.15, 0, 0.27, 0, 0, 0, 0, 0.6);
+        bbox('concrete', i % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 2.0, 0, 0.27, 0, 0, 0, 0, 0.6);
+        solid(ex - nx * 0.35, ez - nz * 0.35, heading(i), 0.18, 1.05, y - 1.5, y + 0.9);
       }
-      // hill side: the cut face
+      // hill side: the cut face (a solid wall: the slope behind it cannot be walked through)
       const top = hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4));
-      if (top > y + 1.4) wall[si].push([ex, ez, y - 0.3, Math.min(top + 0.15, y + 6.5)]); else { if (wall[si].length > 2) stoneWall(wall[si]); wall[si] = []; }
+      if (top > y + 1.4 && !clear) {
+        const wt = Math.min(top + 0.15, y + 6.5);
+        wall[si].push([ex, ez, y - 0.3, wt]);
+        solid(ex + nx * 0.2, ez + nz * 0.2, heading(i), 0.25, 1.05, y - 1, wt - 0.2);
+      } else { if (wall[si].length > 2) stoneWall(wall[si]); wall[si] = []; }
     }
   }
   for (const w of wall) if (w.length > 2) stoneWall(w);
@@ -364,7 +416,7 @@ function roadside(road, dest, destDist) {
     const [x, z, y] = P[i], [tx, tz] = tan(i), left = 1, nx = -tz * left, nz = tx * left;
     const km = Math.max(0, (destDist - i * step) / 1000);
     frame(x + nx * (hw + 0.5), y, z + nz * (hw + 0.5), heading(i) + Math.PI);
-    bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0);
+    bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0); solidL(0, 0, 0.26, 0.13, 0, y - 1, y + 0.8);
     cyl('concrete', '#f2c21e', 0.25, 0.25, 0.2, 0, 0.6, 0, 12, true, Math.PI / 2, 0);
     board(sign([dest.toUpperCase(), km.toFixed(1) + ' km'], { bg: '#f2f0ea', fg: '#1a1a1a' }), 0.46, 0.2, 0, 0.36, 0.115);
     d++;
@@ -397,6 +449,7 @@ function roadside(road, dest, destDist) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     let s = 1; if (hAt(x + tz * (hw + 3), z - tx * (hw + 3)) > hAt(x - tz * (hw + 3), z + tx * (hw + 3))) s = -1;
     const nx = -tz * s, nz = tx * s, px = x + nx * (hw + 0.7), pz = z + nz * (hw + 0.7), py = hAt(px, pz) - 0.2;
+    if (kept(px, pz)) { prev = null; continue; }
     frame(px, py, pz, heading(i));
     bbox('concrete', '#a8a49c', 0.2, 8.2, 0.2, 0, 4.1, 0, 0, 0, 0, 0.6);
     // (in this frame local x points across the road; the road lies toward +s x)
@@ -438,6 +491,7 @@ function chowk(p, R) {
   const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0); box('metal', '#2e6a3a', 0.06, 0.06, len, (x0 + x1) / 2, 0.95, (z0 + z1) / 2, ry); box('metal', '#2e6a3a', 0.05, 0.05, len, (x0 + x1) / 2, 0.5, (z0 + z1) / 2, ry); for (let k = 0; k <= len / 2; k++) { const t = k / (len / 2); box('metal', '#2e6a3a', 0.07, 1.0, 0.07, lerp(x0, x1, t), 0.5, lerp(z0, z1, t)); } };
   rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
   solidL(0, -D / 2 - 0.1, W / 2, 0.12, 0, p.y - 2, p.y + 1.1);
+  solidL(-W / 2 - 0.05, -0.75, 0.12, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.1); solidL(W / 2 + 0.05, -3, 0.12, (D - 6) / 2, 0, p.y - 2, p.y + 1.1);
   for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, 'The Mall'); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
   board(sign(['The Mall \u00b7 Lake View', 'Nainital \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
@@ -460,7 +514,7 @@ function junction(p) {
   board(sign(['BUS STOP', 'Nainital \u00b7 Sankri \u00b7 Valley'], { bg: '#f2c21e', fg: '#1a1a1a' }), 2.0, 0.5, 0, 2.1, -1.1);
   solidL(0, -1.2, 1.8, 0.1, 0, p.y - 1, p.y + 2.6);
   // the signpost to the two places
-  bbox('metal', '#e8e8e8', 0.08, 2.6, 0.08, p.hw - 0.6, 1.3, p.hd - 0.4);
+  bbox('metal', '#e8e8e8', 0.08, 2.6, 0.08, p.hw - 0.6, 1.3, p.hd - 0.4); solidL(p.hw - 0.6, p.hd - 0.4, 0.1, 0.1, 0, p.y - 1, p.y + 3);
   board(sign(['Nainital \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
   board(sign(['\u2190 Sankri', 'Trek start \u00b7 Kedarkantha'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 1.9, p.hd - 0.35);
 }
@@ -664,15 +718,23 @@ function jetty(p, R) {
 }
 // the jetty's deck to stand on
 export function townFloor(x, z, y) {
-  const d = town.deck; if (!d) return null;
-  const dx = x - d.x, dz = z - d.z, u = dx * d.cs - dz * d.sn, v = dx * d.sn + dz * d.cs;
-  return Math.abs(u) < d.hw && v > d.v0 && v < d.v1 && y > d.y - 0.9 ? d.y : null;
+  let best = null;
+  const d = town.deck;
+  if (d) { const dx = x - d.x, dz = z - d.z, u = dx * d.cs - dz * d.sn, v = dx * d.sn + dz * d.cs; if (Math.abs(u) < d.hw && v > d.v0 && v < d.v1 && y > d.y - 0.9) best = d.y; }
+  // steps and landings: the highest tread under the feet that is no more than a step up
+  const l = FLOORS.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+  if (l) for (const o of l) {
+    if (o.y > y + 0.45 || (best != null && o.y <= best)) continue;
+    const dx = x - o.x, dz = z - o.z;
+    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw && Math.abs(dx * o.sn + dz * o.cs) < o.hd) best = o.y;
+  }
+  return best;
 }
 
 /* ---------- build ---------- */
 export function buildTown(scene) {
   const hl = land.hills; if (!hl) return;
-  atlasInit(); areas.clear(); COLL.clear(); shopN = 0;
+  atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0; shopN = 0;
   const T = makeTextures();
   const std = o => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true, ...o });
   atlas.tex = new THREE.CanvasTexture(atlas.canvas); atlas.tex.colorSpace = THREE.SRGBColorSpace; atlas.tex.anisotropy = 8;
@@ -691,6 +753,13 @@ export function buildTown(scene) {
   // roads first (their furniture), then the town, the village, the places
   const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead');
   town.chowk = chowkPad; town.trailhead = thPad;
+  // ground to keep open at the road's edge: every plot and pad front, and wherever a trek or path meets a road
+  for (const p of [...hl.plots, ...hl.pads]) keepFront(p);
+  const crossings = [...hl.treks.map(t => t.pts), ...(hl.paths || [])];
+  for (const r of hl.roads) for (let i = 0; i < r.pts.length; i += 2) {
+    const [x, z] = r.pts[i];
+    for (const pts of crossings) for (let k = 0; k < pts.length; k += 2) { const q = pts[k]; if (Math.abs(q[0] - x) + Math.abs(q[1] - z) < r.w / 2 + 3) { keep(q[0], q[1], 0, 3, 3); break; } }
+  }
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
     roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Nainital' : 'Sankri', len);

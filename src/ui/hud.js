@@ -81,7 +81,11 @@ export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('p
    follows the wanderer and turns with the camera (as in most open-world games); M opens the
    whole map, where a click sets a marker to walk to (a route is planned along the roads and
    paths) and F travels straight there. */
-const MR = 800, BS = 1280, MINI_R = 120;   // map half-size, base picture size, corner-map reach (m)
+const MR = 800, BS = 1280, MINI_STEPS = [60, 120, 240];   // map half-size, base picture size, corner-map reaches (m)
+let MINI_R = 120;
+// the big map's view: zoom 1..8 about a centre (world metres)
+const view = { z: 1, cx: 0, cz: 0 };
+const clampView = () => { const m = MR - MR / view.z; view.cx = clamp(view.cx, -m, m); view.cz = clamp(view.cz, -m, m); };
 let base, mctx, bctx, bigOpen = false, onTravelTo = null;
 export const isBigMapOpen = () => bigOpen;
 const toMap = (v, size) => (v / MR + 1) / 2 * size;
@@ -194,8 +198,39 @@ export function buildMap(onTeleport) {
   $('maptip').textContent = 'M for the full map';
   const bc = $('bmap'); bctx = bc.getContext('2d');
   // a click sets the marker (on a named place: that place); a click on the marker clears it
+  let drag = null, moved = 0;
+  const pts = new Map();
+  bc.addEventListener('pointerdown', e => { bc.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY }; moved = 0; });
+  bc.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const r = bc.getBoundingClientRect();
+    if (pts.size === 2) {   // pinch
+      const [a, b] = [...pts.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      const [c, d] = [...pts.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]);
+      if (d0 > 10) zoomAt(d1 / d0, ((c[0] + d[0]) / 2 - r.left) / r.width, ((c[1] + d[1]) / 2 - r.top) / r.height);
+      moved = 99; return;
+    }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 4) { view.cx -= dx / r.width * 2 * MR / view.z; view.cz -= dy / r.height * 2 * MR / view.z; clampView(); bc.style.cursor = 'grabbing'; }
+  });
+  const up = e => { pts.delete(e.pointerId); bc.style.cursor = ''; };
+  bc.addEventListener('pointerup', up); bc.addEventListener('pointercancel', up);
+  bc.addEventListener('wheel', e => { e.preventDefault(); const r = bc.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }, { passive: false });
+  // keys: + / - zoom and 0 resets while the big map is open; otherwise - / = change the corner map's reach
+  addEventListener('keydown', e => {
+    const c = e.code;
+    if (!['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'Numpad0'].includes(c) || e.target.tagName === 'INPUT') return;
+    if (bigOpen) { e.preventDefault(); e.stopImmediatePropagation(); if (c === 'Equal' || c === 'NumpadAdd') zoomAt(1.5); else if (c === 'Minus' || c === 'NumpadSubtract') zoomAt(1 / 1.5); else mapReset(); }
+    else if (c === 'Equal' || c === 'Minus') miniReach(c === 'Equal' ? -1 : 1);
+  }, true);
+  const zb = document.createElement('div'); zb.className = 'zoombtns';
+  for (const [t, f] of [['+', 1.5], ['−', 1 / 1.5]]) { const b = document.createElement('button'); b.className = 'glass'; b.textContent = t; b.setAttribute('aria-label', f > 1 ? 'Zoom in' : 'Zoom out'); b.onclick = () => zoomAt(f); zb.appendChild(b); }
+  $('bigmap').appendChild(zb);
   bc.onclick = e => {
-    const r = bc.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width * 2 - 1) * MR, z = ((e.clientY - r.top) / r.height * 2 - 1) * MR, snap = 18 / r.width * 2 * MR;
+    if (moved > 4) return;   // that was a drag
+    const r = bc.getBoundingClientRect(), x = view.cx + ((e.clientX - r.left) / r.width * 2 - 1) * MR / view.z, z = view.cz + ((e.clientY - r.top) / r.height * 2 - 1) * MR / view.z, snap = 18 / r.width * 2 * MR / view.z;
     if (nav.target && Math.hypot(nav.target.x - x, nav.target.z - z) < snap) { clearTarget(); return; }
     let best = null, bd = snap;
     for (const pl of namedSpots()) { const d = Math.hypot(pl.x - x, pl.z - z); if (d < bd) { bd = d; best = pl; } }
@@ -205,7 +240,7 @@ export function buildMap(onTeleport) {
   travelBtn = document.createElement('button'); travelBtn.className = 'glass travelto'; travelBtn.hidden = true;
   travelBtn.onclick = () => travelToMarker();
   $('bigmap').appendChild(travelBtn);
-  $('bigmap').querySelector('p').innerHTML = 'Click a place to set a marker and follow the route <span>\u00b7</span> <kbd>F</kbd> travel to the marker <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
+  $('bigmap').querySelector('p').innerHTML = 'Scroll or pinch to zoom, drag to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to the marker <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
 }
 // places with names, for snapping the marker to
 function namedSpots() {
@@ -224,7 +259,7 @@ export function travelToMarker() {
 }
 export function openBigMap() {
   if (bigOpen) return;
-  bigOpen = true; $('bigmap').classList.add('open');
+  bigOpen = true; $('bigmap').classList.add('open'); clampView();
   if (document.pointerLockElement) document.exitPointerLock();
   const c = $('bmap'), px = Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.8)), dpr = Math.min(devicePixelRatio || 1, 2);
   c.style.width = c.style.height = px + 'px'; c.width = c.height = Math.round(px * dpr);
@@ -266,14 +301,19 @@ export function drawMap(p, yaw, camYaw = 0) {
 }
 export const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m';
 function drawBig(p, yaw) {
-  const c = $('bmap'), S = c.width, k = S / 900, g = bctx, proj = (x, z) => [toMap(x, S), toMap(z, S)];
-  g.drawImage(base, 0, 0, S, S);
-  showerIcons(g, proj, 1.3 * k, S / (2 * MR));
+  const c = $('bmap'), S = c.width, k = S / 900, g = bctx, sc = S / (2 * MR) * view.z;
+  const proj = (x, z) => [S / 2 + (x - view.cx) * sc, S / 2 + (z - view.cz) * sc];
+  // the ground picture: the part of it in view
+  const half = MR / view.z, bx = (view.cx - half + MR) / (2 * MR) * BS, by = (view.cz - half + MR) / (2 * MR) * BS, bw = BS / view.z;
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(base, bx, by, bw, bw, 0, 0, S, S);
+  if (view.z > 1.4) vectorLayer(g, proj, sc, k);
+  showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
   g.font = `600 ${Math.round(14 * k)}px Manrope, sans-serif`; g.textAlign = 'center';
   const label = (t, x, y) => { g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(t, x, y); g.fillStyle = '#f6f3ee'; g.fillText(t, x, y); };
   places.forEach((pl, i) => {
-    const x = toMap(pl.x, S), y = toMap(pl.z, S);
+    const [x, y] = proj(pl.x, pl.z); if (x < -40 || y < -40 || x > S + 40 || y > S + 40) return;
     if (pl.haunted) {
       hauntIcon(g, x, y, 1.6 * k, performance.now() / 1000);
       g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k); g.fillStyle = '#ff6a5a'; g.fillText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k);
@@ -285,11 +325,48 @@ function drawBig(p, yaw) {
   hillIcons(g, proj, 1.5 * k, true);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#ffd870', 13); }
   if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target) travelBtn.innerHTML = `<kbd>F</kbd> Travel to ${nav.target.name}`; }
-  // north
+  // north, and the scale bar
   g.fillStyle = '#f6f3ee'; g.font = `700 ${Math.round(16 * k)}px Manrope, sans-serif`; label('N', 26 * k, 34 * k);
   g.beginPath(); g.moveTo(26 * k, 40 * k); g.lineTo(21 * k, 54 * k); g.lineTo(31 * k, 54 * k); g.closePath(); g.fill();
-  arrow(g, toMap(p.x, S), toMap(p.z, S), yaw, 1.6 * k);
+  const bar = [500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, bxp = S - 24 * k - bar * sc, byp = S - 26 * k;
+  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bxp - 2 * k, byp - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f6f3ee'; g.fillRect(bxp, byp - 1 * k, bar * sc, 3 * k);
+  lab(g, 1.4 * k, bar + ' m', bxp + bar * sc / 2, byp - 8 * k, '#f6f3ee', 11);
+  if (view.z > 1.01) lab(g, 1.4 * k, view.z.toFixed(1) + '\u00d7', S - 40 * k, 34 * k, '#f6f3ee', 13);
+  arrow(g, ...proj(p.x, p.z), yaw, 1.6 * k);
 }
+// zoomed in: roads, paths, treks and houses drawn sharp at true scale on top of the picture
+function vectorLayer(g, proj, sc, k) {
+  const hl = land.hills;
+  const line = pts => { g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = proj(x, z); g[i ? 'lineTo' : 'moveTo'](a, b); }); g.stroke(); };
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.strokeStyle = 'rgba(232,206,160,.9)';
+  const trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []);
+  for (const t of land.trails) { if (t.narrow && trekN.has(t.length)) continue; g.lineWidth = Math.max(1.2 * k, (t.narrow ? 1.2 : 2.2) * sc); line(t); }
+  if (!hl) return;
+  for (const pth of hl.paths || []) { g.lineWidth = Math.max(1 * k, 1.4 * sc); g.strokeStyle = 'rgba(232,206,160,.85)'; line(pth); }
+  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.95)'; g.lineWidth = Math.max(4 * k, (r.w + 1.2) * sc); line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = Math.max(2.4 * k, r.w * sc); line(r.pts); }
+  g.setLineDash([5 * k, 4 * k]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4 * k; for (const t of hl.treks) line(t.pts);
+  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2 * k; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
+  for (const p of hl.plots) {
+    const [x, y] = proj(p.x, p.z);
+    g.save(); g.translate(x, y); g.rotate(-p.yaw);
+    g.fillStyle = p.shop ? 'rgba(200,110,50,.95)' : 'rgba(150,70,50,.95)'; g.strokeStyle = 'rgba(30,15,10,.8)'; g.lineWidth = 1 * k;
+    g.fillRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc); g.strokeRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc);
+    g.restore();
+    if (view.z >= 3 && p.shopName) lab(g, 1.3 * k, p.shopName, x, y - p.hd * sc - 6 * k, '#ffe0a0', 10);
+  }
+  if (view.z >= 3) for (const b of hl.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.strokeStyle = '#2a1a0a'; g.lineWidth = 1 * k; g.fillRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); g.strokeRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); }
+}
+// zoom about a point on the canvas (fx, fy as 0..1), keeping the world point under it still
+function zoomAt(f, fx = 0.5, fy = 0.5) {
+  const before = { x: view.cx + (fx - 0.5) * 2 * MR / view.z, z: view.cz + (fy - 0.5) * 2 * MR / view.z };
+  view.z = clamp(view.z * f, 1, 8);
+  view.cx = before.x - (fx - 0.5) * 2 * MR / view.z; view.cz = before.z - (fy - 0.5) * 2 * MR / view.z;
+  clampView();
+}
+export function mapZoom(f) { zoomAt(f); }
+export function mapReset() { view.z = 1; view.cx = view.cz = 0; }
+export function miniReach(dir) { const i = clamp(MINI_STEPS.indexOf(MINI_R) + dir, 0, MINI_STEPS.length - 1); MINI_R = MINI_STEPS[i]; return MINI_R; }
 export const CREDITS = `<h3>Credits</h3>
 <p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>

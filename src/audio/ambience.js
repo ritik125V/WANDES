@@ -30,24 +30,25 @@ export function initAudio() {
   A.windF = filt('bandpass', 450, 0.6); A.windG = gain(0); chain(loop(A.brown), A.windF, A.windG, master);
   A.whistF = filt('bandpass', 1100, 9); A.whistG = gain(0); chain(loop(A.pink), A.whistF, A.whistG, master);
   // leaves rustle
-  A.leafG = gain(0); chain(loop(A.white, 0.9), filt('highpass', 2500), filt('lowpass', 7000), A.leafG, master);
+  A.leafG = gain(0); chain(loop(A.pink, 0.9), filt('highpass', 1400), filt('lowpass', 4200), A.leafG, master);   // pink + lower band: a rustle, not a hiss
   // river
   A.riverPan = ctx.createStereoPanner(); A.riverG = gain(0); A.riverPan.connect(A.riverG); A.riverG.connect(master); A.riverG.connect(rev);
   chain(loop(A.pink), filt('lowpass', 650), gain(1.2), A.riverPan);
-  A.rushG = gain(0); chain(loop(A.white), filt('bandpass', 1900, 0.5), A.rushG, A.riverPan);
+  A.rushG = gain(0); chain(loop(A.pink), filt('bandpass', 1500, 0.6), A.rushG, A.riverPan);
   // lake lapping
   A.lapG = gain(0); chain(loop(A.brown, 1.4), filt('lowpass', 520), A.lapG, master);
   // bees
-  const bee = ctx.createOscillator(); bee.type = 'sawtooth'; bee.frequency.value = 210; const vib = ctx.createOscillator(); vib.frequency.value = 7; const vg = gain(9); vib.connect(vg); vg.connect(bee.frequency); vib.start(); bee.start();
+  const bee = ctx.createOscillator(); bee.type = 'triangle'; bee.frequency.value = 210; const vib = ctx.createOscillator(); vib.frequency.value = 7; const vg = gain(9); vib.connect(vg); vg.connect(bee.frequency); vib.start(); bee.start();
   A.beeG = gain(0); chain(bee, filt('bandpass', 420, 2), A.beeG, master);
   // rain: hiss of drops on leaves and ground, plus a soft low roar; levels set by the weather
-  A.rainG = gain(0); chain(loop(A.white, 0.8), filt('highpass', 700), filt('lowpass', 6500), A.rainG, master);
+  A.rainG = gain(0); chain(loop(A.white, 0.8), filt('highpass', 700), filt('lowpass', 4500), A.rainG, master);
   A.rainLoG = gain(0); chain(loop(A.pink, 0.6), filt('lowpass', 420), A.rainLoG, master);
   A.musicG = gain(A.music ? 1.3 * A.musicVol : 0); A.musicG.connect(master); A.musicG.connect(rev);
   A.nextBird = 0; A.nextBubble = 0; A.nextCricket = 0; A.nextChord = ctx.currentTime + 2; A.nextBell = ctx.currentTime + 5; A.nextOwl = ctx.currentTime + 20;
 }
 function out(pan, revAmt) { const ctx = A.ctx, p = ctx.createStereoPanner(); p.pan.value = pan; p.connect(A.master); if (revAmt) { const g = ctx.createGain(); g.gain.value = revAmt; p.connect(g); g.connect(A.rev); } return p; }
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+const BIRD_GAP = 5;   // birdsong at 20% of the old rate (user: too many birds)
 function bird(dist) {
   const ctx = A.ctx, t = ctx.currentTime + 0.05, o = ctx.createOscillator(), g = ctx.createGain(), p = out(Math.random() * 1.8 - 0.9, 0.5);
   o.type = 'sine'; o.connect(g); g.connect(p); g.gain.value = 0;
@@ -61,24 +62,58 @@ function bird(dist) {
 function bubble(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f = 300 + Math.random() * 700; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + 0.07); o.connect(g); g.connect(out(A.riverPan.pan.value, 0.3)); env(g, t, 0.005, vol, 0.08); o.start(t); o.stop(t + 0.12); }
 function cricket(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4200 + Math.random() * 900; o.connect(g); g.connect(out(Math.random() * 2 - 1, 0.2)); g.gain.value = 0; let tt = t; const n = 3 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.03); tt += 0.05; } o.start(t); o.stop(tt + 0.05); }
 function owl() { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(out(Math.random() * 1.6 - 0.8, 0.8)); g.gain.value = 0; [[0, 0.5], [0.7, 0.25], [1.05, 0.9]].forEach(([d, l]) => { o.frequency.setValueAtTime(390, t + d); o.frequency.linearRampToValueAtTime(350, t + d + l); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.06); g.gain.linearRampToValueAtTime(0, t + d + l); }); o.start(t); o.stop(t + 2.2); }
+// one burst of filtered noise: the building block for steps, crunches and hooves
+function grain(t, dest, buf, type, freq, q, vol, a, d) {
+  const ctx = A.ctx, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = buf; s.playbackRate.value = 0.85 + Math.random() * 0.3; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  s.connect(f); f.connect(g); g.connect(dest); env(g, t, a, vol, d); s.start(t, Math.random() * 2.5, a + d + 0.05);
+}
+// a short pitched knock (wood, hoof on stone): a falling tone through a resonance
+function knockTone(t, dest, f0, f1, vol, d, type = 'triangle') {
+  const ctx = A.ctx, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d); o.connect(g); g.connect(dest); env(g, t, 0.002, vol, d); o.start(t); o.stop(t + d + 0.05);
+}
+// many tiny grains spread over a window: grit, gravel, snow crunch, dry leaves
+function crunch(t, dest, n, span, lo, hi, q, vol, buf = A.white) {
+  for (let i = 0; i < n; i++) grain(t + Math.random() * span, dest, buf, 'bandpass', lo + Math.random() * (hi - lo), q, vol * (0.4 + Math.random() * 0.6), 0.001, 0.008 + Math.random() * 0.018);
+}
+let stepSide = 1;
+// a human footstep: heel strike, then the roll onto the toe, shaped per surface
 export function footstep(surface, run) {
   if (!A.ctx || !A.sound) return;
-  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), v = run ? 1.25 : 1;
-  s.buffer = A.white; s.connect(f); f.connect(g); g.connect(out((Math.random() - 0.5) * 0.2, 0.08));
-  let dur = 0.12, vol = 0.09;
-  if (surface === 'water') { f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.5; dur = 0.32; vol = 0.16; bubble(0.04); }
-  else if (surface === 'wood') { f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 1.2; dur = 0.09; vol = 0.12; const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 120 + Math.random() * 30; o.connect(og); og.connect(A.master); env(og, t, 0.003, 0.09 * v, 0.09); o.start(t); o.stop(t + 0.14); if (Math.random() < 0.12) creak(0.05); }
-  else if (surface === 'snow') { f.type = 'lowpass'; f.frequency.value = 2200; dur = 0.2; vol = 0.11; }
-  else if (surface === 'rock') { f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.4; dur = 0.06; vol = 0.13; const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = 95; o.connect(og); og.connect(A.master); env(og, t, 0.003, 0.07 * v, 0.06); o.start(t); o.stop(t + 0.1); }
-  else { f.type = 'bandpass'; f.frequency.value = 1300 + Math.random() * 700; f.Q.value = 0.7; }
-  env(g, t, 0.006, vol * v, dur); s.start(t, Math.random() * 2, dur + 0.05);
+  const ctx = A.ctx, t = ctx.currentTime + 0.01, v = (run ? 1.3 : 1) * (0.85 + Math.random() * 0.3);
+  stepSide = -stepSide;
+  const p = out(stepSide * 0.08, 0.05), toe = t + (run ? 0.05 : 0.08) + Math.random() * 0.02;
+  if (surface === 'water') {
+    grain(t, p, A.pink, 'lowpass', 1400, 0.7, 0.09 * v, 0.01, 0.22);
+    grain(t + 0.05, p, A.white, 'bandpass', 2600, 1.2, 0.025 * v, 0.02, 0.18);
+    bubble(0.03); if (Math.random() < 0.6) setTimeout(() => bubble(0.02), 90);
+  } else if (surface === 'wood') {
+    knockTone(t, p, 190 + Math.random() * 40, 110, 0.07 * v, 0.07);
+    grain(t, p, A.pink, 'bandpass', 420, 3, 0.07 * v, 0.002, 0.06);    // hollow boards
+    knockTone(toe, p, 260 + Math.random() * 40, 160, 0.03 * v, 0.04);
+    if (Math.random() < 0.1) creak(0.035, 0.4);
+  } else if (surface === 'snow') {
+    grain(t, p, A.pink, 'lowpass', 900, 0.7, 0.05 * v, 0.01, 0.08);     // the boot packing down
+    crunch(t + 0.01, p, run ? 14 : 10, 0.16, 1800, 4200, 3, 0.035 * v);  // squeaky crunch
+  } else if (surface === 'rock') {
+    knockTone(t, p, 120, 60, 0.05 * v, 0.05, 'sine');
+    grain(t, p, A.white, 'bandpass', 1600, 1.5, 0.035 * v, 0.002, 0.03);
+    crunch(t, p, run ? 8 : 5, 0.1, 2500, 5500, 2.5, 0.03 * v);            // grit under the sole
+    grain(toe, p, A.white, 'bandpass', 2200, 2, 0.02 * v, 0.002, 0.025);
+  } else {   // grass and earth: a soft thud and a brush of blades
+    knockTone(t, p, 90, 50, 0.045 * v, 0.06, 'sine');
+    grain(t, p, A.pink, 'lowpass', 700, 0.7, 0.05 * v, 0.006, 0.07);
+    grain(toe, p, A.pink, 'bandpass', 1800 + Math.random() * 800, 0.8, 0.022 * v, 0.02, 0.09);   // blades swish past the boot
+    if (Math.random() < 0.5) crunch(t + 0.02, p, 3, 0.12, 2500, 4500, 2, 0.012 * v);          // a dry stalk or two
+  }
 }
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 function musicTick(now, mood) {
   const ctx = A.ctx, root = 146.83;
   if (now > A.nextChord) {
     const deg = [0, 3, 4, 5][Math.random() * 4 | 0], notes = [SCALE[deg], SCALE[deg + 2], SCALE[deg + 4], SCALE[deg] + 12];
-    notes.forEach((st, i) => { ['sine', 'triangle'].forEach((ty, j) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = ty; o.frequency.value = root * Math.pow(2, st / 12) * (j ? 1.003 : 1); o.connect(g); g.connect(A.musicG); const t = now + i * 0.25; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(j ? 0.006 : 0.012, t + 3); g.gain.linearRampToValueAtTime(0.0001, t + 11); o.start(t); o.stop(t + 11.5); }); });
+    notes.forEach((st, i) => { ['sine', 'triangle'].forEach((ty, j) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = ty; o.frequency.value = root * Math.pow(2, st / 12) * (j ? 1.003 : 1); o.connect(g); g.connect(A.musicG); const t = now + i * 0.25; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(j ? 0.003 : 0.006, t + 3); /* pads at half: they read as a drone */ g.gain.linearRampToValueAtTime(0.0001, t + 11); o.start(t); o.stop(t + 11.5); }); });
     A.nextChord = now + 8 + Math.random() * 5;
   }
   if (now > A.nextBell) {
@@ -97,21 +132,21 @@ export function audioTick(dt, info, ctx2) {
   const ctx = A.ctx, now = ctx.currentTime, set = (p, v, tc = 0.3) => p.setTargetAtTime(v, now, tc);
   gust = nz(now * 0.15, 3.3) * 0.5 + 0.5;
   const alt = sm(30, 290, player.pos.y);
-  set(A.windG.gain, (0.05 + 0.32 * alt) * (0.55 + gust * 0.9) * (0.5 + 1.1 * wind), 0.6);
-  set(A.rainG.gain, 0.16 * wet * (0.8 + 0.2 * gust), 1.2); set(A.rainLoG.gain, 0.22 * wet * wet, 1.5); set(A.windF.frequency, 280 + gust * 420 + alt * 300, 0.8);
-  set(A.whistG.gain, alt * Math.max(0, gust - 0.45) * 0.12, 0.8); set(A.whistF.frequency, 900 + gust * 700, 1);
-  set(A.leafG.gain, info.trees * 0.02 * (0.4 + gust), 0.6);
+  set(A.windG.gain, (0.02 + 0.22 * alt) * (0.55 + gust * 0.9) * (0.5 + 1.1 * wind), 0.6);
+  set(A.rainG.gain, 0.1 * wet * (0.8 + 0.2 * gust), 1.2); set(A.rainLoG.gain, 0.22 * wet * wet, 1.5); set(A.windF.frequency, 280 + gust * 420 + alt * 300, 0.8);
+  set(A.whistG.gain, alt * Math.max(0, gust - 0.45) * 0.05, 0.8); set(A.whistF.frequency, 900 + gust * 700, 1);
+  set(A.leafG.gain, info.trees * 0.009 * (0.3 + gust), 0.6);
   const r = world.river, nr = nearestRiver(player.pos.x, player.pos.z);
   const d = Math.max(0, nr.d - r.width[nr.i]), sp = r.speed[nr.i], rv = (1 + sp * 6) / (1 + (d / 9) ** 2);
-  set(A.riverG.gain, Math.min(0.65, rv * 0.35)); set(A.rushG.gain, Math.min(1, sp * 5 + 0.15) * 0.4);
+  set(A.riverG.gain, Math.min(0.65, rv * 0.35)); set(A.rushG.gain, Math.min(1, sp * 5 + 0.15) * 0.25);
   const ax = nr.x - camera.position.x, az = nr.z - camera.position.z, rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
   set(A.riverPan.pan, clamp((ax * rx + az * rz) / (Math.hypot(ax, az) + 1), -0.85, 0.85), 0.15);
   const dl = Math.max(0, lakeDist(player.pos.x, player.pos.z));
   set(A.lapG.gain, 0.32 / (1 + (dl / 14) ** 2) * (0.6 + 0.4 * Math.sin(now * 0.9) * Math.sin(now * 0.37)), 0.2);
-  set(A.beeG.gain, info.flowers * info.day * 0.018 * (1 - alt) * calm, 0.8);
+  set(A.beeG.gain, info.flowers * info.day * 0.004 * (1 - alt) * calm, 0.8);
   if (now > A.nextBubble) { if (rv > 0.12) bubble(Math.min(0.05, rv * 0.06)); A.nextBubble = now + 0.05 + Math.random() * 0.5 / (rv + 0.05); }
   const birdRate = info.day * (0.25 + info.trees * 0.9 + info.flowers * 0.3) * (1 - alt * 0.85) * calm;
-  if (now > A.nextBird) { if (birdRate > 0.05) bird(0.6 + Math.random() * 0.4); A.nextBird = now + (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
+  if (now > A.nextBird) { if (birdRate > 0.05) bird(0.6 + Math.random() * 0.4); A.nextBird = now + BIRD_GAP * (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
   if (night > 0.3 && wet < 0.3 && now > A.nextCricket) { cricket(0.012 * night * (1 - alt)); A.nextCricket = now + 0.15 + Math.random() * 0.6; }
   if (night > 0.6 && now > A.nextOwl) { if (info.trees > 0.2) owl(); A.nextOwl = now + 15 + Math.random() * 25; }
   if (A.music) musicTick(now, 0.7 + 0.3 * info.day);
@@ -258,14 +293,21 @@ export function hauntLevel(v) {
 
 /* ---------- animals ---------- */
 const live = () => A.ctx && A.sound && A.ctx.state === 'running';
-// one hoof striking the ground (soft on grass, a clop on rock or wood)
-export function hoof(vol, hard, pan = 0) {
+// one hoof striking the ground: a hollow clop on rock or wood, a dull thud and turf on grass.
+// size: 1 horse, ~0.5 yak, ~0.3 sheep/goat (smaller hooves, higher and lighter)
+export function hoof(vol, hard, pan = 0, size = 1) {
   if (!live()) return;
-  const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), p = out(pan, 0.06);
-  s.buffer = A.white; f.type = 'bandpass'; f.frequency.value = hard ? 1800 : 500 + Math.random() * 200; f.Q.value = hard ? 2 : 0.8;
-  s.connect(f); f.connect(g); g.connect(p); env(g, t, 0.003, vol, hard ? 0.05 : 0.09); s.start(t, Math.random() * 2, 0.15);
-  const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.setValueAtTime(hard ? 180 : 90, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.08);
-  o.connect(og); og.connect(p); env(og, t, 0.003, vol * (hard ? 0.8 : 1.4), 0.08); o.start(t); o.stop(t + 0.12);
+  const ctx = A.ctx, t = ctx.currentTime + 0.005, p = out(pan, 0.08), k = 1 / Math.sqrt(size), r = 0.9 + Math.random() * 0.2;
+  if (hard) {
+    knockTone(t, p, 900 * k * r, 520 * k, vol * 0.5, 0.035, 'sine');                // the hollow "clop" of horn on stone
+    grain(t, p, A.white, 'bandpass', 1300 * k * r, 6, vol * 0.9, 0.001, 0.04);
+    knockTone(t, p, 160 * k, 70, vol * 0.6 * size, 0.06, 'sine');
+    if (Math.random() < 0.4) crunch(t + 0.01, p, 3, 0.05, 3000, 5000, 2, vol * 0.3);
+  } else {
+    knockTone(t, p, 95 * k * r, 45, vol * (0.9 + 0.5 * size), 0.08, 'sine');      // the weight landing on soft ground
+    grain(t, p, A.pink, 'lowpass', 600 * k, 0.7, vol * 0.9, 0.004, 0.07);
+    grain(t + 0.02, p, A.pink, 'bandpass', 2000 * k, 1, vol * 0.3, 0.01, 0.06);     // turf and grass
+  }
 }
 // a sheep: a nasal, wavering "baa" through two vocal formants
 export function bleat(vol, pan = 0, pitch = 1) {

@@ -42,6 +42,9 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 #wp i{width:10px;height:10px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ffc63a;box-shadow:0 0 8px #ffc63a}
 #bigmap .travelto{padding:10px 16px;border-radius:12px;border:1px solid var(--line);color:inherit;font:inherit;font-weight:600;cursor:pointer}
 #bigmap .travelto:hover{background:rgba(255,255,255,.12)}
+#bigmap .zoombtns{position:absolute;right:clamp(12px,2vw,24px);top:calc(clamp(12px,2vw,24px) + 64px);display:flex;flex-direction:column;gap:8px}
+#bigmap .zoombtns button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);color:inherit;font:600 24px/1 Manrope,sans-serif;cursor:pointer}
+#bigmap .zoombtns button:hover{background:rgba(255,255,255,.12)}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity .28s ease}#fade.on{opacity:1}
 body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-events:none}
 #mapbox,#help,#wp{transition:opacity .6s}
@@ -99,7 +102,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 /* full-screen map */
 #bigmap{position:fixed;inset:0;z-index:14;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(8,13,11,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 #bigmap.open{display:flex}
-#bmap{border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.5);cursor:crosshair}
+#bmap{border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.5);cursor:crosshair;touch-action:none}
 #bigmap p{margin:0;font-size:14px;color:var(--soft)}#bigmap p span{margin:0 6px}
 #bigmap .x{position:absolute;right:clamp(12px,2vw,24px);top:clamp(12px,2vw,24px);width:52px;height:52px;border-radius:14px;border:1px solid var(--line);background:var(--glass);cursor:pointer;display:grid;place-items:center}
 #bigmap .x:hover{background:rgba(255,255,255,.12)}#bigmap .x:focus-visible{outline:2px solid var(--petal);outline-offset:3px}

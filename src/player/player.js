@@ -59,9 +59,13 @@ export function updatePlayer(dt, clockT) {
     if (rise > 0.75) target *= Math.max(0.2, 1 - (rise - 0.75) * 1.1);
   }
   player.speed = lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 5 : 9) * dt));
-  player.pos.x += player.dir.x * player.speed * dt; player.pos.z += player.dir.y * player.speed * dt;
+  // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
+  const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12));
+  for (let i = 0; i < nSub; i++) {
+    player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
+    treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
+  }
   const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
-  treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
   // floors and porches of houses count as ground (null when not over one)
   const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
   const jf = townFloor(player.pos.x, player.pos.z, player.pos.y);   // (the boating jetty's deck)

@@ -205,8 +205,12 @@ function move(a, dt) {
   const deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;
   if (deep || steep || houseFloor(nx, nz, h1 + 1) != null || townSolid(nx, nz) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
   a.blocked = Math.max(0, a.blocked - dt);
-  a.pos.set(nx, h1, nz);
-  treeColliders(a.pos, a.K.r); houseCollide(a.pos, a.K.r); townCollide(a.pos, a.K.r);
+  // substeps (<= 0.15 m) so a galloping horse cannot pass through a wall in one frame
+  const ox = a.pos.x, oz = a.pos.z, nSub = Math.max(1, Math.ceil(a.speed * dt / 0.15));
+  for (let i = 1; i <= nSub; i++) {
+    a.pos.x += (nx - ox) / nSub; a.pos.z += (nz - oz) / nSub;
+    treeColliders(a.pos, a.K.r); houseCollide(a.pos, a.K.r); townCollide(a.pos, a.K.r);
+  }
   a.pos.y = hAt(a.pos.x, a.pos.z);
   return true;
 }
@@ -417,13 +421,19 @@ function animate(a, dt, upd) {
 }
 const _r = new THREE.Vector3(), _v = new THREE.Vector3();
 function panOf(p, camera) { _r.setFromMatrixColumn(camera.matrixWorld, 0); _v.copy(p).sub(camera.position); _v.y = 0; const l = _v.length(); return l < 0.5 ? 0 : clamp(_v.dot(_r) / l, -1, 1); }
+const HOOF = { horse: { size: 1, walk: 0.29, gap: 70, near: 40, vol: 0.08 }, yak: { size: 0.55, walk: 0.34, gap: 60, near: 22, vol: 0.05 },
+  sheep: { size: 0.3, walk: 0.24, gap: 45, near: 14, vol: 0.03 }, goat: { size: 0.3, walk: 0.22, gap: 45, near: 16, vol: 0.035 } };
 function hooves(a, dt, dp, camera) {
-  if (a.kind !== 'horse' || a.speed < 0.3 || dp > 40) return;
+  const H = HOOF[a.kind];
+  if (!H || a.speed < 0.3 || dp > H.near) return;
   a.stepT -= dt * (a.curAct?.timeScale || 1);
   if (a.stepT > 0) return;
-  const hard = mask(a.pos.x, a.pos.z, 7) > 65 || a.pos.y > 140, vol = (a === animals.ridden ? 0.07 : 0.08) * sm(40, 3, dp), pan = a === animals.ridden ? 0 : panOf(a.pos, camera);
-  if (a.cur === a.K.runClip) { for (let i = 0; i < 3; i++) setTimeout(() => hoof(vol * (1 - i * 0.15), hard, pan), i * 70); a.stepT = 0.5; }
-  else { hoof(vol * 0.8, hard, pan); a.stepT = 0.29; }
+  const hard = mask(a.pos.x, a.pos.z, 7) > 65 || a.pos.y > 140, vol = (a === animals.ridden ? 0.07 : H.vol) * sm(H.near, 3, dp), pan = a === animals.ridden ? 0 : panOf(a.pos, camera);
+  const jit = 0.85 + Math.random() * 0.3;
+  // run: a galloping three-beat roll; walk: one hoof at a time, slightly uneven like a real four-beat walk
+  const running = a.K.proc ? a.speed > a.K.runAt : a.cur === a.K.runClip;   // code-rigged grazers have no clips: go by speed
+  if (running) { for (let i = 0; i < 3; i++) setTimeout(() => hoof(vol * (1 - i * 0.15), hard, pan, H.size), i * H.gap * jit); a.stepT = (a.kind === 'horse' ? 0.5 : 0.36) * jit; }
+  else { hoof(vol * 0.8, hard, pan, H.size); a.stepT = (a.K.proc ? H.walk * clamp(a.K.walk / Math.max(a.speed, 0.3), 0.6, 2) : H.walk) * jit; }
 }
 
 /* ---------- riding (called from the player's update while mounted) ---------- */
