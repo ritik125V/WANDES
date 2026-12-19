@@ -12,6 +12,7 @@ export const land = { gardens: [], trails: [], path: null, garden: null, tex: nu
 const idx = (x, z) => clamp(Math.round((z + HALF) / MCELL), 0, M - 1) * M + clamp(Math.round((x + HALF) / MCELL), 0, M - 1);
 export const pathAt = (x, z) => land.path ? land.path[idx(x, z)] / 255 : 0;
 export const gardenAt = (x, z) => land.garden ? land.garden[idx(x, z)] / 255 : 0;
+export const fieldAt = (x, z) => land.field ? land.field[idx(x, z)] / 255 : 0;
 
 // Share of the whole map that is flower garden: one huge Valley of Flowers plus small gardens.
 // Everywhere else is green meadow with only the odd wildflower.
@@ -230,6 +231,20 @@ export function buildTrails(places) {
   for (let k = 0; k < M * M; k++) { d[k * 4] = pm[k]; d[k * 4 + 1] = land.garden[k]; d[k * 4 + 2] = rm[k]; d[k * 4 + 3] = am[k]; }
   const t = new THREE.DataTexture(d, M, M, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
   land.tex = t;
+  // the terraced fields (carved in the bake): where the steps are, for the crops on the ground and no trees
+  const fd = new Uint8Array(M * M), fl = land.hills?.fields || [];
+  if (fl.length) for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const x = -HALF + i * MCELL, z = -HALF + j * MCELL, k = j * M + i;
+    let w = 0;
+    for (const f of fl) { const dd = Math.hypot(x - f.x, z - f.z); if (dd < f.r1 && dd > f.r0 - 10) w = Math.max(w, sm(f.r0 - 10, f.r0, dd) * sm(f.r1, f.r1 - 25, dd)); }
+    if (w < 0.02 || rm[k] > 0 || am[k] > 0 || waterAt(x, z) > hAt(x, z) - 0.5) continue;
+    const sl = Math.hypot(hAt(x + 3, z) - hAt(x - 3, z), hAt(x, z + 3) - hAt(x, z - 3)) / 6;
+    w *= sm(0.07, 0.13, sl) * sm(0.8, 0.62, sl);
+    fd[k] = Math.round(clamp(w, 0, 1) * 255);
+  }
+  land.field = fd;
+  const ft = new THREE.DataTexture(fd, M, M, THREE.RedFormat); ft.minFilter = ft.magFilter = THREE.LinearFilter; ft.needsUpdate = true;
+  land.fieldTex = ft;
 }
 
 /* houses: a few old wooden cabins, about one per half kilometre, and one hidden house deep in the woods */

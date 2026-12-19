@@ -187,7 +187,10 @@ function farRingGeo() {
   const R = 3600, S = 24, n = Math.round(2 * R / S) + 1, pos = new Float32Array(n * n * 3), idx = [];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const x = -R + i * S, z = -R + j * S, k = (j * n + i) * 3, inner = Math.max(Math.abs(x), Math.abs(z)) < HALF - 16;
-    pos[k] = x; pos[k + 2] = z; pos[k + 1] = inner ? -40 : base(x, z) * (1 + 0.25 * Math.min(1, (Math.hypot(x, z) - 1000) / 1500));
+    // to the north the outer hills fall away into lower foothills, so the snow range behind them shows
+    // over the top (the way the Greater Himalaya rises behind the Lesser from a hill station)
+    const r = Math.hypot(x, z), north = Math.max(0, -z / (r || 1)), low = 1 - 0.72 * Math.pow(north, 1.5) * Math.min(1, Math.max(0, (r - 1010) / 700));
+    pos[k] = x; pos[k + 2] = z; pos[k + 1] = inner ? -40 : base(x, z) * (1 + 0.25 * Math.min(1, (r - 1000) / 1500)) * low;
   }
   for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();

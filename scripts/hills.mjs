@@ -234,6 +234,26 @@ export function buildHills(H, WL, RD, log) {
       H[c] = p.road; LOCK[c] = 1;
     }
   }
+  /* ---- 2b. terraced fields: the stepped farms of a hill village ---- */
+  // On the moderate slopes round Sankri (and below the junction) the ground is cut into level
+  // treads with steep dry-stone risers between them, each tread STEP metres above the last.
+  const STEP = 1.2, fields = [{ x: VILLAGE.x, z: VILLAGE.z, r0: 28, r1: 150 }, { x: JUNCTION.x, z: JUNCTION.z, r0: 45, r1: 120 }];
+  {
+    const near = (x, z) => plots.some(p => Math.hypot(p.x - x, p.z - z) < Math.hypot(p.hw, p.hd) + 7) || pads.some(p => Math.hypot(p.x - x, p.z - z) < Math.hypot(p.hw, p.hd) + 7);
+    const orig = new Map();
+    for (const f of fields) for (let z = Math.floor(f.z - f.r1); z <= f.z + f.r1; z++) for (let x = Math.floor(f.x - f.r1); x <= f.x + f.r1; x++) {
+      const i = x + HALF, j = z + HALF; if (i < 1 || j < 1 || i >= N - 1 || j >= N - 1) continue;
+      const c = j * N + i; if (LOCK[c] || orig.has(c)) continue;
+      const d = Math.hypot(x - f.x, z - f.z); if (d > f.r1 || d < f.r0 - 10) continue;
+      const sl = Math.hypot(H[c + 1] - H[c - 1], H[c + N] - H[c - N]) / 2;
+      if (sl < 0.08 || sl > 0.75 || wet(x, z, 8) || distRoad(x, z) < RHW + 3 || near(x, z)) continue;
+      // fade in from the edges of the area and out where the slope gets too steep or flat
+      const w = sm(f.r0 - 10, f.r0, d) * sm(f.r1, f.r1 - 25, d) * sm(0.08, 0.14, sl) * sm(0.75, 0.6, sl) * sm(RHW + 3, RHW + 8, distRoad(x, z));
+      orig.set(c, [H[c], w]);
+    }
+    for (const [c, [h, w]] of orig) { const q = h / STEP, fl = Math.floor(q), fr = q - fl; H[c] = lerp(h, STEP * (fl + sm(0.8, 1.0, fr)), w); }
+    log(`fields: ${orig.size} m\u00b2 of terraces`);
+  }
   log(`town: ${plots.filter(p => p.town === 'Nainital').length} houses, village ${plots.filter(p => p.town === 'Sankri').length}, chowk ${!!chowk}, road head ${!!rh}`);
 
   /* ---- 3. treks ---- */
@@ -391,6 +411,6 @@ export function buildHills(H, WL, RD, log) {
   const pad = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]));
   return {
     roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }],
-    plots: plots.map(pad), pads: pads.map(pad), benches: benches.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), BUILT,
+    plots: plots.map(pad), pads: pads.map(pad), benches: benches.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), fields: fields.map(f => ({ ...f, step: STEP })), BUILT,
   };
 }

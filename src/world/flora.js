@@ -6,7 +6,7 @@ import { Tree } from '@dgreenheck/ez-tree';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { rng, clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt } from './data.js';
-import { pathAt, gardenAt, land } from './landscape.js';
+import { pathAt, gardenAt, fieldAt, land } from './landscape.js';
 import { HALF } from './layout.js';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
@@ -96,21 +96,37 @@ function treeMaterials(tree, csm) {
   return { bark, leaf };
 }
 
+// The trees of the Kumaon / Garhwal hills, by height (a map height of 0 is ~1340 m, 300 is ~1640 m,
+// squeezed: the real bands run from ~1000 m to the tree line at ~3300 m):
+//   chir pine on the low, sunny, south-facing slopes: tall, sparse, long pale needles, red-brown bark
+//   banj oak and red-flowering rhododendron in the middle band
+//   deodar (blue-grey, dense, drooping) and dark fir higher up
+//   birch near the tree line
 const VARIANTS = [
-  { preset: 'Pine Medium', h: [16, 24], kind: 'pine', seed: 11 },
-  { preset: 'Pine Large', h: [20, 28], kind: 'pine', seed: 23 },
-  { preset: 'Pine Small', h: [8, 13], kind: 'pine', seed: 37 },
-  { preset: 'Aspen Medium', h: [11, 16], kind: 'leafy', seed: 5, leaves: { count: 30, size: 2.2 } },
-  { preset: 'Ash Medium', h: [10, 15], kind: 'leafy', seed: 9 },
-  { preset: 'Oak Medium', h: [9, 13], kind: 'leafy', seed: 13 },
+  { preset: 'Pine Large', h: [20, 30], kind: 'chir', seed: 23, tweak: o => { o.leaves.count = 11; o.leaves.size = 3.3; o.leaves.tint = 0xd2dd96; o.bark.tint = 0xe0b48e; o.branch.start[1] = 0.5; } },
+  { preset: 'Pine Medium', h: [18, 28], kind: 'deodar', seed: 11, tweak: o => { o.leaves.count = 24; o.leaves.size = 2.3; o.leaves.tint = 0x86a39a; o.branch.angle[1] = 138; o.bark.tint = 0x9a8a80; } },
+  { preset: 'Pine Small', h: [9, 15], kind: 'fir', seed: 37, tweak: o => { o.leaves.tint = 0x7a9478; } },
+  { preset: 'Oak Medium', h: [9, 14], kind: 'oak', seed: 13, tweak: o => { o.leaves.tint = 0xa4b494; o.bark.tint = 0xb0aaa0; } },
+  { preset: 'Ash Small', h: [5, 8], kind: 'rhodo', seed: 29, tweak: o => { o.leaves.tint = 0xe05a48; o.leaves.size = 1.6; o.leaves.count = Math.round(o.leaves.count * 1.4); o.bark.tint = 0x9a7a66; } },
+  { preset: 'Aspen Medium', h: [10, 15], kind: 'birch', seed: 5, leaves: { count: 30, size: 2.2 }, tweak: o => { o.bark.type = 'birch'; o.leaves.tint = 0xd8e4a0; } },
+  { preset: 'Ash Medium', h: [10, 15], kind: 'ash', seed: 9 },
 ];
+// which tree grows here: by height, and by which way the slope faces (chir likes the sunny south side)
+function treeKind(h, south, R) {
+  const r = R();
+  if (h < 55) return south > 0.15 || r < 0.55 ? 'chir' : r < 0.8 ? 'oak' : 'rhodo';
+  if (h < 85) return r < 0.3 && south > 0 ? 'chir' : r < 0.72 ? 'oak' : 'rhodo';
+  if (h < 125) return r < 0.35 ? 'oak' : r < 0.5 ? 'rhodo' : r < 0.85 ? 'deodar' : 'fir';
+  if (h < 165) return r < 0.6 ? 'deodar' : r < 0.9 ? 'fir' : 'birch';
+  return r < 0.55 ? 'birch' : 'fir';
+}
 
 export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   LOD0 = NEAR[level]; LOD1 = MID[level];
   await MeshoptSimplifier.ready;
   // tree variants
   for (const [vi, v] of VARIANTS.entries()) {
-    const t = new Tree(); t.loadPreset(v.preset); t.options.seed = v.seed; if (v.leaves) Object.assign(t.options.leaves, v.leaves); t.generate();
+    const t = new Tree(); t.loadPreset(v.preset); t.options.seed = v.seed; if (v.leaves) Object.assign(t.options.leaves, v.leaves); v.tweak?.(t.options); t.generate();
     await waitTextures([t.branchesMesh.material.map, t.leavesMesh.material.map]);
     const box = new THREE.Box3().setFromObject(t), hh = box.max.y - box.min.y, k = 1 / hh;
     const bg = t.branchesMesh.geometry.clone().scale(k, k, k), lg = t.leavesMesh.geometry.clone().scale(k, k, k);
@@ -170,7 +186,10 @@ function treeRec(x, y, z, s, ry, v) {
   return { x, y, z, s, v, m: Float32Array.from(_o.matrix.elements) };
 }
 function placeTrees() {
-  const R = rng(2024), pines = flora.variants.filter(v => v.kind === 'pine'), leafy = flora.variants.filter(v => v.kind === 'leafy');
+  const R = rng(2024), byKind = k => flora.variants.filter(v => v.kind === k);
+  const pines = [...byKind('chir'), ...byKind('deodar')], leafy = [...byKind('oak'), ...byKind('ash'), ...byKind('rhodo')];
+  const KIND = {}; for (const v of flora.variants) (KIND[v.kind] ||= []).push(v);
+  const southOf = (x, z) => { const gz = hAt(x, z + 4) - hAt(x, z - 4), gx = hAt(x + 4, z) - hAt(x - 4, z), l = Math.hypot(gx, gz); return l < 0.4 ? 0 : -gz / l; };   // +1 when the slope faces south (+z)
   for (const v of flora.variants) v.list = [];
   let count = 0;
   // the benches at the viewpoints: a tree beside some, and nothing growing across the view
@@ -184,17 +203,17 @@ function placeTrees() {
   for (let t = 0; t < 140000 && count < 5200; t++) {
     const x = (R() * 2 - 1) * (HALF - 40), z = (R() * 2 - 1) * (HALF - 40), h = hAt(x, z);
     const forest = mask(x, z, 5) / 255, slope = mask(x, z, 7) / 100, flower = mask(x, z, 1) / 255, bank = mask(x, z, 2) / 255;
-    if (pathAt(x, z) > 0.15 || inView(x, z) || h < 6 || h > 200 || slope > 0.95 || flower > 0.15 || bank > 0.05 || waterAt(x, z) > -100 || mask(x, z, 6) < 9 || mask(x, z, 3) > 60) continue;
+    if (pathAt(x, z) > 0.15 || fieldAt(x, z) > 0.1 || inView(x, z) || h < 6 || h > 200 || slope > 0.95 || flower > 0.15 || bank > 0.05 || waterAt(x, z) > -100 || mask(x, z, 6) < 9 || mask(x, z, 3) > 60) continue;
     const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
     if (R() > want) continue;
-    const v = pines[Math.floor(R() * pines.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 130 ? 0.75 : 1);
+    const set = KIND[treeKind(h, southOf(x, z), R)] || pines, v = set[Math.floor(R() * set.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 150 ? 0.8 : 1);
     v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.35 + sc * 0.012); count++;
   }
   for (let t = 0; t < 80000 && count < 6000; t++) {
     const x = (R() * 2 - 1) * 520, z = (R() * 2 - 1) * 520, h = hAt(x, z), rd = mask(x, z, 6), fl = mask(x, z, 1) / 255;
-    if (pathAt(x, z) > 0.15 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
+    if (pathAt(x, z) > 0.15 || fieldAt(x, z) > 0.1 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
     if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
-    const v = leafy[Math.floor(R() * leafy.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
+    const k = h > 40 && R() < 0.35 ? 'rhodo' : R() < 0.5 ? 'oak' : 'ash', set = KIND[k] || leafy, v = set[Math.floor(R() * set.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
     v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.4 + sc * 0.015); count++;
   }
   flora.treeCount = count;

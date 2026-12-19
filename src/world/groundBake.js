@@ -24,7 +24,7 @@ export const TILE = [3.2, 4.0, 10.0, 6.0, 7.0, 2.6];
 // Needs uHalf and uN declared before it.
 export const GLSL_GROUND_MACRO = /* glsl */`
 uniform sampler2DArray tAlb; uniform sampler2DArray tNrh;
-uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tLand;
+uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tLand; uniform sampler2D tField;
 uniform float uM; uniform float uTile[6]; uniform float uAlbSize;
 // a layer's colour averaged over about a metre: two scales mixed by a macro mask to hide tiling
 vec3 macroAlb(int L, vec2 p, float mac){
@@ -51,6 +51,18 @@ Ground groundMacro(vec3 P, vec3 Nw){
   vec3 alb=macroAlb(0,P.xz,mac)*vec3(0.62,0.98,0.42)*1.08; float rough=macroRough(0);
   alb*=mix(vec3(0.92,1.04,0.9),vec3(1.1,1.0,0.82),smoothstep(0.35,0.75,n2)+smoothstep(60.0,150.0,P.y)*0.5);
   alb=mix(alb,macroAlb(1,P.xz,mac),wForest); rough=mix(rough,macroRough(1),wForest);
+  // under chir pine (low, sunny south-facing slopes): a floor of rust-brown fallen needles
+  float chir=(1.0-smoothstep(55.0,90.0,P.y+(n2-0.5)*20.0))*smoothstep(-0.05,0.3,Nw.z+(n1-0.5)*0.35);
+  alb=mix(alb,macroAlb(1,P.xz,mac)*vec3(1.32,0.86,0.52),wForest*chir*0.85);
+  // terraced fields: each tread (1.2 m above the last) sown with its own crop; the risers stay stone
+  float wField=texture(tField,muv).r*(1.0-smoothstep(0.45,0.8,slope));
+  if(wField>0.01){
+    float row=floor(P.y/1.2+0.1), seg=floor(fbm2(P.xz*0.02+row*3.1)*3.0);
+    float hsh=fract(sin(row*12.9898+seg*78.233)*43758.5453);
+    vec3 crop=hsh<0.38?vec3(0.15,0.25,0.06):hsh<0.6?vec3(0.4,0.32,0.11):hsh<0.8?vec3(0.52,0.44,0.05):vec3(0.2,0.14,0.09);
+    crop*=0.85+0.3*vnoise(P.xz*vec2(0.9,0.25)+row);   // furrows and patchy growth
+    alb=mix(alb,crop,wField*0.92); rough=mix(rough,0.95,wField);
+  }
   // hard ground: blend each layer in and remember which one dominates (for the near detail texture)
   float hard=0.0, best=0.0, idx=3.0;
   #define HARD(w, L, col, r) if(w>0.002){ alb=mix(alb,col,w); rough=mix(rough,r,w); hard+=(1.0-hard)*w; if(w>=best){ best=w; idx=float(L); } }
@@ -106,7 +118,7 @@ void main(){
 export function macroUniforms(tex) {
   return {
     tNoise: { value: noiseTex }, tAlb: { value: tex.alb }, tNrh: { value: tex.nrh },
-    tNorm: { value: world.normalTex }, tMaskA: { value: world.maskTex }, tMaskB: { value: world.maskTex2 }, tLand: { value: land.tex },
+    tNorm: { value: world.normalTex }, tMaskA: { value: world.maskTex }, tMaskB: { value: world.maskTex2 }, tLand: { value: land.tex }, tField: { value: land.fieldTex },
     tHeight: { value: world.heightTex },
     uHalf: { value: HALF }, uN: { value: N }, uM: { value: M }, uTile: { value: TILE }, uAlbSize: { value: tex.alb.image.width },
   };

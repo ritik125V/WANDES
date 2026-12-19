@@ -4,6 +4,7 @@ import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
 import { loadStrip } from './world/textures.js';
 import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
+import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
 import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug } from './world/town.js';
 import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
@@ -80,6 +81,7 @@ async function boot() {
     const tex = { alb: await loadStrip(alb, 6, true, renderer.capabilities.getMaxAnisotropy(), tsz), nrh: await loadStrip(nrh, 6, false, 8, tsz) };
     status('Building the sky', 0.5);
     buildSky(scene, renderer, csm);
+    buildFarRanges(scene, Q.trees === 0); const fogBase0 = scene.fog.density; far.fogBase = fogBase0;
     await buildTerrain(scene, csm, tex, renderer, Q.ground);
     status('Growing the forest', 0.55);
     await buildFlora(scene, renderer, csm, p => status('Growing the forest', 0.55 + p * 0.2), Q.trees);
@@ -118,7 +120,7 @@ async function boot() {
     status('Ready', 1);
     const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
     requestAnimationFrame(frame);
-    if (TEST) { start(); window.__wl = { colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { far, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -177,7 +179,7 @@ function frame() {
   updatePlants3D(camera);
   updateWater(dt, t, camera);
   updateFauna(dt, t, player.pos, sky.day, camera); mark('vegWaterFauna');
-  updateSky(dt, t, camera); mark('sky');
+  updateSky(dt, t, camera); updateFarRanges(camera, scene.fog.density, far.fogBase || 0.00062); mark('sky');
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
