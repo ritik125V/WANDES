@@ -9,6 +9,7 @@ import { input } from '../ui/input.js';
 import { footstep } from '../audio/ambience.js';
 import { townCollide, townFloor } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
+import { land } from '../world/landscape.js';
 
 export const player = { pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, sit: null, busy: null };
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
@@ -41,6 +42,40 @@ export async function loadCharacter(scene, onProgress) {
 }
 
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Vector3();
+// The ground round the body: where it rises above the knee within the body's reach (a rock face, a cut
+// bank, a slope past ~55 degrees), it pushes the wanderer back, so the body never sinks into a cliff and
+// faces too steep to walk cannot be walked up. Feet are where the wanderer stands (a step or a deck may be
+// above the ground).
+const RING = Array.from({ length: 12 }, (_, k) => [Math.sin(k * Math.PI / 6), Math.cos(k * Math.PI / 6)]);
+function penAt(x, z, y, onGround) {
+  const feet = (onGround ? hAt(x, z) : y) + 0.55; let pen = 0;
+  for (const [cx, cz] of RING) pen = Math.max(pen, hAt(x + cx * 0.3, z + cz * 0.3) - feet);
+  return pen;
+}
+function groundBody(p, ox, oz) {
+  // standing on the ground: the ground at each spot is where the feet would be (walking off a drop puts
+  // them at its foot, not in the air); on a step, a deck or in a jump, the feet stay where they are
+  const onGround = p.y <= hAt(ox, oz) + 0.25, pen0 = penAt(ox, oz, p.y, onGround);
+  const feet = (onGround ? hAt(p.x, p.z) : p.y) + 0.55;
+  let px = 0, pz = 0, depth = 0;
+  for (const r of [0.25, 0.4]) for (const [cx, cz] of RING) {
+    const over = hAt(p.x + cx * r, p.z + cz * r) - feet;
+    if (over > 0) { const w = Math.min(over, 1) * (r < 0.3 ? 1.5 : 1); px -= cx * w; pz -= cz * w; depth = Math.max(depth, over); }
+  }
+  const l = Math.hypot(px, pz);
+  if (l > 1e-4) {
+    const nx = px / l, nz = pz / l;                                   // away from the high ground
+    const into = -((p.x - ox) * nx + (p.z - oz) * nz);                 // how far this step went into it
+    const out = Math.max(0, into) + Math.min(depth * 0.15, 0.04);      // take that back (slide along the face), and ease out
+    p.x += nx * out; p.z += nz * out;
+  }
+  // still closer to the rock than before the step (a corner, a gully): the step does not happen
+  // (paths, roads and paved ground are made to be walked: where two legs of a switchback pass close, the
+  // bank of the upper one may stand right at the edge of the lower, and must not stop you there)
+  const onPath = land.path && land.path[mIdx(p.x, p.z)] > 140;
+  const pen1 = penAt(p.x, p.z, p.y, onGround);
+  if (!onPath && pen1 > 0 && pen1 > pen0 - 1e-3) { p.x = ox; p.z = oz; }
+}
 export function updatePlayer(dt, clockT) {
   const f = input.forward(), s = input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = input.run();
   if (player.mount) { ride(dt, f, s, run); return; }
@@ -62,8 +97,10 @@ export function updatePlayer(dt, clockT) {
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
   const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12));
   for (let i = 0; i < nSub; i++) {
+    const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
     treeColliders(player.pos, 0.35); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.3);
+    if (!player.swimming) groundBody(player.pos, ox, oz);
   }
   const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
   // floors and porches of houses count as ground (null when not over one)
