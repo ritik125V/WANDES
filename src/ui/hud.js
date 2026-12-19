@@ -369,6 +369,7 @@ export function mapReset() { view.z = 1; view.cx = view.cz = 0; }
 export function miniReach(dir) { const i = clamp(MINI_STEPS.indexOf(MINI_R) + dir, 0, MINI_STEPS.length - 1); MINI_R = MINI_STEPS[i]; return MINI_R; }
 export const CREDITS = `<h3>Credits</h3>
 <p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>
+<p>Building materials: Poly Haven (CC0): painted_plaster_wall, concrete_wall_008, stone_wall_04, worn_corrugated_iron, slate_floor_02, weathered_planks, painted_metal_shutter, castle_wall_slates, red_brick_03, white_rough_plaster.</p>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>
 <p>Character: Soldier from the three.js examples (Mixamo).</p>
 <p>The chai uncle: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT). His voice: generated with <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper</a>, Hindi voice 'rohan' trained on the IIT Madras IndicTTS Hindi data (non-commercial use).</p>

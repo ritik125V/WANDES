@@ -94,7 +94,7 @@ async function boot() {
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
-    buildTown(scene); town.onToast = toast; town.onSit = onSit;
+    buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit;
     status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene);
     status('Waking the wanderer', 0.9);
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));

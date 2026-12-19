@@ -1,0 +1,11 @@
+Textures from Poly Haven (https://polyhaven.com), CC0:
+  plaster: painted_plaster_wall
+  concrete: concrete_wall_008
+  stone: stone_wall_04
+  tin: worn_corrugated_iron
+  slate: slate_floor_02
+  wood: weathered_planks
+  shutter: painted_metal_shutter
+  vstone: castle_wall_slates
+  brick: red_brick_03
+  lime: white_rough_plaster

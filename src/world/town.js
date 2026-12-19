@@ -227,91 +227,136 @@ export function colliderDebug(scene, on) {
 }
 
 /* ---------- the palette of the hills ---------- */
-const WALLS = ['#e8dcbc', '#ecd590', '#a6c8dc', '#e4b0a4', '#b4d4b4', '#f0ece2', '#dca868', '#c4b4d8', '#f2e4c8', '#d8e4ec', '#e8c4c8'];
-const TINS = ['#9a3a26', '#3e6a3a', '#6a2a2a', '#5a6a7a', '#8a5a36', '#2e5a7a', '#a84a30'];
-const FRAMES = ['#f2f0ea', '#3e6a3a', '#2e5a8a', '#6a3e22', '#8a2a2a', '#e8e0c8'];
+const WALLS = ['#e4dac2', '#e6d6a6', '#bccad2', '#dcc0b2', '#c2cfba', '#ebe7de', '#d6b78e', '#cbc3cf', '#ebdfca', '#d2dadf', '#dfcac6', '#e9e3d3'];
+const TINS = ['#9a4a3a', '#4e6a48', '#6e3a36', '#7a7e82', '#8a6448', '#46667a', '#a2604a'];
+const FRAMES = ['#f0eee8', '#4a6a46', '#3e5e80', '#5e3e26', '#7a3a34', '#e2dccb'];
 const SHOPS = [['Kafal General Store', 'Kirana \u00b7 Biscuits \u00b7 Soap'], ['Bal Mithai Bhandar', 'Pure ghee sweets since 1962'], ['Negi Medical Store', 'Chemist \u00b7 Druggist'],
   ['Himalaya Woollens', 'Shawls \u00b7 Sweaters \u00b7 Caps'], ['Pahadi Dhaba', 'Daal Bhaat \u00b7 Aloo ke Gutke \u00b7 Chai'], ['Rawat Kirana Store', 'Atta \u00b7 Daal \u00b7 Chawal'],
   ['Joshi Tailors', 'Gents \u00b7 Ladies \u00b7 School uniform'], ['Hotel Mountain View', 'Rooms available \u00b7 Hot water'], ['STD \u00b7 PCO \u00b7 Xerox', 'Mobile recharge'],
   ['Bisht Sweets & Bakery', 'Singori \u00b7 Bun \u00b7 Rusk'], ['Tiwari Hardware', 'Paint \u00b7 Pipe \u00b7 Cement'], ['Kumaon Book Depot', 'Stationery \u00b7 Newspaper']];
-const SHOP_BG = [['#1e4a8a', '#ffffff'], ['#c8281e', '#fff6d0'], ['#2a7a3a', '#ffffff'], ['#f2c21e', '#3a1a0a'], ['#ffffff', '#c8281e'], ['#5a2a6a', '#ffe0a0']];
+const SHOP_BG = [['#2a4a78', '#f4f0e4'], ['#b03a2e', '#fbf0d2'], ['#3a6a42', '#f4f0e4'], ['#e0b43a', '#3a1a0a'], ['#efebe0', '#a8322a'], ['#5a3a62', '#f6e2b0']];
 
 /* ---------- a hill-town house ---------- */
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
 function house(p, R, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35;
-  const floors = village ? 1 + (R() < 0.6 ? 1 : 0) : p.shop ? 2 + (R() < 0.5 ? 1 : 0) : 1 + (R() < 0.75 ? 1 : 0) + (R() < 0.25 ? 1 : 0);
-  const wall = village ? (R() < 0.5 ? '#f0ece2' : '#e8dcbc') : WALLS[R() * WALLS.length | 0], fr = village ? '#6a3e22' : FRAMES[R() * FRAMES.length | 0];
-  const H = B + floors * FH, flat = !village && R() < 0.32;
-  // the terrace wall and plinth: dry stone down into the hillside
-  bbox('stone', '#c8c0b4', W + 0.5, B + 3, D + 0.5, 0, B - (B + 3) / 2, 0, 0, 0, 0, 0.45);
-  // walls: the village builds the ground floor in stone
-  if (village) { bbox('stone', '#d4ccbe', W, FH, D, 0, B + FH / 2, 0, 0, 0, 0, 0.45); if (floors > 1) bbox('plaster', wall, W, FH, D, 0, B + FH * 1.5, 0); }
-  else bbox('plaster', wall, W, floors * FH, D, 0, B + floors * FH / 2, 0);
-  // floor bands
-  for (let f = 1; f < floors; f++) box('concrete', '#d8d4cc', W + 0.14, 0.16, D + 0.14, 0, B + f * FH, 0);
+  const floors = village ? 2 : p.shop ? 2 + (R() < 0.5 ? 1 : 0) : 1 + (R() < 0.75 ? 1 : 0) + (R() < 0.25 ? 1 : 0);
+  const wall = village ? (R() < 0.5 ? '#efebe2' : '#e2dccf') : WALLS[R() * WALLS.length | 0], fr = village ? '#5a3a22' : FRAMES[R() * FRAMES.length | 0];
+  const H = B + floors * FH, flat = !village && R() < 0.4, conc = '#d2cec6', grey = '#bdb8ae';
+  const e = F.elements, gAt = (u, v) => hAt(e[12] + u * e[0] + v * e[8], e[14] + u * e[2] + v * e[10]);
+  // the plinth: dressed stone down into the hillside
+  bbox(village ? 'vstone' : 'stone', grey, W + 0.5, B + 3, D + 0.5, 0, B - (B + 3) / 2, 0, 0, 0, 0, 0.45);
+  // on the valley side a town house goes on down the slope: one to three more floors below the road
+  let below = 0;
+  if (!village) { const gb = Math.min(gAt(0, -D / 2 - 1.2), gAt(-W / 3, -D / 2 - 1.2), gAt(W / 3, -D / 2 - 1.2)) - p.y; if (gb < -2.4) below = Math.min(3, Math.floor((-gb + 0.6) / FH)); }
+  const y0 = -below * FH;
+  if (below) bbox('plaster', wall, W, below * FH + 0.02, D, 0, y0 / 2, 0, 0, 0, 0, 0.45);
+  // the walls: a village house has a stone ground floor (the cattle stall, the goth) under whitewashed living rooms
+  if (village) { bbox('vstone', '#c4beb4', W, FH + B, D, 0, (FH + B) / 2, 0, 0, 0, 0, 0.4); bbox('lime', wall, W, FH, D, 0, B + FH * 1.5, 0, 0, 0, 0, 0.45); }
+  else bbox('plaster', wall, W, floors * FH, D, 0, B + floors * FH / 2, 0, 0, 0, 0, 0.45);
+  // the frame of a concrete house shows: corner columns and a beam at every floor
+  if (!village) {
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box('concrete', conc, 0.34, H - y0, 0.34, sx * W / 2, (H + y0) / 2, sz * D / 2, 0, 0, 0, 0.6);
+    for (let f = -below + 1; f <= floors; f++) if (f !== 0) box('concrete', conc, W + 0.16, 0.24, D + 0.16, 0, B + f * FH - (f > 0 ? 0 : B), 0, 0, 0, 0, 0.6);
+    box('concrete', conc, W + 0.16, 0.24, D + 0.16, 0, B, 0, 0, 0, 0, 0.6);
+  } else box('wood', '#4a3020', W + 0.12, 0.2, D + 0.12, 0, B + FH, 0, 0, 0, 0, 0.8);   // the wooden floor beam showing between storeys
   // the roof
   if (flat) {
-    bbox('concrete', '#c4c0b8', W + 0.3, 0.2, D + 0.3, 0, H + 0.1, 0);
-    for (const [w, d, x, z] of [[W + 0.3, 0.14, 0, D / 2 + 0.08], [W + 0.3, 0.14, 0, -D / 2 - 0.08], [0.14, D + 0.3, W / 2 + 0.08, 0], [0.14, D + 0.3, -W / 2 - 0.08, 0]]) box('plaster', wall, w, 0.7, d, x, H + 0.55, z);
-    cyl('metal', '#141414', 0.55, 0.55, 1.15, W / 2 - 1.0, H + 0.8, -D / 2 + 1.0, 12);          // the black water tank
-    cyl('metal', '#141414', 0.18, 0.12, 0.12, W / 2 - 1.0, H + 1.43, -D / 2 + 1.0, 8);
-    if (R() < 0.6) for (const [x, z] of [[-W / 2 + 0.2, D / 2 - 0.2], [-W / 2 + 0.2, -D / 2 + 0.2], [W / 2 - 0.2, D / 2 - 0.2]]) for (let k = 0; k < 3; k++) cyl('metal', '#5a3a2a', 0.012, 0.012, 0.9, x + (k - 1) * 0.07, H + 0.65, z, 4);   // rods for the next floor
-    if (R() < 0.5) { bbox('plaster', wall, 2.0, 2.2, 2.2, -W / 2 + 1.3, H + 1.3, -D / 2 + 1.4); bbox('concrete', '#c4c0b8', 2.3, 0.14, 2.5, -W / 2 + 1.3, H + 2.45, -D / 2 + 1.4); box('wood', fr, 0.8, 1.8, 0.06, -W / 2 + 1.3, H + 1.1, -D / 2 + 2.52); }
+    bbox('concrete', conc, W + 0.3, 0.2, D + 0.3, 0, H + 0.1, 0);
+    for (const [w, d, x, z] of [[W + 0.3, 0.14, 0, D / 2 + 0.08], [W + 0.3, 0.14, 0, -D / 2 - 0.08], [0.14, D + 0.3, W / 2 + 0.08, 0], [0.14, D + 0.3, -W / 2 - 0.08, 0]]) box('plaster', wall, w, 0.8, d, x, H + 0.6, z);
+    cyl('plastic', '#151515', 0.55, 0.55, 1.15, W / 2 - 1.0, H + 0.8, -D / 2 + 1.0, 14);          // the black water tank
+    cyl('plastic', '#151515', 0.18, 0.12, 0.12, W / 2 - 1.0, H + 1.43, -D / 2 + 1.0, 8);
+    if (R() < 0.7) for (const [x, z] of [[-W / 2 + 0.2, D / 2 - 0.2], [-W / 2 + 0.2, -D / 2 + 0.2], [W / 2 - 0.2, D / 2 - 0.2], [W / 2 - 0.2, -D / 2 + 0.2]]) for (let k = 0; k < 4; k++) cyl('metal', '#5a3a2a', 0.012, 0.012, 0.9, x + (k % 2 - 0.5) * 0.12, H + 0.65, z + ((k >> 1) - 0.5) * 0.12, 4);   // rods left for the next floor
+    if (R() < 0.5) { bbox('plaster', wall, 2.0, 2.2, 2.2, -W / 2 + 1.3, H + 1.3, -D / 2 + 1.4); bbox('concrete', conc, 2.3, 0.14, 2.5, -W / 2 + 1.3, H + 2.45, -D / 2 + 1.4); box('wood', fr, 0.8, 1.8, 0.06, -W / 2 + 1.3, H + 1.1, -D / 2 + 2.52); }
     if (R() < 0.4) { cyl('metal', '#e8e8e8', 0.3, 0.3, 0.04, W / 2 - 0.6, H + 1.0, D / 2 - 0.6, 12, true, 0.9, 0.3); }   // a dish
   } else {
-    const pitch = village ? 0.42 : 0.3 + R() * 0.1, ov = 0.5, run = D / 2 + ov, Lr = run / Math.cos(pitch), rise = (D / 2) * Math.tan(pitch), t = 0.08;
-    const mat = village ? 'slate' : 'tin', c = village ? '#8a8a90' : TINS[R() * TINS.length | 0];
-    for (const s of [1, -1]) bbox(mat, c, W + 2 * ov, t, Lr, 0, H + rise - (Lr / 2) * Math.sin(pitch) + t / 2, s * (Lr / 2) * Math.cos(pitch), 0, s * pitch, 0, 0.9);
-    for (const s of [1, -1]) gable('plaster', wall, D, rise, s * W / 2, H, 0, Math.PI / 2 * s);
+    const pitch = village ? 0.42 : 0.3 + R() * 0.1, ov = village ? 0.7 : 0.5, run = D / 2 + ov, Lr = run / Math.cos(pitch), rise = (D / 2) * Math.tan(pitch), t = village ? 0.12 : 0.06;
+    const mat = village ? 'slate' : 'tin', c = village ? '#9a9aa0' : TINS[R() * TINS.length | 0];
+    for (const s of [1, -1]) bbox(mat, c, W + 2 * ov, t, Lr, 0, H + rise - (Lr / 2) * Math.sin(pitch) + t / 2, s * (Lr / 2) * Math.cos(pitch), 0, s * pitch, 0, village ? 0.7 : 0.9);
+    for (const s of [1, -1]) gable(village ? 'lime' : 'plaster', wall, D, rise, s * W / 2, H, 0, Math.PI / 2 * s);
     box(mat, c, W + 2 * ov, 0.12, 0.3, 0, H + rise + 0.03, 0);   // ridge cap
-    if (R() < 0.35) { cyl('metal', '#141414', 0.45, 0.45, 0.9, -W / 4, H + rise + 0.1, -D / 4, 10); }
+    if (village) for (const s of [1, -1]) box('wood', '#4a3020', 0.12, 0.12, Lr, s * (W / 2 + ov - 0.1), H + rise - (Lr / 2) * Math.sin(pitch) - 0.05, 0, 0, s * pitch);   // the barge boards
+    if (!village && R() < 0.35) cyl('plastic', '#151515', 0.45, 0.45, 0.9, -W / 4, H + rise + 0.1, -D / 4, 10);
   }
-  // windows on each floor, front, back and sides; some lit at night
-  const win = (x, y, z, ry, w = 0.95, h = 1.2) => {
+  // windows: a frame, the glass, an iron grille, a sill, and over each a concrete chajja against sun and rain;
+  // in the village small windows in deep carved wooden frames with plank shutters
+  const win = (x, y, z, ry, w = 0.95, h = 1.2, grille = true) => {
+    const sx = Math.sin(ry), sz = Math.cos(ry), o = (d) => [x + sx * d, z + sz * d];
+    if (village) {
+      w = 0.7; h = 0.85;
+      box('wood', '#4a2e1c', w + 0.3, h + 0.3, 0.14, x, y, z, ry, 0, 0, 0.8);
+      box('glass', '#ffffff', w, h, 0.04, ...((q) => [q[0], y, q[1]])(o(0.05)), ry);
+      box('wood', '#5a3a22', 0.05, h, 0.06, ...((q) => [q[0], y, q[1]])(o(0.08)), ry);
+      const [lx, lz] = o(0.1); box('wood', '#3a2416', w + 0.5, 0.12, 0.12, lx, y + h / 2 + 0.2, lz, ry);   // the carved lintel
+      const [ax, az] = o(0.12); for (const sd of [-1, 1]) box('wood', '#6a4a2e', w / 2, h, 0.04, ax + Math.cos(ry) * sd * (w * 0.75), y, az - Math.sin(ry) * sd * (w * 0.75), ry + sd * 0.5);   // open shutters
+      return;
+    }
     box('wood', fr, w + 0.16, h + 0.16, 0.08, x, y, z, ry);
-    box(R() < (village ? 0.35 : 0.45) ? 'glassLit' : 'glass', '#ffffff', w, h, 0.04, x + Math.sin(ry) * 0.045, y, z + Math.cos(ry) * 0.045, ry);
-    box('wood', fr, 0.06, h, 0.05, x + Math.sin(ry) * 0.07, y, z + Math.cos(ry) * 0.07, ry);   // the middle bar
-    box('concrete', '#d0ccc4', w + 0.3, 0.07, 0.22, x + Math.sin(ry) * 0.1, y - h / 2 - 0.1, z + Math.cos(ry) * 0.1, ry);   // sill
+    { const [gx, gz] = o(0.045); box(R() < 0.45 ? 'glassLit' : 'glass', '#ffffff', w, h, 0.04, gx, y, gz, ry); }
+    { const [mx, mz] = o(0.07); box('wood', fr, 0.06, h, 0.05, mx, y, mz, ry); }
+    { const [sx2, sz2] = o(0.1); box('concrete', conc, w + 0.3, 0.07, 0.22, sx2, y - h / 2 - 0.1, sz2, ry); }
+    { const [cx, cz] = o(0.26); box('concrete', conc, w + 0.5, 0.07, 0.5, cx, y + h / 2 + 0.25, cz, ry); }      // the chajja
+    if (grille) { const [qx, qz] = o(0.12); for (let k = 1; k < 5; k++) { const t = -w / 2 + k * w / 5; box('metal', '#2a2a2a', 0.022, h, 0.022, qx + Math.cos(ry) * t, y, qz - Math.sin(ry) * t, ry); } box('metal', '#2a2a2a', w, 0.022, 0.022, qx, y, qz, ry); }
   };
-  for (let f = 0; f < floors; f++) {
-    const y = B + f * FH + 1.5, nf = Math.max(1, Math.floor(W / 2.4)), ns = Math.max(1, Math.floor(D / 2.6));
+  for (let f = -below; f < floors; f++) {
+    const y = B + f * FH + 1.5 - (f < 0 ? B : 0), nf = Math.max(1, Math.floor(W / (village ? 2.2 : 2.4))), ns = Math.max(1, Math.floor(D / 2.6));
+    const grille = f <= 0 || R() < 0.5;
     for (let k = 0; k < nf; k++) {
       const x = -W / 2 + (k + 0.5) * W / nf;
       if (f === 0 && (p.shop || Math.abs(x) < 0.9)) continue;   // the door or the shop front
-      win(x, y, D / 2 + 0.02, 0);
-      if (R() < 0.7) win(x, y, -D / 2 - 0.02, Math.PI);
+      if (f >= 0 || !village) { if (f >= 0) win(x, y, D / 2 + 0.02, 0, undefined, undefined, grille); }
+      if (R() < (f < 0 ? 0.9 : 0.7)) win(x, y, -D / 2 - 0.02, Math.PI, undefined, undefined, grille);
     }
-    for (let k = 0; k < ns; k++) { const z = -D / 2 + (k + 0.5) * D / ns; if (R() < 0.75) win(W / 2 + 0.02, y, z, Math.PI / 2); if (R() < 0.75) win(-W / 2 - 0.02, y, z, -Math.PI / 2); }
-    // a balcony with an iron railing on the upper floors
-    if (f > 0 && R() < 0.45) {
-      const bw = Math.min(W - 0.6, 3 + R() * 2), by = B + f * FH;
-      box('concrete', '#d0ccc4', bw, 0.14, 1.0, 0, by, D / 2 + 0.5);
-      box('metal', fr === '#f2f0ea' ? '#2a2a2a' : fr, bw, 0.05, 0.05, 0, by + 0.95, D / 2 + 0.97);
-      for (let k = 0; k <= bw / 0.25; k++) box('metal', '#2a2a2a', 0.025, 0.9, 0.025, -bw / 2 + k * 0.25, by + 0.5, D / 2 + 0.97);
+    for (let k = 0; k < ns; k++) { const z = -D / 2 + (k + 0.5) * D / ns; if (R() < 0.7) win(W / 2 + 0.02, y, z, Math.PI / 2, undefined, undefined, grille); if (R() < 0.7) win(-W / 2 - 0.02, y, z, -Math.PI / 2, undefined, undefined, grille); }
+    // a town balcony: a slab, an iron grille in panels, washing on a line
+    if (!village && f > 0 && R() < 0.5) {
+      const bw = Math.min(W - 0.6, 3 + R() * 2), by = B + f * FH, gc = fr === '#f0eee8' ? '#2a2a2a' : fr;
+      box('concrete', conc, bw, 0.14, 1.0, 0, by, D / 2 + 0.5);
+      box('metal', gc, bw, 0.05, 0.05, 0, by + 0.95, D / 2 + 0.97); box('metal', gc, bw, 0.04, 0.04, 0, by + 0.12, D / 2 + 0.97); box('metal', gc, bw, 0.03, 0.03, 0, by + 0.55, D / 2 + 0.97);
+      for (let k = 0; k <= bw / 0.14; k++) box('metal', '#2a2a2a', 0.018, 0.82, 0.018, -bw / 2 + k * 0.14, by + 0.53, D / 2 + 0.97);
+      for (const sd of [-1, 1]) box('metal', gc, 0.04, 0.95, 1.0, sd * bw / 2, by + 0.5, D / 2 + 0.5);
       box('wood', fr, 0.9, 2.1, 0.06, 0, by + 1.1, D / 2 + 0.03);
-      if (R() < 0.5) {   // washing on a line
-        const cols = ['#c83228', '#2a5ab8', '#e8c020', '#f0f0f0', '#3a8a4a', '#d06a9a'];
+      if (R() < 0.6) {   // washing on a line
+        const cols = ['#a8382e', '#34558a', '#c8a438', '#e8e6e0', '#3e6a44', '#a86a88'];
         box('metal', '#3a3a3a', bw - 0.2, 0.01, 0.01, 0, by + 1.8, D / 2 + 0.75);
         for (let k = 0; k < 4; k++) box('cloth', cols[R() * cols.length | 0], 0.35 + R() * 0.2, 0.5 + R() * 0.3, 0.01, -bw / 2 + 0.5 + k * (bw - 1) / 3, by + 1.45, D / 2 + 0.75);
       }
     }
   }
+  // a village house: a carved wooden balcony along the front of the living floor (the chhajja)
+  if (village && R() < 0.7) {
+    const by = B + FH, bw = W - 0.4;
+    box('wood', '#5a3a22', bw, 0.12, 0.9, 0, by, D / 2 + 0.45, 0, 0, 0, 0.8);
+    box('wood', '#4a3020', bw, 0.08, 0.08, 0, by + 0.9, D / 2 + 0.86);
+    for (let k = 0; k <= bw / 0.18; k++) cyl('wood', '#6a4a2e', 0.03, 0.03, 0.78, -bw / 2 + k * 0.18, by + 0.5, D / 2 + 0.86, 6);
+    for (let k = 0; k <= bw / 0.12; k++) box('wood', '#4a3020', 0.04, k % 2 ? 0.18 : 0.11, 0.02, -bw / 2 + k * 0.12, by - 0.12, D / 2 + 0.9);   // jhallar, the fringe
+    for (const sd of [-1, 1]) box('wood', '#4a3020', 0.12, FH * 0.9, 0.12, sd * bw / 2, by + FH * 0.45, D / 2 + 0.86);
+  }
+  // an AC box or a geyser on the side of some town houses, and the electric meter by the door
+  if (!village && R() < 0.35) { const sd = R() < 0.5 ? 1 : -1; box('plastic', '#e8e6e0', 0.3, 0.55, 0.85, sd * (W / 2 + 0.17), B + FH + 1.2, -D / 4); }
+  if (!village) { box('plastic', '#d8d4cc', 0.3, 0.4, 0.12, W / 2 - 0.5, B + 1.6, D / 2 + 0.08); box('metal', '#1a1a1a', 0.04, H - B - 1.8, 0.04, W / 2 - 0.5, (H + B + 1.8) / 2 + 0.2, D / 2 + 0.06); }
   // the ground floor front: a door, or a shop
   if (p.shop) {
     const sw = W - 0.8, [name, sub] = SHOPS[shopN++ % SHOPS.length], [bg, fg] = SHOP_BG[R() * SHOP_BG.length | 0];
     p.shopName = name;   // (for the zoomed map)
     box('concrete', '#1a1816', sw, 2.3, 0.6, 0, B + 1.15, D / 2 - 0.25);                     // the dark inside
-    box('tin', '#8a8a8a', sw, 0.5, 0.1, 0, B + 2.25, D / 2 + 0.02);                        // the rolled-up shutter
+    box('shutter', '#a8aaa8', sw, 0.5, 0.1, 0, B + 2.25, D / 2 + 0.02);                        // the rolled-up shutter
     for (let k = 0; k < 5; k++) box('cloth', ['#d83a2a', '#2a6ad8', '#e8b020', '#3aa04a', '#e86aa0'][k], 0.5, 0.25, 0.35, -sw / 2 + 0.5 + k * (sw - 1) / 4, B + 0.9 + (k % 2) * 0.35, D / 2 - 0.1);   // goods
     box('wood', '#6a4a2a', sw, 0.85, 0.5, 0, B + 0.43, D / 2 - 0.05);                       // the counter
     board(sign([name, sub], { bg, fg }), sw, sw / 4, 0, B + 2.85, D / 2 + 0.08);
     const ac = TINS[R() * TINS.length | 0];
     box('tin', ac, sw + 0.4, 0.05, 1.3, 0, B + 3.45, D / 2 + 0.6, 0, 0.28);                    // the awning
+  } else if (village) {
+    // the kholi: a low door in a deep carved frame of nested wooden posts, a carved lintel, a Ganesh block
+    box('wood', '#3a2416', 0.95, 1.85, 0.08, 0, B + 0.93, D / 2 + 0.03);
+    for (let k = 0; k < 3; k++) { const o = 0.12 + k * 0.1, dz = D / 2 + 0.05 + k * 0.03; for (const sd of [-1, 1]) box('wood', k % 2 ? '#5a3a22' : '#4a2e1c', 0.1, 1.95 + k * 0.1, 0.1, sd * (0.48 + o - 0.1), B + 0.98 + k * 0.05, dz); box('wood', k % 2 ? '#5a3a22' : '#4a2e1c', 1.15 + o * 2, 0.12, 0.1, 0, B + 1.98 + k * 0.1, dz); }
+    for (let k = 0; k < 9; k++) box('wood', '#6a4a2e', 0.08, 0.08, 0.04, -0.6 + k * 0.15, B + 2.3, D / 2 + 0.16);   // the carved row of the lintel
+    box('wood', '#8a5a2a', 0.2, 0.22, 0.05, 0, B + 2.12, D / 2 + 0.16);
+    box('stone', '#a8a49c', 1.6, 0.18, 0.7, 0, B - 0.09 + 0.09, D / 2 + 0.35);   // the stone threshold
   } else {
-    box('wood', fr === '#f2f0ea' ? '#6a3e22' : fr, 1.0, 2.1, 0.08, 0, B + 1.05, D / 2 + 0.03);
-    box('concrete', '#c8c4bc', 1.4, 0.1, 0.6, 0, B + 2.25, D / 2 + 0.3);                     // a little hood over the door
-    if (!village && R() < 0.5) { cyl('cloth', '#ff9a1a', 0.05, 0.05, 1.0, 0, B + 2.1, D / 2 + 0.1, 6, true, 0, Math.PI / 2); }   // marigolds over the door
+    box('wood', fr === '#f0eee8' ? '#5a3a24' : fr, 1.0, 2.1, 0.08, 0, B + 1.05, D / 2 + 0.03);
+    box('concrete', conc, 1.4, 0.1, 0.6, 0, B + 2.25, D / 2 + 0.3);                     // a little hood over the door
+    if (R() < 0.5) { cyl('cloth', '#e8861a', 0.05, 0.05, 1.0, 0, B + 2.1, D / 2 + 0.1, 6, true, 0, Math.PI / 2); }   // marigolds over the door
   }
   // steps up from the road where the terrace stands higher
   const up = p.y - p.road;
@@ -328,7 +373,7 @@ function house(p, R, village) {
     box('stone', '#a8a094', W + 0.6, 0.08, 0.7, 0, 0.04, p.hd + 0.3);   // its coping
     solidL(0, p.hd + 0.3, (W + 0.5) / 2, 0.3, 0, p.y - up - 1, p.y - 0.12);
   }
-  solidL(0, 0, W / 2 + 0.05, D / 2 + 0.05, 0, p.y - 3, p.y + H + 3);
+  solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3);
   return H;
 }
 let shopN = 0;
@@ -389,6 +434,29 @@ function roadside(road, dest, destDist) {
   const P = road.pts, n = P.length, hw = road.w / 2, step = 2;
   const tan = i => { const a = P[Math.max(0, i - 2)], b = P[Math.min(n - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
   const heading = i => { const [tx, tz] = tan(i); return Math.atan2(tx, tz); };
+  // bends: where the heading turns more than ~25 degrees over 20 m
+  const bend = new Uint8Array(n);
+  for (let i = 5; i < n - 5; i++) { let t = heading(i + 5) - heading(i - 5); t = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(t) > 0.45) for (let k = Math.max(0, i - 4); k < Math.min(n, i + 5); k++) bend[k] = 1; }
+  // road paint: white edge lines and a broken centre line, laid as thin strips just above the asphalt
+  {
+    const lines = [[hw - 0.3, 0.12, 0], [-(hw - 0.3), 0.12, 0], [0, 0.1, 1]], pos = [];
+    for (const [off, lw, dash] of lines) for (let i = 0; i < n - 1; i++) {
+      if (dash && (i % 3 === 2 || bend[i])) continue;   // dashes 4 m on, 2 m off; solid... none on the bends (no overtaking)
+      const [ax, az, ay] = P[i], [bx, bz, by] = P[i + 1], [tx, tz] = tan(i), [ux, uz] = tan(i + 1);
+      const q = (x, z, y, tx, tz, o) => [x - tz * o, y + 0.035, z + tx * o];
+      if (kept(ax - tz * off, az + tx * off) && off) continue;   // break the edge line at side roads and steps
+      const a0 = q(ax, az, ay, tx, tz, off - lw / 2), a1 = q(ax, az, ay, tx, tz, off + lw / 2), b0 = q(bx, bz, by, ux, uz, off - lw / 2), b1 = q(bx, bz, by, ux, uz, off + lw / 2);
+      for (const v of [a0, b0, b1, a0, b1, a1]) pos.push(...v);
+    }
+    // a strip runs over 2 m of grid: lift it by the local ground so it never sinks into the asphalt
+    for (let k = 0; k < pos.length; k += 3) pos[k + 1] = Math.max(pos[k + 1], hAt(pos[k], pos[k + 2]) + 0.03);
+    for (let k0 = 0; k0 < pos.length; k0 += 18 * 400) {   // in area-sized chunks
+      const part = pos.slice(k0, k0 + 18 * 400), g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(part, 3)); g.computeVertexNormals();
+      const nn = g.attributes.normal; for (let k = 0; k < nn.count; k++) nn.setXYZ(k, 0, 1, 0);
+      areaAt(part[0], part[2]).base.add('paint', g, new THREE.Matrix4(), '#e8e6de');
+    }
+  }
   // which side falls away: the valley side gets parapets, the hill side a stone wall where the cut is deep
   let wall = [[], []];
   for (let i = 0; i < n; i++) {
@@ -396,9 +464,14 @@ function roadside(road, dest, destDist) {
     for (const [si, s] of [[0, 1], [1, -1]]) {
       const nx = -tz * s, nz = tx * s, ex = x + nx * (hw + 0.3), ez = z + nz * (hw + 0.3), out = hAt(x + nx * (hw + 3), z + nz * (hw + 3));
       const clear = kept(ex, ez);   // a house front, steps, a pad or a path crossing: leave the edge open
-      if (out < y - 1.0 && !clear) {   // a continuous parapet, painted in alternate black and white lengths
+      if (out < y - 1.0 && !clear) {
         frame(ex - nx * 0.35, y, ez - nz * 0.35, heading(i));
-        bbox('concrete', i % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 2.0, 0, 0.27, 0, 0, 0, 0, 0.6);
+        if (bend[i]) {   // on a bend a steel W-beam crash barrier on posts, with a reflector every other post
+          bbox('metal', '#7e8488', 0.12, 0.78, 0.12, 0, 0.39, 0, 0, 0, 0, 0.8);
+          box('metal', '#9aa0a4', 0.04, 0.1, 2.04, s * 0.08, 0.7, 0); box('metal', '#868c90', 0.06, 0.12, 2.04, s * 0.1, 0.62, 0); box('metal', '#9aa0a4', 0.04, 0.1, 2.04, s * 0.08, 0.54, 0);
+          if (i % 2) box('bulb', '#f2b81e', 0.02, 0.08, 0.1, s * 0.13, 0.62, 0);
+        } else   // a continuous parapet, painted in alternate black and white lengths
+          bbox('concrete', i % 2 ? '#f0f0ea' : '#1c1c1c', 0.3, 0.55, 2.0, 0, 0.27, 0, 0, 0, 0, 0.6);
         solid(ex - nx * 0.35, ez - nz * 0.35, heading(i), 0.18, 1.05, y - 1.5, y + 0.9);
       }
       // hill side: the cut face (a solid wall: the slope behind it cannot be walked through)
@@ -439,9 +512,42 @@ function roadside(road, dest, destDist) {
       bbox('metal', '#e8e8e8', 0.06, 2.2, 0.06, 0, 1.1, 0);
       board(hp, 1.3, 0.33, 0, 2.15, 0.04);
     }
+    // at the apex: a convex mirror on a pole on the outside, and white-and-black delineator posts round the curve
+    {
+      const [x, z, y] = P[i], [tx, tz] = tan(i), side = Math.sign(turn), nx = -tz * side, nz = tx * side;
+      const mx = x + nx * (hw + 0.9), mz = z + nz * (hw + 0.9);
+      if (!kept(mx, mz)) {
+        frame(mx, hAt(mx, mz), mz, heading(i) + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
+        bbox('metal', '#e06a1a', 0.08, 2.6, 0.08, 0, 1.3, 0); solid(mx, mz, 0, 0.1, 0.1, y - 1, y + 3);
+        cyl('metal', '#e06a1a', 0.42, 0.42, 0.06, 0, 2.75, 0.06, 16, true, Math.PI / 2, 0);
+        cyl('glassLit', '#ffffff', 0.38, 0.38, 0.02, 0, 2.75, 0.1, 16, true, Math.PI / 2, 0);
+      }
+      for (let k = i - 10; k <= i + 10; k += 4) {
+        if (k < 1 || k > n - 2) continue;
+        const [x2, z2, y2] = P[k], [t2x, t2z] = tan(k), px = x2 - t2z * side * -(hw + 0.5), pz = z2 + t2x * side * -(hw + 0.5);
+        if (kept(px, pz)) continue;
+        frame(px, hAt(px, pz), pz, heading(k));
+        box('concrete', '#f0f0ea', 0.14, 0.75, 0.14, 0, 0.37, 0); box('concrete', '#1a1a1a', 0.15, 0.14, 0.15, 0, 0.55, 0); box('bulb', '#e8b020', 0.155, 0.06, 0.04, 0, 0.66, 0);
+      }
+    }
     // painted on the wall at the bend
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     for (const s of [1, -1]) { const nx = -tz * s, nz = tx * s; if (hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4)) > y + 1.6) { frame(x + nx * (hw + 0.12), y, z + nz * (hw + 0.12), heading(i) + (s > 0 ? -Math.PI / 2 : Math.PI / 2)); board(horn, 2.2, 0.55, 0, 1.0, 0, 0); break; } }
+  }
+  // warning boards: landslide zone where the cut is high, and drive slowly near the town
+  const slide = sign(['LANDSLIDE ZONE', 'Drive carefully'], { bg: '#f2c21e', fg: '#1a1a1a' }), slow = sign(['DRIVE SLOWLY', 'Hill road ahead'], { bg: '#f2f0ea', fg: '#a8281e' });
+  for (let i = 40, last = -999; i < n - 10; i += 3) {
+    if (i - last < 160) continue;
+    const [x, z, y] = P[i], [tx, tz] = tan(i);
+    for (const s of [1, -1]) {
+      const nx = -tz * s, nz = tx * s, high = hAt(x + nx * (hw + 3), z + nz * (hw + 3)) > y + 5, px = x + nx * (hw + 0.6), pz = z + nz * (hw + 0.6);
+      if ((!high && i !== 40) || kept(px, pz)) continue;
+      frame(px, hAt(px, pz), pz, heading(i) + Math.PI);
+      for (const o of [-0.55, 0.55]) bbox('metal', '#d8d8d8', 0.06, 2.0, 0.06, o, 1.0, 0);
+      board(high ? slide : slow, 1.4, 0.6, 0, 1.75, 0.04); box('metal', '#5a5a5a', 1.44, 0.64, 0.02, 0, 1.75, 0.01);
+      solid(px, pz, heading(i), 0.75, 0.08, y - 1, y + 2.2);
+      last = i; break;
+    }
   }
   // electric poles on the hill side every ~38 m, wires sagging between; street lamps in town
   let prev = null;
@@ -732,16 +838,25 @@ export function townFloor(x, z, y) {
 }
 
 /* ---------- build ---------- */
-export function buildTown(scene) {
+export function buildTown(scene, lite = false) {
   const hl = land.hills; if (!hl) return;
   atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0; shopN = 0;
   const T = makeTextures();
+  // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
+  const TL = new THREE.TextureLoader(), TB = import.meta.env.BASE_URL + 'assets/town/';
+  const real = (name, normal = !lite) => {
+    const a = TL.load(TB + name + '_a.jpg'); a.colorSpace = THREE.SRGBColorSpace; a.wrapS = a.wrapT = THREE.RepeatWrapping; a.anisotropy = 8;
+    let n = null; if (normal) { n = TL.load(TB + name + '_n.jpg'); n.wrapS = n.wrapT = THREE.RepeatWrapping; }
+    return { map: a, normalMap: n, normalScale: new THREE.Vector2(1, 1) };
+  };
   const std = o => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true, ...o });
   atlas.tex = new THREE.CanvasTexture(atlas.canvas); atlas.tex.colorSpace = THREE.SRGBColorSpace; atlas.tex.anisotropy = 8;
   const mats = {
-    plaster: std({ map: T.plaster, roughness: 0.94 }), stone: std({ map: T.stone }), stoneD: std({ map: T.stone, side: THREE.DoubleSide }),
-    tin: std({ map: T.tin, roughness: 0.5, metalness: 0.4 }), slate: std({ map: T.slate, roughness: 0.85 }), wood: std({ map: T.wood, roughness: 0.85 }),
-    concrete: std({ map: T.grain, roughness: 0.92 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
+    plaster: std({ ...real('plaster'), roughness: 0.94 }), stone: std({ ...real('stone'), roughness: 0.92 }), stoneD: std({ ...real('stone'), side: THREE.DoubleSide, roughness: 0.92 }),
+    tin: std({ ...real('tin'), roughness: 0.55, metalness: 0.25 }), slate: std({ ...real('slate'), roughness: 0.82 }), wood: std({ ...real('wood'), roughness: 0.85 }),
+    concrete: std({ ...real('concrete'), roughness: 0.92 }), vstone: std({ ...real('vstone'), roughness: 0.95 }), lime: std({ ...real('lime'), roughness: 0.96 }),
+    shutter: std({ ...real('shutter'), roughness: 0.5, metalness: 0.3 }), brick: std({ ...real('brick'), roughness: 0.9 }),
+    paint: std({ roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
     plastic: std({ roughness: 0.45 }), boat: std({ roughness: 0.55, side: THREE.DoubleSide }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
     glass: std({ color: '#1a1e22', roughness: 0.1, vertexColors: false }),
     glassLit: std({ color: '#1a1e22', roughness: 0.15, vertexColors: false, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 }),

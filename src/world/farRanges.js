@@ -60,14 +60,16 @@ function band(r, a0, a1, cols, rows, base, profile, colour) {
   const H = new Float32Array(cols + 1); for (let i = 0; i <= cols; i++) H[i] = profile(a0 + i * da);
   for (let i = 0; i <= cols; i++) {
     const a = a0 + i * da, sx = Math.sin(a), sz = -Math.cos(a);          // a = 0 looks north (-z)
-    const dh = (H[Math.min(cols, i + 1)] - H[Math.max(0, i - 1)]) / (2 * da * r);   // slope along the ridge
+    const w = Math.max(1, Math.round(cols / 300)), i0 = Math.max(0, i - w), i1 = Math.min(cols, i + w);
+    const dh = (H[i1] - H[i0]) / ((i1 - i0) * da * r);   // slope along the ridge, over ~40 m so faces light evenly
     for (let k = 0; k <= rows; k++) {
       const t = k / rows, y = lerp(base, H[i], Math.pow(t, 0.8));
       // the face looks back toward the middle; tilted along the ridge by its slope, and up near the crest
       const up = 0.35 + 0.9 * t * t, tx = Math.cos(a), tz = Math.sin(a);
-      const n = new THREE.Vector3(-sx - tx * dh * 1.5, up, -sz - tz * dh * 1.5).normalize();
+      const tilt = dh * 1.5 * t;   // the ridge's slope shapes the light near the crest; lower down the face is even
+      const n = new THREE.Vector3(-sx - tx * tilt, up, -sz - tz * tilt).normalize();
       pos.push(sx * r, y, sz * r); nrm.push(n.x, n.y, n.z);
-      const c = colour(a, y, H[i], Math.abs(dh), t); col.push(c[0], c[1], c[2]);
+      const c = colour(a, y, H[i], Math.abs(dh) * t, t); col.push(c[0], c[1], c[2]);
     }
   }
   const R1 = rows + 1;
@@ -99,31 +101,36 @@ export function buildFarRanges(scene, lite) {
   }
   // the Greater Himalaya, across the north
   const PEAKS = [
-    // [azimuth, height, half-width, sharpness]: three summits in a row (Trishul-like)
-    [-0.42, 560, 0.05, 1.5], [-0.37, 600, 0.05, 1.6], [-0.32, 545, 0.05, 1.5],
+    // [azimuth, height, half-width, sharpness]; each peak rises from the crest line, so its flanks run the
+    // whole half-width (massifs, not spires: a 5 km-off summit spans a good part of the view)
+    // three summits in a row (Trishul-like)
+    [-0.46, 560, 0.15, 1.35], [-0.375, 600, 0.15, 1.45], [-0.29, 545, 0.15, 1.35],
     // a high twin summit (Nanda Devi-like) and its long east ridge
-    [-0.08, 660, 0.06, 1.9], [-0.035, 615, 0.05, 1.8], [0.04, 470, 0.12, 1.1],
+    [-0.09, 660, 0.2, 1.55], [-0.025, 618, 0.15, 1.5], [0.07, 480, 0.26, 1.1],
     // a broad snow dome (Nanda Kot-like)
-    [0.2, 540, 0.09, 1.2],
+    [0.24, 540, 0.2, 0.9],
     // a row of five (Panchachuli-like)
-    [0.44, 505, 0.035, 1.7], [0.475, 540, 0.035, 1.8], [0.51, 520, 0.035, 1.7], [0.545, 495, 0.035, 1.7], [0.58, 470, 0.035, 1.6],
+    [0.43, 505, 0.1, 1.4], [0.475, 540, 0.1, 1.5], [0.52, 520, 0.1, 1.4], [0.565, 495, 0.1, 1.4], [0.61, 470, 0.1, 1.3],
     // lesser snow peaks out to the sides
-    [-0.75, 430, 0.08, 1.3], [-0.6, 470, 0.06, 1.4], [0.78, 440, 0.07, 1.3], [0.95, 400, 0.09, 1.2], [-0.95, 380, 0.1, 1.2],
+    [-0.78, 430, 0.18, 1.2], [-0.62, 470, 0.15, 1.3], [0.8, 440, 0.17, 1.2], [0.98, 400, 0.2, 1.1], [-0.98, 380, 0.2, 1.1],
   ];
   const SR = 5400, A0 = -1.25, A1 = 1.25;
   const K = 2.6;   // the whole range taller: from anywhere in the valley it must stand over the near hills
   const sProf = a => {
     const edge = sm(A0, A0 + 0.25, a) * sm(A1, A1 - 0.25, a);
     let h = (600 + 260 * fbm(a * 5 + 41, 0.7, 4)) * edge;                     // the main crest line
-    for (const [pa, ph, w, sh] of PEAKS) { const d = Math.abs(a - pa) / w; if (d < 1) h = Math.max(h, ph * K * Math.pow(1 - d, sh) * (0.97 + 0.03 * nz(a * 40, pa * 9))); }
-    return h + 9 * nz(a * 120, 5) * edge;
+    const crest = h;
+    for (const [pa, ph, w, sh] of PEAKS) { const d = Math.abs(a - pa) / w; if (d < 1) h = Math.max(h, crest + Math.max(0, ph * K - crest) * Math.pow(1 - d, sh) * (0.96 + 0.04 * nz(a * 40, pa * 9))); }
+    // broken rock on the ridges: sharper where the range is high
+    const rough = 1 - Math.abs(nz(a * 22, 7) * 2 - 1);
+    return h + (8 * nz(a * 90, 5) + 30 * rough * rough * sm(700, 1400, h)) * edge;
   };
-  const snowG = band(SR, A0, A1, lite ? 900 : 1800, lite ? 5 : 8, 0, sProf, (a, y, top, sl, t) => {
+  const snowG = band(SR, A0, A1, lite ? 700 : 1200, lite ? 12 : 22, 0, sProf, (a, y, top, sl, t) => {
     const line = 640 + 90 * nz(a * 12, 3.3);                                  // the snowline wanders
-    const steep = sm(0.9, 1.8, sl) * (0.6 + 0.4 * nz(a * 300, y * 0.05));     // rock shows on the steepest faces
+    const steep = sm(1.1, 2.2, sl) * (0.6 + 0.4 * nz(a * 90, y * 0.012));     // rock shows on the steepest faces
     const snow = sm(line - 30, line + 30, y) * (1 - steep * 0.75);
-    const rock = 0.3 + 0.08 * nz(a * 200, y * 0.03);
-    const s = 0.86 + 0.06 * nz(a * 150, y * 0.04);
+    const rock = 0.3 + 0.08 * nz(a * 70, y * 0.012);
+    const s = 0.9 + 0.05 * nz(a * 50, y * 0.01);
     return [lerp(rock * 0.95, s, snow), lerp(rock * 0.92, s * 1.0, snow), lerp(rock * 0.9, s * 1.04, snow)];
   });
   far.snow = new THREE.Mesh(snowG, material(0.55, 0.2, 660 * K, true)); far.snow.frustumCulled = false; far.snow.renderOrder = -2;

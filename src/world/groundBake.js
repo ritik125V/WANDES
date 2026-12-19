@@ -76,13 +76,14 @@ Ground groundMacro(vec3 P, vec3 Nw){
   vec3 tarmac=vec3(0.095,0.095,0.1)*(0.85+0.3*n1)*mix(1.0,1.1,mac);
   tarmac=mix(tarmac,vec3(0.36,0.31,0.24)*(0.8+0.4*n2),wEdge*0.75);
   HARD(wPave, 5, mix(macroAlb(5,P.xz,mac)*vec3(0.92,0.9,0.86),vec3(0.42,0.38,0.33)*(0.75+0.5*n1),0.45), 0.92)
-  HARD(wRoad, 6, tarmac, 0.82)   // (6: tarmac, a fine low-contrast detail; see terrain.js)
   HARD(wSnow, 4, macroAlb(4,P.xz,mac)*1.05, macroRough(4)*0.8)
   // trodden paths, after everything else so they show across rock and through snow: packed
   // brown earth below, grey-brown slush where the snow lies
   vec3 trailCol=mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.46,0.34,0.21)*(0.8+0.4*n1),0.62);
   trailCol=mix(trailCol,vec3(0.5,0.46,0.42)*(0.85+0.3*n1),wSnow);
-  HARD(wTrail, 5, trailCol, 0.95)
+  HARD(wTrail*(1.0-wRoad), 5, trailCol, 0.95)
+  // the tarmac last: footpaths and treks that run along or across a road never cover it
+  HARD(wRoad, 6, tarmac, 0.82)   // (6: tarmac, a fine low-contrast detail; see terrain.js)
   alb*=mix(0.82,1.12,n2);
   // wet banks and river bed
   float wet=max(mA.b*0.8,mB.g);
