@@ -10,6 +10,16 @@ export const PEAK = { x: -260, z: -340 }, LAKE = { x: 170, z: 300, r: 80 }, VAL 
 export const MASSIF = { x: -660, z: 300 }, TOWN = { x: 200, z: 540 }, VILLAGE = { x: -350, z: 205 }, JUNCTION = { x: -40, z: 240 };
 export const TOWN_UP = (() => { const dx = TOWN.x - LAKE.x, dz = TOWN.z - LAKE.z, l = Math.hypot(dx, dz); return { x: dx / l, z: dz / l }; })();
 export const LL = 1.5;                    // lake level
+// Meghtal: a second lake town, high in the far north-east hills (a Nainital of the clouds): a pear-shaped lake in a
+// bowl ~125 m above the valley, the town terraced up the slopes on its east side, its far end the Flats. The bowl
+// opens at its near end (toward the valley, as Naini Lake drains at Tallital), where the narrow road climbs in.
+// ax: the lake's long axis, pointing from the far end toward the near end (the valley); stretch: length / width.
+export const HILL = { x: 470, z: -545, r: 40, stretch: 1.9, lv: 125, ax: { x: -0.6, z: 0.8 } };
+// the distance to Meghtal's lake shore in "radius" units (the ellipse squashed round): < HILL.r is water
+export const hillLakeD = (x, z) => { const dx = x - HILL.x, dz = z - HILL.z, u = dx * HILL.ax.x + dz * HILL.ax.z, v = -dx * HILL.ax.z + dz * HILL.ax.x; return Math.hypot(u / HILL.stretch, v); };
+// local axes: u along the lake toward the valley end, v across (+v: the east side, where the town climbs)
+export const hillUV = (x, z) => { const dx = x - HILL.x, dz = z - HILL.z; return [dx * HILL.ax.x + dz * HILL.ax.z, -dx * HILL.ax.z + dz * HILL.ax.x]; };
+export const hillXZ = (u, v) => [HILL.x + u * HILL.ax.x - v * HILL.ax.z, HILL.z + u * HILL.ax.z + v * HILL.ax.x];
 export const H_OFF = 50, H_SCALE = 50;    // height.bin encoding: (h + H_OFF) * H_SCALE as Uint16
 export const RIVER_CTRL = [[-130, -200], [-80, -150], [-30, -112], [20, -70], [55, -10], [62, 60], [45, 120], [85, 190], [118, 238], [132, 256]];
 export const LAYERS = ['meadow', 'forest', 'rock', 'scree', 'snow', 'pebbles'];
@@ -42,6 +52,33 @@ export function lakeCarve(x, z, h) {
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z) + nz(x * 0.02, z * 0.02) * 14, R = LAKE.r;
   if (dl < R) { const t = dl / R; return { h: Math.min(h, LL + 0.35 - 7 * (1 - t * t)), dl }; }
   if (dl < R + 45) return { h: lerp(LL + 0.35 + (dl - R) * 0.08, h, sm(R, R + 45, dl)), dl };
+  return { h, dl };
+}
+
+// Meghtal's bowl, laid onto the ground AFTER the erosion (the droplets are chaotic: any change to the ground before
+// them, however far off, reshuffles all their paths and so the fine shape of the whole map, roads and all)
+export function hillShape(x, z, h) {
+  // Meghtal's bowl: a level shore round the lake; the slopes rising from it, gently on the east (the town's side),
+  // steeply on the west (a forested ridge); at the valley end a lip, falling away to the valley (the road's climb)
+  {
+    const [u, v] = hillUV(x, z), dh = Math.hypot(x - HILL.x, z - HILL.z);
+    if (dh < 330) {
+      const e = hillLakeD(x, z) - HILL.r;   // (metres-ish beyond the shore: in "radius" units across, longer along)
+      const shore = HILL.lv + 2.2;
+      let plane;
+      if (u > HILL.r * HILL.stretch + 8) plane = shore + 1.5 - (u - HILL.r * HILL.stretch - 8) * 0.75;   // over the lip and down
+      else plane = shore + Math.max(0, e - 16) * (v > 0 ? 0.3 : 0.7) + Math.max(0, -u - HILL.r * HILL.stretch - 20) * 0.35;
+      plane += fbm(x * 0.01, z * 0.01, 3) * 3 * sm(10, 40, e);
+      h = lerp(h, plane, 0.95 * (1 - sm(200, 330, dh)));
+    }
+  }
+  return h;
+}
+// Meghtal's lake: a bowl ~9 m deep under a level shore
+export function hillLakeCarve(x, z, h) {
+  const dl = hillLakeD(x, z) + nz(x * 0.025, z * 0.025) * 3, R = HILL.r;
+  if (dl < R) { const t = dl / R; return { h: Math.min(h, HILL.lv + 0.35 - 9 * (1 - t * t)), dl }; }
+  if (dl < R + 12) return { h: Math.min(h, lerp(HILL.lv + 0.4 + (dl - R) * 0.15, h, sm(R, R + 12, dl))), dl };
   return { h, dl };
 }
 

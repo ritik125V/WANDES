@@ -1,0 +1,24 @@
+display [
+  708,
+  430,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+[
+  6,
+  -40.30313491821289,
+  310.8086242675781,
+  10.362822025223803,
+  0.23210170757783366
+]
+STOP 96
+peak C 96
+STOP 96
+peak C 96
+STOP 97
+peak C 97

@@ -35,6 +35,27 @@ export const SHOP_KINDS = {
     name: 'Rawat Kirana Store', sub: 'Atta \u00b7 Daal \u00b7 Chawal \u00b7 Trek supplies', board: ['#3a6a42', '#f4f0e4'], icon: '\ud83d\uded2', hello: 'Trek pe ja rahe ho? Sab milega.',
     items: [['Glucose biscuits', 10, 'eat'], ['Dry fruit, 100 g', 120, 'bag'], ['Masala noodles', 15, 'bag'], ['Torch batteries', 40, 'bag'], ['Water bottle', 25, 'bag'], ['Chocolate bar', 20, 'eat']],
   },
+  // Meghtal's own (look: which shop's shelves and counter it is built like)
+  momos: {
+    name: 'Tashi Momo Corner', sub: 'Momos \u00b7 Thukpa \u00b7 Butter tea', board: ['#c8282e', '#fff4d8'], icon: '\ud83e\udd5f', hello: 'Garam momos, abhi nikle hain!', look: 'dhaba',
+    items: [['Veg momos, a plate', 60, 'eat'], ['Paneer momos, a plate', 80, 'eat'], ['Thukpa, a bowl', 90, 'eat'], ['Fried momos', 70, 'eat'], ['Butter tea', 30, 'drink'], ['Chilli sauce, extra', 5, 'eat']],
+  },
+  cafe: {
+    name: 'Cloud End Caf\u00e9', sub: 'Coffee \u00b7 Pancakes \u00b7 Lake view', board: ['#2e3a4a', '#f2e6c8'], icon: '\u2615', hello: 'Welcome! Window seat khaali hai.', look: 'bakery',
+    items: [['Hot coffee', 60, 'drink'], ['Hot chocolate', 90, 'drink'], ['Honey pancakes', 120, 'eat'], ['Apple pie slice', 80, 'eat'], ['Masala maggi', 60, 'eat'], ['Ginger lemon honey tea', 50, 'drink']],
+  },
+  curio: {
+    name: 'Megh Tal Curio House', sub: 'Wooden toys \u00b7 Brass \u00b7 Souvenirs', board: ['#6a3a1e', '#f6e2b0'], icon: '\ud83c\udf81', hello: 'Yaadgaar le jaiye, pahadon se.', look: 'books',
+    items: [['Carved wooden walking stick', 250, 'bag'], ['Brass bell', 300, 'bag'], ['Wooden yak toy', 150, 'bag'], ['Fridge magnet of the lake', 50, 'bag'], ['Postcard set', 60, 'bag'], ['Rudraksha bead string', 120, 'bag']],
+  },
+  candles: {
+    name: 'Lake Candle Works', sub: 'Handmade candles since 1978', board: ['#f0e0b8', '#8a2a5a'], icon: '\ud83d\udd6f', hello: 'Haath se bani hain, sab.', look: 'books',
+    items: [['Small scented candle', 60, 'bag'], ['Rose-shaped candle', 120, 'bag'], ['Pine-scented jar candle', 250, 'bag'], ['Diya set of 6', 90, 'bag'], ['Big carved candle', 450, 'bag']],
+  },
+  fruits: {
+    name: 'Pahadi Phal Bhandar', sub: 'Apples \u00b7 Plums \u00b7 Kafal \u00b7 Juice', board: ['#3a7a2a', '#fff6d8'], icon: '\ud83c\udf4e', hello: 'Taza pahadi seb hain, meethe!', look: 'kirana',
+    items: [['Pahadi apple', 20, 'eat'], ['Plums, a handful', 30, 'eat'], ['Kafal berries, a cone', 40, 'eat'], ['Apricots, a handful', 40, 'eat'], ['Rhododendron juice (buransh)', 50, 'drink'], ['Apple jam jar', 150, 'bag']],
+  },
   tapri: {
     name: 'Chai Tapri', sub: '', board: ['#f2f0ea', '#1a1a1a'], icon: '\u2615', hello: 'Chai piyoge? Ekdum garam.',
     items: [['Cutting chai', 10, 'drink'], ['Adrak chai, full glass', 20, 'drink'], ['Bun maska', 20, 'eat'], ['Maggi, a plate', 40, 'eat'], ['Rusk, two', 5, 'eat'], ['Bread omelette', 40, 'eat']],
@@ -43,6 +64,8 @@ export const SHOP_KINDS = {
 // which kind goes in which plot: Nainital's shops in plot order, and Sankri's two by the road head
 export const NAINITAL_SHOPS = ['kirana', 'mithai', 'chemist', 'woollens', 'bakery', 'books'];
 export const SANKRI_SHOPS = ['dhaba', 'kirana2'];
+// Meghtal's, in plot order along the Mall
+export const MEGHTAL_SHOPS = ['momos', 'woollens', 'curio', 'cafe', 'mithai', 'fruits', 'candles', 'bakery', 'chemist', 'kirana'];
 // what eating or drinking each thing feels like
 export const TASTE = {
   'Glucose biscuits': 'Dunked nowhere, eaten anyway. Five biscuits gone before you notice.',

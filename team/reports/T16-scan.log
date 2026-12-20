@@ -1,0 +1,51 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+display [
+  797,
+  469,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [
+    'Bip01_Head',
+    'Bip01_L_Hand',
+    'Bip01_R_Hand',
+    'Bip01_L_Foot',
+    'Bip01_R_Foot'
+  ],
+  [ 'Nainital Road', 'Sankri Road' ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [
+    'id',     'info',   'role',
+    'where',  'name',   'from',
+    'g',      'k',      'pos',
+    'yaw',    'tyaw',   'speed',
+    'clip',   'rest',   'body',
+    'mixer',  'acts',   'cur',
+    'dist',   'greetT', 'mixT',
+    'shadow', 'seed'
+  ],
+  {
+    x: 167.4496992771124,
+    z: 507.3146036552781,
+    y: 49.48,
+    yaw: 3.391592653589793,
+    name: 'The Mall'
+  }
+]
+1141
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wire.png
+peak C 92

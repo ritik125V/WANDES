@@ -1,0 +1,37 @@
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+display [ 'no renderer' ]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [
+    'list',     'herds',
+    'prompt',   'ridden',
+    'onToast',  'ready',
+    'seatInfo'
+  ],
+  [ 'list', 'prompt', 'onToast', 'dims' ]
+]
+wall [
+  [ -80.5344, 13.475, 358.6375, 0, 0, 1, '-', 100 ],
+  [ -80.7603, 13.475, 358.803, 0, 0, 1, 'hitBody', 100 ],
+  [ -80.5344, 13.475, 358.6375, 0, 0, 1, 'hitBody', 100 ],
+  [ -80.5344, 13.475, 358.6375, 0, 0, 1, 'hitBody', 100 ]
+]
+horse [
+  { x: -40, y: 5.739999771118164, z: 240 },
+  true,
+  [ -42.0549, 5.74, 240, 2.7265, 0, 1, '-', 100 ],
+  [ -51.6298, 5.8726, 240, 9.448, 0, 1, '-', 100 ]
+]
+peak C 71

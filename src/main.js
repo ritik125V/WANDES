@@ -12,7 +12,7 @@ import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlaye
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
-import { buildWater, updateWater } from './world/water.js';
+import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
@@ -25,7 +25,10 @@ import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses } from './world/animals.js';
 import { bindMenu, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
 import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder } from './audio/ambience.js';
-import { loadSettings, toQuality, buildSettingsPanel, gpuName } from './ui/settings.js';
+import { loadSettings, toQuality, buildSettingsPanel, gpuName, gpuRaw, saveSettings, PRESETS, SOFTWARE_START } from './ui/settings.js';
+import { startLoading, showTitle, hideTitle } from './ui/title.js';
+import { buildAdvisor, kindOf } from './ui/advisor.js';
+import { wantPostcard, catchPostcard } from './ui/postcards.js';
 import { gpuTier } from './core/gpuTier.js';
 import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
 import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
@@ -33,11 +36,18 @@ import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
 import { net, initNet, netTick, shareLook, createRoom, joinRoom, leaveRoom } from './net/multiplayer.js';
 import { bindPlayTogether } from './ui/playTogether.js';
+import { seats, seatsTick, seatsInteract, leaveCarry, carryPrompt, benchSeat } from './net/seats.js';
 import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
 import { toggleEmotes, takeHand, emotesTick, emoteUi, playEmote, emotesOpen } from './player/emotes.js';
 import { hitPerson } from './world/people.js';
 import { FIGHT } from './world/fight.js';
 import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
+import { setView as setFacing } from './core/facing.js';
+import { updateSpeedo } from './ui/speedo.js';
+import { GEARS } from './world/jeeps.js';
+import { buildNightLights, updateNightLights, toggleHeadlights } from './world/nightlights.js';
+import { VIEW, VIEW_STEPS } from './core/viewdist.js';
+const _look = new THREE.Vector3();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
@@ -49,9 +59,14 @@ if (IS_TOUCH) document.body.classList.add('touch');
 // phones and tablets start on Low; if the test cannot run, fall back to guessing from the GPU name
 const TIER = IS_TOUCH ? null : gpuTier(gpuName(), params.has('retier'));
 const RECOMMENDED = IS_TOUCH ? 'low' : TIER.tier || (/nvidia|geforce|rtx|radeon rx|radeon pro|arc a\d/i.test(gpuName()) ? 'high' : 'medium');
-const GFX = loadSettings(params, RECOMMENDED);
+// drawn in software (no graphics chip: acceleration off, or the driver failed): start from the least, unless the
+// player has chosen their own settings
+const SOFTWARE = kindOf(gpuName()) === 'software';
+let hadSaved = false; try { hadSaved = !!localStorage.getItem('wl-gfx'); } catch (e) { }
+const GFX = SOFTWARE && !hadSaved && !params.get('q') ? { ...SOFTWARE_START } : loadSettings(params, RECOMMENDED);
 GFX.recommended = RECOMMENDED; GFX.tierMs = TIER?.ms;
 const Q = toQuality(GFX);
+Object.assign(VIEW, VIEW_STEPS[Q.view ?? 1]);   // (view distance: read where things are built and culled)
 
 /* renderer, scene, camera */
 const canvas = $('c');
@@ -63,20 +78,22 @@ renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFSof
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 16000);
 const clock = new THREE.Clock();
-const csm = new CSM({ maxFar: Q.shadowFar, cascades: Q.cascades, mode: 'practical', parent: scene, shadowMapSize: Q.shadow, lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightIntensity: 3, lightMargin: 400 });
+const csm = new CSM({ maxFar: Q.shadowFar * Math.min(VIEW.k, 1.5), cascades: Q.cascades, mode: 'practical', parent: scene, shadowMapSize: Q.shadow, lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightIntensity: 3, lightMargin: 400 });
 csm.fade = !!Q.fade;
 for (const l of csm.lights) { l.shadow.bias = -0.0002; l.shadow.normalBias = 0.25; l.shadow.autoUpdate = false; }
 // near cascade every frame plus exactly one far cascade in rotation: the same cost every frame, so pacing stays even
 let shadowFrame = 0, shadowsAll = 2;
+let shadowSlow = 1;   // (the governor: far cascades only every n-th frame)
 function scheduleShadows() {
   shadowFrame++;
-  const n = csm.lights.length;
-  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || i === 1 + shadowFrame % Math.max(1, n - 1); });
+  const n = csm.lights.length, far = shadowFrame % shadowSlow === 0;
+  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (far && i === 1 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 1)); });
   if (shadowsAll > 0) shadowsAll--;
 }
 
 let resumed = false, started = false, composer, frameTimes = [], introAng = 0;
 
+startLoading();
 async function boot() {
   try {
     status('Loading the world', 0.02);
@@ -90,7 +107,7 @@ async function boot() {
     const tsz = Q.ground >= 2 ? 0 : 1024;
     const tex = { alb: await loadStrip(alb, 6, true, renderer.capabilities.getMaxAnisotropy(), tsz), nrh: await loadStrip(nrh, 6, false, 8, tsz) };
     status('Building the sky', 0.5);
-    buildSky(scene, renderer, csm);
+    buildSky(scene, renderer, csm); scene.fog.density *= VIEW.fog;   // (before the weather reads it as its clear-air base)
     buildFarRanges(scene, Q.trees === 0); const fogBase0 = scene.fog.density; far.fogBase = fogBase0;
     await buildTerrain(scene, csm, tex, renderer, Q.ground);
     status('Growing the forest', 0.55);
@@ -104,9 +121,9 @@ async function boot() {
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
-    buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit;
+    buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
-    vitals.onToast = toast; emoteUi.toast = toast;
+    vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
@@ -133,8 +150,18 @@ async function boot() {
     camera.layers.enable(1);
     try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
     status('Ready', 1);
-    const go = $('go'); go.disabled = false; go.textContent = 'Enter the valley';
+    $('go').disabled = false;
     requestAnimationFrame(frame);
+    if (!TEST) {
+      showTitle({ play: start, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
+      // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
+      // (once for this graphics setup; it stays under Settings, Your computer)
+      Promise.resolve(advisor.ready).then(() => {
+        const n = gpuNote(); if (n && !started) { $('tgpu').innerHTML = n.html; $('tgpu').hidden = false; $('tgpu').querySelector('button')?.addEventListener('click', () => openMenu('pc')); }
+        let seen = ''; try { seen = localStorage.getItem('wl-gfxhelp') || ''; } catch (e) { }
+        if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
+      });
+    }
     if (TEST) { start(); window.__wl = { playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
@@ -146,7 +173,7 @@ async function boot() {
 }
 
 export function refreshShadows() { shadowsAll = 2; }
-function travel(i) { const p = buildPlaces()[i]; if (!p) return; if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
+function travel(i) { const p = buildPlaces()[i]; if (!p) return; if (started) wantPostcard(clock.elapsedTime, 9, p.name); if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
 const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
 
 // the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
@@ -157,6 +184,7 @@ async function wearLook(look) { await setLook(look); bodyChanged(); }
 setPlayerGender(character.id !== 'soldier' && character.look.g === 'f');
 function start() {
   if (started) return; started = true;
+  closeMenu(); hideTitle();
   $('intro').classList.add('gone'); $('hud').classList.add('on');
   cam.tgt.copy(player.pos).y += 1.55; if (!resumed) cam.yaw = player.yaw + Math.PI;
   if (!TEST) { try { initAudio(); A.ctx.resume(); } catch (e) { console.warn(e); } }
@@ -178,13 +206,44 @@ let timeFlow = (() => { try { return localStorage.getItem('wl-timeflow') !== '0'
 // test-mode CPU profiler: per-section sum and worst case, read with __wl.prof()
 const PROF = {}; let profT = 0;
 const mark = TEST ? name => { const n = performance.now(); if (name) { const e = PROF[name] ||= { sum: 0, max: 0, n: 0 }, d = n - profT; e.sum += d; e.n++; if (d > e.max) e.max = d; } profT = n; } : () => {};
-function frame() {
+/* the frame-rate limit. Every frame drawn is heat: an uncapped game on a 144 Hz screen draws more than
+   twice the frames of a 60 Hz one for no visible gain, and on a laptop's integrated graphics (which share
+   the CPU's chip and its cooling) that is what pushes the processor to 100 °C. So frames are drawn at most
+   `capUser` times a second (Graphics, Frame rate limit), and far fewer when nothing needs them: behind the
+   menu or the map, on the title screen, while the window is in the background, and on a bench (a still view). */
+// capUser: -1 Auto (60 on the charger, 30 on battery, never above the screen's own rate), 0 no limit, else fps
+let capUser = (() => { try { const v = localStorage.getItem('wl-cap'); return v == null ? -1 : +v; } catch (e) { return -1; } })(), lastDraw = 0;
+let onBattery = false, screenHz = 60;
+navigator.getBattery?.().then(b => { const f = () => { onBattery = !b.charging; }; f(); b.addEventListener('chargingchange', f); }).catch(() => { });
+{ const ts = []; const f = t => { ts.push(t); if (ts.length < 30) requestAnimationFrame(f); else { const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b); screenHz = Math.round(1000 / d[d.length >> 1]) || 60; } }; requestAnimationFrame(f); }
+const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
+function frameCap() {
+  if (TEST && !params.has('cap')) return 0;
+  if (!document.hasFocus()) return 20;
+  if (!started) return 30;
+  if (isMenuOpen() || isBigMapOpen()) return 24;
+  const u = userCap();
+  if (view.on) return u ? Math.min(u, 30) : 30;
+  return u;
+}
+export function setFrameCap(v) { capUser = v; try { localStorage.setItem('wl-cap', String(v)); } catch (e) { } }
+function frame(now) {
+  requestAnimationFrame(frame);
+  const cap = frameCap();
+  if (cap) {
+    const iv = 1000 / cap;
+    if (now - lastDraw < iv - 1.5) return;          // (a little early is fine: screens do not tick exactly)
+    lastDraw = now - lastDraw < iv * 2 ? lastDraw + iv : now;
+  }
   renderer.info.reset();
   mark();
   const rdt = clock.getDelta(), dt = Math.min(rdt, 0.05), t = clock.elapsedTime;
   if (timeFlow && started) { setTime(sky.tod + rdt * 24 / DAY_SECONDS); showTime(); }
   // indoors the camera comes in close and level, so the room is seen and not just the floor
   if (houses.inside > 0.5) { cam.dist = Math.min(cam.dist, 3.4); cam.pitch = Math.min(cam.pitch, 0.22); }
+  // friends first: a jeep a friend drives, the horse a friend rides, then the seats in them
+  camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
+  netTick(rdt); if (started) seatsTick();
   if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sit) setViewMode(!!player.sit); updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
   else {
     introAng += dt * 0.035;
@@ -215,10 +274,13 @@ function frame() {
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); mark('animals');
   updateJeeps(dt, player, sky.night);
-  netTick(rdt);
+  updateSpeedo(player.drive, GEARS);
+  updateNightLights(sky.night, player.drive, player.pos, toast);
   if (started) { combatTick(dt); emotesTick(); }
-  const pr = player.sit ? 'Stand up' : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || animals.prompt;
-  if (pr !== shownPrompt) { shownPrompt = pr; $('prompt').hidden = !shownPrompt; $('prompt').querySelector('span').textContent = shownPrompt; }
+  const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
+  // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
+  const keyF = !!(player.carry || player.drive || player.mount || (pr && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
+  showPrompt(pr, keyF ? 'F' : 'E');
   csm.update(); scheduleShadows();
   updatePost(camera, sky.sunDir, sky.day);
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
@@ -228,7 +290,9 @@ function frame() {
   const key = hl + 0.35 * (sky.sunI / 4.2) * (1 - 0.3 * weather.l.over);          // skylight + direct sun
   // dusk and dawn may open up further than deep night, which should stay night-like
   // under heavy cloud the eye adapts only partly: a storm should still feel dark
-  const expCap = (4.5 + 2 * (1 - sky.night)) * (1 - 0.2 * weather.l.storm);
+  // (deep night stays dark, as the hills really are: the eye opens only a little, 1.3x; the towns' lamps, the
+  // windows and your headlights are what you see by)
+  const expCap = (1.3 + 5.2 * (1 - sky.night)) * (1 - 0.2 * weather.l.storm);
   // stepping into the dark old house, the eye opens up (partly: it should stay dark in there)
   const targetExp = (1 + 0.7 * houses.inside) * Math.min(expCap, Math.max(1, Math.pow(0.85 / Math.max(key, 1e-4), 0.75)));
   renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, rdt * 1.5);   // real time, not the clamped step
@@ -241,6 +305,7 @@ function frame() {
   hudTick(dt);
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind });
   mark('misc'); gpuT.begin(); (view.on && viewComposer ? viewComposer : composer).render(dt); gpuT.end(); mark('render');
+  catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
   if (started) view.on ? viewResolution(rdt) : adaptResolution(rdt);
   if ($('stats').classList.contains('on') || TEST) {
@@ -248,27 +313,53 @@ function frame() {
     window.__scale = renderScale;
     window.__fps = fps;
     const mem = renderer.info.memory;
-    $('stats').textContent = `${fps.toFixed(0)} fps  ${Q.label}  ${Math.round(renderScale * 100)}% res` +
+    $('stats').textContent = `${fps.toFixed(0)} fps${frameCap() ? ' (limit ' + frameCap() + ')' : ''}  ${Q.label}  ${Math.round(renderScale * 100)}% res` + (gov.k ? `  saving: step ${gov.k} of ${LADDER.length - 1}` : '') +
       (gpuT.ok ? `\nGPU ${gpuT.ms.toFixed(1)} ms / 16.6` : '') +
       `\n${(ri.triangles / 1e6).toFixed(2)}M tris  ${ri.calls} calls\n${mem.geometries} meshes  ${mem.textures} textures` +
       (budgetText ? `\n\n${budgetText}` : '\n\nB: check each system against its budget');
   }
-  requestAnimationFrame(frame);
 }
 renderer.info.autoReset = false;   // the composer renders several passes: count the whole frame (reset at frame start)
 
-// dynamic resolution: drop render scale when frames run slow, raise it again when there is headroom
-let drT = 0, drAcc = 0, drN = 0, drGood = 0, renderScale = Q.pr;
+/* The quality governor: keeps each frame within its budget with as little work as it can. The budget is the
+   frame limit; the graphics chip should be busy only about three quarters of it, which leaves room for a busy
+   moment and keeps the chip (and the laptop) cooler than running flat out. When frames run over, it steps down a
+   ladder, sharpness first and then the costliest effects; when there is room for a while, it climbs back up.
+   No reloads: every step applies at once. Graphics, Auto-adjust off: nothing moves. */
+const LADDER = [
+  { s: 1 }, { s: 0.92 },
+  { s: 0.9, god: 1 },                       // sun rays: a whole extra pass
+  { s: 0.88, god: 1, refl: 2 },             // the lake mirror half as often
+  { s: 0.85, god: 1, refl: 2, shadow: 3 },  // far shadows every third frame
+  { s: 0.8, god: 1, refl: 2, shadow: 3, ao: 1 },
+  { s: 0.72, god: 1, refl: 0, shadow: 3, ao: 1 },
+  { s: 0.62, god: 1, refl: 0, shadow: 4, ao: 1 },
+];
+const gov = { k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
+let renderScale = Q.pr;
+function applyRung(k) {
+  const L = LADDER[k]; gov.k = k;
+  post.cut.god = !!L.god; post.cut.ao = !!L.ao; setReflMul(L.refl ?? 1); shadowSlow = L.shadow || 1;
+  const sc = Math.max(Q.minPr, Q.pr * L.s); if (Math.abs(sc - renderScale) > 0.01) setRenderScale(sc);
+}
 function adaptResolution(rdt) {
   if (params.has('fixedres') || !Q.autoRes) return;
-  drAcc += rdt; drN++; drT += rdt;
-  if (drT < 0.75) return;
-  const avg = drAcc / drN; drT = drAcc = drN = 0;
-  let next = renderScale;
-  if (avg > 1 / 50) { next = Math.max(Q.minPr, renderScale * (avg > 1 / 30 ? 0.8 : 0.9)); drGood = 0; }
-  else if (avg < 1 / 68) { if (++drGood >= 3) { next = Math.min(Q.pr, renderScale * 1.08); drGood = 0; } }
-  else drGood = 0;
-  if (Math.abs(next - renderScale) > 0.01) setRenderScale(next);
+  const now = clock.elapsedTime;
+  gov.acc += rdt; gov.n++; gov.t += rdt;
+  if (gov.t < 0.75) return;
+  const avg = gov.acc / gov.n; gov.t = gov.acc = gov.n = 0;
+  const cap = frameCap(), goal = 1 / Math.max(cap || screenHz || 60, 30), gms = gpuT.ok ? gpuT.ms / 1000 : 0;
+  // over: the frames are late, or the chip is nearly always busy; room: on time with the chip under 55% busy
+  const over = avg > goal * 1.18 || (gpuT.ok && gms > goal * 0.9);
+  const room = avg < goal * 1.06 && (gpuT.ok ? gms < goal * 0.55 : true);
+  if (over && gov.k < LADDER.length - 1 && now - gov.since > 1.5) {
+    if (now - gov.lastUp < 8) gov.upBlock = now + 60;   // (the last step up did not hold: stay down here a while)
+    const step = avg > goal * 1.8 ? 2 : 1;   // (far over: two steps at once)
+    applyRung(Math.min(LADDER.length - 1, gov.k + step)); gov.since = now; gov.good = 0;
+  } else if (room && gov.k > 0 && now > gov.upBlock) {
+    // without a timer on the chip, only the frame time can tell: climb more carefully
+    if (++gov.good >= (gpuT.ok ? 3 : 6) && now - gov.since > 4) { applyRung(gov.k - 1); gov.since = gov.lastUp = now; gov.good = 0; }
+  } else if (!room) gov.good = 0;
 }
 
 /* the bench view: sitting still, the game renders at its best. Supersampled resolution (held
@@ -284,8 +375,10 @@ function setViewMode(on) {
   if (on) {
     view.saved = { scale: renderScale, far: csm.maxFar, size: csm.lights[0]?.shadow.mapSize.x || 1024 };
     viewComposer = buildViewPost(renderer, scene, camera);
-    view.max = Math.min(2, dpr * 1.5); view.min = Math.max(Q.pr, Math.min(dpr, view.max)); view.t = view.acc = view.n = 0;
-    setRenderScale(Math.max(renderScale, Math.min(view.max, dpr * 1.25)));
+    // (sharper than walking, held at 30 fps, but never the 2x supersampling it once used: on a laptop that
+    // ran the processor at 100 °C for a view of a still valley)
+    view.max = Math.max(Q.pr, Math.min(1.5, dpr * 1.25)); view.min = Math.max(Q.pr, Math.min(dpr, view.max)); view.t = view.acc = view.n = 0;
+    setRenderScale(Math.max(renderScale, Math.min(view.max, dpr)));
     if (Q.shadowsOn) { setShadowSize(Math.min(4096, view.saved.size * 2)); csm.maxFar = Math.max(csm.maxFar * 1.5, 420); csm.updateFrustums(); }
     treeBoost(true);
   } else {
@@ -304,10 +397,11 @@ function viewResolution(rdt) {
 }
 // sitting down: a short fade to black hides the switch (the first time, its shaders compile)
 let sitT = 0;
-function onSit(seat) {
+function onSit(bench) {
+  const seat = benchSeat(bench); if (!seat) { toast('Both places on this bench are taken'); return; }
   const f = $('fade'); f.classList.add('on');
   clearTimeout(sitT); sitT = setTimeout(() => {
-    sitDown(seat); setViewMode(true);
+    sitDown(seat); setViewMode(true); wantPostcard(clock.elapsedTime, 7, zoneInfo(player.pos).name || seat.name);
     toast('You sit and take in the view. V: first or third person \u00b7 E or move to stand up');
     setTimeout(() => f.classList.remove('on'), 380);
   }, 280);
@@ -320,14 +414,15 @@ bindInput({
   onPunch: () => { if (started) tryPunch(); },
   onZoom: s => { cam.dist = Math.min(18, Math.max(2.2, cam.dist * (1 + s * 0.1))); },
   onKey: code => {
-    if (code === 'KeyH') $('help').classList.toggle('hide');
+    if (code === 'KeyH') { if (player.drive) toast(toggleHeadlights() ? 'Headlights on' : 'Headlights off'); else $('help').classList.toggle('hide'); }   // (H: headlights at the wheel, as in GTA)
     if (code === 'KeyN') toggleSound();
-    if (code === 'KeyF') toggleFull();
+    if (code === 'KeyF') useF();   // (fullscreen: F11, or the Display settings)
     if (code === 'KeyU') toggleMusic();
     if (code === 'KeyV') toast(toggleView() ? 'First person' : 'Third person');
-    if (code === 'KeyE') { if (player.sit) { standUp(); return; } if (player.busy) return; if (player.drive) { jeepInteract(player); return; } if (!player.mount && !houses.prompt && shopInteract(player)) return; if (!player.mount && !houses.prompt && chaiInteract(player)) return; if (!player.mount && !houses.prompt && peopleInteract(player)) return; if (!player.mount && !houses.prompt && townInteract(player)) return; if (!player.mount && !houses.prompt && jeepInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); }
+    if (code === 'KeyE') useE();
     if (code === 'KeyC') callHorses(player);
-    if (code === 'KeyP') { $('stats').classList.toggle('on'); gfx.refresh(); }
+    if (code === 'KeyP') { openMenu(); return; }   // (the pause menu, as in GTA; Esc only frees the mouse)
+    if (code === 'F3') { $('stats').classList.toggle('on'); gfx.refresh(); }
     if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
     if (code === 'KeyG') openMenu('graphics');
     if (code === 'KeyR') { tryPunch(); return; }
@@ -343,19 +438,35 @@ function toggleMusic() { A.music = !A.music; applyAudio(); toast(A.music ? 'Musi
 function toggleFull() { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is not available here')); } catch (e) { toast('Fullscreen is not available here'); } }
 function setRenderScale(v) { renderScale = v; renderer.setPixelRatio(v); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); }
 const gfx = buildSettingsPanel({
-  current: GFX,
+  current: GFX, getCap: () => capUser,
   getFps: () => $('stats').classList.contains('on'),
   onLive: (k, v) => {
     if (k === 'fps') { $('stats').classList.toggle('on', v); renderDisplay?.(); }
-    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; setRenderScale(v); }
-    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) setRenderScale(Q.pr); }
+    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; applyRung(0); setRenderScale(v); }
+    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { applyRung(0); setRenderScale(Q.pr); } }
     if (k === 'rain') { Q.rain = v; setRainDetail(v); }
+    if (k === 'cap') setFrameCap(v);
   },
   onReload: () => {
     try { sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { /* ignore */ }
     toast('Rebuilding the scene…'); setTimeout(() => location.reload(), 300);
   },
 });
+
+/* your computer: the graphics chip in use, the card that may be idle, ready-made settings */
+const advisor = buildAdvisor($('adv'), { gpu: gpuName(), tierMs: TIER?.ms, recommended: RECOMMENDED, current: GFX, label: () => Q.label, cap: () => capUser, capNow: () => userCap(), raw: gpuRaw() }, ({ preset, cap, res }) => {
+  const st = { ...PRESETS[preset] }; if (res) st.res = res;
+  saveSettings(st); setFrameCap(cap);
+  if (started) { try { sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { } }
+  toast('Rebuilding the scene\u2026'); setTimeout(() => location.reload(), 300);
+});
+// on the title screen, a word when the game is drawn on the processor's own graphics
+function gpuNote() {
+  const k = kindOf(gpuName()); if (k === 'dedicated') return null;
+  const other = advisor.other;
+  return { html: k === 'software' ? 'The browser is drawing without graphics acceleration, so the game will be slow. <button>Fix it</button>'
+    : `Drawing on <b>${gpuName().replace(/[<>&]/g, '')}</b>, the graphics built into the processor: slower, and it heats the processor.` + (other ? ` Your <b>${other.replace(/[<>&]/g, '')}</b> is sitting idle.` : '') + ' <button>Use the graphics card</button>' };
+}
 
 /* the menu: time and weather, sound, display, controls (graphics and travel fill their own panes) */
 const WEATHER_OPTS = [['natural', 'Natural'], ...Object.entries(KINDS).map(([k, v]) => [k, v.label === 'Thunderstorm' ? 'Storm' : v.label])];
@@ -380,10 +491,10 @@ const renderSound = buildRows($('mSound'), [
 ], k => (k === 'vol' || k === 'musicVol') ? Math.round(A[k] * 100) : A[k],
 (k, v) => { A[k] = (k === 'vol' || k === 'musicVol') ? v / 100 : v; applyAudio(); saveAudio(); });
 const renderDisplay = buildRows($('mDisplay'), [
-  { key: 'full', label: 'Fullscreen', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Also with the F key.' },
+  { key: 'full', label: 'Fullscreen', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Also with F11.' },
   { key: 'help', label: 'Control hints', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']], hint: 'The key reminder in the corner. Also with the H key.' },
   { key: 'map', label: 'Map', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']] },
-  { key: 'fps', label: 'Frame rate counter', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']], hint: 'Also with the P key.' },
+  { key: 'fps', label: 'Frame rate counter', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']], hint: 'Also with F3.' },
 ], k => k === 'full' ? !!document.fullscreenElement : k === 'help' ? !$('help').classList.contains('hide') : k === 'map' ? !$('mapbox').hidden : $('stats').classList.contains('on'),
 (k, v) => {
   if (k === 'full' && v !== !!document.fullscreenElement) toggleFull();
@@ -397,9 +508,11 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Shift</kbd></dt><dd>Run</dd>
   <dt><kbd>Space</kbd></dt><dd>Jump; running at a low wall, rail or fence, vault over it (climb over one up to head height)</dd>
   <dt><kbd>X</kbd></dt><dd>Emotes: wave, bow, dance, propose and more. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
-  <dt>Right click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
-  <dt>Mouse</dt><dd>Click the view to look around with the mouse; drag also works. Wheel to zoom.</dd>
-  <dt><kbd>E</kbd></dt><dd>Open or close a door; calm a wild horse, get on or off a horse; pet a dog (it follows you)</dd>
+  <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
+  <dt>Mouse</dt><dd>Click the view to look around with the mouse (the first click only captures it); drag also works. Wheel to zoom.</dd>
+  <dt><kbd>E</kbd></dt><dd>Talk to someone, buy, order chai, sit on a bench, open or close a door, pet a dog (it follows you). Only what is in front of you</dd>
+  <dt><kbd>F</kbd></dt><dd>Get in or out of the jeep (or a free seat beside a friend), get on or off a horse, ride behind a friend. <kbd>E</kbd> works for these on foot too</dd>
+  <dt>In the jeep</dt><dd><kbd>W</kbd>/<kbd>S</kbd> drive and brake, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> for more, <kbd>Space</kbd> handbrake, <kbd>E</kbd> horn, <kbd>H</kbd> headlights, <kbd>F</kbd> get out</dd>
   <dt><kbd>C</kbd></dt><dd>Whistle for your horse</dd>
   <dt><kbd>M</kbd></dt><dd>The full map: click a place to set a marker, follow the purple route</dd>
   <dt><kbd>J</kbd></dt><dd>Travel straight to the marker</dd>
@@ -407,12 +520,13 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>E</kbd> at a bench</dt><dd>Sit and take in the view (the game draws at its best while you sit)</dd>
   <dt><kbd>1</kbd> – <kbd>8</kbd></dt><dd>Travel to a place</dd>
   <dt><kbd>T</kbd></dt><dd>One hour later (time flows on its own: a whole day in one real hour)</dd>
-  <dt><kbd>Esc</kbd></dt><dd>Open or close this menu</dd>
+  <dt><kbd>P</kbd></dt><dd>Open or close this menu</dd>
+  <dt><kbd>Esc</kbd></dt><dd>Free the mouse (to click outside the game); click the view to take it back. Closes this menu when it is open</dd>
   <dt><kbd>G</kbd></dt><dd>Graphics settings</dd>
   <dt><kbd>N</kbd> / <kbd>U</kbd></dt><dd>Sound / music on or off</dd>
-  <dt><kbd>F</kbd></dt><dd>Fullscreen</dd>
+  <dt><kbd>F11</kbd></dt><dd>Fullscreen (also in Display)</dd>
   <dt><kbd>H</kbd></dt><dd>Hide the control hints</dd>
-  <dt><kbd>P</kbd></dt><dd>Frame rate and performance details</dd>
+  <dt><kbd>F3</kbd></dt><dd>Frame rate and performance details</dd>
 </dl>`;
 // M: the full-screen map (works while it is open too, to close it)
 addEventListener('keydown', e => {
@@ -423,13 +537,39 @@ addEventListener('keydown', e => {
 });
 bindMenu({
   onEscape: () => { if (isBigMapOpen()) { closeBigMap(); return true; } return false; },
-  onOpenChange: open => { if (open) for (const k in input.keys) input.keys[k] = false; wardrobe?.show(open && $('menu').querySelector('[data-tab="who"]').getAttribute('aria-selected') === 'true'); },
-  onTabShown: name => { wardrobe?.show(name === 'who' && isMenuOpen()); if (name === 'graphics') gfx.refresh(); if (name === 'world') renderWorld(); if (name === 'sound') renderSound(); if (name === 'display') renderDisplay(); },
+  onOpenChange: open => { if (open) for (const k in input.keys) input.keys[k] = false; $('menu').querySelector('.resume').textContent = started ? 'Resume' : 'Back'; wardrobe?.show(open && $('menu').querySelector('[data-tab="who"]').getAttribute('aria-selected') === 'true'); },
+  onTabShown: name => { wardrobe?.show(name === 'who' && isMenuOpen()); if (name === 'graphics') gfx.refresh(); if (name === 'pc') advisor.render(); if (name === 'world') renderWorld(); if (name === 'sound') renderSound(); if (name === 'display') renderDisplay(); },
 });
-// releasing the mouse (the browser's own Esc) opens the menu, like a pause screen
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && document.hasFocus()) openMenu(); });
+// releasing the mouse (Esc) only shows the cursor; once, a reminder of how to get it back and where the menu is
+let freedTold = false;
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && started && !isMenuOpen() && !isBigMapOpen() && !freedTold) { freedTold = true; toast('Mouse free. Click the view to look around again; P for the menu'); } });
 $('credits').innerHTML = CREDITS;
-$('prompt').onclick = () => { if (player.sit) { standUp(); return; } if (player.busy) return; if (player.drive) { jeepInteract(player); return; } if (!player.mount && !houses.prompt && shopInteract(player)) return; if (!player.mount && !houses.prompt && chaiInteract(player)) return; if (!player.mount && !houses.prompt && peopleInteract(player)) return; if (!player.mount && !houses.prompt && townInteract(player)) return; if (!player.mount && !houses.prompt && jeepInteract(player)) return; if ((player.mount || !houses.prompt) && animalInteract(player)) return; interact(player); };   // (tap it on touch screens)
-$('go').addEventListener('click', start);
+// E (or a tap on the prompt): whatever is at hand, nearest kind first
+// F: into or out of a vehicle (the jeep, a seat in a friend's jeep, a horse, behind a friend on a horse)
+function useF() {
+  if (player.carry) { leaveCarry(); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
+  if (player.sit || player.busy) return;
+  if (jeepInteract(player) || seatsInteract()) return;
+  if (/horse/i.test(animals.prompt)) animalInteract(player);
+}
+// E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)
+function useE() {
+  if (player.sit) { standUp(); return; } if (player.carry) { leaveCarry(); return; } if (player.busy) return; if (player.drive) return;
+  const foot = !player.mount && !houses.prompt;
+  if (foot && (shopInteract(player) || chaiInteract(player) || peopleInteract(player) || townInteract(player) || jeepInteract(player) || seatsInteract())) return;
+  if ((player.mount || !houses.prompt) && animalInteract(player)) return;
+  interact(player);
+}
+$('prompt').onclick = () => (promptKey === 'F' ? useF : useE)();   // (tap it on touch screens)
+// The prompt: small; its words fade after a few seconds, its key stays (as long as there is something to do)
+let promptKey = 'E', promptT = 0;
+function showPrompt(text, key) {
+  if (text === shownPrompt && key === promptKey) return;
+  const el = $('prompt'), changed = text !== shownPrompt; shownPrompt = text; promptKey = key; el.hidden = !text;
+  el.querySelector('kbd').textContent = key; el.querySelector('span').textContent = text; el.setAttribute('aria-label', `${key}: ${text}`);
+  if (changed) { el.classList.remove('quiet'); clearTimeout(promptT); promptT = setTimeout(() => el.classList.add('quiet'), 3500); }
+}
+// joining or opening a room from the title screen goes straight into the valley
+{ const prev = net.onChange; net.onChange = () => { prev?.(); if (!started && $('go') && !$('go').disabled && (net.state === 'host' || net.state === 'guest')) start(); }; }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
 boot();

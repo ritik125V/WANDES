@@ -12,6 +12,7 @@ import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
 import { stallSound, pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
+import { inView } from '../core/facing.js';
 
 export const chai = { prompt: '', stalls: [], ready: false };
 const BASE = import.meta.env.BASE_URL + 'assets/';
@@ -196,7 +197,7 @@ export function updateChai(dt, t, player, camera) {
       if (s.idleT <= 0 && s.cur === 'idle') { play(s, 'idle2', 0.6, true); s.idleT = 9 + Math.random() * 8; setTimeout(() => { if (s.cur === 'idle2') play(s, 'idle', 0.6); }, 4400); }
       if (d < 10 && t - s.greetT > 75 && t - s.served > 60) { s.greetT = t; play(s, 'wave', 0.35, true); say(s, ['greet1', 'greet2', 'greet3'][Math.random() * 3 | 0], d, pan); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
       if (!s.byeSaid && d > 13 && t - s.served < 180) { s.byeSaid = true; say(s, 'bye', d, pan); play(s, 'wave', 0.35, true); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
-      if (d < nd) { nd = d; near = s; }
+      if (d < nd && inView(s.root.position.x, s.root.position.z)) { nd = d; near = s; }
     }
   }
   stallSound(bedVol, bedPan);
@@ -208,7 +209,7 @@ let camRef = null, oldNear = 0.3;
 function nearFix(on) { if (!camRef) return; if (on) { oldNear = camRef.near; camRef.near = 0.04; } else camRef.near = oldNear; camRef.updateProjectionMatrix(); }
 export function chaiInteract(player) {
   if (active || player.mount || player.sit) return false;
-  const s = chai.stalls.find(s => s.state === 'idle' && Math.hypot(s.spot.x - player.pos.x, s.spot.z - player.pos.z) < 3.2);
+  const s = chai.stalls.find(s => s.state === 'idle' && Math.hypot(s.spot.x - player.pos.x, s.spot.z - player.pos.z) < 3.2 && inView(s.root.position.x, s.root.position.z));
   if (!s) return false;
   if (A.ctx) loadVoices(LINES, BASE + 'audio/chai/');
   active = s; s.state = 'making'; s.t = 0; s.step = 0; nearFix(true);

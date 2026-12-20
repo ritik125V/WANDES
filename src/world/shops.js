@@ -13,6 +13,8 @@ import { cam } from '../player/player.js';
 import { keeperModel } from './chaiwala.js';
 import { SHOP_KINDS, TASTE } from './shopData.js';
 import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from '../audio/ambience.js';
+import { inView } from '../core/facing.js';
+import { VIEW } from '../core/viewdist.js';
 
 export const shops = { prompt: '', list: [], open: false, onToast: null };
 
@@ -126,7 +128,7 @@ function scale(k, x, y, z) { k.box('plain', '#e8e6e0', 0.28, 0.08, 0.3, x, y + 0
 function tube(k, x, y, z, w = 1.2) { k.box('plain', '#e8e8e8', w + 0.06, 0.05, 0.06, x, y, z); k.cyl('light', '#ffffff', 0.016, 0.016, w, x, y - 0.03, z + 0.01, 6, 0, Math.PI / 2); }
 
 function fillShop(k, s, R) {
-  const { B, sw, kind } = s, zf = s.D / 2, z0 = zf - s.SD, ys = [B + 0.35, B + 0.8, B + 1.25, B + 1.7, B + 2.1];
+  const { B, sw } = s, kind = SHOP_KINDS[s.kind]?.look || s.kind, zf = s.D / 2, z0 = zf - s.SD, ys = [B + 0.35, B + 0.8, B + 1.25, B + 1.7, B + 2.1];
   const xL = -sw / 2 + 0.06, xR = sw / 2 - 0.06, zb = z0 + 0.2, cz = zf - 0.35, cx0 = -sw / 2 + 0.05, cx1 = sw / 2 - 0.8, cw = cx1 - cx0, ccx = (cx0 + cx1) / 2;
   if (kind === 'tapri') return tapriGoods(k, R);
   // back wall panel, the shelves along it, and a tube light above
@@ -279,7 +281,7 @@ export function updateShops(dt, t, player, camera) {
   near = null; let nd = 1e9;
   for (const s of shops.list) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
-    s.root.visible = d < 110;
+    s.root.visible = d < 110 * VIEW.k;
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);
     // he turns his head to you; waves and calls out when you come close
@@ -290,7 +292,7 @@ export function updateShops(dt, t, player, camera) {
     kp.idleT -= dt;
     if (kp.idleT <= 0 && kp.cur === 'idle') { play(kp, 'idle2', 0.6, true); kp.idleT = 9 + Math.random() * 9; setTimeout(() => { if (kp.cur === 'idle2') play(kp, 'idle', 0.6); }, 4400); }
     if (d < 7 && t - s.greetT > 90 && Math.abs(p.y - s.y) < 4) { s.greetT = t; play(kp, 'wave', 0.35, true); shops.onToast?.(`${s.kind === 'tapri' ? 'Chaiwala' : 'Shopkeeper'}: \u201c${s.K.hello}\u201d`); setTimeout(() => { if (kp.cur === 'wave') play(kp, 'idle', 0.5); }, 2600); }
-    if (d < nd) { nd = d; near = s; }
+    if (d < nd && inView(s.root.position.x, s.root.position.z)) { nd = d; near = s; }
   }
   if (near && (nd > 1.9 || Math.abs(p.y - near.y - near.B) > 1.4)) near = null;
   if (near && !shops.open && !order && !player.mount && !player.sit) shops.prompt = near.kind === 'tapri' ? 'Order at the tapri' : 'Buy at ' + near.name;

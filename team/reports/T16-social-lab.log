@@ -1,0 +1,220 @@
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[page error] {"exceptionId":1,"text":"Uncaught","lineNumber":42,"columnNumber":5,"scriptId":"18","url":"http://localhost:5173/src/ui/input.js","stackTrace":{"callFrames":[{"functionName":"bindInput","scriptId":"18","url":"http://localhost:5173/src/ui/input.js","lineNumber":42,"columnNumber":5},{"functionName":"","scriptId":"4","url":"http://localhost:5173/team/tools/t16-lab.html?html-proxy&index=0.js","lineNumber":24,"columnNumber":0}]},"exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Cannot read properties of null (reading 'addEventListener')\n    at bindInput (http://localhost:5173/src/ui/input.js:43:6)\n    at http://localhost:5173/team/tools/t16-lab.html?html-proxy&index=0.js:25:1","objectId":"-4869659497549119557.3.1","preview":{"type":"object","subt
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[page error] {"exceptionId":2,"text":"Uncaught","lineNumber":42,"columnNumber":5,"scriptId":"18","url":"http://localhost:5173/src/ui/input.js","stackTrace":{"callFrames":[{"functionName":"bindInput","scriptId":"18","url":"http://localhost:5173/src/ui/input.js","lineNumber":42,"columnNumber":5},{"functionName":"","scriptId":"59","url":"http://localhost:5173/team/tools/t16-lab.html?html-proxy&index=0.js","lineNumber":24,"columnNumber":0}]},"exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Cannot read properties of null (reading 'addEventListener')\n    at bindInput (http://localhost:5173/src/ui/input.js:43:6)\n    at http://localhost:5173/team/tools/t16-lab.html?html-proxy&index=0.js:25:1","objectId":"-4869659497549119557.4.1","preview":{"type":"object","sub
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+display [
+  707,
+  429,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [
+    'list',     'herds',
+    'prompt',   'ridden',
+    'onToast',  'ready',
+    'seatInfo'
+  ],
+  [ 'list', 'prompt', 'onToast', 'dims' ]
+]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-panel.png
+emWave 0 [[-40,5.74,240,0,0,1,"emWave",100],"emWave",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-1p-0.png
+emWave 1 [[-40,5.74,240,0,0,1,"emWave",100],"emWave",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-1p-1.png
+emWave 2 [[-40,5.74,240,0,0,1,"emWave",100],"emWave",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-1p-2.png
+emWave 3 [[-40.056,5.74,240,0.6812,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emWave-1p-3.png
+emNamaste 0 [[-40,5.74,240,0,0,1,"emNamaste",100],"emNamaste",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-1p-0.png
+emNamaste 1 [[-40,5.74,240,0,0,1,"emNamaste",100],"emNamaste",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-1p-1.png
+emNamaste 2 [[-40,5.74,240,0,0,1,"emNamaste",100],"emNamaste",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-1p-2.png
+emNamaste 3 [[-40.056,5.74,240,0.6812,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emNamaste-1p-3.png
+emKiss 0 [[-40,5.74,240,0,0,1,"emKiss",100],"emKiss",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-1p-0.png
+emKiss 1 [[-40,5.74,240,0,0,1,"emKiss",100],"emKiss",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-1p-1.png
+emKiss 2 [[-40,5.74,240,0,0,1,"emKiss",100],"emKiss",null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-1p-2.png
+emKiss 3 [[-40.056,5.74,240,0.6812,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-emKiss-1p-3.png
+hook 0 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-1p-0.png
+hook 1 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-1p-1.png
+hook 2 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-1p-2.png
+hook 3 [[-40.2682,5.74,240.0002,1.1567,0,1,"-",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hook-1p-3.png
+cross 0 [[-40,5.74,240,0,0,1,"punchCross",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-1p-0.png
+cross 1 [[-40,5.74,240,0,0,1,"punchCross",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-1p-1.png
+cross 2 [[-40,5.74,240,0,0,1,"punchCross",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-1p-2.png
+cross 3 [[-40.2682,5.74,240.0002,1.1567,0,1,"-",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-cross-1p-3.png
+combo 0 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-1p-0.png
+combo 1 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-1p-1.png
+combo 2 [[-40,5.74,240,0,0,1,"punchHook",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-1p-2.png
+combo 3 [[-40.2682,5.74,240.0002,1.1567,0,1,"-",93],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-combo-1p-3.png
+hitBody 0 [[-39.72,5.74,240,0,0,1,"hitBody",100],null,null,null,null,false,99,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-1p-0.png
+hitBody 1 [[-39.72,5.74,240,0,0,1,"hitBody",100],null,null,null,null,false,99,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-1p-1.png
+hitBody 2 [[-39.72,5.74,240,0,0,1,"hitBody",100],null,null,null,null,false,99,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-1p-2.png
+hitBody 3 [[-39.72,5.74,240,0,0,1,"-",100],null,null,null,null,false,99,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitBody-1p-3.png
+hitHead 0 [[-39.72,5.74,240,0,0,1,"hitHead",100],null,null,null,null,false,97,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-1p-0.png
+hitHead 1 [[-39.72,5.74,240,0,0,1,"hitHead",100],null,null,null,null,false,97,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-1p-1.png
+hitHead 2 [[-39.72,5.74,240,0,0,1,"hitHead",100],null,null,null,null,false,97,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-1p-2.png
+hitHead 3 [[-39.72,5.74,240,0,0,1,"-",100],null,null,null,null,false,97,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-hitHead-1p-3.png
+wall 0 [[97.8829,24.7102,448.3728,1.4,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-1p-0.png
+wall 1 [[98.0297,24.7102,448.6112,1.4,0,1,"hitHead",100],null,null,null,null,false,92,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-1p-1.png
+wall 2 [[98.0403,24.7185,448.6283,1.205,0,1,"hitHead",100],null,null,null,null,false,92,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-1p-2.png
+wall 3 [[98.101,24.7345,448.7269,0.081,0,1,"hitHead",100],null,null,null,null,false,92,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-wall-1p-3.png
+seat 0 [[168.2497,48.98,507.3146,0,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-1p-0.png
+seat 1 [[167.4497,48.98,507.3146,0,0,1,"-",100],null,"The Mall",null,null,true,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-1p-1.png
+seat 2 [[167.4497,48.98,507.3146,0,0,1,"-",100],null,"The Mall",null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-1p-2.png
+seat 3 [[167.2518,48.8766,506.5395,0,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-seat-1p-3.png
+horse 0 [[164.8606,48.98,507.4054,0,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-1p-0.png
+horse 1 [[163.8606,48.8499,507.4054,0,0,1,"-",100],null,null,0,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-1p-1.png
+horse 2 [[163.8606,48.8499,507.4054,0.0534,0,1,"-",100],null,null,0.05343859119258368,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-1p-2.png
+horse 3 [[163.8606,48.8499,507.4054,0.17,0,1,"-",100],null,null,0.1700318810673117,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-horse-1p-3.png
+drive 0 [[-90.5088,9.1619,288.692,0,0,1,"-",100],null,null,null,null,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drive-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drive-1p-0.png
+drive 1 [[-91.8142,9.1587,287.767,0,0,1,"-",100],null,null,null,0,false,100,null,false]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drive-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drive-1p-1.png
+drive 2 [[-92.2623,9.2146,288.3993,1.9456,0,1,"-",100],null,null,null,1.9456328893822936,false,100,null,false]
+STOP 91
+peak C 91

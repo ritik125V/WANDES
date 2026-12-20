@@ -7,7 +7,7 @@
 //  - treks: footpaths up the mountains at a walkable grade, with a few stalls along the way
 // Everything is carved into the 1 m height grid and returned as data for the game.
 import { clamp, sm, lerp, rng } from '../src/core/math.js';
-import { HALF, N, M, MCELL, LAKE, MASSIF, TOWN, TOWN_UP, VILLAGE, JUNCTION } from '../src/world/layout.js';
+import { HALF, N, M, MCELL, LAKE, MASSIF, TOWN, TOWN_UP, VILLAGE, JUNCTION, HILL, hillXZ, hillUV, hillLakeD } from '../src/world/layout.js';
 
 export function buildHills(H, WL, RD, log) {
   const hAt = (x, z) => { const gx = clamp(x + HALF, 0, N - 1.001), gz = clamp(z + HALF, 0, N - 1.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * N + i; return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fz) + (H[k + N] * (1 - fx) + H[k + N + 1] * fx) * fz; };
@@ -30,7 +30,7 @@ export function buildHills(H, WL, RD, log) {
     const k = `${p * sx},${q * sz}`; if (!NB.some(n => n.k === k)) NB.push({ k, dx: p * sx, dz: q * sz });
   }
   const cell = (x, z) => clamp(Math.round((z + EXT) / G), 0, GN - 1) * GN + clamp(Math.round((x + EXT) / G), 0, GN - 1);
-  function route(ax, az, bx, bz, stepCost, used, turnK = 0) {
+  function route(ax, az, bx, bz, stepCost, used, turnK = 0, share = 0.6) {
     const start = cell(ax, az), goal = cell(bx, bz), gx = goal % GN, gz = Math.floor(goal / GN);
     const cost = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), done = new Uint8Array(GN * GN);
     const hp = [], push = (f, n) => { hp.push([f, n]); let i = hp.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
@@ -50,7 +50,7 @@ export function buildHills(H, WL, RD, log) {
         const d = Math.hypot(dx, dz) * G, c = stepCost(d, Math.abs(GH[m] - GH[n]) / d, GS[m], m);
         if (c === Infinity) continue;
         const turn = pn >= 0 ? turnK * (1 - (ix * dx + iz * dz) / Math.hypot(dx, dz)) ** 2 : 0;
-        const nc = cost[n] + c * (used && used[m] ? 0.6 : 1) + turn;
+        const nc = cost[n] + c * (used && used[m] ? share : 1) + turn;
         if (nc < cost[m]) { cost[m] = nc; from[m] = n; push(nc + est(m), m); }
       }
     }
@@ -81,12 +81,23 @@ export function buildHills(H, WL, RD, log) {
     return out;
   }
   // heights along a line: the ground, smoothed; for a road, held to a steady grade
-  function profile(pts, win, maxG, step) {
+  function profile(pts, win, maxG, step, y0 = null, pin = null) {
     const raw = pts.map(([x, z]) => hAt(x, z)), n = raw.length, y = new Array(n);
     for (let i = 0; i < n; i++) { let s = 0, c = 0; for (let k = -win; k <= win; k++) { const j = clamp(i + k, 0, n - 1); s += raw[j]; c++; } y[i] = s / c; }
-    if (maxG) for (let pass = 0; pass < 3; pass++) {
-      for (let i = 1; i < n; i++) y[i] = clamp(y[i], y[i - 1] - maxG * step, y[i - 1] + maxG * step);
-      for (let i = n - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - maxG * step, y[i + 1] + maxG * step);
+    // (a branch: it leaves the other road at that road's height, easing to its own line over ~30 m)
+    // (level with it until clear of its asphalt, ~12 m, as a real fork is; then easing to its own line)
+    if (y0 !== null) for (let i = 0; i < Math.min(n, 22); i++) y[i] = lerp(y0, y[i], clamp((i - 6) / 15, 0, 1));
+    // a hairpin is built nearly level (as real ones are): climbing at full grade round a tight turn tilts the
+    // inside of the bend, the two sides of the road being metres apart along the line
+    const turn = i => { if (i < 3 || i > n - 4) return 0; const a = pts[i - 3], b = pts[i], c = pts[i + 3]; let t = Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]); return Math.abs(Math.atan2(Math.sin(t), Math.cos(t))); };
+    const gAt = new Array(n).fill(maxG); if (maxG) for (let i = 0; i < n; i++) { const t = Math.max(turn(i - 2), turn(i), turn(i + 2)); gAt[i] = maxG * (t > 0.9 ? 0.3 : t > 0.5 ? 0.6 : 1); }
+    // (pinned: a stretch held at a set height, e.g. the level Mall along a lake shore; the road eases into it)
+    if (pin) for (let i = 0; i < n; i++) { const p = pin(i); if (p !== null) y[i] = p; }
+    if (maxG) for (let pass = 0; pass < (pin ? 4 : 3); pass++) {
+      if (y0 !== null) for (let i = 0; i <= Math.min(6, n - 1); i++) y[i] = y0;
+      if (pin) for (let i = 0; i < n; i++) { const p = pin(i); if (p !== null) y[i] = p; }
+      for (let i = 1; i < n; i++) y[i] = clamp(y[i], y[i - 1] - gAt[i] * step, y[i - 1] + gAt[i] * step);
+      for (let i = n - 2; i >= 0; i--) y[i] = clamp(y[i], y[i + 1] - gAt[i] * step, y[i + 1] + gAt[i] * step);
     }
     return pts.map((p, i) => [p[0], p[1], y[i]]);
   }
@@ -160,11 +171,82 @@ export function buildHills(H, WL, RD, log) {
   // where the town road ends: up the hillside past the town's middle
   const townTop = { x: TOWN.x + TOWN_UP.x * 60, z: TOWN.z + TOWN_UP.z * 60 };
   const used = new Uint8Array(GN * GN);
-  const r1 = profile(shape(route(JUNCTION.x, JUNCTION.z, townTop.x, townTop.z, roadCost, used, 14), 2), 7, 0.11, 2);
-  const r2 = profile(shape(route(JUNCTION.x, JUNCTION.z, VILLAGE.x, VILLAGE.z, roadCost, used, 14), 2), 7, 0.11, 2);
+  // (a guard: the router charges for turning but keeps one cost per cell, so its answer can depend on the order it
+  // explores in. The two valley roads never go near Meghtal, so they route with its hills walled off: changes up
+  // there cannot move them)
+  const nearHill = []; for (let k = 0; k < GN * GN; k++) { const x = (k % GN) * G - EXT, z = Math.floor(k / GN) * G - EXT; if (Math.hypot(x - HILL.x, z - HILL.z) < 360 && !BLK[k]) { BLK[k] = 1; nearHill.push(k); } }
+  const r1raw = route(JUNCTION.x, JUNCTION.z, townTop.x, townTop.z, roadCost, used, 14);
+  const r1 = profile(shape(r1raw, 2), 7, 0.11, 2);
+  // The village road is a branch of the town road, not a second road beside it. (Routed on its own, it ran 7-11 m
+  // from the town road for ~140 m, climbing away from it: two roads side by side, 4-5 m apart in height by the end,
+  // each tilted into the other where their carving met.) It is routed with the town road made cheap, so it follows
+  // it as far as it wants to; it leaves at the last cell they share, at the town road's height there: a fork.
+  const onR1 = new Set(r1raw.map(([x, z]) => cell(x, z)));
+  const raw2 = route(JUNCTION.x, JUNCTION.z, VILLAGE.x, VILLAGE.z, roadCost, used, 14, 0.25);
+  let b = 0; while (b + 1 < raw2.length && onR1.has(cell(...raw2[b + 1]))) b++;
+  const ib = r1raw.findIndex(([x, z]) => cell(x, z) === cell(...raw2[b]));
+  const fork = shape([r1raw[Math.max(0, ib - 1)], r1raw[ib], ...raw2.slice(b + 1)], 2);
+  let k1 = 0; r1.forEach((q, i) => { if (Math.hypot(q[0] - fork[0][0], q[1] - fork[0][1]) < Math.hypot(r1[k1][0] - fork[0][0], r1[k1][1] - fork[0][1])) k1 = i; });
+  fork[0] = [r1[k1][0], r1[k1][1]];   // (it begins on the town road's centre line)
+  // (a route ending where it must curls round at the end, back beside its own last stretch: the road stops
+  // before it turns back on itself)
+  const near = (q, i) => fork.slice(0, Math.max(0, i - 15)).some(p => Math.hypot(p[0] - q[0], p[1] - q[1]) < 12);
+  while (fork.length > 30 && near(fork[fork.length - 1], fork.length - 1)) fork.pop();
+  const turnAt = i => { const [a, b, c] = [fork[i - 2], fork[i], fork[i + 2]], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; return Math.acos(clamp((ux * vx + uz * vz) / (Math.hypot(ux, uz) * Math.hypot(vx, vz) || 1), -1, 1)); };
+  for (let i = Math.max(2, fork.length - 25); i < fork.length - 2; i++) if (turnAt(i) > 1.0) { fork.length = i + 1; break; }   // (a U-turn in the last 50 m)
+  const r2 = profile(fork, 7, 0.11, 2, r1[k1][2]);
+  log(`village road leaves the town road ${k1 * 2} m from the junction`);
   allRoads.push(r1, r2);
-  carveLines([r1, r2], RHW, 1.5, 0.9, 30, RHW + 0.6);
+  // flat 0.8 m past the asphalt (the verge and the drain) before the cut rises or the fill falls away: no earth bank
+  // standing right at the asphalt's edge
+  carveLines([r1, r2], RHW + 0.8, 1.5, 0.9, 30, RHW + 1.2);
   log(`roads: town ${r1.length * 2} m, village ${r2.length * 2} m`);
+
+  /* ---- 1b. the road to Meghtal: narrow, high, a drop on the valley side ----
+     It leaves the Nainital road at its bend east of Naini Lake, crosses the low ground north and climbs the
+     north-east hills to the lip of Meghtal's bowl; there it becomes the Mall, level along the lake's east shore to
+     the Flats at the far end. One lane and a half (5 m), as the high roads are; nothing makes it avoid a steep
+     mountainside, so it is cut into one, the hill rising on one side and falling away on the other. */
+  for (const k of nearHill) BLK[k] = 0;
+  const RHW3 = 2.5, MALL_Y = HILL.lv + 2.6, MA = HILL.r * HILL.stretch + 16, MB = HILL.r + 14;
+  const mall = [];
+  for (let th = 0.62; th <= 3.3; th += 0.02) { const [x, z] = hillXZ(MA * Math.cos(th), MB * Math.sin(th)); mall.push([x, z]); }
+  let k3 = 0; r1.forEach((q, i) => { if (Math.hypot(q[0] - 309, q[1] - 463) < Math.hypot(r1[k3][0] - 309, r1[k3][1] - 463)) k3 = i; });
+  const road3Cost = (d, g) => g > 0.125 ? Infinity : d * (1 + 5 * g + 60 * Math.max(0, g - 0.08));
+  const raw3 = route(r1[k3][0], r1[k3][1], mall[0][0], mall[0][1], road3Cost, used, 70, 0.9);
+  // (from the fork the road heads straight off the Nainital road; a few metres along it, so it leaves at an angle)
+  const line3 = shape([[r1[Math.max(0, k3 - 2)][0], r1[Math.max(0, k3 - 2)][1]], ...raw3, ...mall.slice(1)], 2);
+  line3[0] = [r1[k3][0], r1[k3][1]];
+  // (a hairpin from the router can be a needle: its two legs side by side for 30 m, closer than the road is wide, at
+  // different heights. Real ones open out into a loop: legs are pushed apart to 11 m, the line kept smooth)
+  {
+    const mallFixed = mall.slice(6), fixed = i => i < 8 || mallFixed.some(m => Math.hypot(m[0] - line3[i][0], m[1] - line3[i][1]) < 1.5);   // (the Mall's first 12 m may bend: the climb joins it in a curve)
+    const D = 11, n = line3.length, B = 12, fx = line3.map((_, i) => fixed(i));
+    for (let it = 0; it < 60; it++) {
+      const grid = new Map(); line3.forEach((q, i) => { const k = Math.floor(q[0] / B) + ',' + Math.floor(q[1] / B); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+      const mv = line3.map(() => [0, 0]);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = line3[i], gx = Math.floor(x / B), gz = Math.floor(z / B);
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of grid.get((gx + a) + ',' + (gz + b)) || []) {
+          if (Math.abs(i - j) < 14) continue;
+          const dx = x - line3[j][0], dz = z - line3[j][1], d = Math.hypot(dx, dz) || 0.01; if (d >= D) continue;
+          const push = (D - d) * 0.25; mv[i][0] += dx / d * push; mv[i][1] += dz / d * push;
+        }
+      }
+      for (let i = 0; i < n; i++) if (!fx[i]) { line3[i][0] += mv[i][0]; line3[i][1] += mv[i][1]; }
+      // (smooth: each point toward the middle of its neighbours, so the push spreads along the road as a curve)
+      for (let k = 0; k < 2; k++) for (let i = 2; i < n - 2; i++) if (!fx[i]) { line3[i][0] = line3[i][0] * 0.5 + (line3[i - 1][0] + line3[i + 1][0]) * 0.25; line3[i][1] = line3[i][1] * 0.5 + (line3[i - 1][1] + line3[i + 1][1]) * 0.25; }
+    }
+    const even = shape(line3.map(q => [q[0], q[1]]), 2, 0); line3.length = 0; line3.push(...even);
+  }
+  let iMall = 0; line3.forEach((q, i) => { if (Math.hypot(q[0] - mall[0][0], q[1] - mall[0][1]) < Math.hypot(line3[iMall][0] - mall[0][0], line3[iMall][1] - mall[0][1])) iMall = i; });
+  const r3 = profile(line3, 7, 0.11, 2, r1[k3][2], i => i >= iMall ? MALL_Y : null);
+  let climb3 = 0, steep3 = 0; for (let i = 1; i < r3.length; i++) { climb3 += Math.max(0, r3[i][2] - r3[i - 1][2]); }
+  for (let i = 4; i < iMall; i += 2) { const [x, z, y] = r3[i], a = r3[i - 2], b = r3[i + 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; if (Math.min(hAt(x + nx * 12, z + nz * 12), hAt(x - nx * 12, z - nz * 12)) < y - 8) steep3++; }
+  allRoads.push(r3);
+  // (steeper cut and fill than the valley roads: the hill stands up close on one side, the valley drops on the other)
+  carveLines([r3], RHW3 + 0.6, 1.8, 1.5, 22, RHW3 + 1.0);
+  log(`Meghtal road leaves the Nainital road ${k3 * 2} m from the junction: ${r3.length * 2} m (the Mall ${(r3.length - iMall) * 2} m), climbs ${Math.round(climb3)} m, ${steep3 * 4} m of it above a drop of 8 m or more`);
 
   /* ---- 2. terraces along the road: houses, the chowk, the village ---- */
   const plots = [], pads = [];
@@ -218,6 +300,31 @@ export function buildHills(H, WL, RD, log) {
     const p = tryPad(r2, i, side, 3.4 + R() * 1.2, 3.2 + R(), 2.5, 9);
     if (p) { p.kind = 'house'; p.town = 'Sankri'; p.shop = false; plots.push(p); vn++; }
   }
+  // Meghtal: the Flats at the lake's far end (a square on the lake side), and the town dense up the slope above the
+  // Mall: a row of houses along it (most of them shops, facing the lake), a second and a third row climbing behind
+  // (the Flats lie inside the Mall's turn round the lake's far end: between the road and the water's tip, its front
+  // to the road, its back a railing over the lake, as Nainital's do)
+  const [fx, fz] = hillXZ(-(HILL.r * HILL.stretch + 6.5), 0);
+  const flats = { kind: 'flats', town: 'Meghtal', x: fx, z: fz, y: MALL_Y - 0.15, yaw: 0, hw: 8, hd: 4.5, road: MALL_Y };
+  // (front: toward the road, away from the lake: the lake lies along +u from here, the road along -u)
+  flats.yaw = Math.atan2(-HILL.ax.x, -HILL.ax.z);
+  pads.push(flats);
+  const mgFirst = [];
+  for (let i = iMall + 2; i < r3.length - 3; i += 3) {
+    const [x, z] = r3[i], a = r3[i - 2], b = r3[i + 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l;
+    const side = hillLakeD(x + nx * 10, z + nz * 10) > hillLakeD(x, z) ? 1 : -1;   // (away from the lake)
+    if (R() < 0.05) continue;
+    const hw = 3.0 + R() * 1.4, hd = 3.4 + R() * 1.4, p = tryPad(r3, i, side, hw, hd, 1.2, 11, 0.9);
+    if (p) { p.kind = 'house'; p.town = 'Meghtal'; p.shop = R() < 0.9; plots.push(p); mgFirst.push(p); }
+  }
+  for (const row of [2, 3, 4]) for (const q of plots.filter(p => p.town === 'Meghtal' && (p.row || 1) === row - 1)) {
+    if (R() < (row === 4 ? 0.4 : 0.1)) continue;
+    const back = { x: q.x - Math.sin(q.yaw) * (q.hd * 2 + 3.0), z: q.z - Math.cos(q.yaw) * (q.hd * 2 + 3.0), yaw: q.yaw, hw: q.hw * (0.85 + R() * 0.25), hd: q.hd };
+    if (!clearOf(back, RHW3 + 3)) continue;
+    const [lo, hi] = padSpread(back); if (hi - lo > 10) continue;
+    back.y = clamp(hAt(back.x, back.z), q.y + 1.5, q.y + 5.5); back.road = q.y; back.base = lo; back.kind = 'house'; back.town = 'Meghtal'; back.row = row; back.shop = false;
+    plots.push(back);
+  }
   // the junction: a chai stall and a bus shelter by the road
   for (let i = 6; i < 40; i += 2) { const p = tryPad(r1, i, 1, 4, 3, 0.3, 4) || tryPad(r1, i, -1, 4, 3, 0.3, 4); if (p) { p.kind = 'junction'; pads.push(p); break; } }
   for (const p of [...pads, ...plots]) carvePad(p);
@@ -231,6 +338,7 @@ export function buildHills(H, WL, RD, log) {
       if (Math.abs(u) > uw || v <= p.hd || v > p.hd + len) continue;
       const i = x + HALF, j = z + HALF; if (i < 0 || j < 0 || i >= N || j >= N) continue;
       const c = j * N + i; if (LOCK[c] && H[c] < p.road + 0.05) continue;
+      if (distRoad(x, z) < RHW + 0.8) continue;   // (never onto the road: it climbs past the house, the yard is level)
       H[c] = p.road; LOCK[c] = 1;
     }
   }
@@ -254,7 +362,7 @@ export function buildHills(H, WL, RD, log) {
     for (const [c, [h, w]] of orig) { const q = h / STEP, fl = Math.floor(q), fr = q - fl; H[c] = lerp(h, STEP * (fl + sm(0.8, 1.0, fr)), w); }
     log(`fields: ${orig.size} m\u00b2 of terraces`);
   }
-  log(`town: ${plots.filter(p => p.town === 'Nainital').length} houses, village ${plots.filter(p => p.town === 'Sankri').length}, chowk ${!!chowk}, road head ${!!rh}`);
+  log(`town: ${plots.filter(p => p.town === 'Nainital').length} houses, village ${plots.filter(p => p.town === 'Sankri').length}, chowk ${!!chowk}, road head ${!!rh}; Meghtal ${plots.filter(p => p.town === 'Meghtal').length} houses (${plots.filter(p => p.town === 'Meghtal' && p.shop).length} shops), the Flats ${!!flats}`);
 
   /* ---- 3. treks ---- */
   // the top: the highest ground on average over a few metres (never a lone spike)
@@ -303,7 +411,7 @@ export function buildHills(H, WL, RD, log) {
     carvePad(tp, 1.4, 1.4, 16); pads.push(tp);
     treks.push(t);
   }
-  carveLines(treks.map(t => t.pts), 0.9, 1.3, 1.1, 14, 1.2);
+  carveLines(treks.map(t => t.pts), 0.9, 1.3, 1.1, 14, 2.0);   // (2 m each side held: nothing later heaps earth onto the path)
   log(`treks: ${treks.map(t => `${t.name} ${t.len} m, climb ${t.climb} m, ${t.stalls.length} stalls`).join('; ')}`);
 
   // Naini Lake's boating jetty: on the shore nearest the town road, reaching out over the water,
@@ -363,6 +471,9 @@ export function buildHills(H, WL, RD, log) {
       for (const sd of [-1, 1]) {
         const x = pts[i][0] + nx * off * sd, z = pts[i][1] + nz * off * sd;
         if (!benchSite(x, z) || (nearRoad && distRoad(x, z) < RHW + 1.5)) continue;
+        // beside the path, at about its height: a bench up a cliff above it was given a level patch of ground, and
+        // that patch's earth was heaped up to the bench, a 25 m mound standing at the path's edge
+        if (pts[i].length > 2 && Math.abs(hAt(x, z) - pts[i][2]) > 1.5) continue;
         const v = viewOf(x, z);
         // the bench looks away from the path, not back across it
         const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw); if ((fx * nx + fz * nz) * sd < -0.2) continue;
@@ -388,19 +499,20 @@ export function buildHills(H, WL, RD, log) {
   const shore = []; for (let k = 0; k < 90; k++) { const a = k / 90 * Math.PI * 2; let rr = LAKE.r; while (rr < LAKE.r + 60 && hAt(LAKE.x + Math.cos(a) * rr, LAKE.z + Math.sin(a) * rr) < 2.6) rr += 0.5; shore.push([LAKE.x + Math.cos(a) * (rr + 3), LAKE.z + Math.sin(a) * (rr + 3)]); }
   counts.push(pick(along(shore, 0.01, 2, true).filter(c => Math.hypot(c.x - TOWN.x, c.z - TOWN.z) < 420), 4, 40, 0.3, 'lake'));
   counts.push(pick(along(r2, RHW + 2.6, 8, true), 3, 120, 0.4, 'road'));
+  counts.push(pick(along(r3.slice(iMall), RHW3 + 1.7, 3, false).filter(c => hillLakeD(c.x, c.z) < HILL.r + 14), 5, 28, 0.2, 'meghtal'));
   // level ground for each, and some get a tree beside them for shade
   for (const b of benches) {
     carvePad({ ...b, hw: 1.5, hd: 1.2 }, 1.2, 1.2, 6);
     b.y = hAt(b.x, b.z);
     if (R() < 0.45) { const s = R() < 0.5 ? -1 : 1, cs = Math.cos(b.yaw), sn = Math.sin(b.yaw); b.tree = [Math.round((b.x + cs * 2.1 * s - sn * 1.6) * 100) / 100, Math.round((b.z - sn * 2.1 * s - cs * 1.6) * 100) / 100]; }
   }
-  log(`benches: ${benches.length} (treks ${counts.slice(0, treks.length).join('+')}, town ${counts[treks.length]}, lake ${counts[treks.length + 1]}, road ${counts[treks.length + 2]})`);
+  log(`benches: ${benches.length} (treks ${counts.slice(0, treks.length).join('+')}, town ${counts[treks.length]}, lake ${counts[treks.length + 1]}, road ${counts[treks.length + 2]}, Meghtal ${counts[treks.length + 3]})`);
 
   // where the ground is built on (2 m grid): no forest or flower beds there
   const BUILT = new Float32Array(M * M);
   const stamp = (x, z, w) => { const i = Math.round((x + HALF) / MCELL), j = Math.round((z + HALF) / MCELL); if (i >= 0 && j >= 0 && i < M && j < M) BUILT[j * M + i] = Math.max(BUILT[j * M + i], w); };
   const rasterLine = (pts, hw, soft) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; for (let t = 0; t <= 1; t += 0.5) { const x = lerp(ax, bx, t), z = lerp(az, bz, t); for (let dz = -hw - soft; dz <= hw + soft; dz += MCELL) for (let dx = -hw - soft; dx <= hw + soft; dx += MCELL) { const d = Math.hypot(dx, dz); if (d <= hw + soft) stamp(x + dx, z + dz, 1 - sm(hw, hw + soft, d)); } } } };
-  rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4);
+  rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4); rasterLine(r3, RHW3 + 2, 3);
   for (const t of treks) rasterLine(t.pts, 1.2, 2);
   for (const t of paths) rasterLine(t, 1.0, 2);
   // a clearing in front of each bench, so the trees do not block the view
@@ -410,7 +522,7 @@ export function buildHills(H, WL, RD, log) {
   const r = v => Math.round(v * 100) / 100, P = a => a.map(p => p.map(r));
   const pad = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]));
   return {
-    roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }],
+    roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }, { name: 'Meghtal Road', w: RHW3 * 2, pts: P(r3), mall: iMall }],
     plots: plots.map(pad), pads: pads.map(pad), benches: benches.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), fields: fields.map(f => ({ ...f, step: STEP })), BUILT,
   };
 }

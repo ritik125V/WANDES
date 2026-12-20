@@ -1,9 +1,19 @@
 // Butterflies over the flowers, pollen drifting in the sun, fireflies at night. All GPU-animated around the wanderer.
 import * as THREE from 'three';
 import { hAt, mask } from './data.js';
-import { gardenAt } from './landscape.js';
+import { gardenAt, land } from './landscape.js';
 
-const U = { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uDay: { value: 1 }, uPx: { value: 1 } };
+// Fireflies (jugnu) live in only three glades: the meadows in three of the flower gardens, below the tree line,
+// each ~20 m across, about 0.1% of the map together. (They used to be everywhere round the camera at night,
+// 300 bright dots on screen wherever you stood.)
+const GLADES = 3, GLADE_R = 21;
+const U = { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uDay: { value: 1 }, uPx: { value: 1 },
+  uGlade: { value: Array.from({ length: GLADES }, () => new THREE.Vector4(0, -1e4, 0, 0)) } };
+let gladesSet = false;
+function placeGlades() {
+  const g = (land.gardens || []).filter(o => hAt(o.x, o.z) < 120).slice(0, GLADES); if (!g.length) return;
+  g.forEach((o, i) => U.uGlade.value[i].set(o.x, hAt(o.x, o.z), o.z, GLADE_R)); gladesSet = true;
+}
 let butterflies, motes;
 const BF = 48, BF_R = 38;
 const bfState = [];
@@ -59,15 +69,18 @@ export function buildFauna(scene) {
   const mg = new THREE.BufferGeometry(); mg.setAttribute('position', new THREE.BufferAttribute(mp, 3)); mg.setAttribute('aS', new THREE.BufferAttribute(ms, 1));
   motes = new THREE.Points(mg, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U,
-    vertexShader: `attribute float aS; uniform float uTime; uniform vec3 uCenter; uniform float uDay; uniform float uPx; varying float vA; varying vec3 vC;
+    vertexShader: `attribute float aS; uniform float uTime; uniform vec3 uCenter; uniform float uDay; uniform float uPx; uniform vec4 uGlade[${GLADES}]; varying float vA; varying vec3 vC;
       void main(){ vec3 p = position + vec3(sin(uTime * 0.3 + aS * 40.0) * 1.5 + uTime * 0.25, sin(uTime * 0.5 + aS * 17.0) * 0.6, cos(uTime * 0.27 + aS * 23.0) * 1.5);
         p.xz = uCenter.xz + mod(p.xz - uCenter.xz + 20.0, 40.0) - 20.0; p.y += uCenter.y - 1.0;
         vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
         float night = 1.0 - smoothstep(0.05, 0.3, uDay);
         float blink = smoothstep(0.55, 1.0, sin(uTime * (1.2 + aS) + aS * 50.0));
-        vA = mix(0.35 * step(aS, 0.5), blink * step(aS, 0.35) * 1.4, night) * (1.0 - smoothstep(14.0, 20.0, length(mv.xyz)));
-        vC = mix(vec3(1.0, 0.95, 0.8), vec3(0.75, 1.0, 0.35) * 3.0, night);
-        gl_PointSize = max(mix(0.012, 0.09, night) * uPx / max(-mv.z, 0.3), 1.5); }`,
+        float glade = 0.0;   // (inside one of the glades, fading out at its edge)
+        for (int k = 0; k < ${GLADES}; k++) glade = max(glade, 1.0 - smoothstep(uGlade[k].w * 0.6, uGlade[k].w, length(p.xz - uGlade[k].xz)));
+        float fly = blink * step(aS, 0.3) * glade * 0.9;
+        vA = mix(0.35 * step(aS, 0.5), fly, night) * (1.0 - smoothstep(14.0, 20.0, length(mv.xyz)));
+        vC = mix(vec3(1.0, 0.95, 0.8), vec3(0.8, 1.0, 0.4) * 1.5, night);
+        gl_PointSize = max(mix(0.012, 0.045, night) * uPx / max(-mv.z, 0.3), 1.0); }`,
     fragmentShader: `varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(vC, vA * pow(1.0 - d * 2.0, 2.0)); }`,
   }));
   motes.name = 'fauna'; motes.frustumCulled = false; motes.layers.set(1); scene.add(motes);
@@ -82,6 +95,7 @@ function respawn(b, c) {
 }
 
 export function updateFauna(dt, t, center, day, camera) {
+  if (!gladesSet) placeGlades();
   U.uTime.value = t; U.uCenter.value.copy(center); U.uDay.value = day; U.uPx.value = camera.projectionMatrix.elements[5] * innerHeight * 0.5 * devicePixelRatio;
   if (!butterflies) return;
   const a = butterflies.geometry.attributes.iPos, arr = a.array, active = day > 0.25 && center.y < 140;

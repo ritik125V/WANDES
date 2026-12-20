@@ -10,14 +10,15 @@ import { jeeps, jeepTouches } from '../world/jeeps.js';
 import { net, sendHit } from '../net/multiplayer.js';
 import { fightPose, PUNCH_T, STRIKE_T, PUNCHES } from '../world/fight.js';
 import { punchWhoosh, punchHit, bodyFall, sayLine, loadVoices } from '../audio/ambience.js';
+import { townCollide } from '../world/town.js';
 
 export const vitals = { hp: 100, en: 100, hurtT: 99, restT: 0, flinch: 0, flash: 0, hitCool: 0, onToast: null, onBlackout: null };
 export const punch = { t: -1, side: 'R', cool: 0, seq: 0, strike: STRIKE_T, len: PUNCH_T };
 
-const PUNCH_COST = 7, JUMP_COST = 4, RUN_COST = 2.8, REACH = 1.45;
+const PUNCH_COST = 7, JUMP_COST = 4, RUN_COST = 2.8, REACH = 1.1;   // (T16 F5: the fist reaches ~0.8 m, plus a body: it once landed from 1.45 m)
 let el = null, tiredSaid = false, voices = false;
 
-const can = () => !(player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
+const can = () => !(player.carry || player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
 // everyone who could be punched: the people near (with a body) and friends in the room
 function targets() {
   const out = [];
@@ -59,7 +60,7 @@ export function hurtPlayer(dmg, from, kind = 'fist') {
   if (kind !== 'fall') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount) {
     const dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.2 : 0.28;
-    player.pos.x += dx / l * push; player.pos.z += dz / l * push; if (kind === 'car') { player.vy = 4; player.ground = false; }
+    player.pos.x += dx / l * push; player.pos.z += dz / l * push; townCollide(player.pos, 0.27);   // (T16 F7: never shoved into a wall for a frame) if (kind === 'car') { player.vy = 4; player.ground = false; }
   }
   cam.shake = Math.max(cam.shake || 0, kind === 'car' ? 0.6 : 0.25);
   if (Math.random() < 0.7) ouch();
@@ -110,8 +111,8 @@ export function combatTick(dt) {
   }
   vitals.flinch = Math.max(0, vitals.flinch - dt * 3.5); vitals.flash = Math.max(0, vitals.flash - dt * 1.6); vitals.hitCool -= dt;
   // energy: spent running (and swimming hard), back again once you stop for a moment
-  const running = !player.drive && !player.mount && player.ground && player.speed > 3.4, swimHard = player.swimming && player.speed > 1.5;
-  if (running || swimHard) { vitals.en -= (running ? RUN_COST : 3) * dt; vitals.restT = 0; }
+  const running = !player.drive && !player.mount && player.ground && player.speed > 2.8, swimHard = player.swimming && player.speed > 1.5;
+  if (running || swimHard) { vitals.en -= (running ? RUN_COST * (player.speed > 5.3 ? 1.3 : 1) : 3) * dt; vitals.restT = 0; }
   else { vitals.restT += dt; if (vitals.restT > 1.5) vitals.en += (player.speed < 0.3 || player.sit || player.drive || player.mount ? 7 : 3.5) * dt; }   // (a sprint lasts ~36 s; empty to full: ~14 s standing, ~29 s walking)
   vitals.en = clamp(vitals.en, 0, 100);
   if (vitals.en <= 0 && !player.tired) { player.tired = true; if (!tiredSaid) { tiredSaid = true; vitals.onToast?.('Out of breath. Stop for a moment to get your energy back.'); } }

@@ -13,13 +13,15 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
 import { hAt } from './data.js';
 import { land } from './landscape.js';
-import { MASSIF, LAKE, LL } from './layout.js';
+import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
-import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS } from './shopData.js';
+import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopData.js';
+import { inView } from '../core/facing.js';
+import { VIEW } from '../core/viewdist.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], chowk: null, trailhead: null, onToast: null };
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- textures painted at load ---------- */
@@ -135,7 +137,8 @@ const _pos = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 function frame(x, y, z, yaw) { K = areaAt(x, z); F.compose(_pos.set(x, y, z), _q.setFromAxisAngle(_Y, yaw), _one); }
 const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one); return _m.premultiply(F); };
 // a box in the current frame; detail = drawn only near
-function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
+function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { if (mat === 'glassLit' || mat === 'bulb') detail = false;   // (lit windows and lamps: seen from far off at night)
+  (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
 const bbox = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5) => box(mat, c, w, h, d, x, y, z, ry, rx, rz, s, false);
 function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0) {
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1);
@@ -166,13 +169,18 @@ function gable(mat, c, w, rise, x, y, z, ry = 0) {
 /* ---------- colliders: turned boxes, in a grid ---------- */
 const COLL = new Map(), CG = 16;
 const SOLIDS = [];
-function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1 }, r = Math.hypot(hw, hd) + 0.8;
+// (noVault: a thing nobody would go over: a tent, a parked jeep; Space at it does nothing but jump)
+// (top: where its drawn top really is, for a hand to go on, when it blocks higher than that: a parapet stops a body up
+// to 1.2 m, so a jump cannot clear it into the valley, but its concrete is at 0.55)
+function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1) {
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top }, r = Math.hypot(hw, hd) + 0.8;
   SOLIDS.push(o);
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
 }
 // in the frame: a solid box at local (u, v), size hw x hd
-function solidL(u, v, hw, hd, yawL = 0, y0, y1) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1); }
+// a street lamp at local (u, y, v) in the current frame: for the night lights (pools on the ground, real lights near you)
+function lampAt(u, y, v) { const e = F.elements; town.lamps.push([e[12] + u * e[0] + v * e[8], e[13] + y, e[14] + u * e[2] + v * e[10]]); }
+function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1); }
 export function townCollide(p, r) {
   const l = COLL.get(Math.floor(p.x / CG) + ',' + Math.floor(p.z / CG)); if (!l) return;
   for (const o of l) {
@@ -188,7 +196,7 @@ export function townCollide(p, r) {
 // Something to vault or climb over, straight ahead of feet at (x, y, z) going (dx, dz): looks along the way for the
 // first wall, rail or fence standing at body height. Returns { top, enter, exit } (top: its height; enter, exit:
 // how far ahead it starts and ends), or null if nothing is there within `far` metres.
-export function townVaultScan(x, z, y, dx, dz, far = 2.4) {
+export function townVaultScan(x, z, y, dx, dz, far = 2.4, reach = 1.0) {
   let enter = -1, top = -1e9;
   for (let s = 0.15; s <= far; s += 0.05) {
     const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
@@ -196,13 +204,19 @@ export function townVaultScan(x, z, y, dx, dz, far = 2.4) {
     if (l) for (const o of l) {
       if (o.y1 < y + 0.3 || o.y0 > y + 1.0) continue;   // (not in the way of a body: under the knee, or overhead)
       const ex = px - o.x, ez = pz - o.z, u = ex * o.cs - ez * o.sn, v = ex * o.sn + ez * o.cs;
-      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02) { inside = true; top = Math.max(top, o.y1); }
+      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02) { if (o.noVault) return null; inside = true; top = Math.max(top, o.top); }
     }
     if (inside && enter < 0) enter = s;
     else if (!inside && enter >= 0) return { top, enter, exit: s };
-    if (enter < 0 && s > 1.0) return null;   // (nothing close enough to put a hand on)
+    if (enter < 0 && s > reach) return null;   // (nothing close enough to put a hand on, or to reach in a stride or two)
   }
   return null;
+}
+// something standing at (x, z), within r, between the feet at y and head height (for a landing spot)
+export function townBlocked(x, z, y, r = 0.27) {
+  const l = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG)); if (!l) return false;
+  for (const o of l) { if (o.top < y + 0.3 || o.y0 > y + 1.6) continue; const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs; if (Math.abs(u) < o.hw + r && Math.abs(v) < o.hd + r) return true; }
+  return false;
 }
 export function townSolid(x, z) {
   const l = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG)); if (!l) return false;
@@ -317,7 +331,7 @@ function house(p, R, village) {
       return;
     }
     box('wood', fr, w + 0.16, h + 0.16, 0.08, x, y, z, ry);
-    { const [gx, gz] = o(0.045); box(R() < 0.45 ? 'glassLit' : 'glass', '#ffffff', w, h, 0.04, gx, y, gz, ry); }
+    { const [gx, gz] = o(0.045); box(R() < 0.62 ? 'glassLit' : 'glass', '#ffffff', w, h, 0.04, gx, y, gz, ry); }
     { const [mx, mz] = o(0.07); box('wood', fr, 0.06, h, 0.05, mx, y, mz, ry); }
     { const [sx2, sz2] = o(0.1); box('concrete', conc, w + 0.3, 0.07, 0.22, sx2, y - h / 2 - 0.1, sz2, ry); }
     { const [cx, cz] = o(0.26); box('concrete', conc, w + 0.5, 0.07, 0.5, cx, y + h / 2 + 0.25, cz, ry); }      // the chajja
@@ -463,18 +477,19 @@ function flags(a, b, n, sag) {
 const RSEG = new Map(), RG = 10;
 function indexRoads(roads) {
   RSEG.clear();
-  for (const r of roads) for (let i = 0; i < r.pts.length - 1; i++) {
-    const a = r.pts[i], b = r.pts[i + 1], seg = [a[0], a[1], b[0], b[1], r.w / 2];
+  roads.forEach((r, ri) => { for (let i = 0; i < r.pts.length - 1; i++) {
+    const a = r.pts[i], b = r.pts[i + 1], seg = [a[0], a[1], b[0], b[1], r.w / 2, ri];
     for (let gx = Math.floor((Math.min(a[0], b[0]) - 8) / RG); gx <= Math.floor((Math.max(a[0], b[0]) + 8) / RG); gx++)
       for (let gz = Math.floor((Math.min(a[1], b[1]) - 8) / RG); gz <= Math.floor((Math.max(a[1], b[1]) + 8) / RG); gz++) { const k = gx + ',' + gz; if (!RSEG.has(k)) RSEG.set(k, []); RSEG.get(k).push(seg); }
-  }
+  } });
 }
 // a roadside thing (a sign, a pole, a milestone) may stand here: off every road, with a little room
 const offRoad = (x, z, room = 0.25) => roadClear(x, z) >= room;
-// how far x, z is outside the nearest road's asphalt (negative: on it)
-function roadClear(x, z) {
+// how far x, z is outside the nearest road's asphalt (negative: on it); not counting road `skip` (its own)
+function roadClear(x, z, skip = -1) {
   let best = 1e9;
-  for (const [ax, az, bx, bz, hw] of RSEG.get(Math.floor(x / RG) + ',' + Math.floor(z / RG)) || []) {
+  for (const [ax, az, bx, bz, hw, ri] of RSEG.get(Math.floor(x / RG) + ',' + Math.floor(z / RG)) || []) {
+    if (ri === skip) continue;
     const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
     best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - hw);
   }
@@ -495,14 +510,33 @@ function roadside(road, dest, destDist) {
       const [ax, az, ay] = P[i], [bx, bz, by] = P[i + 1], [tx, tz] = tan(i), [ux, uz] = tan(i + 1);
       const q = (x, z, y, tx, tz, o) => [x - tz * o, y + 0.035, z + tx * o];
       if (kept(ax - tz * off, az + tx * off) && off) continue;   // break the edge line at side roads and steps
+      // never across the other road's asphalt: the fork's mouth (the main road's edge line breaks there; the
+      // branch's lines begin where it leaves the main road)
+      if (roadClear(ax - tz * off, az + tx * off, road.ri) < 0.15 || roadClear(bx - uz * off, bz + ux * off, road.ri) < 0.15) continue;
       if (off && (roadClear(ax - tz * off, az + tx * off) < -0.45 || roadClear(bx - uz * off, bz + ux * off) < -0.45)) continue;   // (on a hairpin the inside line would fold back over the road)
-      const a0 = q(ax, az, ay, tx, tz, off - lw / 2), a1 = q(ax, az, ay, tx, tz, off + lw / 2), b0 = q(bx, bz, by, ux, uz, off - lw / 2), b1 = q(bx, bz, by, ux, uz, off + lw / 2);
-      for (const v of [a0, b0, b1, a0, b1, a1]) pos.push(...v);
+      // in 1 m pieces (not 2 m): each corner is lifted to the ground below, so a strip cannot dip under a bulge of it
+      const mx = (ax + bx) / 2, mz = (az + bz) / 2, my = (ay + by) / 2, l = Math.hypot(tx + ux, tz + uz) || 1, mtx = (tx + ux) / l, mtz = (tz + uz) / l;
+      const a0 = q(ax, az, ay, tx, tz, off - lw / 2), a1 = q(ax, az, ay, tx, tz, off + lw / 2), m0 = q(mx, mz, my, mtx, mtz, off - lw / 2), m1 = q(mx, mz, my, mtx, mtz, off + lw / 2), b0 = q(bx, bz, by, ux, uz, off - lw / 2), b1 = q(bx, bz, by, ux, uz, off + lw / 2);
+      for (const v of [a0, m0, m1, a0, m1, a1, m0, b0, b1, m0, b1, m1]) pos.push(...v);
+    }
+    // where a branch meets the main road: a broken double give-way line across it, at the main road's edge
+    if (road.ri > 0) {
+      const g = P.findIndex(q => roadClear(q[0], q[1], road.ri) > 0.4);
+      if (g > 0 && g < 40) {
+        const [x, z, y] = P[g], [tx, tz] = tan(g);
+        for (const back of [0, 0.35]) for (let o = -(hw - 0.4); o < hw - 0.4; o += 0.9) {   // (0.6 m dashes, 0.3 m gaps)
+          const o1 = Math.min(o + 0.6, hw - 0.4), cx = x - tx * back, cz = z - tz * back;
+          const p0 = [cx - tz * o, y + 0.035, cz + tx * o], p1 = [cx - tz * o1, y + 0.035, cz + tx * o1];
+          const w = [tx * 0.075, 0, tz * 0.075];
+          const a0 = [p0[0] - w[0], p0[1], p0[2] - w[2]], a1 = [p0[0] + w[0], p0[1], p0[2] + w[2]], b0 = [p1[0] - w[0], p1[1], p1[2] - w[2]], b1 = [p1[0] + w[0], p1[1], p1[2] + w[2]];
+          for (const v of [a0, b0, b1, a0, b1, a1]) pos.push(...v);
+        }
+      }
     }
     // a strip runs over 2 m of grid: lift it by the local ground so it never sinks into the asphalt
     for (let k = 0; k < pos.length; k += 3) pos[k + 1] = Math.max(pos[k + 1], hAt(pos[k], pos[k + 2]) + 0.03);
-    for (let k0 = 0; k0 < pos.length; k0 += 18 * 400) {   // in area-sized chunks
-      const part = pos.slice(k0, k0 + 18 * 400), g = new THREE.BufferGeometry();
+    for (let k0 = 0; k0 < pos.length; k0 += 36 * 400) {   // in area-sized chunks
+      const part = pos.slice(k0, k0 + 36 * 400), g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(part, 3)); g.computeVertexNormals();
       const nn = g.attributes.normal; for (let k = 0; k < nn.count; k++) nn.setXYZ(k, 0, 1, 0);
       areaAt(part[0], part[2]).base.add('paint', g, new THREE.Matrix4(), '#e8e6de');
@@ -518,32 +552,37 @@ function roadside(road, dest, destDist) {
     // a level-ish top: the highest cut nearby, then smoothed (no sawtooth along the slope)
     const hi = w.map((_, k) => Math.max(...w.slice(Math.max(0, k - 2), k + 3).map(q => q[3])));
     const top = hi.map((_, k) => { const sl = hi.slice(Math.max(0, k - 2), k + 3); return sl.reduce((a, b) => a + b, 0) / sl.length; });
-    stoneWall(w.map((q, k) => [q[0], q[1], q[2], Math.max(q[2] + 1.2, top[k])]));
-    for (const q of w) solid(...q[4]);
+    stoneWall(w.map((q, k) => [q[0], q[1], q[2], Math.max(q[2] + 1.2, top[k]), q[4], q[5]]));
   };
   for (let i = 0; i < n; i++) {
     const [x, z, y] = P[i], [tx, tz] = tan(i);
     for (const [si, s] of [[0, 1], [1, -1]]) {
       const nx = -tz * s, nz = tx * s, ex = x + nx * (hw + 0.3), ez = z + nz * (hw + 0.3), out = hAt(x + nx * (hw + 3), z + nz * (hw + 3));
       const clear = kept(ex, ez);   // a house front, steps, a pad or a path crossing: leave the edge open
-      const cx = ex - nx * 0.15, cz = ez - nz * 0.15;   // (the barrier: just off the asphalt, on the verge)
+      const cx = x + nx * (hw + 0.5), cz = z + nz * (hw + 0.5);   // (the barrier: on the outer edge of the verge)
       if (out < y - 1.0 && !clear && roadClear(cx, cz) >= 0.1) {   // (not on the inside of a hairpin: that is road)
         const here = { i, x: cx, z: cz, y, nx, nz, g: hAt(cx, cz), bend: bend[i] };
         const prev = rail[si];
-        if (prev && prev.i === i - 1) railSeg(prev, here, s);
+        // drawn and solid together, piece by piece: the collider is exactly the piece of parapet between two
+        // points, so it ends where the concrete ends (it was a 2.1 m block at every point: ~1 m of invisible
+        // wall past each end of a run, and a whole one where a run was a single point, with nothing drawn)
+        if (prev && prev.i === i - 1) {
+          railSeg(prev, here, s);
+          const mx = (prev.x + cx) / 2, mz = (prev.z + cz) / 2, len = Math.hypot(cx - prev.x, cz - prev.z);
+          solid(mx, mz, Math.atan2(cx - prev.x, cz - prev.z), 0.15, len / 2 + 0.06, y - 1.5, y + 1.2, false, y + (bend[i] ? 0.8 : 0.56));
+        }
         if (bend[i]) {   // steel W-beam on a bend: a post at each sample, down to the ground; a reflector every other one
           const post = y + 0.78 - Math.min(y, here.g - 0.05);
           frame(cx, y + 0.78 - post, cz, heading(i)); bbox('metal', '#7e8488', 0.12, post, 0.12, 0, post / 2, 0);
           if (i % 2) { frame(cx, y, cz, heading(i)); box('bulb', '#f2b81e', 0.02, 0.08, 0.1, -s * 0.13, 0.62, 0); }
         }
         rail[si] = here;
-        solid(cx, cz, heading(i), 0.18, 1.05, y - 1.5, y + 0.9);
       } else rail[si] = null;
-      // hill side: the cut face (a solid wall: the slope behind it cannot be walked through)
-      const top = hAt(x + nx * (hw + 1.4), z + nz * (hw + 1.4));
-      if (top > y + 1.4 && !clear && roadClear(ex + nx * 0.2, ez + nz * 0.2) > 0.25) {
-        const wt = Math.min(top + 0.15, y + 6.5);
-        wall[si].push([ex, ez, y - 0.3, wt, [ex + nx * 0.2, ez + nz * 0.2, heading(i), 0.25, 1.05, y - 1, wt - 0.2]]);
+      // hill side: a retaining wall at the foot of the cut, where the verge ends (the road is carved flat 0.8 m
+      // past the asphalt), as tall as the bank a metre behind it
+      const fx = x + nx * (hw + 0.75), fz = z + nz * (hw + 0.75), top = hAt(x + nx * (hw + 1.75), z + nz * (hw + 1.75));
+      if (top > y + 1.1 && !clear && roadClear(fx + nx * 0.2, fz + nz * 0.2) > 0.25) {
+        wall[si].push([fx, fz, y - 0.3, Math.min(top + 0.2, y + 6.5), nx, nz]);
       } else flushWall(si);
     }
   }
@@ -627,8 +666,8 @@ function roadside(road, dest, destDist) {
     // (in this frame local x points across the road; the road lies toward +s x)
     box('metal', '#3a3a3a', 1.4, 0.08, 0.08, 0, 7.8, 0);
     for (const o of [-0.6, 0.6]) cyl('plastic', '#e8e8e0', 0.04, 0.05, 0.14, o, 7.92, 0, 6);
-    const lamp = road.town && Math.hypot(px - road.town.x, pz - road.town.z) < 150;
-    if (lamp) { box('metal', '#3a3a3a', 1.6, 0.05, 0.05, s * 0.8, 6.2, 0); box('metal', '#3a3a3a', 0.35, 0.1, 0.2, s * 1.55, 6.15, 0); box('bulb', '#ffffff', 0.25, 0.04, 0.14, s * 1.55, 6.08, 0); }
+    const lamp = road.town && Math.hypot(px - road.town.x, pz - road.town.z) < (road.ri === 2 ? 240 : 150);
+    if (lamp) { box('metal', '#3a3a3a', 1.6, 0.05, 0.05, s * 0.8, 6.2, 0); box('metal', '#3a3a3a', 0.35, 0.1, 0.2, s * 1.55, 6.15, 0); box('bulb', '#ffffff', 0.25, 0.04, 0.14, s * 1.55, 6.08, 0); lampAt(s * 1.55, 6.0, 0); }
     solid(px, pz, 0, 0.14, 0.14, py - 1, py + 9);
     const e = F.elements, ax = [new THREE.Vector3(px - e[0] * 0.6, py + 7.95, pz - e[2] * 0.6), new THREE.Vector3(px + e[0] * 0.6, py + 7.95, pz + e[2] * 0.6)];
     if (prev) for (let w = 0; w < 2; w++) {
@@ -679,35 +718,83 @@ function railSeg(a, b, s) {
     if (Math.min(a.g, b.g) < Math.max(a.y, b.y) - 0.02) prism('stone', '#b4ab9e', a, b, 0, 0.36, null, 0.02);
   }
 }
+// A retaining wall of dressed stone, built in 3D: a battered face (leaning back ~1 in 10), a coping on top, a back
+// face and an end at each end of the run, so it has thickness from every side. (It was one sheet drawn on both
+// faces: a "2D" wall, paper-thin seen end on or from above.) pts: [x, z, foot, top, nx, nz], the face's foot on the
+// road side, (nx, nz) pointing into the hill. Its colliders are made here too, one per piece, exactly its size.
+const WALL_T = 0.5;
 function stoneWall(pts) {
-  const pos = [], uv = [], nrm = []; let u = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az, ay0, ay1] = pts[i], [bx, bz, by0, by1] = pts[i + 1], seg = Math.hypot(bx - ax, bz - az);
+  const pos = [], uv = [], cpos = [], cuv = [];
+  // a face from four corners, turned to look along `dir` (outwards): the material draws front faces only
+  const quad = (out, o2, A, B, C, D, u0, u1, v0, v1, dir) => {
+    const e1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], e2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const nrm = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+    let L = [[A, u0, v0], [B, u1, v0], [C, u1, v1], [D, u0, v1]];
+    if (nrm[0] * dir[0] + nrm[1] * dir[1] + nrm[2] * dir[2] < 0) L = [L[0], L[3], L[2], L[1]];
+    for (const k of [0, 1, 2, 0, 2, 3]) { out.push(...L[k][0]); o2.push(L[k][1] * 0.45, L[k][2] * 0.45); }
+  };
+  let u = 0;
+  const P = pts.map(([x, z, y0, y1, nx, nz]) => {
+    const bat = (y1 - y0) * 0.1;   // (the face leans back into the hill as it rises)
+    return { f0: [x, y0, z], f1: [x + nx * bat, y1, z + nz * bat], b1: [x + nx * (bat + WALL_T), y1, z + nz * (bat + WALL_T)], b0: [x + nx * (bat + WALL_T), y0 - 0.2, z + nz * (bat + WALL_T)],
+      // the coping: a slab a little proud of the face, 12 cm thick
+      c0: [x + nx * (bat - 0.05), y1, z + nz * (bat - 0.05)], c1: [x + nx * (bat - 0.05), y1 + 0.12, z + nz * (bat - 0.05)], c2: [x + nx * (bat + WALL_T + 0.03), y1 + 0.12, z + nz * (bat + WALL_T + 0.03)], c3: [x + nx * (bat + WALL_T + 0.03), y1, z + nz * (bat + WALL_T + 0.03)], x, z, y0, y1, nx, nz, bat };
+  });
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], seg = Math.hypot(b.x - a.x, b.z - a.z);
     if (seg > 6) { u += seg; continue; }
-    const nx = -(bz - az) / seg, nz = (bx - ax) / seg;
-    const quad = [[ax, ay0, az, u, ay0], [bx, by0, bz, u + seg, by0], [bx, by1, bz, u + seg, by1], [ax, ay0, az, u, ay0], [bx, by1, bz, u + seg, by1], [ax, ay1, az, u, ay1]];
-    for (const [x, y, z, uu, vv] of quad) { pos.push(x, y, z); uv.push(uu * 0.45, vv * 0.45); nrm.push(nx, 0, nz); }
+    const toRoad = [-(a.nx + b.nx) / 2, 0, -(a.nz + b.nz) / 2], toHill = [-toRoad[0], 0, -toRoad[2]];
+    quad(pos, uv, a.f0, b.f0, b.f1, a.f1, u, u + seg, a.y0, a.y1, toRoad);   // face
+    quad(pos, uv, b.b0, a.b0, a.b1, b.b1, u + seg, u, a.y0, a.y1, toHill);   // back
+    quad(cpos, cuv, a.c0, b.c0, b.c1, a.c1, u, u + seg, 0, 0.12, toRoad); quad(cpos, cuv, a.c1, b.c1, b.c2, a.c2, u, u + seg, 0, 0.5, [0, 1, 0]); quad(cpos, cuv, b.c3, a.c3, a.c2, b.c2, u + seg, u, 0, 0.12, toHill);   // coping: front, top, back
+    // its collider: this piece, from the face to the back, foot to top (the top is for a hand: walls this tall are climbed)
+    const mx = (a.x + b.x) / 2 + (a.nx + b.nx) / 2 * (WALL_T / 2 + (a.bat + b.bat) / 4), mz = (a.z + b.z) / 2 + (a.nz + b.nz) / 2 * (WALL_T / 2 + (a.bat + b.bat) / 4);
+    solid(mx, mz, Math.atan2(b.x - a.x, b.z - a.z), WALL_T / 2 + Math.max(a.bat, b.bat) / 2, seg / 2 + 0.05, Math.min(a.y0, b.y0) - 0.7, Math.max(a.y1, b.y1) + 0.12);
     u += seg;
   }
+  // the two ends, closed
+  if (P.length > 1) for (const [e, o] of [[P[0], P[1]], [P[P.length - 1], P[P.length - 2]]]) {
+    const out = [e.x - o.x, 0, e.z - o.z];   // (away from the rest of the wall)
+    quad(pos, uv, e.f0, e.f1, e.b1, e.b0, 0, WALL_T, e.y0, e.y1, out);
+    quad(cpos, cuv, e.c0, e.c1, e.c2, e.c3, 0, 0.6, 0, 0.12, out);
+  }
   if (!pos.length) return;
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-  areaAt(pts[0][0], pts[0][1]).base.add('stoneD', g, new THREE.Matrix4(), '#c0b8ac');
+  const mk = (pp, uu) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uu, 2)); g.computeVertexNormals(); return g; };
+  areaAt(pts[0][0], pts[0][1]).base.add('stone', mk(pos, uv), new THREE.Matrix4(), '#c0b8ac');
+  areaAt(pts[0][0], pts[0][1]).base.add('concrete', mk(cpos, cuv), new THREE.Matrix4(), '#9e9890');
 }
 
 /* ---------- the places ---------- */
-function chowk(p, R) {
+// Meghtal's Mall: lamp posts all along its lake side (iron posts, glass lanterns), every 12 m
+function meghtalMall(road) {
+  const P = road.pts, n = P.length, hw = road.w / 2;
+  for (let i = road.mall + 2; i < n - 2; i += 6) {
+    const [x, z, y] = P[i], a = P[i - 2], b = P[i + 2], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l;
+    // (the lake side: whichever side is nearer the water)
+    let nx = -tz, nz = tx; if (hillLakeD(x + nx * 8, z + nz * 8) > hillLakeD(x - nx * 8, z - nz * 8)) { nx = -nx; nz = -nz; }
+    const px = x + nx * (hw + 0.8), pz = z + nz * (hw + 0.8), py = Math.max(y, hAt(px, pz));
+    if (kept(px, pz)) continue;
+    frame(px, py, pz, Math.atan2(tx, tz));
+    bbox('metal', '#1e2a22', 0.12, 0.5, 0.12, 0, 0.25, 0); box('metal', '#1e2a22', 0.07, 3.3, 0.07, 0, 1.9, 0);
+    box('glassLit', '#ffffff', 0.3, 0.42, 0.3, 0, 3.75, 0); box('metal', '#1e2a22', 0.38, 0.06, 0.38, 0, 4.0, 0); box('metal', '#1e2a22', 0.36, 0.05, 0.36, 0, 3.52, 0);
+    lampAt(0, 3.7, 0);
+    solid(px, pz, 0, 0.1, 0.1, py - 1, py + 4.1);
+  }
+}
+function chowk(p, R, name = 'Nainital', title = 'The Mall \u00b7 Lake View') {
   frame(p.x, p.y, p.z, p.yaw);
   const W = p.hw * 2, D = p.hd * 2;
   // the view railing round the back and sides (green iron), with benches looking out
   const rail = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), ry = Math.atan2(x1 - x0, z1 - z0); box('metal', '#2e6a3a', 0.06, 0.06, len, (x0 + x1) / 2, 0.95, (z0 + z1) / 2, ry); box('metal', '#2e6a3a', 0.05, 0.05, len, (x0 + x1) / 2, 0.5, (z0 + z1) / 2, ry); for (let k = 0; k <= len / 2; k++) { const t = k / (len / 2); box('metal', '#2e6a3a', 0.07, 1.0, 0.07, lerp(x0, x1, t), 0.5, lerp(z0, z1, t)); } };
   rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
-  solidL(0, -D / 2 - 0.1, W / 2, 0.12, 0, p.y - 2, p.y + 1.1);
-  solidL(-W / 2 - 0.05, -0.75, 0.12, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.1); solidL(W / 2 + 0.05, -3, 0.12, (D - 6) / 2, 0, p.y - 2, p.y + 1.1);
+  solidL(0, -D / 2, W / 2, 0.06, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);   // (the railing as drawn: its top rail at 0.95)
+  solidL(-W / 2, -0.75, 0.06, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98); solidL(W / 2, -3, 0.06, (D - 6) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);
   for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, 'The Mall'); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
-  board(sign(['The Mall \u00b7 Lake View', 'Nainital \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
+  board(sign([title, name + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
   // lamp posts at the corners
-  for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { box('metal', '#2a2a2a', 0.1, 3.4, 0.1, x, 1.7, z); box('glassLit', '#ffffff', 0.32, 0.4, 0.32, x, 3.55, z); box('metal', '#2a2a2a', 0.42, 0.06, 0.42, x, 3.78, z); }
+  for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { lampAt(x, 3.45, z); solidL(x, z, 0.08, 0.08, 0, p.y - 1, p.y + 4, true);   // (T16 F7: the post stops you)
+    box('metal', '#2a2a2a', 0.1, 3.4, 0.1, x, 1.7, z); box('glassLit', '#ffffff', 0.32, 0.4, 0.32, x, 3.55, z); box('metal', '#2a2a2a', 0.42, 0.06, 0.42, x, 3.78, z); }
   temple(...(() => { const e = F.elements, u = W / 2 - 3.2, v = D / 2 - 3.2; return [e[12] + u * e[0] + v * e[8], p.y, e[14] + u * e[2] + v * e[10], p.yaw + Math.PI]; })());
   // a raised stone bed of marigolds in the middle, and a flagpole
   frame(p.x, p.y, p.z, p.yaw);
@@ -766,7 +853,7 @@ function trailhead(p, trek) {
   box('glass', '#ffffff', 1.5, 0.55, 0.04, jx, 1.62, jz + 0.62, 0, -0.25);
   for (const [a, b] of [[-0.85, 1.25], [0.85, 1.25], [-0.85, -1.25], [0.85, -1.25]]) cyl('metal', '#1a1a1a', 0.36, 0.36, 0.25, jx + a, 0.36, jz + b, 12, true, 0, Math.PI / 2);
   box('metal', '#2a2a2a', 1.7, 0.18, 0.12, jx, 0.6, jz + 1.98); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx - 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx + 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0);
-  solidL(jx, jz, 0.9, 2.0, 0, p.y - 1, p.y + 2.1);
+  solidL(jx, jz, 0.9, 2.0, 0, p.y - 1, p.y + 2.1, true);
   // the village name and some sacks of potatoes waiting for the jeep
   for (let k = 0; k < 4; k++) box('cloth', '#b8a070', 0.55, 0.45, 0.4, -1 + k * 0.6, 0.22, p.hd - 1.0, k * 0.3);
   frame(p.x, p.y, p.z, p.yaw);
@@ -861,7 +948,7 @@ function trekside(t) {
       const s = (i / 30 | 0) % 2 ? 1 : -1, cx = x - tz * s * 2.0, cz = z + tx * s * 2.0, cy = hAt(cx, cz);
       frame(cx, cy, cz, R() * 6.28);
       for (let k = 0; k < 4; k++) box('stone', k % 2 ? '#9a968e' : '#b4aea4', 0.55 - k * 0.11, 0.2, 0.5 - k * 0.1, 0, 0.1 + k * 0.19, 0, k * 0.7, 0, 0, 1.2);
-      solid(cx, cz, 0, 0.3, 0.3, cy - 1, cy + 1);
+      solid(cx, cz, 0, 0.28, 0.28, cy - 1, cy + 0.8);   // (the cairn's top stone at ~0.77)
     }
     // a board every 400 m: how far to the top, facing those coming up
     if (i % 200 === 40 && rem[i] > 150) {
@@ -891,7 +978,7 @@ function campsite(st, R) {
     K.detail.add('cloth', g, L(0, 0, 0), TENTS[(i + (R() * 5 | 0)) % TENTS.length]);
     box('cloth', '#2a2a2a', 0.7, 0.75, 0.04, 0, 0.36, 1.32, 0, -0.25);   // the open door
     for (const s of [-1, 1]) cyl('wire', '#c8c8c8', 0.008, 0.008, 1.8, s * 1.4, 0.2, 0.6, 3, true, 0, s * 1.1);   // guy lines
-    solidL(0, 0, 1.0, 1.3, 0, y - 1, y + 1);
+    solidL(0, 0, 1.0, 1.3, 0, y - 1, y + 1.5, true);   // (a tent: not to be vaulted)
   });
   console.log('town: camp', st.label, spots.length, 'tents');
   // the fire: a ring of stones, logs, embers that glow after dark
@@ -996,8 +1083,8 @@ export function buildTown(scene, lite = false) {
   town.mats = mats;
   const R = rng(1717);
   // roads first (their furniture), then the town, the village, the places
-  const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead');
-  town.chowk = chowkPad; town.trailhead = thPad;
+  const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead'), flatsPad = hl.pads.find(p => p.kind === 'flats');
+  town.chowk = chowkPad; town.trailhead = thPad; town.flats = flatsPad;
   // ground to keep open at the road's edge: every plot and pad front, and wherever a trek or path meets a road
   for (const p of [...hl.plots, ...hl.pads]) keepFront(p);
   for (const p of hl.plots) keep(p.x, p.z, p.yaw, p.hw + 1.5, p.hd + 1.5);   // (and its sides: no rail through a shop)
@@ -1009,14 +1096,17 @@ export function buildTown(scene, lite = false) {
   indexRoads(hl.roads); town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
-    roadside({ ...r, town: i === 0 ? chowkPad : thPad }, i === 0 ? 'Nainital' : 'Sankri', len);
+    roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i], len);
   });
   // the shops: Nainital's in plot order, and in Sankri the two houses nearest the road head
   town.shops = [];
   hl.plots.filter(p => p.shop && p.town === 'Nainital').forEach((p, i) => { p.shop = NAINITAL_SHOPS[i % NAINITAL_SHOPS.length]; });
-  if (thPad) hl.plots.filter(p => p.town !== 'Nainital').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
-  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town !== 'Nainital'); }
+  hl.plots.filter(p => p.shop && p.town === 'Meghtal').forEach((p, i) => { p.shop = MEGHTAL_SHOPS[i] || false; });
+  if (thPad) hl.plots.filter(p => p.town === 'Sankri').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
+  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, R, p.town === 'Sankri'); }
   if (chowkPad) chowk(chowkPad, R);
+  if (flatsPad) chowk(flatsPad, R, 'Meghtal', 'The Flats \u00b7 Megh Tal');
+  if (hl.roads[2]) meghtalMall(hl.roads[2]);
   // the town's gateway: an arch over the road where the houses begin, with its name
   if (chowkPad) {
     const r1 = hl.roads[0].pts; let gi = r1.findIndex(q => Math.hypot(q[0] - chowkPad.x, q[1] - chowkPad.z) < 140);
@@ -1030,6 +1120,15 @@ export function buildTown(scene, lite = false) {
     }
   }
   for (const p of hl.pads) if (p.kind === 'junction') junction(p);
+  // Meghtal's gateway, where the climb meets the Mall
+  if (hl.roads[2]?.mall) {
+    const r3 = hl.roads[2].pts, gi = Math.max(4, hl.roads[2].mall - 3), [x, z, y] = r3[gi], a = r3[gi - 2], b = r3[gi + 2], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]), hw = hl.roads[2].w / 2 + 0.9;
+    frame(x, y, z, yaw);
+    for (const s of [-1, 1]) { bbox('plaster', '#e8dcbc', 0.5, 5.2, 0.5, s * hw, 2.6, 0); solidL(s * hw, 0, 0.3, 0.3, 0, y - 1, y + 6); }
+    bbox('plaster', '#2e5a7a', hw * 2 + 0.6, 0.9, 0.5, 0, 5.4, 0); bbox('tin', '#1e3a5a', hw * 2 + 1.2, 0.08, 1.1, 0, 5.95, 0);
+    board(sign(['Welcome to MEGHTAL', 'Altitude ' + Math.round(ELEV + y).toLocaleString('en-US') + ' m \u00b7 The town above the clouds'], { bg: '#2e5a7a', fg: '#fff6d8' }), hw * 2 - 0.6, 0.8, 0, 5.4, 0.26);   // (as Nainital's: the road runs on into the town)
+    board(sign(['Thank you for visiting', 'Meghtal \u00b7 Drive slowly down the hill'], { bg: '#2e5a7a', fg: '#fff6d8' }), hw * 2 - 0.6, 0.8, 0, 5.4, -0.26, Math.PI);
+  }
   // where the Snow View Point trail leaves the town: a small board by the path
   const t2 = hl.treks[1];
   if (t2) {
@@ -1073,19 +1172,19 @@ let lastNear = 0;
 export function updateTown(dt, t, player, camera) {
   if (!town.cells.length) return;
   const cx = camera.position.x, cz = camera.position.z;
-  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); c.group.visible = d < 1100; c.detail.visible = d < 300; }
+  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); c.group.visible = d < 1100 * Math.max(1, VIEW.k); c.detail.visible = d < 300 * VIEW.k; }
   for (const b of drifting) {
     b.a += b.w * dt; const x = LAKE.x + Math.cos(b.a) * b.r, z = LAKE.z + Math.sin(b.a) * b.r;
     b.g.position.set(x, LL + 0.1 + Math.sin(t * 1.3 + b.ph) * 0.04, z);
     b.g.rotation.set(Math.sin(t * 1.1 + b.ph) * 0.03, b.a + (b.w > 0 ? Math.PI : 0), Math.sin(t * 0.9 + b.ph) * 0.05);
   }
   const glow = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4);
-  town.mats.glassLit.emissiveIntensity = glow * 2.4; town.mats.bulb.emissiveIntensity = glow * 6;
+  town.mats.glassLit.emissiveIntensity = glow * 4.5; town.mats.bulb.emissiveIntensity = glow * 8;
   // what the wanderer can do here
   town.prompt = ''; town.near = null;
   const p = player.pos;
-  for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6) { town.prompt = 'Ring the temple bell'; town.near = b; }
-  if (!player.sit && !player.mount) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2) { town.prompt = 'Sit and take in the view'; town.near = s; }
+  for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6 && inView(b.x, b.z)) { town.prompt = 'Ring the temple bell'; town.near = b; }
+  if (!player.sit && !player.mount && !player.carry && !player.drive) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2 && inView(s.x, s.z)) { town.prompt = 'Sit and take in the view'; town.near = s; }
 }
 const FOOD = ['A plate of hot Maggi and a glass of kadak chai. Just right up here.', 'Maggi with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
 export function townInteract(player) {
@@ -1110,5 +1209,7 @@ export function hillPlaces() {
   const ch = hl.pads.find(p => p.kind === 'chowk'), th = hl.pads.find(p => p.kind === 'trailhead');
   if (ch) out.push({ name: 'Nainital', col: '#e0a050', hill: 'town', x: ch.x - Math.sin(ch.yaw) * 2, z: ch.z - Math.cos(ch.yaw) * 2, look: [ch.x - Math.sin(ch.yaw) * 60, ch.z - Math.cos(ch.yaw) * 60] });
   if (th) out.push({ name: 'Sankri \u00b7 Trek start', col: '#c86a3a', hill: 'trek', x: th.x, z: th.z, look: [MASSIF.x, MASSIF.z] });
+  const fl = hl.pads.find(p => p.kind === 'flats');
+  if (fl) out.push({ name: 'Meghtal', col: '#7ab0e0', hill: 'town', x: fl.x + Math.sin(fl.yaw) * 2, z: fl.z + Math.cos(fl.yaw) * 2, look: [HILL.x, HILL.z] });
   return out;
 }

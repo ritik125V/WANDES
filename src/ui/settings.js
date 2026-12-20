@@ -6,12 +6,14 @@ const DPR = devicePixelRatio || 1;
 const KEY = 'wl-gfx';
 
 export const PRESETS = {
-  low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0 },
-  medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1 },
-  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 0, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2 },
-  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 4, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3 },
+  low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0 },
+  medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1, view: 1 },
+  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 0, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2 },
+  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 4, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3 },
 };
 const PRESET_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+// without a graphics chip (the browser drawing in software): the least that still shows the valley
+export const SOFTWARE_START = { ...PRESETS.low, res: 0.55, shadows: 0, grass: 0.2 };
 const SHADOWS = [
   { shadowsOn: false, shadow: 512, cascades: 1, shadowFar: 100, fade: false },
   { shadowsOn: true, shadow: 1024, cascades: 2, shadowFar: 220, fade: false },
@@ -51,27 +53,40 @@ const pick = s => Object.fromEntries(FIELDS.filter(f => f in s).map(f => [f, s[f
 export function toQuality(s) {
   return {
     label: labelOf(s), pr: s.res, minPr: s.autoRes ? Math.max(0.5, s.res * 0.6) : s.res, autoRes: s.autoRes,
-    msaa: s.aa, ao: s.ao, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
-    // mirror refreshed every frame only on the highest setting, else every second frame
-    refl: REFL[s.refl], reflEvery: s.refl ? (s.refl >= 3 ? 1 : 2) : 0, fxaa: s.aa === 1, bloom: s.bloom, rain: s.rain, ...SHADOWS[s.shadows],
+    msaa: s.aa, ao: s.ao, view: s.view ?? 1, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
+    // the lake's mirror is a second render of the town and hills: refreshed every second frame on the highest
+    // setting, else every third (the ripples hide it; T7 found the water costing up to 7 ms in Nainital)
+    refl: REFL[s.refl], reflEvery: s.refl ? (s.refl >= 3 ? 2 : 3) : 0, fxaa: s.aa === 1, bloom: s.bloom, rain: s.rain, ...SHADOWS[s.shadows],
   };
 }
 
+// the renderer string as the browser gives it (for the "Your computer" page and reports)
+let rawName = null;
+export function gpuRaw() {
+  if (rawName != null) return rawName;
+  try { const gl = document.createElement('canvas').getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info'); rawName = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) + '' : (gl ? gl.getParameter(gl.RENDERER) + '' : 'no WebGL 2'); gl?.getExtension('WEBGL_lose_context')?.loseContext(); }
+  catch (e) { rawName = 'no WebGL 2'; }
+  return rawName;
+}
+// the chip's own name: "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 ..., OpenGL ES 3.2)" -> the card. The
+// browser's software fallbacks get a plain name: shown raw ("Vulkan 1.3.0 (SwiftShader Device (Subzero) ...") a
+// player on Windows could not tell that the game was being drawn by the processor, with no graphics chip at all.
 export function gpuName() {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2'), ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) + '' : '';
-    // "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3050 ..., OpenGL ES 3.2)" -> the card's own name
-    const m = r.match(/ANGLE \([^,]*,\s*([^,]+?)(?:\/PCIe.*?)?(?:\s+\(0x[0-9a-f]+\))?(?:\s+Direct3D.*?)?,/i);
-    return (m ? m[1] : r).trim() || 'unknown';
-  } catch (e) { return 'unknown'; }
+  const r = gpuRaw();
+  if (/swiftshader|subzero/i.test(r)) return 'Software rendering (SwiftShader)';
+  if (/basic render/i.test(r)) return 'Microsoft Basic Render Driver (software)';
+  if (/llvmpipe|softpipe/i.test(r)) return 'Software rendering (llvmpipe)';
+  const m = r.match(/ANGLE \([^,]*,\s*([^,]+?)(?:\/PCIe.*?)?(?:\s+\(0x[0-9a-f]+\))?(?:\s+Direct3D.*?)?,/i);
+  return (m ? m[1] : r).replace(/\((R|TM)\)/gi, '').replace(/\s+/g, ' ').trim() || 'unknown';
 }
 
 /* the panel */
 const ROWS = [
   { key: 'preset', label: 'Quality preset', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] },
-  { key: 'res', label: 'Render resolution', type: 'range', min: 50, max: 200, step: 5, fmt: v => v + '%', hint: 'Sharpness. 100% is your screen\u2019s resolution; above that is supersampling.' },
+  { key: 'cap', label: 'Frame rate limit', type: 'seg', opts: [[-1, 'Auto'], [30, '30'], [45, '45'], [60, '60'], [0, 'No limit']], hint: 'Auto: 60 on the charger, 30 on battery (or your screen\u2019s own rate if it is lower). The most frames drawn each second. Every frame is work for the graphics chip, and on a laptop that is heat and fan noise: 60 is smooth, 30 or 45 runs much cooler. With no limit, a 120 or 144 Hz screen draws twice the frames for little visible gain.' },
+  { key: 'res', label: 'Render resolution', type: 'range', min: 50, max: 200, step: 5, fmt: v => v + '%', hint: 'Sharpness. 100% is your screen\u2019s resolution. Above that the game draws more pixels than the screen can show: 150% is 2\u00bc times the work, 200% is 4 times. It looks only a little sharper and runs a laptop very hot; SMAA or MSAA anti-aliasing smooths edges for far less.', warn: v => v > 100 ? `${(v * v / 10000).toFixed(1)}\u00d7 the pixels of 100%: much more heat` : '' },
   { key: 'autoRes', label: 'Auto-adjust resolution', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Lowers resolution when frames get slow, to keep motion smooth. Turn off for the sharpest image.' },
+  { key: 'view', label: 'View distance', type: 'seg', opts: [[0, 'Near'], [1, 'Normal'], [2, 'Far'], [3, 'Maximum']], hint: 'How far trees, towns, people, shadows and ground detail stay fully drawn, and how clear the air is to the far hills. Far and Maximum cost more; for a strong graphics card.' },
   { key: 'ground', label: 'Ground detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'Close-up texture of grass, earth and rock. The colour of the land is the same on every setting.' },
   { key: 'trees', label: 'Tree detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'How far trees stay fully detailed. Further out they are drawn as pictures taken from every side.' },
   { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra']] },
@@ -91,10 +106,10 @@ const ROWS = [
  * onLive(key, value): apply a setting that needs no reload. onReload(settings): save and reload.
  * getFps(): whether the fps counter shows.
  */
-export function buildSettingsPanel({ current, onLive, onReload, getFps }) {
+export function buildSettingsPanel({ current, onLive, onReload, getFps, getCap }) {
   const el = $('gfx');
   let draft = { ...current };
-  const val = k => k === 'preset' ? presetOf(draft) : k === 'fps' ? getFps() : (k === 'res' || k === 'grass') ? Math.round(draft[k] * 100) : draft[k];
+  const val = k => k === 'preset' ? presetOf(draft) : k === 'fps' ? getFps() : k === 'cap' ? getCap() : (k === 'res' || k === 'grass') ? Math.round(draft[k] * 100) : draft[k];
 
   el.innerHTML = `<div class="gpu">Rendering on <b></b></div><div class="rows"></div>
     <div class="gf"><span class="pending"></span><button class="reset">Recommended</button><button class="apply">Apply</button></div>`;
@@ -129,17 +144,18 @@ export function buildSettingsPanel({ current, onLive, onReload, getFps }) {
       row.append(w);
     }
     if (r.hint) { const h = document.createElement('small'); h.textContent = r.hint; row.append(h); }
+    if (r.warn) { const w = document.createElement('small'); w.className = 'warn'; w.id = id + '-warn'; row.append(w); }
     rows.append(row);
   }
 
   function set(key, v) {
     if (key === 'preset') draft = { ...PRESETS[v] };
-    else if (key === 'fps') onLive('fps', v);
+    else if (key === 'fps' || key === 'cap') onLive(key, v);
     else draft[key] = v;
     // live settings take effect at once, and the scene adapts to them
     for (const k of ['res', 'autoRes', 'rain']) if (draft[k] !== current[k]) { current[k] = draft[k]; onLive(k, draft[k]); }
     // keep live changes even if the other, pending ones are never applied
-    if (key !== 'fps') saveSettings(current);
+    if (key !== 'fps' && key !== 'cap') saveSettings(current);
     render();
   }
   const pendingReload = () => RELOAD.some(k => draft[k] !== current[k]);
@@ -148,6 +164,7 @@ export function buildSettingsPanel({ current, onLive, onReload, getFps }) {
       const v = val(r.key);
       if (r.type === 'seg') for (const b of el.querySelectorAll(`#g-${r.key} button`)) b.setAttribute('aria-pressed', b.dataset.v === JSON.stringify(v));
       else { el.querySelector(`#g-${r.key}`).value = v; el.querySelector(`#g-${r.key} + output`).textContent = r.fmt(v); }
+      if (r.warn) el.querySelector(`#g-${r.key}-warn`).textContent = r.warn(v);
     }
     if (presetOf(draft) === 'custom') for (const b of el.querySelectorAll('#g-preset button')) b.setAttribute('aria-pressed', 'false');
     const p = pendingReload();

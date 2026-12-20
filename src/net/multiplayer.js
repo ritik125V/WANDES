@@ -3,7 +3,7 @@
 // who opened the room is the host: everyone sends their state to the host about 12 times a second and the host
 // passes it on to the rest, along with the time of day, the weather and where the jeeps stand. Up to 8 players.
 import { Peer } from 'peerjs';
-import { Remote } from './remote.js';
+import { Remote, links } from './remote.js';
 import { player, character } from '../player/player.js';
 import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
 import { sky, setTime } from '../world/sky.js';
@@ -81,7 +81,14 @@ export function joinRoom(raw) {
     clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (net.state === 'connecting') fail('No room with that code (or it could not be reached)'); }, 15000);
     c.on('open', () => { conns.set('host', c); c.send({ k: 'hello', ...me() }); });
     c.on('data', m => guestData(m, code));
-    c.on('close', () => { if (net.state === 'guest') { toast('The room was closed by its host'); leaveRoom(true); } });
+    // closed: by the host, or because this page went quiet (a frozen tab, a sleeping laptop) and the host let it go;
+    // T6 F1: a guest back from a freeze was told the room had closed when it was still open
+    c.on('close', () => {
+      if (net.state !== 'guest') return;
+      const t = now(), frozen = (lastTick && t - lastTick > 2) || (hostSeen && t - hostSeen > 8);
+      toast(frozen ? 'You were away too long and dropped out of the room. It is still open: join again with the code ' + code : 'The room was closed by its host');
+      leaveRoom(true);
+    });
   });
   peer.on('error', e => {
     if (e.type === 'peer-unavailable') fail('No room with that code');
@@ -157,10 +164,18 @@ export function leaveRoom(quiet) {
 }
 
 /* ---------- each frame ---------- */
+// the horse someone rides, by their id: yours, or a friend's stand-in (for a friend riding behind either)
+links.horseOf = id => id === net.myId ? player.mount : net.remotes.get(id)?.horse?.a || null;
 function localState() {
-  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.climb ? 'climb' : 'vault') : 'walk';
+  const c = player.carry;
+  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : c ? (c.kind === 'jeep' ? 'jeep' : 'pillion') : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.kind || (player.vault.climb ? 'climb' : 'vault')) : player.landT > 0 ? 'land' : !player.ground && player.leap ? 'jump' : 'walk';   // (T16 F6: the move itself, hop, vault or climb; a jump; a hard landing)
   const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m, pu: player.punchSeq || 0, ps: player.punchSide || 'R' };
   if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); }
+  // the seat held (see seats.js): which jeep and place in it, whose horse, which bench and which half
+  if (c?.kind === 'jeep') { s.j = c.j; s.st = c.st; }
+  if (c?.kind === 'pillion') s.on = c.on;
+  if (m === 'ride') s.hv = player.mount.variant || 'bay';
+  if (m === 'sit' && player.sit.si != null) { s.si = player.sit.si; if (player.sit.sp != null) s.sp = player.sit.sp; }
   if (player.vault) s.vd = +player.vault.dur.toFixed(2);
   if (player.emote) { s.em = player.emote.name; s.es = player.emote.seq; }
   if (player.hand) s.hh = player.hand.id;   // (how long their vault takes, to play it at that pace)

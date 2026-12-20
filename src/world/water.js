@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { terrainU } from './terrain.js';
 import { world, hAt } from './data.js';
-import { LAKE, LL } from './layout.js';
+import { LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { patchMaterial } from './textures.js';
 
 const U = { uTime: { value: 0 }, tWaterN: { value: null } };
-let lake, spray;
+let lake, spray, pond;
 
 // Tileable water normal map made from integer-frequency waves.
 function waterNormalMap(size = 512) {
@@ -75,7 +75,9 @@ vec3 waterN(vec2 p, vec2 flow, float t){
   return m;
 }
 
-let reflEvery = 1, reflBase = 1, reflFrame = 0, lastRefl = -99;
+let reflEvery = 1, reflBase = 1, reflFrame = 0, lastRefl = -99, reflMul = 1;
+// the quality governor (main.js): 1 as set, 2 half as often, 0 no mirror (the lake keeps its sky reflection)
+export function setReflMul(m) { reflMul = m; }
 const reflOn = { value: 0 };
 export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflEvery: 1 }) {
   U.tWaterN.value = waterNormalMap();
@@ -112,6 +114,16 @@ export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflE
   lake.material.dispose(); lake.material = lm;
   lake.rotation.x = -Math.PI / 2; lake.position.set(LAKE.x, LL, LAKE.z); lake.renderOrder = 2; lake.receiveShadow = true; lake.name = 'lake'; scene.add(lake);
   lake.getReflectionCamera(camera).layers.set(0);   // vegetation (layer 1) is not reflected, to save time
+  // Megh Tal, Meghtal's lake: the same water without the mirror (a second mirror is a third render of the scene);
+  // it shows the sky. A plane along the lake's long axis, clear of its shore by ~12 m
+  {
+    const pw = (HILL.r + 12) * 2, pl = (HILL.r * HILL.stretch + 14) * 2, g = new THREE.PlaneGeometry(pw, pl, 52, 90).rotateX(-Math.PI / 2);
+    const yaw = Math.atan2(HILL.ax.x, HILL.ax.z), c = Math.cos(yaw), sn = Math.sin(yaw), gp = g.attributes.position, gd = new Float32Array(gp.count);
+    for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); const wx = HILL.x + x * c + z * sn, wz = HILL.z - x * sn + z * c; gd[i] = hillLakeD(wx, wz) < HILL.r + 2 ? HILL.lv - hAt(wx, wz) : -1; }   // (only the lake: low ground round it, the lip where the road comes in, stays dry)
+    g.setAttribute('aDepth', new THREE.BufferAttribute(gd, 1)); g.setAttribute('aFlow', new THREE.BufferAttribute(new Float32Array(gp.count * 2), 2));
+    pond = new THREE.Mesh(g, waterMaterial('river')); pond.position.set(HILL.x, HILL.lv, HILL.z); pond.rotation.y = yaw;
+    pond.renderOrder = 2; pond.receiveShadow = true; pond.name = 'lake'; scene.add(pond);
+  }
   buildSpray(scene);
 }
 
@@ -144,7 +156,8 @@ export function updateWater(dt, t, camera) {
   U.uTime.value = t;
   if (spray) spray.material.uniforms.px.value = camera.projectionMatrix.elements[5] * innerHeight * 0.5 * devicePixelRatio;
   reflFrame++;
-  if (lake) { const d = camera.position.distanceTo(lake.position); lake.visible = d < 1400; reflEvery = d < 450 ? reflBase : 0; }
+  if (lake) { const d = camera.position.distanceTo(lake.position); lake.visible = d < 1400; reflEvery = d < 450 && reflMul ? reflBase * reflMul : 0; }
+  if (pond) pond.visible = camera.position.distanceTo(pond.position) < 1100;
   // without a fresh mirror image the lake falls back to sky reflections only
-  reflOn.value = reflFrame - lastRefl < 6 ? 1 : 0;
+  reflOn.value = reflFrame - lastRefl < Math.max(6, reflEvery + 2) ? 1 : 0;
 }

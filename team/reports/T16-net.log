@@ -1,0 +1,50 @@
+display [
+  627,
+  399,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+display [
+  627,
+  399,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+[page error] {"exceptionId":1,"text":"Uncaught","lineNumber":101,"columnNumber":11,"scriptId":"32","url":"http://localhost:5173/src/world/sky.js","stackTrace":{"callFrames":[{"functionName":"setTime","scriptId":"32","url":"http://localhost:5173/src/world/sky.js","lineNumber":101,"columnNumber":11},{"functionName":"applyWorld","scriptId":"13","url":"http://localhost:5173/src/net/multiplayer.js?t=1797751547527","lineNumber":121,"columnNumber":26},{"functionName":"guestData","scriptId":"13","url":"http://localhost:5173/src/net/multiplayer.js?t=1797751547527","lineNumber":105,"columnNumber":4},{"functionName":"","scriptId":"13","url":"http://localhost:5173/src/net/multiplayer.js?t=1797751547527","lineNumber":82,"columnNumber":22},{"functionName":"emit","scriptId":"31","url":"http://localhost:5173/node_modu
+rooms host guest
+H>G run [[-45.2292,5.76,240.0042,4.9146,0,1,"-",100],["walk",null,"walk",null,0.9750000000000001,[-45.23,5.76,240]]]
+H>G jump [[-46.1294,6.2518,240.0049,4.8656,0.9325,0,"jumpRun",96],["walk",null,"walk",null,0.9638888888888889,[-46.13,6.25,240]]]
+H>G hop [[-58.9767,7.9637,231.9041,5.18,0.8315,0,"jumpRun",96],["walk",null,"walk",null,1,[-58.98,7.96,231.9]]]
+H>G vault [[65.2217,23.2501,453.5149,0,0,1,"vault",96],["vault","vault","vault",null,0,[65.22,23.25,453.51]]]
+H>G climb [[98.3885,25.0485,449.1938,2.2185,-2.7573,0,"jumpRun",96],["walk","vault","walk",null,4.2152582834612926e-7,[98.39,25.05,449.19]]]
+H>G hook [[-40,5.74,240,0,0,1,"punchHook",93],["walk","punchHook","walk",null,0,[-40,5.74,240]]]
+H>G cross [[-40,5.74,240,0,0,1,"punchCross",86],["walk","punchCross","walk",null,0,[-40,5.74,240]]]
+H>G wave [[-40,5.74,240,0,0,1,"emWave",86],["walk","emWave","walk","emWave",0,[-40,5.74,240]]]
+H>G pray [[-40,5.74,240,0,0,1,"emNamaste",86],["walk","emNamaste","walk","emNamaste",0,[-40,5.74,240]]]
+H>G kiss [[-40,5.74,240,0,0,1,"emKiss",86],["walk","emKiss","walk","emKiss",0,[-40,5.74,240]]]
+H>G land [[-40,5.74,240,0,0,1,"land",100],["walk","emKiss","walk",null,0,[-40,5.74,240]]]
+H>G limp [[-40,5.74,242.9766,4.9303,0,1,"-",98.2267],["walk",null,"walk",null,0.9805555555555555,[-40,5.74,242.98]]]
+G>H run [[-45.2292,5.76,240.0042,4.9146,0,1,"-",100],["walk",null,"walk",null,0.9750000000000001,[-45.23,5.76,240]]]
+G>H jump [[-46.1294,6.2518,240.0049,4.8656,0.9325,0,"jumpRun",96],["walk",null,"walk",null,0.9638888888888889,[-46.13,6.25,240]]]
+G>H hop [[-58.9767,7.9637,231.9041,5.18,0.8315,0,"jumpRun",96],["walk",null,"walk",null,1,[-58.98,7.96,231.9]]]
+G>H vault [[65.2217,23.2501,453.5149,0,0,1,"vault",96],["vault","vault","vault",null,0,[65.22,23.25,453.51]]]
+G>H climb [[98.3885,25.0485,449.1938,2.2185,-2.7573,0,"jumpRun",96],["walk","vault","walk",null,1.5547207679291992e-8,[98.39,25.05,449.19]]]
+G>H hook [[-40,5.74,240,0,0,1,"punchHook",93],["walk","punchHook","walk",null,0,[-40,5.74,240]]]
+G>H cross [[-40,5.74,240,0,0,1,"punchCross",86],["walk","punchCross","walk",null,0,[-40,5.74,240]]]
+G>H wave [[-40,5.74,240,0,0,1,"emWave",86],["walk","emWave","walk","emWave",0,[-40,5.74,240]]]
+G>H pray [[-40,5.74,240,0,0,1,"emNamaste",86],["walk","emNamaste","walk","emNamaste",0,[-40,5.74,240]]]
+G>H kiss [[-40,5.74,240,0,0,1,"emKiss",86],["walk","emKiss","walk","emKiss",0,[-40,5.74,240]]]
+G>H land [[-40,5.74,240,0,0,1,"land",100],["walk","emKiss","walk",null,0,[-40,5.74,240]]]
+G>H limp [[-40,5.74,242.9766,4.9303,0,1,"-",98.2267],["walk",null,"walk",null,0.9805555555555555,[-40,5.74,242.98]]]
+peak C 85
+peak C 79

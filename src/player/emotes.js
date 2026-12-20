@@ -25,7 +25,7 @@ export function playEmote(id) {
   if (!E.loop && !E.hold) setTimeout(() => { if (player.emote?.seq === my) player.emote = null; }, 4000);
   return true;
 }
-const canEmote = () => !(player.drive || player.mount || player.sit || player.swimming || player.knockedOut || player.vault || player.busy);
+const canEmote = () => !(player.carry || player.drive || player.mount || player.sit || player.swimming || player.knockedOut || player.vault || player.busy);
 export function endEmote() { if (player.emote) { player.emote = null; stopMove(); } }
 
 /* ---------- holding hands ---------- */

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import * as THREE from 'three';
 import { clamp, sm, lerp, rng, nz, fbm } from '../src/core/math.js';
 import { buildHills } from './hills.mjs';
-import { W, HALF, N, CELL, M, MCELL, PEAK, LAKE, VAL, LL, H_OFF, H_SCALE, RIVER_CTRL, base, lakeCarve, riverIndex, rAt } from '../src/world/layout.js';
+import { W, HALF, N, CELL, M, MCELL, PEAK, LAKE, VAL, LL, H_OFF, H_SCALE, RIVER_CTRL, HILL, base, hillShape, lakeCarve, hillLakeCarve, riverIndex, rAt } from '../src/world/layout.js';
 
 const OUT = join(new URL('..', import.meta.url).pathname, 'public/assets/world');
 mkdirSync(OUT, { recursive: true });
@@ -78,6 +78,8 @@ log('base shape');
   }
   log('erosion done');
 }
+// Meghtal's bowl (after the erosion: see hillShape)
+for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) E[j * M + i] = hillShape(-HALF + i * MCELL, -HALF + j * MCELL, E[j * M + i]);
 
 /* 3. 1 m heights: Catmull-Rom upsample + rock detail */
 const H = new Float32Array(N * N);
@@ -104,7 +106,10 @@ const hAt = (x, z) => { const gx = clamp(x + HALF, 0, N - 1.001), gz = clamp(z +
 /* 4. lake */
 const DL = new Float32Array(N * N);
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, r = lakeCarve(-HALF + i, -HALF + j, H[k]); H[k] = r.h; DL[k] = r.dl; }
-log('lake');
+// Meghtal's lake, high in the north-east
+const DL2 = new Float32Array(N * N);
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, x = -HALF + i, z = -HALF + j; if (Math.hypot(x - HILL.x, z - HILL.z) > 200) { DL2[k] = 999; continue; } const r = hillLakeCarve(x, z, H[k]); H[k] = r.h; DL2[k] = r.dl; }
+log('lakes');
 
 /* 5. river: path, water level as a running minimum of the ground, then carve */
 const curve = new THREE.CatmullRomCurve3(RIVER_CTRL.map(p => new THREE.Vector3(p[0], 0, p[1])), false, 'centripetal');
@@ -125,7 +130,7 @@ const WL = new Float32Array(M * M).fill(-1000), BANK = new Float32Array(M * M), 
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const x = -HALF + i, z = -HALF + j, k = j * N + i, onM = !(i & 1) && !(j & 1), mk = (j >> 1) * M + (i >> 1);
   let h = H[k]; const inLake = DL[k] < LAKE.r;
-  let bank = 1 - sm(LAKE.r - 4, LAKE.r + 9, DL[k]), wl = DL[k] < LAKE.r + 2 ? LL : -1000, rd = 255;
+  let bank = Math.max(1 - sm(LAKE.r - 4, LAKE.r + 9, DL[k]), 1 - sm(HILL.r - 3, HILL.r + 6, DL2[k])), wl = DL[k] < LAKE.r + 2 ? LL : DL2[k] < HILL.r + 1.5 ? HILL.lv : -1000, rd = 255;
   const q = rq(x, z);
   if (q) {
     const w = rAt(RWD, q.s), L = rAt(RLV, q.s), d = q.d; rd = d;
@@ -154,11 +159,13 @@ log('summit at ' + sx.toFixed(1) + ',' + sz.toFixed(1) + ' h=' + sh.toFixed(1));
 /* 7. masks on the 2 m grid */
 const MASK = new Uint8Array(M * M * 8); // grass, flower, bank, snow, hue, forest, riverDist, slope*100
 for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-  const mk = j * M + i, x = -HALF + i * MCELL, z = -HALF + j * MCELL, h = hAt(x, z);
+  const mk = j * M + i, x = -HALF + i * MCELL, z = -HALF + j * MCELL, h0 = hAt(x, z);
+  // (round Meghtal the land grows as it would ~45 m lower: grass and pines on its slopes, not bare rock)
+  const h = h0 - 45 * (1 - sm(180, 320, Math.hypot(x - HILL.x, z - HILL.z)));
   const s = Math.hypot(hAt(x + 2, z) - hAt(x - 2, z), hAt(x, z + 2) - hAt(x, z - 2)) / 4;
   const n1 = nz(x * 0.01, z * 0.01);
   const snow = sm(185 + n1 * 25, 210 + n1 * 25, h) * (1 - sm(1.0, 1.5, s));
-  const wet = WL[mk] > h - 0.05 ? 1 : 0;
+  const wet = WL[mk] > h0 - 0.05 ? 1 : 0;
   const grass = clamp((1 - sm(0.5, 0.85, s)) * (1 - sm(120, 185, h)) * (1 - BANK[mk] * 0.85) * (1 - wet) * (1 - snow) * (0.75 + 0.25 * nz(x * 0.05, z * 0.05)), 0, 1);
   const fz = 1 - sm(130, 290, Math.hypot(x - VAL.x, z - VAL.z) + nz(x * 0.008, z * 0.008) * 70);
   const patch = sm(-0.15, 0.45, nz(x * 0.018 + 5, z * 0.018));

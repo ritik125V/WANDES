@@ -2,7 +2,7 @@
 // people standing about the chowk and the shops, sitting on the benches, villagers and a porter in
 // Sankri, and groups of hikers going up and down each trek (resting at the benches and stalls, taking
 // photos at the top). Every person is a cheap point on a route; only the nearest few get a real body
-// (a pool of Rocketbox avatars, loaded after the start). They greet you as you pass (a bubble over
+// (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
@@ -16,6 +16,9 @@ import { SHOP_KINDS } from './shopData.js';
 import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
 import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
+import { inView } from '../core/facing.js';
+import { VIEW } from '../core/viewdist.js';
+import { bodySources } from '../core/bodies.js';
 
 export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null, onAttack: null, fighting: 0 };
 let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
@@ -66,6 +69,8 @@ function group(kind, route, opts = {}) {
 }
 
 /* ---------- build ---------- */
+// (bodies: the wanderer is pushed out of anyone standing, walking or sitting; not out of someone knocked down)
+bodySources.push((px, pz, fn) => { for (const m of people.list) if (m.body && Math.abs(m.pos.x - px) < 2 && Math.abs(m.pos.z - pz) < 2 && m.fight?.mode !== 'down') fn(m.pos.x, m.pos.z, m.role === 'child' ? 0.2 : 0.26); });
 export function buildPeople(scene, q = 1) {
   sceneRef = scene; const hl = land.hills; if (!hl) return;
   people.max = [6, 10, 14, 16][q] ?? 10; shadowsNear = q === 0 ? 22 : 35;
@@ -78,18 +83,24 @@ export function buildPeople(scene, q = 1) {
   const nOut = new Route(roads[0].slice(0, Math.max(30, (nIdx[0] || 200) - 4)), 'Nainital Road');
   const sOut = new Route(roads[1].slice(0, Math.max(30, (sIdx[0] || 300) - 4)), 'Sankri Road');
   const sTown = sIdx.length ? new Route(roads[1].slice(Math.max(0, sIdx[0] - 10)), 'Sankri') : null;
+  // Meghtal: the Mall, from its gateway to the Flats; and the top of its long road
+  const mIdx = hl.roads[2]?.mall ?? -1;
+  const mTown = mIdx > 0 ? new Route(roads[2].slice(Math.max(0, mIdx - 8)), 'Meghtal') : null;
+  const mOut = mIdx > 0 ? new Route(roads[2].slice(Math.max(0, mIdx - 160), mIdx - 6), 'Meghtal Road') : null;
   const walk = (route, n, where, roles, pair = 0) => {
     for (let i = 0; i < n; i++) {
       const g = group('road', route, { s: R() * route.len, dir: R() < 0.5 ? 1 : -1, speed0: 1.15 + R() * 0.3, base: 2.5, where });
       const r0 = pick(roles), a = person(r0, g, where);
       if (i < pair) person(r0 === 'child' ? 'town' : R() < 0.35 && where === 'Nainital' ? 'child' : pick(roles), g, where, [a.id]);
       if (g.members.some(m => m.role === 'child')) g.speed0 = 1.0;
-      if (route === nTown) addShopStops(g);
+      if (route === nTown || route === mTown) addShopStops(g);
     }
   };
   if (nTown) walk(nTown, 6, 'Nainital', ['town', 'town', 'town', 'village'], 2);
   walk(nOut, 2, 'road', ['town', 'village']);
   walk(sOut, 2, 'road', ['village', 'town']);
+  if (mTown) walk(mTown, 9, 'Meghtal', ['town', 'town', 'town', 'child'], 4);
+  if (mOut) walk(mOut, 1, 'Meghtal Road', ['town']);
   if (sTown) { walk(sTown, 1, 'Sankri', ['village']); const g = group('road', sTown, { s: R() * sTown.len, dir: -1, speed0: 0.9, base: 2.4, where: 'Sankri' }); person('porter', g, 'Sankri'); }
   // standing about: the chowk, the shops, the benches in town, the trailhead in Sankri
   const fixed = (where, x, z, yaw, rest, role, not) => { const g = group('fixed', null, { where }); const m = person(role, g, where, not); m.fx = { x, z, yaw }; m.rest = rest; m.yaw = yaw; return m; };
@@ -121,6 +132,18 @@ export function buildPeople(scene, q = 1) {
   for (const seat of town.seats.filter(s => !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
     const inTown = ch && Math.hypot(seat.x - ch.x, seat.z - ch.z) < 200;   // (in Nainital, or out on a trail above Sankri)
     const m = fixed(inTown ? 'Nainital' : 'Sankri', seat.x, seat.z, seat.yaw, 'sit', inTown && R() < 0.6 ? 'town' : 'village'); m.seat = seat;
+  }
+  // Meghtal's Flats: people about the square in the evening air, and at a couple of its shops
+  const fl = hl.pads.find(p => p.kind === 'flats');
+  if (fl) {
+    for (let i = 0; i < 3; i++) { const s = mark(freeSpot(fl.x, fl.z, Math.min(fl.hw, fl.hd) * 0.85)); if (s) pairAt('Meghtal', s[0], s[1], i === 2 ? 'child' : 'town'); }
+    for (const rest of ['phone', 'look', 'look']) { const s = mark(freeSpot(fl.x, fl.z, Math.min(fl.hw, fl.hd) * 0.85)); if (s) fixed('Meghtal', s[0], s[1], R() * 6.28, rest, 'town'); }
+    for (const sh of town.shops.filter(s => s.spot && !s.tapri && Math.hypot(s.x - fl.x, s.z - fl.z) < 320).sort(() => R() - 0.5).slice(0, 3)) {
+      const fx = sh.spot.x - sh.x, fz = sh.spot.z - sh.z, l = Math.hypot(fx, fz) || 1, x = sh.spot.x + fz / l * 2.4, z = sh.spot.z - fx / l * 2.4;
+      if (townSolid(x, z) || taken(x, z) || counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 2.2)) continue;
+      mark([x, z]); const m = fixed('Meghtal', x, z, Math.atan2(sh.x - x, sh.z - z), pick(['idle', 'idle2', 'look']), 'town'); m.fx.y = sh.spot.y;
+    }
+    for (const seat of town.seats.filter(q => Math.hypot(q.x - fl.x, q.z - fl.z) < 260).sort(() => R() - 0.5).slice(0, 2)) { const m = fixed('Meghtal', seat.x, seat.z, seat.yaw, 'sit', 'town'); m.seat = seat; }
   }
   const th = hl.pads.find(p => p.kind === 'trailhead');
   if (th) {
@@ -231,9 +254,9 @@ export function updatePeople(dt, t, player, camera) {
   for (const g of people.groups) stepGroup(g, dt, player);
   // who gets a body: the nearest few within ~110 m
   for (const m of people.list) m.dist = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z);
-  const want = people.list.filter(m => m.dist < 110).sort((a, b) => a.dist - b.dist).slice(0, people.max);
+  const want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
   const wantSet = new Set(want);
-  for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 || people.live >= people.max))) release(m);
+  for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= people.max))) release(m);
   for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2;
@@ -278,10 +301,13 @@ export function updatePeople(dt, t, player, camera) {
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
     // you cannot walk through people
-    if (m.dist < 0.55 && !player.mount && !player.sit && !down) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
-    if (m.dist < nd && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5) { nd = m.dist; nearM = m; }
-    // a greeting as you pass
-    if (m.dist < 4.2 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting) {
+    if (m.dist < 0.55 && !player.mount && !player.sit && !player.carry && !down) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
+    if (m.dist < nd && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5 && inView(m.pos.x, m.pos.z)) { nd = m.dist; nearM = m; }
+    // a greeting, only when you stop in front of someone and look at them for a moment (~1.3 s); walking past, they
+    // walk on and say nothing
+    const facing = m.dist < 3.2 && player.speed < 0.6 && inView(m.pos.x, m.pos.z) && Math.abs(player.pos.y - m.pos.y) < 1.5;
+    m.lookT = facing ? (m.lookT || 0) + dt : 0;
+    if (m.lookT > 1.3 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting) {
       m.greetT = t; greetGap = 1.4; const line = greetLine(m, player); bubble(m, line); say(m, GREET_VOICE[line.replace(/ (didi|bhaiya)!$/, '')], 0.55, camera);
       if (!walking && m.clip !== 'sit' && R() < 0.4) m.waveT = 2.2;
     }
@@ -554,7 +580,7 @@ function bubble(m, text) {
     bubbles = Array.from({ length: 3 }, () => { const d = document.createElement('div'); d.className = 'bubble'; d.hidden = true; hud.appendChild(d); return { el: d, m: null, t: 0 }; });
   }
   const b = bubbles.find(b => !b.m) || bubbles.reduce((a, c) => (a.t < c.t ? a : c));
-  b.m = m; b.t = 2.4; b.el.textContent = text; b.el.hidden = false;
+  b.m = m; b.t = 3; b.el.textContent = text; b.el.hidden = false;
 }
 const _v = new THREE.Vector3();
 function updateBubbles(dt, camera) {
@@ -603,6 +629,12 @@ function makeLines(m) {
     L.push('Our dogs will walk up with you. They know the way better than anyone. Then one day, they just turn around and come home!');
     if (snow) L.push('With this snow, wear good shoes. And go slow above the meadows.'); else if (h > 16) L.push('It is late to start up now. Stay the night, go early in the morning.');
     L.push('Jai Bholenath. Have a good trek!');
+  } else if (m.where === 'Meghtal' || m.where === 'Meghtal Road') {
+    L.push(pick(['Namaste! You drove all the way up? Welcome to Meghtal.', `Namaste ji, I'm ${m.name}. Up here we live above the clouds!`, 'Namaste! The road up is scary the first time, no? You get used to it.']));
+    L.push(pick([`${SHOP_KINDS.momos.name} on the Mall has the best momos in the hills. Ask for the red chutney.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the buransh juice at ${SHOP_KINDS.fruits.name}. Rhododendron, from the forest above the town.`]));
+    L.push(pick(['In the morning the clouds sit on Megh Tal like a blanket. That is why it has the name.', 'Walk the whole Mall, from the gate to the Flats. Every lamp along the lake comes on at dusk.', 'Nainital? Down there, far below. Here it is quieter, and colder.']));
+    if (snow) L.push('With snow the road down closes some days. Drive slowly on the bends.'); else if (h > 19 || h < 5) L.push('At night the road down is pitch dark. Keep your headlights on, and go slow on the bends.'); else if (fog) L.push('In this fog, stay on the inside of the road. The drop on the other side is very deep.');
+    L.push('Chalo, enjoy the hills!');
   } else if (m.where === 'road') {
     L.push(pick(['Namaste! Walking all the way? Good, good.', 'Namaste ji. Long walk, but the views are worth it.']), 'Keep to the edge of the road. The buses take the bends fast.',
       pick(['Nainital is up that way. Sankri, and the trek, the other way.', 'The junction has the bus stop. Buses for Dehradun in the morning.']), 'Chalo, take care!');

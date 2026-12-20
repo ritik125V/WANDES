@@ -1,7 +1,7 @@
 // The old jeeps: two Willys-type hill jeeps (the model: "Willy Jeep" by Ranger_08, CC-BY-4.0, baked by
 // scripts/bake-jeep.mjs), the olive one parked on the Nainital road by the junction, a white one on the road into
-// Sankri. E to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
-// Space the horn. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
+// Sankri. F (or E) to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
+// Space the handbrake, E the horn, F to get out. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -13,6 +13,7 @@ import { treeColliders } from './flora.js';
 import { houseCollide } from './houses.js';
 import { townCollide } from './town.js';
 import { engine, engineSet, horn, thud } from '../audio/ambience.js';
+import { inView } from '../core/facing.js';
 
 export const jeeps = { list: [], prompt: '', onToast: null };
 // measured from the model when it loads (local: +z forward, +x the left side, y up, origin on the ground midway
@@ -20,6 +21,8 @@ export const jeeps = { list: [], prompt: '', onToast: null };
 let WB = 2.03, TRACK = 1.25, WR = 0.33, HW = 0.79, NOSE = 1.65, TAIL = -1.7, WHEELS = [], PROBES = [];
 // where the driver sits, and where you step out (the driver's side first)
 export const SEAT = new THREE.Vector3(0.33, 0.62, -0.25);
+// all four places: the driver, beside the driver, and the two in the back (filled in when the model loads)
+export const SEATS = [SEAT];
 let OUT = [];
 const LENGTH = 3.36;   // a Willys MB, bumper to spare wheel
 
@@ -55,6 +58,10 @@ async function loadModel() {
   const wheelSide = Math.sign(wheels[0].c.x) || 1;   // (filled in properly below if the steering wheel is found)
   SEAT.set(SEAT.x * wheelSide, seats.min.y + (seats.max.y - seats.min.y) * 0.38, SEAT.z);
   OUT = [[Math.sign(SEAT.x) * (HW + 0.55), SEAT.z], [-Math.sign(SEAT.x) * (HW + 0.55), SEAT.z], [0, TAIL - 0.8]];
+  // the back: behind the front seats, toward the tail (whether or not the model's seat mesh covers it)
+  const rearZ = Math.max(TAIL + 0.45, Math.min(SEAT.z - 0.8, seats.min.z + 0.3));
+  SEATS.length = 1;
+  SEATS.push(new THREE.Vector3(-SEAT.x, SEAT.y, SEAT.z), new THREE.Vector3(SEAT.x, SEAT.y + 0.03, rearZ), new THREE.Vector3(-SEAT.x, SEAT.y + 0.03, rearZ));
   fix.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.envMapIntensity = 0.7; } });
   if (wm) { wm.colorSpace = THREE.SRGBColorSpace; wm.flipY = false; whiteMap = wm; }
   template = { fix, wheels };
@@ -70,6 +77,7 @@ function buildModel(o) {
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     m.material = mats.map(mt => {
       if (/^jeep$/i.test(mt.name) && o.white && whiteMap) { const c = mt.clone(); c.map = whiteMap; return c; }
+      if (/^jeep$/i.test(mt.name) && o.tint) { const c = mt.clone(); c.color = new THREE.Color(o.tint); return c; }   // (the olive paint tinted: maroon)
       if (/headlight/i.test(mt.name)) { const c = mt.clone(); c.emissive = new THREE.Color(0xfff1c8); c.emissiveIntensity = 0; c.emissiveMap = c.map; M.lamps.push(c); return c; }
       return mt;
     });
@@ -109,6 +117,7 @@ function verge(road, dist, fromEnd) {
 const KINDS = [
   { name: 'the olive jeep', paint: 0x5d6b3c, road: 'Nainital Road', dist: 75, fromEnd: false },
   { name: 'the white jeep', paint: 0xd8d3c2, white: true, road: 'Sankri Road', dist: 70, fromEnd: true },
+  { name: 'the maroon jeep', paint: 0x7a2a24, tint: 0xd86a5a, road: 'Meghtal Road', dist: 230, fromEnd: true },   // (up in Meghtal, by its gate)
 ];
 export async function buildJeeps(scene) {
   const hl = land.hills; if (!hl) return;
@@ -190,27 +199,33 @@ export function jeepTouches(j, x, z, m) {
 }
 
 /* ---------- driving (called from the player's update while in the driver's seat) ---------- */
-const GEARS = [0, 4.5, 8.5, 13, 99];
+export const GEARS = [0, 4, 7.5, 11, 99];
 let hornOn = false, waterWarned = 0, told = false;
-export function driveStep(dt, player, f, s, run, hornDown) {
+export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   const j = player.drive, v = j.speed, rough = !onRoad(j.pos.x, j.pos.z);
-  const vmax = (run ? 19 : 13) * (rough ? 0.62 : 1);
+  // (a hill-road jeep: ~42 km/h, ~48 with Shift, about 60% of that off the road. It pulls away briskly, 25 km/h
+  // in ~2 s, then the last of its speed comes slowly: the engine's pull falls away as the square of what's left)
+  const vmax = (run ? 22.5 : 18.5) * (rough ? 0.62 : 1);
   // throttle, brake, reverse
   let acc = 0, load = 0;
-  if (f > 0.05) { if (v < -0.3) acc = 9 * f; else { acc = 3.6 * f * clamp(1 - v / vmax, -0.5, 1); load = f; } }
+  if (f > 0.05) { if (v < -0.3) acc = 9 * f; else { acc = 6 * f * (v > vmax ? -0.5 : Math.pow(1 - v / vmax, 2.2)); load = f; } }
   else if (f < -0.05) { if (v > 0.3) acc = 9 * f; else { acc = 2.4 * f * clamp(1 + v / 4.5, -0.5, 1); load = -f * 0.6; } }
   // the road holds it back: rolling, the rough, the air, and the hill
-  const roll = (rough ? 1.1 : 0.3) + 0.012 * v * v;
+  const roll = (rough ? 1.1 : 0.3) + 0.003 * v * v;
   if (Math.abs(v) > 0.05) acc -= Math.sign(v) * roll;
   acc -= 9.8 * Math.sin(j.pitch) * 0.6;
   const depth = waterAt(j.pos.x, j.pos.z) - j.y; if (depth > 0.25) acc -= Math.sign(v) * depth * 7;
+  if (handbrake && Math.abs(v) > 0.05) { acc = -Math.sign(v) * Math.min(Math.abs(v) / dt, 8); load = 0; }   // (the rear wheels locked: a hard stop)
   let nv = v + acc * dt;
   if (Math.abs(f) < 0.05 && Math.abs(nv) < 0.25 && Math.abs(j.pitch) < 0.12) nv = 0;
   if (Math.sign(nv) !== Math.sign(v) && v !== 0 && Math.abs(f) < 0.05) nv = 0;   // (drag stops it, never pushes it back)
   j.speed = nv;
   // steering: less lock the faster it goes
   const lock = 0.72 / (1 + Math.abs(nv) * 0.09);   // (full lock at a crawl, for the hairpins; little at speed)
-  j.steer = lerp(j.steer, -s * lock, 1 - Math.exp(-6 * dt));
+  // (the wheel turns slowly, as a real one does under the hands: a tap of A or D barely moves it, holding turns it
+  // fully in about a second; it comes back to centre a little quicker)
+  const want = -s * lock, back = Math.abs(want) < Math.abs(j.steer) || Math.sign(want) !== Math.sign(j.steer);
+  j.steer = lerp(j.steer, want, 1 - Math.exp(-(back ? 3.2 : 1.9) * dt));
   const yawRate = nv * Math.tan(j.steer) / WB;
   // move in short steps, so nothing is driven through
   const n = Math.max(1, Math.ceil(Math.abs(nv) * dt / 0.25)), h = dt / n;
@@ -238,7 +253,7 @@ export function driveStep(dt, player, f, s, run, hornDown) {
   // the engine: four gears, the revs climbing through each
   const sp = Math.abs(nv); let rpm;
   if (nv < -0.2) rpm = 800 + sp / 4.5 * 2000;
-  else { let g = 0; while (g < 3 && sp > GEARS[g + 1]) g++; rpm = 800 + clamp((sp - GEARS[g] * 0.7) / (Math.min(GEARS[g + 1], 19) - GEARS[g] * 0.7), 0, 1.1) * 2800; }
+  else { let g = 0; while (g < 3 && sp > GEARS[g + 1]) g++; rpm = 800 + clamp((sp - GEARS[g] * 0.7) / (Math.min(GEARS[g + 1], 14) - GEARS[g] * 0.7), 0, 1.1) * 2800; }
   rpm += load * 300; j.rpm = lerp(j.rpm, rpm, 1 - Math.exp(-6 * dt));
   engineSet(j.rpm, load, sp, rough);
   if (hornDown !== hornOn) { hornOn = hornDown; horn(hornOn); }
@@ -260,40 +275,45 @@ const taken = j => !!j.remote;   // (someone else in the room is at its wheel)
 /* ---------- getting in and out ---------- */
 function nearest(player, r) {
   let best = null, bd = r;
-  for (const j of jeeps.list) { const d = Math.hypot(j.pos.x - player.pos.x, j.pos.z - player.pos.z); if (d < bd) { bd = d; best = j; } }
+  for (const j of jeeps.list) { const d = Math.hypot(j.pos.x - player.pos.x, j.pos.z - player.pos.z); if (d < bd && inView(j.pos.x, j.pos.z)) { bd = d; best = j; } }
   return best;
 }
 export function jeepInteract(player) {
   if (player.drive) { if (Math.abs(player.drive.speed) > 1.5) return true; leaveJeep(player); return true; }
-  if (player.mount || player.sit) return false;
+  if (player.mount || player.sit || player.carry) return false;
   const j = nearest(player, 3.4); if (!j) return false;
-  if (taken(j)) { jeeps.onToast?.('Someone is driving that jeep'); return true; }
+  // a friend at the wheel: in beside them (net/seats.js finds a free seat)
+  if (taken(j)) { if (!jeeps.board?.(j)) jeeps.onToast?.('The jeep is full'); return true; }
   player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true);
-  if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space the horn, E to get out'); }
+  if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space handbrake, E horn, H headlights, F to get out'); }
   return true;
 }
 export function leaveJeep(player) {
   const j = player.drive; if (!j) return;
   player.drive = null; j.speed = 0; j.steer = 0; engine(false); if (hornOn) { hornOn = false; horn(false); }
   for (const w of j.wheels) if (w.front) w.pivot.rotation.y = 0;
-  let spot = null;
-  for (const [u, v] of OUT) {
-    const [x, z] = local(j, u, v); _p.set(x, hAt(x, z) + 0.5, z); const q = _p.clone();
-    treeColliders(_p, 0.3); houseCollide(_p, 0.3); townCollide(_p, 0.3);
-    if (_p.distanceTo(q) < 0.01 && waterAt(x, z) < hAt(x, z) + 0.6) { spot = [x, z]; break; }
-  }
-  spot ||= local(j, OUT[0][0], OUT[0][1]);
+  const spot = stepOut(j, 0);
   player.pos.set(spot[0], hAt(spot[0], spot[1]), spot[1]); player.speed = 0; player.vy = 0;
   save();
+}
+// where someone in seat `seat` steps out: their own side first, then the other, then the back
+export function stepOut(j, seat) {
+  const own = Math.sign(SEATS[seat]?.x ?? SEAT.x) === Math.sign(SEAT.x) ? 0 : 1, order = [OUT[own], OUT[1 - own], OUT[2]];
+  for (const [u, v] of order) {
+    const [x, z] = local(j, u, v); _p.set(x, hAt(x, z) + 0.5, z); const q = _p.clone();
+    treeColliders(_p, 0.3); houseCollide(_p, 0.3); townCollide(_p, 0.3);
+    if (_p.distanceTo(q) < 0.01 && waterAt(x, z) < hAt(x, z) + 0.6) return [x, z];
+  }
+  return local(j, order[0][0], order[0][1]);
 }
 // each frame: the lamps at dusk, and what E would do here
 export function updateJeeps(dt, player, night) {
   for (const j of jeeps.list) {
-    const on = player.drive === j ? clamp(night * 1.6, 0, 1) : 0;
+    const on = player.drive === j && jeeps.headOn ? 1 : 0;   // (the headlights: H, see nightlights.js)
     for (const m of j.M.lamps) m.emissiveIntensity = on * 2.5;
   }
   let pr = '';
   if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? 'Get out of the jeep' : '';
-  else if (!player.mount && !player.sit) { const j = nearest(player, 3.4); if (j) pr = taken(j) ? 'Someone is driving ' + j.name : 'Drive ' + j.name; }
+  else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = taken(j) ? (jeeps.boardPrompt?.(j) || 'The jeep is full') : 'Drive ' + j.name; }
   jeeps.prompt = pr;
 }

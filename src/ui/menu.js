@@ -1,5 +1,5 @@
 // The menu: one button in the corner opens a full-screen menu with everything in it
-// (travel, time and weather, sound, graphics, display, controls, credits). Esc opens and closes it.
+// (travel, time and weather, sound, graphics, display, controls, credits). P opens it; Esc or P closes it.
 // While it is open the walk is paused for input, and the mouse is released.
 import { $ } from './hud.js';
 
@@ -48,13 +48,16 @@ export function bindMenu({ onOpenChange, onTabShown, onEscape }) {
   showTab(current);
   $('bMenu').onclick = () => toggleMenu();
   menu().querySelector('.resume').onclick = closeMenu;
-  // Esc: open or close. (While the mouse is captured the browser takes the first Esc to release
-  // it; releasing it that way opens the menu too, like a pause screen.)
+  // Esc: closes the menu when it is open; otherwise it only frees the mouse (the browser does that), as the user
+  // asked: the pause menu is P (as in GTA) or the menu button.
   addEventListener('keydown', e => {
-    if (e.code !== 'Escape' || !document.getElementById('intro').classList.contains('gone')) return;
+    if (e.code === 'KeyP' && isMenuOpen() && e.target.tagName !== 'INPUT' && performance.now() - openedAt > 300) { e.preventDefault(); closeMenu(); return; }
+    if (e.code !== 'Escape') return;
+    if (document.body.classList.contains('title')) { if (isMenuOpen()) { e.preventDefault(); closeMenu(); } return; }   // (from the title screen: back to it)
+    if (!document.getElementById('intro').classList.contains('gone')) return;
     e.preventDefault();
     if (!isMenuOpen() && onEscape?.()) return;          // something else (the big map) closed first
-    if (performance.now() - openedAt > 300) toggleMenu();   // (the same Esc may also have released the mouse)
+    if (isMenuOpen() && performance.now() - openedAt > 300) closeMenu();
   });
 }
 

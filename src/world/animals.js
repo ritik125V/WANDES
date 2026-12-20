@@ -1,6 +1,6 @@
 // Sheep, goats, yaks and horses on the mountain meadows: a few small flocks and herds, wandering, grazing, shy
 // of a running wanderer. A wild horse can be calmed (E, then stand quietly by it); after that it
-// follows, comes to a whistle (C), and can be ridden (E to get on and off). One saddled horse
+// follows, comes to a whistle (C), and can be ridden (F, or E on foot, to get on and off). One saddled horse
 // starts with the wanderer.
 // Dogs: one with each flock, one by each cabin; E pets a dog and it follows (E again: stay).
 // Models: the dog is "Barry" by the PetFlow team, the University of Hong Kong (CC BY 4.0, made
@@ -21,8 +21,12 @@ import { land, nearBuilt } from './landscape.js';
 import { people } from './people.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
+import { inView as facing } from '../core/facing.js';
+import { bodySources } from '../core/bodies.js';
 
 export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false };
+// (bodies: a horse or a yak is two circles, chest and haunches, so you walk round it, not through it; not the one you ride)
+bodySources.push((px, pz, fn) => { for (const a of animals.list) if ((a.kind === 'horse' || a.kind === 'yak') && a !== animals.ridden && Math.abs(a.pos.x - px) < 3 && Math.abs(a.pos.z - pz) < 3) { const sx = Math.sin(a.yaw) * 0.55, sz = Math.cos(a.yaw) * 0.55; fn(a.pos.x + sx, a.pos.z + sz, 0.38); fn(a.pos.x - sx, a.pos.z - sz, 0.38); } });
 
 // metres per model unit, how they move, and which clips do what
 const KIND = {
@@ -191,7 +195,7 @@ function spawn(kind, variant, x, z, yaw) {
   const mixer = new THREE.AnimationMixer(root), acts = {};
   for (const c of S.gltf.animations) acts[c.name] = mixer.clipAction(c);
   const a = {
-    id: nextId++, kind, K, root, mesh, mixer, acts, cur: null, curAct: null, sc,
+    id: nextId++, kind, K, root, mesh, mixer, acts, cur: null, curAct: null, sc, variant,
     pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: Math.random() * 6, tgt: null,
     idle: K.idles[0], flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + Math.random() * 20,
     torso: kind === 'horse' ? root.getObjectByName(S.seatBone) : null, seat: new THREE.Vector3(), saddle: null, herd: null, called: 0,
@@ -462,7 +466,7 @@ function tame(a) {
   a.tamed = true; a.calming = false; a.flee = 0;
   if (a.herd) { a.herd.members = a.herd.members.filter(m => m !== a); a.herd = null; }
   addSaddle(a); whinny(0.12, 0);
-  animals.onToast?.('The horse trusts you now. E to ride it, C to call it.');
+  animals.onToast?.('The horse trusts you now. F to ride it, C to call it.');
 }
 function follow(a, dt, player, idx) {
   if (a.called > 0) a.called -= dt;
@@ -612,12 +616,12 @@ export function rideStep(dt, player, f, s, run, camYaw) {
 }
 function nearestHorse(player, r) {
   let best = null, bd = r;
-  for (const a of animals.list) { if (a.kind !== 'horse' || a.flee > 0 || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd) { bd = d; best = a; } }
+  for (const a of animals.list) { if (a.kind !== 'horse' || a.flee > 0 || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
   return best;
 }
 function nearestDog(player, r) {
   let best = null, bd = r;
-  for (const a of animals.list) { if (a.kind !== 'dog' || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd) { bd = d; best = a; } }
+  for (const a of animals.list) { if (a.kind !== 'dog' || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
   return best;
 }
 // E: get off, get on, or begin calming a wild horse; false when there is no horse at hand
@@ -658,7 +662,7 @@ export function updateAnimals(dt, t, player, camera) {
     if (a.kind === 'dog') dogAI(a, dt, player, a.tamed ? di++ : 0, camera); else if (a.tamed) follow(a, dt, player, ti++); else wild(a, dt, player);
     if (a.gone) { a.root.visible = false; continue; }
     // keep the wanderer from walking through them
-    if (!player.mount && dp < a.K.r + 0.35 && dp > 1e-3) { const k = (a.K.r + 0.35) / dp; player.pos.x = a.pos.x + (player.pos.x - a.pos.x) * k; player.pos.z = a.pos.z + (player.pos.z - a.pos.z) * k; }
+    if (!player.mount && !player.carry && dp < a.K.r + 0.35 && dp > 1e-3) { const k = (a.K.r + 0.35) / dp; player.pos.x = a.pos.x + (player.pos.x - a.pos.x) * k; player.pos.z = a.pos.z + (player.pos.z - a.pos.z) * k; }
     _sph.center.copy(a.pos); _sph.radius = a.kind === 'horse' || a.kind === 'yak' ? 2.5 : 1.2;
     const seen = _fr.intersectsSphere(_sph), every = !seen && dp > 25 ? 8 : dp < 60 ? 1 : dp < 150 ? 2 : 4;
     animate(a, dt, (frameN + a.id) % every === 0);
@@ -692,3 +696,21 @@ export function updateAnimals(dt, t, player, camera) {
   }
   animals.prompt = pr;
 }
+
+/* ---------- a friend's horse ---------- */
+// Each player's horses are their own (the herds differ from game to game), so a friend riding is drawn on a
+// horse of the same coat that goes where theirs goes: its gait from their speed, its saddle, a seat behind it.
+export function proxyHorse(variant) {
+  if (!animals.ready || !src.horse) return null;
+  const a = spawn('horse', src.horse.geos[variant] ? variant : 'bay', 0, 0, 0);
+  animals.list.splice(animals.list.indexOf(a), 1);   // (not one of the herds: nobody else moves it)
+  a.proxy = true; a.tamed = true; a.state = 'walk'; addSaddle(a);
+  return {
+    a, seat: a.seat,
+    update(dt, x, y, z, yaw, speed) { a.pos.set(x, y, z); a.yaw = yaw; a.speed = speed; animate(a, dt, true); },
+    dispose() { src.scene.remove(a.root); if (a.saddle) src.scene.remove(a.saddle); a.mixer.stopAllAction(); },
+  };
+}
+// the second seat, on the horse's back behind the saddle
+export function rearSeat(a, out) { return out.copy(a.seat).add(_rs.set(-Math.sin(a.yaw) * 0.46, 0.02, -Math.cos(a.yaw) * 0.46)); }
+const _rs = new THREE.Vector3();

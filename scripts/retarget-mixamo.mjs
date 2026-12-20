@@ -13,7 +13,7 @@ import { EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, mkdirSync, existsSync } from 'node:fs';
+import { readdirSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -23,9 +23,15 @@ const FBX = join(ROOT, 'node_modules/fbx2gltf/bin/Linux/FBX2glTF');
 const BODIES = { m: 'assets_src/rocketbox/Male_Adult_03/raw.glb', f: 'assets_src/rocketbox/Female_Adult_04/raw.glb' };
 // file name -> clip name (the first word that matches)
 const NAMES = [[/fighting.?idle|boxing/i, 'fightIdle'], [/cross/i, 'punchCross'], [/hook/i, 'punchHook'], [/jab/i, 'punchJab'],
-  [/receiv/i, 'hitBig'], [/uppercut/i, 'punchUpper'], [/head.?hit/i, 'hitHead'], [/stomach/i, 'hitBody'], [/knocked/i, 'knockedOut'], [/^falling/i, 'fall'], [/^jump(ing)?\b/i, 'jump'],
+  [/receiv/i, 'hitBig'], [/uppercut/i, 'punchUpper'], [/head.?hit/i, 'hitHead'], [/stomach/i, 'hitBody'], [/knocked/i, 'knockedOut'],
+  // (before the plain jump: a running jump, a landing, a jog)
+  [/vault|over.?obstacle|jump.?over|hurdle/i, 'vault'], [/^jump\.fbx$/i, 'jumpRun'],   // ("Jump": Mixamo's running jump; "Jumping" is the standing one)
+  [/running.?jump|run.?jump|jump.?run|long.?jump/i, 'jumpRun'], [/land(ing)?\b|hard.?land|fall.?to.?land/i, 'land'], [/^jog/i, 'jog'],
+  // a run on its own ("Running", "Fast Run", "Sprint"): the wanderer's run (the villagers keep the everyday one)
+  [/^(running|fast run|sprint|sprinting|run)\.fbx$/i, 'sprint'],
+  [/^falling/i, 'fall'], [/^jump(ing)?\b/i, 'jump'],
   [/getting.?up|stand.?up/i, 'getUp'], [/dodg/i, 'dodge'], [/terrif|scared/i, 'terrified'],
-  [/vault|over.?obstacle|jump.?over/i, 'vault'], [/climb|braced|hang.?to/i, 'climb'],
+  [/climb|braced|hang.?to/i, 'climb'],
   // emotes (shown in the X panel when present)
   [/wav/i, 'emWave'], [/bow/i, 'emBow'], [/pray|namaste/i, 'emNamaste'], [/clap/i, 'emClap'], [/cheer|victory/i, 'emCheer'],
   [/laugh/i, 'emLaugh'], [/kiss/i, 'emKiss'], [/salut/i, 'emSalute'], [/danc/i, 'emDance'], [/propos|kneel/i, 'emPropose'], [/sitting|sit/i, 'emSit']];
@@ -113,6 +119,7 @@ for (const [g, file] of Object.entries(BODIES)) {
   bodies[g] = { T, Tw, nodes, hip: T.get('Bip01').t.y };
 }
 
+const ROOTED = /^(vault|climb|jumpRun)$/, root = {};
 for (const f of files) {
   const name = clipName(f), doc = await io.read(srcOf(f)), anim = doc.getRoot().listAnimations()[0];
   if (!anim) { console.log('  (no motion in', f + ')'); continue; }
@@ -151,8 +158,13 @@ for (const f of files) {
       // a jump or a climb (downloaded in place: no rise in the hips): the lowest foot kept on the ground, so a crouch
       // crouches; the game lifts the body itself. A vault or a fall: the hips at standing height, the game moves them.
       const toe = Math.min(...['LeftToeBase', 'RightToeBase', 'LeftFoot', 'RightFoot'].filter(n => sw.has(n)).map(n => sw.get(n).p.y));
-      const hy = /^(jump|climb)$/.test(name) ? (sw.get('Hips').p.y - toe) / srcHip0 * B.hip : /^(vault|fall)$/.test(name) ? B.hip : sw.get('Hips').p.y / srcHip0 * B.hip;
+      const hy = /^(jump|jumpRun|land|climb|vault)$/.test(name) ? (sw.get('Hips').p.y - toe) / srcHip0 * B.hip : /^(vault|fall)$/.test(name) ? B.hip : sw.get('Hips').p.y / srcHip0 * B.hip;
       hipT.set([0, hy, 0], i * 3);
+      // a move that travels (a vault, a climb, a running jump): where the body goes, for the game to follow: the hips'
+      // way forward and the lowest foot's height, in our body's metres (the clip itself stays in place)
+      if (ROOTED.test(name)) { const k = B.hip / srcHip0, r = (root[g] ||= {})[name] ||= { fps: 30, z: [], y: [] };
+        if (i === 0) { r.z0 = sw.get('Hips').p.z; r.f0 = toe; }
+        r.z.push(+((sw.get('Hips').p.z - r.z0) * k).toFixed(3)); r.y.push(+(Math.max(0, toe - r.f0) * k).toFixed(3)); }
     }
     // keep the quaternions on one side (no flips between frames)
     for (const a of rot.values()) for (let i = 1; i < N; i++) { let d = 0; for (let k = 0; k < 4; k++) d += a[i * 4 + k] * a[(i - 1) * 4 + k]; if (d < 0) for (let k = 0; k < 4; k++) a[i * 4 + k] *= -1; }
@@ -164,6 +176,8 @@ for (const f of files) {
   }
   console.log('  ', name.padEnd(12), end.toFixed(2) + 's', '<-', f);
 }
+for (const g of Object.values(root)) for (const r of Object.values(g)) { delete r.z0; delete r.f0; }
+writeFileSync(OUT.replace(/\.glb$/, '-root.json'), JSON.stringify(root));
 const tmp = join(TMP, 'moves_raw.glb'); await io.write(tmp, out);
 execFileSync(join(ROOT, 'node_modules/.bin/gltf-transform'), ['meshopt', tmp, OUT], { stdio: 'ignore' });
 console.log('wrote', OUT.replace(ROOT + '/', ''));

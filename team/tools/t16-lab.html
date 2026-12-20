@@ -1,0 +1,31 @@
+<!doctype html><style>body{margin:0;background:#d4dbe1}#emotes{position:absolute;background:white;top:0;left:0;padding:16px}label{position:absolute;bottom:2px;left:4px}</style><label>T16 · isolated pose check</label>
+<div hidden id="stick"><i id="nub"></i><i id="jump"></i><i id="runb"></i></div>
+<script type=module>
+import * as T from 'three'
+import * as pl from '/src/player/player.js'
+import * as co from '/src/player/combat.js'
+import * as em from '/src/player/emotes.js'
+import * as townM from '/src/world/town.js'
+import * as pe from '/src/world/people.js'
+import * as an from '/src/world/animals.js'
+import * as je from '/src/world/jeeps.js'
+import * as ne from '/src/net/multiplayer.js'
+import * as da from '/src/world/data.js'
+import * as la from '/src/world/landscape.js'
+import {buildPlaces} from '/src/ui/hud.js'
+import {input,bindInput} from '/src/ui/input.js'
+performance.setResourceTimingBufferSize(2000)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(58,innerWidth/innerHeight,.045,35),renderer=location.search.includes("cpu")?{domElement:document.createElement("canvas"),setSize(){}}:new T.WebGLRenderer({preserveDrawingBuffer:true})
+renderer.setSize(innerWidth,innerHeight);document.body.append(renderer.domElement)
+scene.background=new T.Color(0xcdd8de);scene.add(new T.HemisphereLight(0xffffff,0xffeddc,2.3));const l=new T.DirectionalLight(0xffffff,1.6);l.position.set(3,6,3);scene.add(l)
+await da.loadWorld(()=>{});la.loadHills();la.buildGardens();la.buildTrails(buildPlaces())
+const network=location.search.includes("net")||location.search.includes("forest")
+if(location.search.includes("forest")){const flora=await import("/src/world/flora.js");await flora.buildFlora(scene,new Proxy({},{get:()=>()=>{}}),null,null,0);window.flora=flora}
+townM.buildTown(network?new T.Scene():scene,true);if(!network){await je.buildJeeps(scene)}
+await pl.loadCharacter(scene,()=>{})
+if(!network){await an.buildAnimals(scene,buildPlaces());pe.buildPeople(scene,0);await pe.loadPeople(pl.playerBodies())}
+if(location.search.includes("net")){const sky=await import("/src/world/sky.js");sky.buildSky(scene,renderer,null)}
+ne.initNet(scene)
+bindInput({canvas:renderer.domElement,onKey(){},isActive:()=>true,onPunch(){},onLook(){},onZoom(){}})
+Object.assign(window,{T,pe,ne,an,je,renderQA(){if(!network){townM.updateTown(.016,1,pl.player,camera);je.updateJeeps(.016,pl.player,false)}renderer.render(scene,camera)},__wl:{...pl,...co,...em,...pe,...an,...je,...ne,...townM,...da,input,scene,camera,renderer,setTime(){},setWeather(){}}})
+</script>

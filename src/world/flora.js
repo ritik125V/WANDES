@@ -11,6 +11,7 @@ import { HALF } from './layout.js';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
+import { VIEW } from '../core/viewdist.js';
 
 // detail levels: full tree mesh, simplified mesh, then multi-angle impostor (world/impostors.js).
 // Band limits in metres by the tree detail setting, Low .. Ultra.
@@ -122,7 +123,7 @@ function treeKind(h, south, R) {
 }
 
 export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
-  LOD0 = NEAR[level]; LOD1 = MID[level];
+  LOD0 = NEAR[level] * VIEW.k; LOD1 = MID[level] * VIEW.k;
   await MeshoptSimplifier.ready;
   // tree variants
   for (const [vi, v] of VARIANTS.entries()) {
@@ -139,7 +140,13 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
     const vpl = t.options.leaves.billboard === 'double' ? 8 : 4;
     // the simplified tree keeps one leaf card in four, enlarged: less overdraw at mid distance
     const bg1 = simplifyGeo(bg, 0.22, 0.004), lg1 = thinLeaves(lg, vpl, 4, 1.75);
-    flora.variants.push({ ...v, vi, bg, lg, bg1, lg1, mats, width, grp, c0: [], c1: [] });
+    // the trunk's real thickness, for its collider: its lowest rings (the bottom 10% of a tree of height 1; the
+    // rings are metres apart), near the middle (not a low branch). Before, every trunk was a guess, 0.35 m + 1.2% of the height, and with the body's
+    // own width you stopped up to a metre short of the bark
+    const bp = bg.attributes.position; let y0 = Infinity, tr = 0;
+    for (let i = 0; i < bp.count; i++) y0 = Math.min(y0, bp.getY(i));
+    for (let i = 0; i < bp.count; i++) { const y = bp.getY(i) - y0, r = Math.hypot(bp.getX(i), bp.getZ(i)); if (y < 0.1 && r < 0.04) tr = Math.max(tr, r); }
+    flora.variants.push({ ...v, vi, bg, lg, bg1, lg1, mats, width, grp, trunk: tr || 0.02, c0: [], c1: [] });
     onProgress?.((vi + 1) / (VARIANTS.length + 2));
   }
   // photograph every tree type from 64 directions for the far impostors
@@ -185,6 +192,7 @@ function treeRec(x, y, z, s, ry, v) {
   _o.position.set(x, y, z); _o.rotation.set(0, ry, 0); _o.scale.setScalar(s); _o.updateMatrix();
   return { x, y, z, s, v, m: Float32Array.from(_o.matrix.elements) };
 }
+const trunkR = (v, sc) => Math.max(0.1, v.trunk * sc + 0.03);   // (the bark as drawn, and a little for its roughness)
 function placeTrees() {
   const R = rng(2024), byKind = k => flora.variants.filter(v => v.kind === k);
   const pines = [...byKind('chir'), ...byKind('deodar')], leafy = [...byKind('oak'), ...byKind('ash'), ...byKind('rhodo')];
@@ -198,7 +206,7 @@ function placeTrees() {
   for (const b of benches) if (b.tree) {
     const [x, z] = b.tree, h = hAt(x, z), set = h > 70 ? pines : leafy.length ? leafy : pines;
     const v = set[Math.floor(R() * set.length)], sc = v.h[0] + (v.h[1] - v.h[0]) * (0.45 + R() * 0.3);
-    v.list.push(treeRec(x, h - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.35 + sc * 0.012); count++;
+    v.list.push(treeRec(x, h - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   for (let t = 0; t < 140000 && count < 5200; t++) {
     const x = (R() * 2 - 1) * (HALF - 40), z = (R() * 2 - 1) * (HALF - 40), h = hAt(x, z);
@@ -207,14 +215,14 @@ function placeTrees() {
     const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
     if (R() > want) continue;
     const set = KIND[treeKind(h, southOf(x, z), R)] || pines, v = set[Math.floor(R() * set.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 150 ? 0.8 : 1);
-    v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.35 + sc * 0.012); count++;
+    v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   for (let t = 0; t < 80000 && count < 6000; t++) {
     const x = (R() * 2 - 1) * 520, z = (R() * 2 - 1) * 520, h = hAt(x, z), rd = mask(x, z, 6), fl = mask(x, z, 1) / 255;
     if (pathAt(x, z) > 0.15 || fieldAt(x, z) > 0.1 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
     if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
     const k = h > 40 && R() < 0.35 ? 'rhodo' : R() < 0.5 ? 'oak' : 'ash', set = KIND[k] || leafy, v = set[Math.floor(R() * set.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
-    v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, 0.4 + sc * 0.015); count++;
+    v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   flora.treeCount = count;
 }

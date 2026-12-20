@@ -5,6 +5,7 @@ import { world } from './data.js';
 import { HALF, N, W, base } from './layout.js';
 import { patchMaterial, GLSL_NOISE } from './textures.js';
 import { GLSL_GROUND_MACRO, macroUniforms, bakeGround } from './groundBake.js';
+import { VIEW } from '../core/viewdist.js';
 
 const C = 128, NC = 2048 / C, STEPS = [1, 2, 4, 8, 16], LOD_DIST = [120, 300, 640, 1150];
 // ground quality: how far the detail textures reach (metres), by setting 0 (Low) .. 3 (Ultra)
@@ -12,7 +13,7 @@ const DETAIL_FAR = [0, 45, 60, 80];
 
 export const terrain = { chunks: [], material: null, group: new THREE.Group() };
 // uCheap = 1 while the lake mirror renders: the reflection only needs the baked colour
-export const terrainU = { uCheap: { value: 0 }, uWet: { value: 0 } };   // uWet: 0 dry .. 1 soaked (weather.js)
+export const terrainU = { uCheap: { value: 0 }, uWet: { value: 0 }, uLamps: { value: Array.from({ length: 16 }, () => new THREE.Vector4()) } };   // uLamps: street lamps lighting the ground (nightlights.js): xyz, strength   // uWet: 0 dry .. 1 soaked (weather.js)
 
 const GROUND = /* glsl */`
 uniform sampler2D tNorm; uniform sampler2D tBake; uniform sampler2D tBake2; uniform sampler2D tFlower;
@@ -125,7 +126,7 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   csm?.setupMaterial(mat);
   const uni = { ...macroUniforms(tex), tBake: { value: baked.color }, tBake2: { value: baked.info }, tFlower: { value: baked.flower },
-    uDetailFar: { value: DETAIL_FAR[level] }, ...terrainU };
+    uDetailFar: { value: DETAIL_FAR[level] * Math.min(VIEW.k, 1.6) }, ...terrainU };
   const patch = (far) => (s) => {
     Object.assign(s.uniforms, uni);
     s.vertexShader = 'varying vec3 vTW;\nvarying vec3 vNormalW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalW=normal;');
@@ -134,7 +135,13 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = terrainRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(terrainNormalW,0.0)).xyz);')
       // ground is rough and dusty: keep the low-sun glare off it (it read as snow)
-      .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.3 + 0.9 * uWet;\n#include <aomap_fragment>');
+      .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.3 + 0.9 * uWet;\n#include <aomap_fragment>')
+      // street lamps: real light on the ground, falling off with distance as a lamp's does (not a disc laid on it)
+      .replace('void main() {', 'uniform vec4 uLamps[16];\nvoid main() {')
+      .replace('#include <aomap_fragment>', far ? '#include <aomap_fragment>' : `#include <aomap_fragment>
+        for (int i = 0; i < 16; i++) { vec4 Lp = uLamps[i]; if (Lp.w <= 0.0) continue; vec3 d = Lp.xyz - vTW; float r2 = dot(d, d);
+          float nd = max(dot(d * inversesqrt(r2), terrainNormalW), 0.0);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.76, 0.48) * Lp.w * nd / (1.0 + r2 * 0.35) * smoothstep(26.0, 12.0, sqrt(r2)); }`);
   };
   patchMaterial(mat, 'terrain' + level, patch(false));
   terrain.material = mat;

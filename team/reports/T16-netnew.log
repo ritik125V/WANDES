@@ -1,0 +1,41 @@
+display [ 'no renderer' ]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+display [ 'no renderer' ]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+rooms host guest
+H>G run [[-45.2292,5.76,240.0042,4.9146,0,1,"-",100],["walk",null,"walk",null,0.9750000000000001,[-45.23,5.76,240]]]
+H>G jump [[-46.1294,6.2518,240.0049,4.8656,0.9325,0,"jumpRun",96],["walk",null,"walk",null,0.9638888888888889,[-46.13,6.25,240]]]
+H>G hop [[-67.4109,26.238,495.9478,0,0,1,"hop",96],["vault","vault","vault",null,0,[-67.41,26.24,495.95]]]
+H>G vault [[140.8988,55.9818,561.2474,0,0,1,"vault",96],["vault","vault","vault",null,0,[140.9,55.98,561.25]]]
+H>G climb [[-80.6076,14.6779,358.6911,0,0,1,"climb",96],["vault","vault","vault",null,0,[-80.61,14.68,358.69]]]
+H>G hook [[-40,5.74,240,0,0,1,"punchHook",93],["walk","punchHook","walk",null,0,[-40,5.74,240]]]
+H>G cross [[-40,5.74,240,0,0,1,"punchCross",86],["walk","punchCross","walk",null,0,[-40,5.74,240]]]
+H>G wave [[-40,5.74,240,0,0,1,"emWave",86],["walk","emWave","walk","emWave",0,[-40,5.74,240]]]
+H>G pray [[-40,5.74,240,0,0,1,"emNamaste",86],["walk","emNamaste","walk","emNamaste",0,[-40,5.74,240]]]
+H>G kiss [[-40,5.74,240,0,0,1,"emKiss",86],["walk","emKiss","walk","emKiss",0,[-40,5.74,240]]]
+H>G land [[-40,5.74,240,0,0,1,"land",100],["walk","emKiss","walk",null,0,[-40,5.74,240]]]
+H>G limp [[-40,5.74,242.9766,4.9303,0,1,"-",98.2267],["walk","emKiss","walk",null,0.9597179771603531,[-40,5.74,242.98]]]
+G>H run [[-45.2292,5.76,240.0042,4.9146,0,1,"-",100],["walk",null,"walk",null,0.9750000000000001,[-45.23,5.76,240]]]
+G>H jump [[-46.1294,6.2518,240.0049,4.8656,0.9325,0,"jumpRun",96],["walk",null,"walk",null,0.9638888888888889,[-46.13,6.25,240]]]
+G>H hop [[-67.4109,26.238,495.9478,0,0,1,"hop",96],["vault","vault","vault",null,0,[-67.41,26.24,495.95]]]
+G>H vault [[140.8988,55.9818,561.2474,0,0,1,"vault",96],["vault","vault","vault",null,0,[140.9,55.98,561.25]]]
+G>H climb [[-80.6076,14.6779,358.6911,0,0,1,"climb",96],["vault","vault","vault",null,0,[-80.61,14.68,358.69]]]
+G>H hook [[-40,5.74,240,0,0,1,"punchHook",93],["walk","punchHook","walk",null,0,[-40,5.74,240]]]
+G>H cross [[-40,5.74,240,0,0,1,"punchCross",86],["walk","punchCross","walk",null,0,[-40,5.74,240]]]
+G>H wave [[-40,5.74,240,0,0,1,"emWave",86],["walk","emWave","walk","emWave",0,[-40,5.74,240]]]
+G>H pray [[-40,5.74,240,0,0,1,"emNamaste",86],["walk","emNamaste","walk","emNamaste",0,[-40,5.74,240]]]
+G>H kiss [[-40,5.74,240,0,0,1,"emKiss",86],["walk","emKiss","walk","emKiss",0,[-40,5.74,240]]]
+G>H land [[-40,5.74,240,0,0,1,"land",100],["walk","emKiss","walk",null,0,[-40,5.74,240]]]
+G>H limp [[-40,5.74,242.9766,4.9303,0,1,"-",98.2267],["walk","emKiss","walk",null,0.9509856242636557,[-40,5.74,242.98]]]
+peak C 78
+peak C 63

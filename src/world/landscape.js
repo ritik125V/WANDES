@@ -168,14 +168,17 @@ function smooth(pts, iters = 3) {
   }
   return pts;
 }
-function paint(pm, pts, half) {
+// exact: a made road (tarmac): its width is the road's own, without the wander a trodden path has. With the wander
+// (±20% by noise) the asphalt edge bowed in and out by up to 1.5 m, and the painted edge line, laid at a fixed
+// distance from the centre, ran out onto the grass where it narrowed (T8). Now the line keeps ~0.45 m of tarmac outside it.
+function paint(pm, pts, half, exact = false) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i], [bx, bz] = pts[i + 1], R = half + 2.5;
     const i0 = idx(Math.min(ax, bx) - R, Math.min(az, bz) - R), i1 = idx(Math.max(ax, bx) + R, Math.max(az, bz) + R);
     const ex = bx - ax, ez = bz - az, l2 = ex * ex + ez * ez || 1;
     for (let j = Math.floor(i0 / M); j <= Math.floor(i1 / M); j++) for (let ii = i0 % M; ii <= i1 % M; ii++) {
       const x = ii * MCELL - HALF, z = j * MCELL - HALF, t = clamp(((x - ax) * ex + (z - az) * ez) / l2, 0, 1);
-      const d = Math.hypot(x - ax - ex * t, z - az - ez * t), w = half * (0.8 + 0.4 * (nz(x * 0.05, z * 0.05) * 0.5 + 0.5));
+      const d = Math.hypot(x - ax - ex * t, z - az - ez * t), w = exact ? half : half * (0.8 + 0.4 * (nz(x * 0.05, z * 0.05) * 0.5 + 0.5));
       const v = Math.round((1 - sm(w - 0.6, w + 1.2, d)) * 255), k = j * M + ii;
       if (v > pm[k]) pm[k] = v;
     }
@@ -215,7 +218,7 @@ export function buildTrails(places) {
   // the hill country: tarmac roads, paved terraces and squares, and the trek footpaths (as trails)
   const rm = new Uint8Array(M * M), am = new Uint8Array(M * M), hl = land.hills;
   if (hl) {
-    for (const r of hl.roads) paint(rm, r.pts, r.w / 2 - 0.3);
+    for (const r of hl.roads) paint(rm, r.pts, r.w / 2 - 0.3, true);
     for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 1.2); }
     for (const t of hl.paths || []) { const tp = t.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.9); }
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);

@@ -1,0 +1,28 @@
+display [ 'no renderer' ]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+parapet 0.727371994326397 vault vault 0.12435160328532104
+beam 0.9060862700129562 vault vault 0.142926401724574
+cut 1.5925660293553108 climb climb 0.6307870473426211
+stone 0.7744401021452205 vault vault 0.12527557432059616
+sign 3.0100001716613782 jump jump 0.06759233895174917
+pole 8.803006322426242 jump jump 0.0713433356651656
+low 0.5056009583894294 hop hop 0.43658328662464607
+terrace 1.0799995422363295 climb jump 0.29911515545812617
+house 9.61336805830527 jump jump 0.08749983226141483
+rail 1.0897511319378381 climb vault 0.3393165331705152
+jeep 2.1100006103515625 jump jump 0.06743333333336
+counter 1.1999963378906102 climb climb 0.3324615947100604
+cairn 0.8220970765179914 vault vault 0.12759577583193557
+tent 2.0201584854033285 jump jump 0.06764996369156506
+bench 0.9987953008840122 vault vault 0.15395539584103626
+lamp 3.75 jump jump 0.14870320946666613
+pine 24.83414320644375 jump jump 0.07009479082478459
+thin 10.362822025223803 jump jump 0.06746804617544928
+rock null jump jump 0.0875000000852514
+{"exceptionId":1,"text":"Uncaught","lineNumber":0,"columnNumber":120,"scriptId":"82","stackTrace":{"callFrames":[{"functionName":"","scriptId":"82","url":"","lineNumber":0,"columnNumber":120}]},"exception":{"type":"object","subtype":"error","className":"TypeError","description":"TypeError: Cannot read properties of undefined (reading 'pos')\n    at <anonymous>:1:121","objectId":"5180994811514003833.2.2"}}
+peak C 77

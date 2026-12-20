@@ -14,21 +14,75 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-actio
 button{font:inherit;color:inherit}
 .glass{background:var(--glass);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line);border-radius:14px}
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.38) 100%)}
-/* intro */
-#intro{position:fixed;inset:0;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,rgba(8,14,12,.15) 0%,rgba(8,14,12,.55) 70%,rgba(8,14,12,.8) 100%);transition:opacity 1.2s ease;z-index:20}
+/* loading screen and title */
+#intro{position:fixed;inset:0;z-index:20;transition:opacity 1.2s ease}
 #intro.gone{opacity:0;pointer-events:none}
-.card{max-width:620px;text-align:center}
-h1{font:400 clamp(52px,11vw,104px)/1 Marcellus,serif;margin:0 0 14px;letter-spacing:.01em;text-shadow:0 4px 40px rgba(0,0,0,.45)}
-.lead{font-size:clamp(16px,2.2vw,19px);color:var(--soft);margin:0 auto 28px;max-width:30em;text-shadow:0 2px 14px rgba(0,0,0,.6)}
-#go{min-height:52px;padding:0 34px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.92);color:#16211c;font-weight:700;font-size:16px;cursor:pointer;transition:transform .2s,background .2s}
-#go:hover:not(:disabled){transform:translateY(-2px);background:#fff}
-#go:disabled{background:rgba(255,255,255,.18);color:var(--soft);cursor:progress}
-#go:focus-visible,#bMenu:focus-visible,#menu button:focus-visible,#menu input:focus-visible{outline:2px solid var(--petal);outline-offset:3px}
-.prog{width:min(320px,80vw);height:3px;margin:18px auto 8px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+#load{position:absolute;inset:0;background:#0b0f0e;overflow:hidden;transition:opacity 1.4s ease}
+#load.done{opacity:0;pointer-events:none}
+#slides,.slide{position:absolute;inset:0}
+.slide{background:center/cover no-repeat;opacity:0;transition:opacity 1.5s ease;transform-origin:50% 50%}
+.slide.on{opacity:1}
+.slide.drift0{animation:kb0 9s linear forwards}.slide.drift1{animation:kb1 9s linear forwards}.slide.drift2{animation:kb2 9s linear forwards}
+@keyframes kb0{from{transform:scale(1.14) translate(-2%,1%)}to{transform:scale(1.02) translate(1%,0)}}
+@keyframes kb1{from{transform:scale(1.03) translate(1.5%,0)}to{transform:scale(1.15) translate(-1.5%,-1%)}}
+@keyframes kb2{from{transform:scale(1.12) translate(0,-2%)}to{transform:scale(1.04) translate(0,1%)}}
+.lshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,transparent 22%,transparent 62%,rgba(0,0,0,.72) 100%)}
+.lbrand{position:absolute;left:clamp(20px,4vw,56px);top:clamp(16px,4vh,40px);font:400 clamp(26px,3.4vw,40px)/1 Marcellus,serif;letter-spacing:.04em;text-shadow:0 2px 20px rgba(0,0,0,.5)}
+#lcap{position:absolute;right:clamp(20px,4vw,56px);top:clamp(18px,4.4vh,44px);text-align:right;opacity:0;transform:translateY(-6px);transition:opacity .9s,transform .9s;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+#lcap.on{opacity:1;transform:none}
+#lcap b{display:block;font:400 clamp(20px,2.4vw,28px)/1.2 Marcellus,serif}#lcap span{font-size:13px;color:var(--soft);letter-spacing:.04em}
+.lfoot{position:absolute;left:clamp(20px,4vw,56px);right:clamp(20px,4vw,56px);bottom:clamp(18px,5vh,48px);display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
+#ltip{margin:0;max-width:34em;font-size:15px;color:var(--ink);opacity:0;transition:opacity .5s;text-shadow:0 1px 10px rgba(0,0,0,.8)}#ltip.on{opacity:.9}
+.lprog{min-width:min(340px,80vw)}
+.prog{width:100%;height:3px;margin:0 0 8px;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
 #bar{height:100%;width:0;background:linear-gradient(90deg,#f4a9c8,#fff3d6);transition:width .3s}
-#status{font-size:13px;color:var(--soft);min-height:20px}
-.keys{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 18px;margin-top:26px;font-size:13px;color:var(--soft)}
+#status{font-size:13px;color:var(--soft);min-height:20px;text-align:right;text-shadow:0 1px 8px rgba(0,0,0,.8)}
+#title{position:absolute;inset:0;display:flex;align-items:center;padding:clamp(20px,6vw,88px);background:linear-gradient(90deg,rgba(6,10,9,.78) 0%,rgba(6,10,9,.45) 38%,transparent 70%);opacity:0;transition:opacity 1.2s ease}
+#title.on{opacity:1}
+.tcol{max-width:520px}
+h1{font:400 clamp(52px,9vw,100px)/1 Marcellus,serif;margin:0 0 14px;letter-spacing:.01em;text-shadow:0 4px 40px rgba(0,0,0,.45)}
+.lead{font-size:clamp(15px,1.8vw,18px);color:var(--soft);margin:0 0 26px;max-width:28em;text-shadow:0 2px 14px rgba(0,0,0,.6)}
+#title nav{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+#title nav button{min-height:46px;padding:0 18px 0 16px;border:0;border-left:3px solid transparent;border-radius:0 12px 12px 0;background:transparent;color:var(--soft);font:600 clamp(17px,2vw,21px)/1 Manrope,sans-serif;letter-spacing:.02em;cursor:pointer;transition:color .2s,background .2s,border-color .2s,padding .2s;text-align:left}
+#title nav button:hover,#title nav button:focus-visible{color:var(--ink);background:linear-gradient(90deg,rgba(255,255,255,.14),transparent);border-left-color:var(--petal);padding-left:22px;outline:none}
+#title nav #go{color:#16211c;background:rgba(255,255,255,.92);border-radius:999px;border-left:0;padding:0 30px;min-height:52px;margin-bottom:10px}
+#title nav #go:hover:not(:disabled),#title nav #go:focus-visible{background:#fff;padding:0 34px;outline:2px solid var(--petal);outline-offset:3px}
+#title nav #go:disabled{background:rgba(255,255,255,.18);color:var(--soft);cursor:progress}
+#tgpu{margin:20px 0 0;padding:10px 14px;max-width:30em;border:1px solid rgba(255,179,138,.45);border-radius:12px;background:rgba(40,20,10,.45);font-size:13px;color:#ffd9c2}
+#tgpu button{margin-left:6px;padding:2px 10px;border-radius:999px;border:1px solid rgba(255,217,194,.5);background:transparent;color:#fff;cursor:pointer;font-weight:600}
+.keys{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:24px;font-size:13px;color:var(--soft)}
 kbd{display:inline-block;min-width:24px;padding:1px 7px;margin-right:4px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:rgba(255,255,255,.08);font:600 12px/20px Manrope,sans-serif;color:var(--ink);text-align:center}
+body.title #menu{z-index:25}
+#bMenu:focus-visible,#menu button:focus-visible,#menu input:focus-visible{outline:2px solid var(--petal);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){.slide,#lcap,#ltip,#title,#load{transition:none}}
+@media (max-width:640px){#title{background:linear-gradient(180deg,rgba(6,10,9,.4),rgba(6,10,9,.8))}}
+/* your computer */
+#adv{font-size:14px}
+#adv .adv-card{padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04)}
+#adv .adv-gpu{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 10px}#adv .adv-gpu small{color:var(--soft)}#adv .adv-gpu b{font-size:18px}
+#adv .adv-kind{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+#adv .adv-kind.dedicated{color:#9fe0a8;border-color:rgba(159,224,168,.5)}#adv .adv-kind.integrated{color:#ffc89a;border-color:rgba(255,200,154,.5)}#adv .adv-kind.software{color:#ff9a8a;border-color:rgba(255,154,138,.5)}
+#adv .adv-card .sub{margin:4px 0 10px}
+#adv .adv-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}#adv dt{color:var(--soft)}#adv dd{margin:0}
+#adv .adv-hot{color:#ffb38a}
+#adv .adv-warn{margin:14px 0 0;padding:14px 18px;border:1px solid rgba(255,179,138,.45);border-radius:14px;background:rgba(60,30,10,.35)}
+#adv .adv-warn h4{margin:0 0 4px;font-size:16px;color:#ffd9c2}#adv .adv-warn h5{margin:12px 0 4px;font-size:14px}
+#adv .adv-warn p{margin:0 0 6px}#adv .adv-after{color:var(--soft);font-size:13px;margin-top:10px}
+#adv .adv-list{margin:4px 0 8px;padding-left:20px;line-height:1.6}#adv .adv-list li{margin:3px 0}
+#adv details{margin:6px 0;border-top:1px solid var(--line);padding-top:6px}#adv summary{cursor:pointer;font-weight:600}
+#adv code{padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.35);font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+#adv .adv-copy{margin-left:4px;padding:1px 9px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.08);cursor:pointer;font-size:12px;font-weight:600}
+#adv .adv-raw{display:block;color:var(--soft);font:11px ui-monospace,monospace;overflow-wrap:anywhere;opacity:.75}
+#adv .adv-btn{display:inline-block;margin:2px 0;padding:8px 16px;border-radius:999px;background:rgba(255,255,255,.92);color:#16211c;font-weight:700;text-decoration:none}#adv .adv-btn:hover{background:#fff}
+#adv .adv-link{color:var(--petal)}
+#adv .adv-h{margin:22px 0 4px;font-size:16px}
+#adv .adv-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+#adv .adv-choice{display:flex;flex-direction:column;gap:4px;padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.04)}
+#adv .adv-choice.rec{border-color:rgba(233,196,106,.7);background:rgba(233,196,106,.08)}
+#adv .adv-choice h5{margin:0;font-size:15px}#adv .adv-choice p{margin:0}#adv .adv-choice .sub{font-size:12px;flex:1}
+#adv .adv-choice button{margin-top:8px;min-height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.5);background:rgba(255,255,255,.92);color:#16211c;font-weight:700;cursor:pointer}
+#adv .adv-choice button:hover{background:#fff}
+#adv button:focus-visible,#adv summary:focus-visible{outline:2px solid var(--petal);outline-offset:2px}
 /* hud */
 #hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity 1.5s}
 #hud.on{opacity:1}
@@ -55,6 +109,11 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-events:none}
 #mapbox,#help,#wp{transition:opacity .6s}
 #maptip{font-size:12px;color:var(--soft);text-align:center;padding-top:4px}
+#speedo{width:clamp(118px,13vw,150px);aspect-ratio:1;padding:6px;border-radius:50%;position:relative}
+#speedo svg{width:100%;height:100%;display:block}#speedo text{font:600 7.5px/1 system-ui,sans-serif;fill:rgba(255,255,255,.75);text-anchor:middle}
+#speedo .sp-read{position:absolute;left:0;right:0;bottom:17%;display:flex;flex-direction:column;align-items:center;line-height:1}
+#speedo .sp-read b{font:600 clamp(20px,2.4vw,26px)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}#speedo .sp-read small{font-size:10px;color:var(--soft)}
+#speedo .sp-read i{font-style:normal;font-weight:700;font-size:11px;margin-top:3px;padding:0 5px;border-radius:4px;background:rgba(255,179,71,.2);color:#ffcf8a}
 #vitals{order:3;display:flex;gap:6px;width:min(214px,34vw)}
 #vitals .vb{flex:1;display:flex;align-items:center;gap:5px;padding:4px 7px;border-radius:9px;background:rgba(14,18,22,.55);backdrop-filter:blur(6px)}
 #vitals svg{width:13px;height:13px;flex:none}
@@ -104,7 +163,12 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #shop footer{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--soft);font-size:12px}#shop footer b{color:var(--ink)}
 #shop .msg{margin:8px 0 0;color:var(--petal);font-size:13px}
 @media (max-width:720px){#shop{top:auto;bottom:12px;transform:none;right:50%;translate:50% 0;max-height:55vh}}
-#prompt{position:absolute;left:50%;bottom:26%;transform:translateX(-50%);padding:8px 16px;font-size:15px;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:8px}#prompt[hidden]{display:none}
+#prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:5px 11px 5px 7px;font-size:13px;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:0;border-radius:999px}#prompt[hidden]{display:none}
+#prompt kbd{margin:0;min-width:22px;text-align:center;font-weight:700}
+#prompt span{display:inline-block;max-width:28em;margin-left:7px;overflow:hidden;white-space:nowrap;opacity:1;transition:opacity .6s ease,max-width .6s ease,margin .6s ease}
+#prompt.quiet{padding-right:7px}#prompt.quiet span{opacity:0;max-width:0;margin-left:0}
+#prompt:hover span,#prompt:focus-visible span{opacity:1;max-width:28em;margin-left:7px}
+@media (prefers-reduced-motion:reduce){#prompt span{transition:none}}
 /* touch */
 #touch{display:none}
 .touch #touch{display:block}
@@ -123,7 +187,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #stats{position:absolute;left:12px;top:50%;font:12px/1.4 ui-monospace,monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre;display:none}
 #stats.on{display:block}
 /* menu: one button in the corner, everything else full screen */
-#bMenu{position:absolute;right:clamp(12px,2vw,24px);top:clamp(12px,2vw,24px);width:52px;height:52px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;padding:0}
+#bMenu{position:absolute;left:clamp(10px,1.4vw,16px);top:clamp(10px,1.4vw,16px);width:36px;height:36px;border-radius:50%;display:grid;place-items:center;pointer-events:auto;cursor:pointer;padding:0}
 #bMenu:hover{background:rgba(14,22,20,.6)}
 #bMenu svg,#menu svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
 #menu{position:fixed;inset:0;z-index:15;display:none;grid-template-columns:minmax(210px,270px) 1fr;background:rgba(8,13,11,.66);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15)}
@@ -230,6 +294,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #menu .seg button[aria-pressed=true]{background:rgba(255,255,255,.9);color:#16211c;font-weight:700}
 #menu .rng{display:flex;align-items:center;gap:10px}#menu .rng input{flex:1;width:auto}
 #menu .rng output{width:46px;text-align:right;font-variant-numeric:tabular-nums}
+#menu small.warn{color:#ffb38a}#menu small.warn:empty{display:none}
 #gfx .gf{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
 #gfx .pending{flex:1 1 100%;color:var(--petal);font-size:12px;min-height:0}#gfx .pending:empty{display:none}
 #gfx .gf button{min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer;font-weight:600}
@@ -243,18 +308,38 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 <div id="vignette"></div>
 
 <div id="intro">
-  <div class="card">
-    <h1>Wanderlust</h1>
-    <p class="lead">A valley of wildflowers, a river born in the snow, a still mountain lake and a summit above the clouds. Walk anywhere.</p>
-    <button id="go" disabled>Preparing the valley…</button>
-    <div class="prog"><div id="bar"></div></div>
-    <div id="status">Loading the 3D engine</div>
-    <div class="keys">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>walk</span>
-      <span><kbd>Shift</kbd>run</span>
-      <span><kbd>Space</kbd>jump</span>
-      <span>mouse to look, wheel to zoom</span>
-      <span>headphones recommended</span>
+  <div id="load">
+    <div id="slides" aria-hidden="true"></div>
+    <div class="lshade"></div>
+    <div class="lbrand">Wanderlust</div>
+    <div id="lcap" aria-hidden="true"></div>
+    <div class="lfoot">
+      <p id="ltip" aria-live="off"></p>
+      <div class="lprog"><div class="prog"><div id="bar"></div></div><div id="status" role="status">Loading the 3D engine</div></div>
+    </div>
+  </div>
+  <div id="title" hidden>
+    <div class="tcol">
+      <h1>Wanderlust</h1>
+      <p class="lead">The hills of Uttarakhand: a lake town, a trek through deodar forest to the snow, the roads between. Walk anywhere.</p>
+      <nav aria-label="Main menu">
+        <button id="go" data-act="play" disabled>Enter the valley</button>
+        <button data-act="together">Play together</button>
+        <button data-act="character">Character</button>
+        <button data-act="settings">Settings</button>
+        <button data-act="credits">Credits</button>
+      </nav>
+      <p id="tgpu" hidden></p>
+      <div class="keys">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>walk</span>
+        <span><kbd>Shift</kbd>run</span>
+        <span><kbd>Space</kbd>jump</span>
+        <span><kbd>Left click</kbd>punch</span>
+        <span><kbd>E</kbd>talk / use</span>
+        <span><kbd>F</kbd>jeep / horse</span>
+        <span><kbd>P</kbd>menu</span>
+        <span>headphones recommended</span>
+      </div>
     </div>
   </div>
 </div>
@@ -263,15 +348,15 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   <div id="wp" class="glass" hidden><i></i><span></span></div>
   <div id="fade"></div>
   <div id="hurt" aria-hidden="true"></div>
-  <button id="bMenu" class="glass" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button id="bMenu" class="glass" aria-label="Settings (P)" title="Settings (P)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <div id="corner">
     <div id="place" aria-live="polite"><div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><b>Valley of Flowers</b><time></time></div><small></small></div>
     <div id="vitals" role="img" aria-label="Health and energy"><div class="vb hp" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg><span><b></b></span></div><div class="vb en" title="Energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span><b></b></span></div></div>
     <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   </div>
   <div id="help" class="glass">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Right click</kbd> or <kbd>R</kbd> punch &nbsp; <kbd>X</kbd> emotes<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> door / horse / jeep &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>X</kbd> emotes<br>
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>P</kbd> menu &nbsp; <kbd>Esc</kbd> free the mouse &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="toast" class="glass"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd> <span></span></button>
@@ -293,6 +378,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
       <button role="tab" data-tab="mp">Play together</button>
       <button role="tab" data-tab="world">Time &amp; weather</button>
       <button role="tab" data-tab="sound">Sound</button>
+      <button role="tab" data-tab="pc">Your computer</button>
       <button role="tab" data-tab="graphics">Graphics</button>
       <button role="tab" data-tab="display">Display</button>
       <button role="tab" data-tab="controls">Controls</button>
@@ -306,6 +392,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <section role="tabpanel" data-pane="mp"><h3>Play together</h3><p class="sub">Walk the hills with friends: one of you opens a room, the others join with its code.</p><div id="mp"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
     <section role="tabpanel" data-pane="sound"><h3>Sound</h3><div class="rows" id="mSound"></div></section>
+    <section role="tabpanel" data-pane="pc"><h3>Your computer</h3><p class="sub">What the game is drawn on, and the settings that suit it best.</p><div id="adv"></div></section>
     <section role="tabpanel" data-pane="graphics"><h3>Graphics</h3><div id="gfx"></div></section>
     <section role="tabpanel" data-pane="display"><h3>Display</h3><div class="rows" id="mDisplay"></div></section>
     <section role="tabpanel" data-pane="controls"><h3>Controls</h3><div id="mControls"></div></section>

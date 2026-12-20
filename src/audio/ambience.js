@@ -82,7 +82,7 @@ let stepSide = 1;
 // (alternates when not given); k: how hard the foot comes down (0.5 a slow step .. 1.4 a sprint)
 export function footstep(surface, run, side = null, k = 1, pan = null) {
   if (!A.ctx || !A.sound) return;
-  const ctx = A.ctx, t = ctx.currentTime + 0.005, v = k * (run ? 1.3 : 1) * (0.85 + Math.random() * 0.3);
+  const ctx = A.ctx, t = ctx.currentTime + 0.005, v = 0.7 * k * (run ? 1.15 : 1) * (0.85 + Math.random() * 0.3);   // (softer: a step is heard, not clacked)
   stepSide = side ?? -stepSide;
   const p = out(pan ?? stepSide * 0.12, 0.05), toe = t + (run ? 0.05 : 0.09) + Math.random() * 0.02;
   if (surface === 'water') {
@@ -98,19 +98,19 @@ export function footstep(surface, run, side = null, k = 1, pan = null) {
     grain(t, p, A.pink, 'lowpass', 900, 0.7, 0.05 * v, 0.01, 0.08);     // the boot packing down
     crunch(t + 0.01, p, run ? 14 : 10, 0.16, 1800, 4200, 3, 0.035 * v);  // squeaky crunch
   } else if (surface === 'rock') {
-    knockTone(t, p, 120, 60, 0.05 * v, 0.05, 'sine');
-    grain(t, p, A.white, 'bandpass', 1600, 1.5, 0.035 * v, 0.002, 0.03);
-    crunch(t, p, run ? 8 : 5, 0.1, 2500, 5500, 2.5, 0.03 * v);            // grit under the sole
-    grain(toe, p, A.white, 'bandpass', 2200, 2, 0.02 * v, 0.002, 0.025);
+    knockTone(t, p, 110, 60, 0.055 * v, 0.06, 'sine');                    // the heel, a dull tap
+    grain(t, p, A.pink, 'bandpass', 1000, 1.2, 0.022 * v, 0.003, 0.04);
+    crunch(t, p, run ? 6 : 4, 0.1, 1400, 3400, 2, 0.016 * v);             // a little grit under the sole
+    grain(toe, p, A.pink, 'bandpass', 1300, 1.5, 0.012 * v, 0.003, 0.03);
   } else if (surface === 'gravel') {   // a road or a beaten path: stones shifting under the boot
     knockTone(t, p, 100, 55, 0.04 * v, 0.05, 'sine');
     grain(t, p, A.pink, 'lowpass', 900, 0.7, 0.04 * v, 0.004, 0.05);
-    crunch(t + 0.005, p, run ? 16 : 11, run ? 0.12 : 0.17, 1200, 4800, 2, 0.032 * v);
-    crunch(toe, p, run ? 6 : 4, 0.06, 2000, 6000, 2.5, 0.018 * v);       // the toe pushing off
+    crunch(t + 0.005, p, run ? 12 : 9, run ? 0.12 : 0.17, 900, 3200, 1.8, 0.022 * v);
+    crunch(toe, p, run ? 4 : 3, 0.06, 1300, 3600, 2, 0.01 * v);          // the toe pushing off
   } else {   // grass and earth: a soft thud and a brush of blades
     knockTone(t, p, 90, 50, 0.045 * v, 0.06, 'sine');
     grain(t, p, A.pink, 'lowpass', 700, 0.7, 0.05 * v, 0.006, 0.07);
-    grain(toe, p, A.pink, 'bandpass', 1800 + Math.random() * 800, 0.8, 0.022 * v, 0.02, 0.09);   // blades swish past the boot
+    grain(toe, p, A.pink, 'bandpass', 1200 + Math.random() * 500, 0.8, 0.014 * v, 0.02, 0.09);   // blades swish past the boot
     if (Math.random() < 0.5) crunch(t + 0.02, p, 3, 0.12, 2500, 4500, 2, 0.012 * v);          // a dry stalk or two
   }
   // the clothes: a jacket brushing as the arm swings past, softer than the step
@@ -521,20 +521,24 @@ export function engine(on) {
     if (!E.g) {
       const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
       E.g = gain(0); E.g.connect(A.master); const rg = gain(0.12); E.g.connect(rg); rg.connect(A.rev);
-      E.f = ctx.createBiquadFilter(); E.f.type = 'lowpass'; E.f.frequency.value = 400; E.f.Q.value = 2; E.f.connect(E.g);
+      E.f = ctx.createBiquadFilter(); E.f.type = 'lowpass'; E.f.frequency.value = 300; E.f.Q.value = 0.7; E.f.connect(E.g);
+      // (a second gentle low-pass after the first: the buzz of the raw waves off, a rounder rumble left; it was harsh)
+      E.f2 = ctx.createBiquadFilter(); E.f2.type = 'lowpass'; E.f2.frequency.value = 700; E.f2.Q.value = 0.5;
       E.o1 = ctx.createOscillator(); E.o1.type = 'sawtooth'; E.o2 = ctx.createOscillator(); E.o2.type = 'square';
-      const g1 = gain(0.5), g2 = gain(0.16); E.o1.connect(g1); g1.connect(E.f); E.o2.connect(g2); g2.connect(E.f);
+      const g1 = gain(0.32), g2 = gain(0.05); E.o1.connect(g1); g1.connect(E.f); E.o2.connect(g2); g2.connect(E.f);
+      // the body of the sound: a soft sine at the firing rate, an octave down too (the deep thrum of a big old four)
+      E.o3 = ctx.createOscillator(); E.o3.type = 'sine'; const g3 = gain(0.55); E.o3.connect(g3); g3.connect(E.f);
       // the lumpy idle: the loudness pulsed at the firing rate, unevenly
-      E.lfo = ctx.createOscillator(); E.lfo.type = 'triangle'; E.lg = gain(0.35); E.am = gain(0.65); E.lfo.connect(E.lg); E.lg.connect(E.am.gain); E.f.disconnect(); E.f.connect(E.am); E.am.connect(E.g);
+      E.lfo = ctx.createOscillator(); E.lfo.type = 'triangle'; E.lg = gain(0.35); E.am = gain(0.65); E.lfo.connect(E.lg); E.lg.connect(E.am.gain); E.f.disconnect(); E.f.connect(E.f2); E.f2.connect(E.am); E.am.connect(E.g);
       // intake and exhaust breath
       E.n = ctx.createBufferSource(); E.n.buffer = A.brown; E.n.loop = true; E.nf = ctx.createBiquadFilter(); E.nf.type = 'bandpass'; E.nf.frequency.value = 300; E.nf.Q.value = 1.2; E.ng = gain(0.4); E.n.connect(E.nf); E.nf.connect(E.ng); E.ng.connect(E.g);
       // the tyres: a low rumble on tarmac, a crunching hiss on the rough
       E.tg = gain(0); E.tg.connect(A.master); E.t = ctx.createBufferSource(); E.t.buffer = A.pink; E.t.loop = true; E.tf = ctx.createBiquadFilter(); E.tf.type = 'lowpass'; E.tf.frequency.value = 500; E.t.connect(E.tf); E.tf.connect(E.tg);
-      E.o1.start(); E.o2.start(); E.lfo.start(); E.n.start(0, Math.random() * 2); E.t.start(0, Math.random() * 2);
+      E.o1.start(); E.o2.start(); E.o3.start(); E.lfo.start(); E.n.start(0, Math.random() * 2); E.t.start(0, Math.random() * 2);
     }
     // the starter: a few groaning turns, then it catches
     for (let i = 0; i < 5; i++) grain(t + i * 0.13, out(0, 0.05), A.brown, 'bandpass', 160 + i * 12, 2, 0.12, 0.02, 0.1);
-    E.g.gain.cancelScheduledValues(t); E.g.gain.setValueAtTime(0.0001, t); E.g.gain.setTargetAtTime(0.16, t + 0.6, 0.08);
+    E.g.gain.cancelScheduledValues(t); E.g.gain.setValueAtTime(0.0001, t); E.g.gain.setTargetAtTime(0.11, t + 0.6, 0.1);
     engineSet(1300, 0.3, 0, 0, 0.6); setTimeout(() => E.on && engineSet(800, 0, 0, 0), 900);
   } else if (!on && E.on) {
     E.on = false; E.g.gain.cancelScheduledValues(t); E.g.gain.setTargetAtTime(0.0001, t, 0.18); E.tg.gain.setTargetAtTime(0, t, 0.2);
@@ -544,12 +548,12 @@ export function engine(on) {
 export function engineSet(rpm, load, speed, rough, lag = 0.06) {
   if (!E.on || !E.g) return;
   const t = A.ctx.currentTime, fire = rpm / 30;   // four cylinders, four strokes: two firings a turn
-  E.o1.frequency.setTargetAtTime(fire, t, lag); E.o2.frequency.setTargetAtTime(fire * 2.01, t, lag);
+  E.o1.frequency.setTargetAtTime(fire, t, lag); E.o2.frequency.setTargetAtTime(fire * 2.01, t, lag); E.o3.frequency.setTargetAtTime(fire * 0.5, t, lag);
   E.lfo.frequency.setTargetAtTime(fire * 0.5, t, lag);
   E.lg.gain.setTargetAtTime(0.35 * (1 - Math.min(1, rpm / 2500)), t, 0.1);
-  E.f.frequency.setTargetAtTime(220 + rpm * 0.12 + load * 900, t, 0.08);
-  E.nf.frequency.setTargetAtTime(200 + rpm * 0.15, t, 0.08); E.ng.gain.setTargetAtTime(0.25 + load * 0.6, t, 0.1);
-  E.g.gain.setTargetAtTime(0.13 + load * 0.08 + rpm / 40000, t, 0.12);
+  E.f.frequency.setTargetAtTime(160 + rpm * 0.07 + load * 320, t, 0.12); E.f2.frequency.setTargetAtTime(420 + rpm * 0.08, t, 0.12);
+  E.nf.frequency.setTargetAtTime(160 + rpm * 0.1, t, 0.1); E.ng.gain.setTargetAtTime(0.2 + load * 0.35, t, 0.15);
+  E.g.gain.setTargetAtTime(0.1 + load * 0.05 + rpm / 60000, t, 0.2);
   E.tf.frequency.setTargetAtTime(rough ? 1800 : 380, t, 0.2);
   E.tg.gain.setTargetAtTime(Math.min(0.11, speed * (rough ? 0.008 : 0.005)), t, 0.15);
 }

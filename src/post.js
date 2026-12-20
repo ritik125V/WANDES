@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, HueSaturationEffect, BrightnessContrastEffect, BlendFunction } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 
-export const post = { composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
+// cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
+export const post = { cut: { god: false, ao: false }, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
 const _fwd = new THREE.Vector3();
 
 export function buildPost(renderer, scene, camera, q, st = post) {
@@ -54,6 +55,7 @@ export function updatePost(camera, sunDir, day) {
   for (const st of [post, post.view]) if (st?.god) {
     st.god.blendMode.opacity.value = 0.25 + 0.75 * (1 - day * 0.6);
     // no shafts to see with the sun behind you or below the horizon: skip the whole pass
-    st.godPass.enabled = sunDir.y > -0.02 && _fwd.dot(sunDir) > 0.05;
+    st.godPass.enabled = !(st === post && post.cut.god) && sunDir.y > -0.02 && _fwd.dot(sunDir) > 0.05;
   }
+  if (post.ao) post.ao.enabled = !post.cut.ao;
 }

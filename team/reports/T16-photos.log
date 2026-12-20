@@ -1,0 +1,140 @@
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.PropertyBinding: No target node found for track: tripo_node_d52d99aa-1a93-48b0-8750-d76f5a501d94.morphTargetInfluences.
+[console.warning] THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+[console.warning] THREE.WebGLShadowMap: PCFSoftShadowMap has been deprecated. Using PCFShadowMap instead.
+display [
+  797,
+  469,
+  'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics (ADL GT2), OpenGL ES 3.2)'
+]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [
+    'list',     'herds',
+    'prompt',   'ridden',
+    'onToast',  'ready',
+    'seatInfo'
+  ],
+  [ 'list', 'prompt', 'onToast', 'board', 'boardPrompt', 'dims' ]
+]
+drop [ 0, 36, 50, 76 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-drop-1p-3.png
+lamp [ 0, 36, 50, 76 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-lamp-1p-3.png
+miss [ 0, 13, 26, 40 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-miss-1p-3.png
+fall [ 1, 32, 52, 109 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-fall-1p-3.png
+stand [ 0, 10, 19, 32 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stand-1p-3.png
+runjump [ 0, 8, 17, 27 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-runjump-1p-3.png
+stairs [ 0, 2, 8, 22 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stairs-1p-3.png
+turn [ 0, 3, 9, 20 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-turn-1p-3.png
+stop [ 0, 8, 17, 36 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-stop-1p-3.png
+sprint [ 0, 65, 120, 170 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-sprint-1p-3.png
+limp [ 0, 30, 59, 88 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-limp-1p-3.png
+tired [ 0, 58, 82, 132 ]
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-3p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-1p-0.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-3p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-1p-1.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-3p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-1p-2.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-3p-3.png
+shot /home/ritikk/Projects/wanderlust/team/reports/shots/T16-tired-1p-3.png
+peak C 85

@@ -20,6 +20,7 @@ import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
 import { clockTick, clockStrike, creak, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
+import { inView } from '../core/facing.js';
 
 export const houses = { list: [], haunted: null, inside: 0, prompt: '' };
 
@@ -730,7 +731,7 @@ function nearestDoor(player) {
   const [u, v] = toLocal(h, player.pos.x, player.pos.z);
   if (Math.abs(player.pos.y - h.floor) > 1.6) return null;
   let best = null;
-  for (const d of h.doors) { const e = Math.hypot(u - (d.u + d.w / 2), v - d.v); if (e < 2.0 && (!best || e < best.e)) best = { d, e, h }; }
+  for (const d of h.doors) { const e = Math.hypot(u - (d.u + d.w / 2), v - d.v), [wx, wz] = toWorld(h, d.u + d.w / 2, d.v); if (e < 2.0 && (!best || e < best.e) && inView(wx, wz)) best = { d, e, h }; }
   return best;
 }
 

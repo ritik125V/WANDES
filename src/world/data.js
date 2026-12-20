@@ -1,7 +1,7 @@
 // Loads the baked world (heights, water, masks, river) and answers queries about it.
 import * as THREE from 'three';
 import { clamp } from '../core/math.js';
-import { HALF, N, M, MCELL, H_OFF, H_SCALE, LAKE, riverIndex } from './layout.js';
+import { HALF, N, M, MCELL, H_OFF, H_SCALE, LAKE, HILL, hillLakeD, riverIndex } from './layout.js';
 
 export const world = {
   H: null, WL: null, MASK: null, meta: null, river: null,
@@ -50,7 +50,8 @@ export function nearestRiver(x, z) {
   for (let i = 0; i < r.n; i += 2) { const dx = r.x[i] - x, dz = r.z[i] - z, d = dx * dx + dz * dz; if (d < best) { best = d; bi = i; } }
   return { i: bi, d: Math.sqrt(best), x: r.x[bi], z: r.z[bi] };
 }
-export const lakeDist = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r;
+// (either lake: Naini Lake, or Megh Tal up at Meghtal, measured across its width, the near way)
+export const lakeDist = (x, z) => Math.min(Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r, hillLakeD(x, z) - HILL.r);
 
 function buildTextures() {
   const { H, MASK, WL } = world;

@@ -51,7 +51,7 @@ export function buildSky(_scene, _renderer, csm) {
   scene.fog = new THREE.FogExp2(0xaabbcc, 0.00062);
   hemi = new THREE.HemisphereLight(0xffffff, 0x3a3020, 0); scene.add(hemi); sky.hemi = hemi; sky.hemiI = 0;
   // stars
-  const n = 3000, p = new Float32Array(n * 3), c = new Float32Array(n), R = rng(3);
+  const n = 300, p = new Float32Array(n * 3), c = new Float32Array(n), R = rng(3);   // (300: a tenth of the 3000 there were; a hazy hill sky, not a planetarium)
   for (let i = 0; i < n; i++) { const a = R() * 6.283, v = Math.acos(R() * 0.97); p[i * 3] = Math.sin(v) * Math.cos(a) * 5000; p[i * 3 + 1] = Math.cos(v) * 5000; p[i * 3 + 2] = Math.sin(v) * Math.sin(a) * 5000; c[i] = R(); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3)); sg.setAttribute('aB', new THREE.BufferAttribute(c, 1));
   stars = new THREE.Points(sg, new THREE.ShaderMaterial({
@@ -106,13 +106,13 @@ export function setTime(t) {
   sky.mesh.material.uniforms.rayleigh.value = lerp(1.6, 2.8, sky.gold);
   let I;
   if (e > -0.03) { sky.lightDir.copy(sd); sky.sunColor.setRGB(1, 0.96, 0.9).lerp(C(1, 0.52, 0.24), sky.gold); I = 4.2 * sm(-0.03, 0.18, e); }
-  else { sky.lightDir.set(-sd.x, Math.max(-sd.y, 0.3), -sd.z).normalize(); sky.sunColor.setRGB(0.55, 0.68, 1); I = 0.5 * sky.night; }
+  else { sky.lightDir.set(-sd.x, Math.max(-sd.y, 0.3), -sd.z).normalize(); sky.sunColor.setRGB(0.55, 0.68, 1); I = 0.12 * sky.night; }   // (a faint moon: nights in the hills are dark)
   sky.sunI = I;
   // blue hour: around sunrise and sunset the sun is too low to light much, so the open sky does;
   // a cool fill from above keeps the land readable instead of murky brown (moonlight takes over later)
   const tw = sm(0.2, 0.0, e) * sm(-0.2, -0.05, e);
   if (hemi) {
-    sky.hemiI = sky.night * 0.25 + tw * 0.55; hemi.intensity = sky.hemiI;
+    sky.hemiI = sky.night * 0.04 + tw * 0.55; hemi.intensity = sky.hemiI;
     hemi.color.setRGB(0.4, 0.5, 0.8).lerp(C(0.62, 0.66, 0.9), tw);
     hemi.groundColor.setRGB(0.23, 0.19, 0.14);
   }
@@ -167,11 +167,11 @@ function applyHorizon(acc) {
     const nAcc = 64;
     sky.horizon.setRGB(acc[0] / nAcc, acc[1] / nAcc, acc[2] / nAcc);
     if (!(sky.horizon.r >= 0)) sky.horizon.setRGB(0.5, 0.6, 0.75);
-    const fogN = sky.horizon.clone().lerp(C(0.012, 0.018, 0.035), sky.night * 0.85);
+    const fogN = sky.horizon.clone().lerp(C(0.003, 0.004, 0.009), sky.night * 0.95);
     scene.fog.color.copy(fogN); sky.fogCol = fogN.clone();   // weather.js darkens it under storm cloud
     // the lake's oblique reflection projection clips the far sky dome: fall back to the horizon colour
     if (!scene.background?.isColor) scene.background = new THREE.Color(); scene.background.copy(fogN);
-    SH.skyCol.value.copy(sky.horizon).lerp(C(0.03, 0.045, 0.09), sky.night);
+    SH.skyCol.value.copy(sky.horizon).lerp(C(0.01, 0.014, 0.03), sky.night);
     scene.environmentIntensity = 1.0;
   }
 }

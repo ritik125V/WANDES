@@ -17,6 +17,7 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) 
     keys[e.code] = true;
     if (!isActive()) return;
     if (e.code === 'Space') { jumpReq = true; e.preventDefault(); }
+    if (e.code === 'F3') e.preventDefault();   // (the stats, not the browser's find)
     onKey(e.code);
   });
   addEventListener('keyup', e => { keys[e.code] = false; });
@@ -24,7 +25,9 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) 
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {
     if (!isActive()) return;
-    if (e.button === 2) { onPunch?.(); e.preventDefault(); if (locked) return; }   // right button: a punch
+    // left button: a punch, as in GTA, once the mouse is captured (the first click only captures it)
+    if (e.button === 0 && locked) { onPunch?.(); e.preventDefault(); return; }
+    if (e.button === 2) e.preventDefault();
     dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
     if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch (err) { /* refused */ } }
   });

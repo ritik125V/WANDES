@@ -1,0 +1,19 @@
+display [ 'no renderer' ]
+[
+  [ true, true, true, true, true ],
+  [ 'emWave', 'emNamaste', 'emKiss' ],
+  [ 'list', 'herds', 'prompt', 'ridden', 'onToast', 'ready' ],
+  [ 'list', 'prompt', 'onToast' ]
+]
+{
+  x: 209.98050689697266,
+  z: 453.5602722167969,
+  f: 210.04523468017578,
+  g: 453.69557189941406,
+  yaw: 3.587813923413915,
+  H: 0.8772288666146864,
+  r: 0.14998563276094953,
+  top: 31.68,
+  drop: 2.140042514180198
+}
+peak C 78

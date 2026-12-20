@@ -4,6 +4,42 @@ The lead's log of what was done with each report finding. Newest first.
 
 Format: `- <report file> F<n>: accepted (fixed in <commit>) | accepted, planned | rejected: <reason> | later: <reason>`
 
+## Round 2 review (2026-12-20)
+
+### T6 regression
+- F1 misleading notice after a freeze: **accepted, fixed.** A guest whose own page froze is now told they dropped
+  out and that the room is still open, with its code. A real close by the host keeps the old message.
+- F2 blocked sprint still reads ~1.33 m/s: **later.** The code should already drop speed to the distance actually
+  covered. I need a trace of `player.speed` and the distance made per tick at the logged rock to find the cause.
+- F3–F6: **confirmed fixed**, no action.
+
+### T7 warm performance
+- F1 four places under 40 FPS on High: **accepted, partly addressed.** These help everywhere: a frame-rate limit
+  (default 60), the lake mirror redrawn every 3rd frame on High (every 2nd on Ultra), and the bench view no longer
+  supersampling to 2×. Per-place work comes with the map optimisation pass.
+- F2 post-processing in Sunlit Garden, water in Nainital: **accepted.** Water handled as above; the post passes in
+  the garden come next.
+- F3 inconclusive attribution: **accepted** as reported.
+
+### T8 asphalt edges
+- All rows: **accepted, planned.** Edge mask and paint taken from one road cross-section, as suggested. Next
+  map-geometry pass.
+
+### User report (2026-12-20): laptop at 100 °C at 170–200% resolution
+- **Accepted, fixed.** Cause: no frame limit, 3–4× the pixels above 100%, and Chrome drawing on the Iris Xe (which
+  sits on the CPU die). Added: a frame-rate limit (30/45/60/none) with lower rates behind menus, on the title screen
+  and in background windows; a heat warning on the resolution slider; a "Your computer" tab that names the chip in
+  use, explains how to move Chrome onto the graphics card (per system) and offers three one-click settings.
+
+### User report (2026-12-20): on Windows the game named an odd graphics chip and ran very badly
+- **Accepted, fixed as far as a page can.** Most likely Chrome's software fallback (SwiftShader, shown under a
+  garbled name). Software drawing now gets a plain name, minimal starting settings and a 30 fps limit. If the browser
+  draws in software, or WebGPU shows an idle graphics card, the "Your computer" fix opens by itself on the title screen
+  (once per setup). Windows gets a button straight to its Graphics settings; Linux gets one line to paste that installs
+  a launcher (the setup verified on the lead's laptop). Added a live quality governor (resolution, sun rays, lake
+  mirror, far shadows, AO, keeping the GPU near 75% of the frame budget, no reloads) and an Auto frame limit (60 on
+  the charger, 30 on battery).
+
 ## Round 1 review (2026-12-20)
 
 Overall: good, usable reports. Every finding came with coordinates and a way to reproduce it, and I confirmed
@@ -56,3 +92,171 @@ each one I checked against my own shots. Two process notes for next time:
   confirmation.** The tester's own reverse-order retest got 48–56 FPS there, so first confirm (Round 2).
 - F3 budget hook can mislead: **accepted.** Use repeated fixed-resolution samples, as suggested.
 
+
+## User report: jump, vault and running look robotic (2026-12-20)
+- **Running jump froze the body:** the in-air clip was found by `/jump/i`, which matched the motion-capture
+  `M_jump`, so the whole run switched off the moment the feet left the ground, and the standing jump played on top.
+  **Fixed:** the in-air clip matches plain clips only. A running jump (speed > 2.4) is a long, low leap (vy 5.2):
+  the run cycle goes on through the air, set to mid-stride and slowed, with a light knee lift at the top. A standing
+  jump plays the capture, fitted to its real time in the air. A `jumpRun` capture is used when one is downloaded.
+- **Jumped instead of vaulting:** the scan gave up if nothing was within 1 m. **Fixed:** it reaches 1.4 m at a walk
+  and 1.9 m at a run. The steps before the hand goes down are part of the vault, at the same pace.
+- **Hung in the air over the wall:** the body was lifted until the feet were above the top, held there, and the jump's
+  tuck was frozen on. **Fixed:** a vault is one arc with no stop on top. The hips pass just over the wall and the feet
+  (tucked, swung to one side) stay below its top. It comes down like a fall, quickening, and lands at running pace.
+  Without a vault capture, a side-vault pose: a hand planted on the top (it alternates), a lean over that arm, both
+  knees up and swung across, the free arm out. The braking clip no longer fires at the start of a vault.
+- **Kinds of running:** setting off is a jog (4.2 m/s), then a run (5.0), and after ~2–4 s of running, a sprint
+  (5.9, more lean, costs 1.3× energy). Uphill the stride shortens to a grind (as little as 60% of the speed);
+  downhill it is a little looser. Runs slowed uphill still cost energy (the threshold is now 2.8 m/s).
+- **Real captures when downloaded:** `retarget-mixamo.mjs` now maps Running Jump → `jumpRun`, Jump Over/Vault/Hurdle
+  → `vault`, Jog → `jog` (a fourth gait at 3 m/s), Running/Fast Run/Sprint → `sprint` (the wanderer's run only),
+  Hard Landing/Falling To Landing → `land` (played after a fall faster than 9 m/s). The game uses each as soon as
+  it is in moves.glb.
+- T8 road edge: the tarmac mask was painted with a ±20% noise wander in width, so the fixed-offset edge line ran
+  onto the grass where it narrowed. **Fixed:** roads are painted at their exact width, and the paint strips are laid
+  in 1 m pieces lifted to the ground.
+
+## User: new captures (Jump, Running, Vault Over Box, Hard Landing) and "touch the obstacle, not the air" (2026-12-20)
+- **Moves by height**, all from motion capture now: under 0.55 m a running jump over it (Mixamo "Jump"); to 1.05 m
+  (about the waist) "Vault Over Box", a hand on the top; to 2.2 m "Braced Hang To Crouch", hands on the edge,
+  pulled up into a crouch on top, then on to the far edge and down (or straight on, if the ground beyond is as high:
+  a terrace). Higher, a tent or a parked jeep: nothing (just a jump).
+- **Root motion:** the converter now saves each travelling move's path (hips forward, lowest foot up, in our
+  metres) to `moves-root.json`. The body follows it, stretched to the real obstacle. The clip's box was read off the
+  hands and feet, not the hips (a vault's feet lead its hips by up to 0.9 m): vault box 1.3–2.1 m along, top 0.82;
+  jump feet highest at 1.4 m; climb toes at the wall 0.42 m ahead. Near face, far face, height and the ground
+  beyond are each matched; Space a stride or two early runs the gap first, at the same pace.
+- **Running jump on open ground** uses the same capture, its time in the air matched to the body's.
+  **Hard landing** (a fall over ~2.6 m): down on a knee and a hand, held about a second, then up.
+  **Running.fbx** is the wanderer's run (the villagers keep theirs).
+- **Colliders as drawn:** parapets now give 0.55 m (W-beam 0.78) as the top for a hand, but still block a body to
+  1.2 m, so a jump cannot clear one into the valley. Lake railing top 0.98, cairns 0.8. Hill-cut walls: the face
+  is where the stone is drawn (it was 0.05 m inside the road, 0.45 behind). Tents and parked jeeps can't be vaulted.
+  Tree trunks are measured from each tree type's own bark (e.g. a small pine 0.20 m, was 0.49). The body's own
+  radius is 0.27 (was 0.35 for trees, 0.30 for town). Together, you used to stop up to ~0.5 m short of a thin trunk.
+- Checked in node only: the paths over sample obstacles (feet clear a jump's top by ~6 cm; a climb ends exactly
+  on top; no jumps in speed). Not yet seen in a browser.
+- Known gap: friends in multiplayer don't see these moves yet (they see a jump/run).
+
+## User: roads, junction, walls "2D", invisible wall ends (2026-12-20)
+Measured in node from the baked height map (`scratchpad/roadcheck.mjs`), before → after:
+- **Junction:** the village road was routed on its own and ran 7–11 m beside the town road for ~140 m, climbing
+  away to 4–5 m above it; each road's carving tilted the other ("road bending into the mountain", up to 2.8 m off
+  flat under the asphalt). **Now a real fork:** it follows the town road (shared cells cost 0.25) and leaves it
+  326 m from the junction, level with it for 12 m, then eases to its own line. A broken double give-way line is
+  painted at the mouth, and neither road's markings cross the other's asphalt.
+- **Hairpins** are built nearly level (grade × 0.3 on turns > 50°, × 0.6 on > 30°). **House yards** are no longer
+  levelled onto the road. **The Sankri road's end** no longer hooks back beside itself.
+- **Verges:** roads are carved flat 0.8 m past the asphalt before the cut or fill begins (earth banks right at the
+  asphalt edge: 156 → 0). Parapets stand on the verge's outer edge; retaining walls at the foot of the cut.
+- Asphalt off flat, mean / worst: Nainital 0.13/2.63 → 0.02/0.28 m; Sankri 0.32/2.84 → 0.02/0.36 m.
+- **Trails:** benches up cliffs beside a trek heaped earth onto the path (a 25 m mound). Benches must now sit
+  within 1.5 m of the path's height, and 2 m each side of a trek is held. Worst sideways tilt 4.45 → 1.20 (left:
+  two tight switchback corners and the end of the Snow View Trail). Benches 33 → 24 (fewer on the treks).
+- **Retaining walls are 3D:** a battered stone face, a coping, a back and closed ends (it was one sheet drawn on
+  both sides). Every face is checked to point outwards (front faces only).
+- **Colliders end where the stone ends:** walls and parapets get one collider per drawn piece (it was a 2.1 m block
+  at every sample point: ~1 m of invisible wall past each end of a run, and a whole one where a run had a single
+  point and nothing was drawn).
+- The terrain was re-baked (`node scripts/bake-terrain.mjs`, 9 s). House, bench and stall positions near the
+  roads may have moved, so coordinates in older reports may be stale. Not yet seen in a browser.
+
+## User: yellow dots all over the screen at night (2026-12-20)
+- They were fireflies: ~300 points round the camera at night, everywhere on the map, at 3× brightness (bloom made
+  each a large yellow dot). **Fixed:** fireflies only in three glades, each 21 m across, in the first three flower
+  gardens below 120 m (0.1% of the map). They're dimmer (1.5×) and half the size. Daytime pollen is unchanged.
+
+## User: jeep speed and speedometer, E only in front, GTA controls, smaller prompt (2026-12-20)
+- **Jeep:** it could only reach 31 km/h (38 with Shift): the air drag was four times too strong for the engine.
+  Now ~64 km/h, 83 with Shift, 0–40 km/h in ~2 s; still about 60% of that in fields and on rough ground. Gears
+  re-spaced. **Speedometer:** a dial from 0 to 120 km/h with a needle, the speed in figures and the gear
+  (R/N/1–4), bottom right above the map, only while driving (`src/ui/speedo.js`).
+- **E (and F) only on what is in front:** a 180° half-plane ahead of the camera (`src/core/facing.js`; anything
+  within 0.5 m counts either way). Applied to people, shops, chai stalls, jeeps, horses, dogs, doors, temple bells,
+  benches and riding behind a friend.
+- **Controls, GTA-like:**
+  - Left click: punch (once the mouse is captured; the first click only captures it). Right click no longer punches.
+  - F: in or out of vehicles (jeep, seat beside a friend, horse, behind a friend); E still works for these on foot.
+  - In the jeep: Space handbrake, E horn, F get out.
+  - P: pause menu. Esc only frees the mouse (and closes an open menu, map, talk or shop). Stats moved to F3,
+    fullscreen to F11. A one-time toast explains the freed mouse. Help, controls list and title hints updated.
+- **Prompt:** smaller pill; its words fade after 3.5 s, the key (E or F, matching what to press) stays as long as
+  there is something to do. Hovering brings the words back.
+
+## User: gentler jeep, headlights, dark nights, a third town (Meghtal) (2026-12-20)
+- **Jeep:** top ~42 km/h (W), ~48 with Shift; 25 km/h in ~2 s, then the last of the speed comes slowly (the
+  engine's pull falls as (1 − v/vmax)^2.2). Fields and rough ground still ~60%. Speedometer dial now 0–80.
+- **Headlights:** H at the wheel (H still hides the hints on foot). One spot light, ~65 m; they come on by themselves
+  the first night you drive. The jeep's lamp glass glows only when they are on.
+- **Nights dark:** moon light 0.5 → 0.12, sky fill 0.25 → 0.04, night fog and sky darker, and the eye adapts only
+  1.3x at night (was 4.5x). What you see by: town street lamps, lit windows, headlights, a faint moon.
+  **Street lamps** only in the towns (none on the mountain roads): a warm pool of light on the ground under every
+  lamp (cheap, additive) and real lights on the 3 nearest (none on Low).
+- **Meghtal:** a Nainital-like lake town high in the north-east (lake at 125 m, Nainital's at 1.5 m).
+  - A pear-shaped lake (Megh Tal) in a bowl; houses terraced in 4 rows up its west slope (51 houses).
+  - The Mall runs level along the shore to the Flats, a square with a railing over the lake, a temple and a tapri.
+  - 10 shops with keepers, 5 of them new kinds: momos, café, curio, candles, fruit. Lamps every 12 m along the
+    Mall's lake side, a gateway arch, ~20 people on the Mall and the Flats with their own lines, and a maroon jeep.
+  - **The road:** 2.8 km, 5 m wide (one lane and a half). It forks off the Nainital road east of Naini Lake and
+    climbs 123 m in long traverses with hairpins. About 1.2 km of it runs above a drop of 8 m or more.
+  - Checked in node: asphalt within 23 cm of flat, legs never closer than 8 m, grade at most 11%, tightest bend
+    5.1 m (the jeep turns in 2.3 m at a crawl).
+  - In the travel list and on the map, with no number key (keys 1–0 are taken).
+- **Bake fixes found on the way:**
+  - The droplet erosion is chaotic: any ground change before it, however far off, reshapes the whole map (it moved
+    the Nainital road). Meghtal's bowl is therefore laid on after the erosion; Nainital and Sankri are byte-for-byte
+    as before.
+  - Router hairpins could be "needles" (legs 4 m apart at different heights). The Meghtal road's legs are pushed
+    11 m apart.
+- Not yet seen in a browser: the user/tester should drive up at dusk (the khai, the hairpins, the lamps).
+
+## User: Meghtal water, lit towns, quieter people, view distance, settings icon, lamps, stars (2026-12-20)
+- **Megh Tal overflowing:** its water plane showed wherever the ground in its rectangle dipped below the lake level
+  (the lip where the road climbs in). Now water only inside the lake.
+- **Towns lit at night:** lit windows and lamp glass were drawn only within 300 m (counted as "detail"); they are now
+  drawn as far as the town (1.1 km+). 62% of windows lit (was 45%), brighter (emissive 2.4 → 4.5, bulbs 6 → 8).
+  Not done: distant haze still dims them.
+- **People:** greet only when you stop within 3.2 m, look at them and stay ~1.3 s; the bubble stays 3 s. Walking
+  past, they say nothing.
+- **View distance** (Graphics): Near / Normal / Far / Maximum (presets Low→Ultra pick 0→3). It scales how far trees,
+  town detail, people and shops stay fully drawn (×0.7 to ×2.2), the ground detail and shadow range (×1.5 max),
+  and thins the haze (×1.15 to ×0.55).
+- **Settings button:** a small gear (36 px) at the top left, replacing the hamburger at the top right.
+- **Street lamps:** the glowing ground discs are gone (on slopes they floated and cut people in half). The ground
+  under the 16 nearest lamps is lit in the terrain shader (inverse-square, facing the lamp, out to ~25 m). The 3
+  nearest still have real lights for walls and people.
+- **Stars:** 3000 → 300.
+
+## T16 (movement review) outcomes
+- **F1, F2 (rail and parapet over a drop):** done.
+  - Hops and vaults check the ground 1.2–2.8 m past the far face and refuse if it drops more than 1.2 m.
+  - Nothing thinner than 35 cm is climbed; thin rails are vaulted up to 1.2 m.
+- **F3 (terrace slide-back):** a climb onto a terrace now declines if anything stands within the body's width at the
+  landing (`townBlocked`, height-aware). Needs a re-test at 181.9, 538.2.
+- **F4 (late snap):** a captured move eases from the feet into the clip's height over 0.18 s. The palms-first
+  re-timing is not done.
+- **F5:** done.
+  - Punch reach 1.45 → 1.1 m.
+  - People (r 0.26, children 0.2) and horses and yaks (two 0.38 m circles) push the wanderer out in its own
+    collision step, every frame.
+- **F6:** done. The move kind (hop, vault or climb), jump and hard landing are sent; the receiver plays the matching
+  clip segment.
+- **F7:** done for the lamps and knockback; the W-beam stall is not.
+  - The square's lamp posts got colliders.
+  - Knockback resolves wall collision at once.
+- **F8 (turn before the body, stair jump):** deferred.
+
+## User: headlights, steering, engine and step sounds, running, turning (2026-12-20)
+- **Headlights:** beam 0.42 → 0.78 rad half-angle (about 90° across), softer edge, a little brighter (190).
+- **Steering:** the wheel follows A/D slowly (rate 6 → 1.9; a tap barely turns it, about 1 s to full lock) and
+  comes back a little faster (3.2).
+- **Engine:** rounder and quieter. A sine an octave below the firing rate gives the body; the sawtooth and square
+  are much lower (0.5/0.16 → 0.32/0.05); a second low-pass; filter opening cut by about half; overall 0.13 → 0.10.
+- **Footsteps:** 30% quieter, and the grit and crunch layers are lower in pitch and quieter (the clicky part).
+- **Running:** the wanderer's run is the Rocketbox run again; the motion-capture sprint is used only once you are
+  actually sprinting (it was being played slowed down for ordinary running). Reverses the Phase 17 choice;
+  watch T16's run and sprint ratings.
+- **Turning:** a turning speed that builds up and eases off (fastest 7 rad/s standing, 6 walking, 3 at full run),
+  instead of an exponential snap. The feet lead the hips a little (more when walking). A sharp reversal at speed
+  slows you first. Simulated: 90° walking 0.5 s, 90° running 0.7 s, 180° standing 0.7 s.

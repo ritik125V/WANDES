@@ -79,3 +79,35 @@ between tasks. Keep each run under 10 minutes.
 - [ ] **T12 Emotes and holding hands (two players).** X opens the panel; try each emote; walk to cancel. In a room,
   stand next to the other player, Hold hands, Y on the other side, walk together, walk apart. Shots from both
   sides. → reports/<date>-T12-emotes.md
+
+## Round 4 (opened 2026-12-20)
+
+New: a loading screen and a title screen, a frame-rate limit, the "Your computer" settings tab, and shared seats
+in multiplayer. Same rules as Round 3: GPU window, short runs, close Chrome between tasks.
+
+- [ ] **T13 Loading and title screens.** Cold load (clear site data first), then a second load after playing
+  15 minutes (sit on two benches, travel twice: those should leave "postcards" that show up in the slideshow). Shots
+  of each loading picture, the title screen and its menu (Play together, Character, Settings and Credits each open
+  the right page, Back and Esc return to the title). Flag anything ugly, unreadable, stretched or slow to appear,
+  and how long it takes from the title screen to walking. → reports/<date>-T13-title.md
+- [ ] **T14 Heat and frame limit.** With the frame counter on (P): FPS and `__wl.gpu()` at The Mall and Sunlit Garden
+  with the limit at 30, 60 and no limit, render resolution at 100% and 200%. Check that the menu, the big map and an
+  unfocused window drop to a low rate, and that auto resolution still recovers after a dip with the limit on.
+  If you can read the CPU temperature, add it. In "Your computer", check the GPU line is right and that each
+  ready-made setting applies and reloads. On Windows if you have it: with Chrome left on "Let Windows decide", does the
+  fix open by itself, does the button open Windows' Graphics settings, and after following it does the page name the
+  card? With graphics acceleration switched off, does it say "Software rendering" and stay playable? Watch the
+  governor (P shows "saving: step n"): it should step down in a heavy place and climb back up within about half a
+  minute of leaving it, without flickering between steps. → reports/<date>-T14-heat.md
+- [ ] **T15 Shared seats (two players, ideally three).** Bench: both sit on one bench (two halves, shots from both
+  sides, first and third person); a third player is refused. Jeep: one drives, the others get in (beside, then the
+  back), drive 60 s over the hairpins, then stop and get out; the passengers must ride smoothly, not shake or lag
+  behind the jeep. Horse: one rides; the other must see the horse under the rider (not someone walking), then E
+  "Ride behind", trot and gallop together, the rider gets down (the passenger gets down too). Both press E for the
+  same seat at the same moment: one keeps it and the other moves. → reports/<date>-T15-seats.md
+- [x] **T16 Movement feel (now with the captures).** Run at: a knee-high wall (running jump over), a waist-high wall or the parapet on a gentle slope (vault: does the hand land on the top?), a head-high wall (climb up, crouch on top, down the other side), a terrace wall (climb on to it). Walk into a thin tree, a parapet, a hill wall: do you stop with the body touching it, no gap? Jump off something above 2.6 m: the hard landing. On a long run: does it set off as a jog, settle, then open into a sprint after a few
+  seconds, slow uphill, and keep its rhythm? Space while running: does the body keep running through the air and
+  land in stride (no freeze, no stop)? Run at a low wall or rail (Mall, road parapet) and press Space a stride or
+  two early: it must vault, not jump; the hand on the top, the legs swung to one side, no hanging on top; and it
+  should land running. Chest-high walls: the climb. Video or 3–4 stills per move, first and third person.
+  → reports/2026-12-20-T16-movement.md
