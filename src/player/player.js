@@ -9,7 +9,7 @@ import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
 import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
 import { HALF, M as GRID } from '../world/layout.js';
-import { townCollide, townFloor, townVaultScan, townSolid, townBlocked } from '../world/town.js';
+import { townCollide, townFloor, townVaultScan, townClimbScan, townSolid, townBlocked } from '../world/town.js';
 import { rideStep } from '../world/animals.js';
 import { driveStep, jeepCollide, leaveJeep, SEAT } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
@@ -19,7 +19,7 @@ import { bodySources } from '../core/bodies.js';
 
 export const player = { carry: null, emote: null, hand: null, vault: null, pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null };
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
-export const hooks = { pose: null, jump: null, land: null };
+export const hooks = { pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
 // A move: one motion-capture clip over everything else (a punch, taking a blow, blacking out, a vault).
 // from/ts/len: where in the clip to start, how fast, how long (in seconds of play); hold: stay on the last frame.
 const moveState = { name: null, t: 0, w: 0, hold: false };
@@ -40,7 +40,8 @@ let model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, sit
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
-// The wanderer: your own (a look put together in the menu, localStorage 'wl-look'), or the Soldier ('wl-char').
+// The wanderer: your own, a person put together in the menu (localStorage 'wl-look'). (The Soldier of the three.js
+// examples is gone: only real people walk these hills. A saved 'soldier' becomes a wanderer.)
 export const character = { id: 'custom', look: cleanLook(null) };
 try {
   const saved = localStorage.getItem('wl-look'), c = localStorage.getItem('wl-char');
@@ -48,19 +49,11 @@ try {
   else if (c && c !== 'soldier' && c !== 'custom') {   // one of the six hikers picked before: start from them, as they were
     const p = PRESETS.find(p => p.outfit === c); if (p) character.look = cleanLook({ ...p, top: null, hat: 'cap', hatCol: '#24364f', pack: '#2f5d8a' });
   }
-  if (c === 'soldier') character.id = 'soldier';
 } catch (e) { }
 const save = () => { try { localStorage.setItem('wl-char', character.id); localStorage.setItem('wl-look', JSON.stringify(character.look)); } catch (e) { } };
 // the people about should not wear your face or your clothes
-export const playerBodies = () => character.id === 'soldier' ? [] : [character.look.outfit, character.look.face];
+export const playerBodies = () => [character.look.outfit, character.look.face];
 
-async function loadSoldier(onProgress) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/character/';
-  for (const [file, face] of [['hiker.glb', 0], ['Soldier.glb', Math.PI]]) {
-    try { const g = await loader.loadAsync(base + file, e => e.total && onProgress?.(e.loaded / e.total)); return { root: g.scene, anims: g.animations, face, rig: 'mixamo' }; } catch (e) { /* try next */ }
-  }
-  return null;
-}
 async function loadWanderer(look, onProgress) {
   const [clips, b, rj] = await Promise.all([loadClips(), buildLook(look), fetch(import.meta.env.BASE_URL + 'assets/people/moves-root.json').then(r => r.ok ? r.json() : null).catch(() => null)]); onProgress?.(1);
   const c = clipsFor(clips, b.body);
@@ -80,8 +73,9 @@ let current = null;   // what the body on screen was built from
 export async function loadCharacter(scene, onProgress) {
   sceneRef = scene;
   let m = null;
-  if (character.id !== 'soldier') m = await loadWanderer(character.look, onProgress).catch(e => { console.warn('character: could not build', e); return null; });
-  if (!m) { character.id = 'soldier'; m = await loadSoldier(onProgress); }
+  m = await loadWanderer(character.look, onProgress).catch(e => { console.warn('character: could not build', e); return null; });
+  // (that look would not build, a saved one from an older version: the default wanderer instead)
+  if (!m) { character.look = cleanLook(null); save(); m = await loadWanderer(character.look, onProgress); }
   if (m) { current = m; useModel(m); }
 }
 // the old body goes, the new one stands where it stood
@@ -101,16 +95,16 @@ async function rebuild() {
     do {
       queued = false;
       const id = character.id, look = character.look;
-      const m = id === 'soldier' ? await loadSoldier() : await loadWanderer(look).catch(e => { console.warn(e); return null; });
+      const m = await loadWanderer(look).catch(e => { console.warn(e); return null; });
       if (m && !queued) swapModel(m); else if (m && m.rig === 'biped') disposeLook(m.root);
     } while (queued);
     building = null;
   })();
   return building;
 }
-// 'custom' (your own wanderer) or 'soldier'
+// (only 'custom' now: kept for the wardrobe and the test page)
 export async function setCharacter(id) {
-  if (id === character.id || !['custom', 'soldier'].includes(id)) return;
+  if (id !== 'custom' || id === character.id) return;
   character.id = id; save(); await rebuild();
 }
 // a new look for your wanderer: colours change in place, anything else builds a new body
@@ -287,7 +281,7 @@ function moveAlong(dt) {
     const ct = V.t0 + V.t * V.ts, d = V.along(at(R, R.z, ct)) - V.shift * (1 - V.t / V.dur);
     const bl = V.blendTo > V.blendFrom ? smooth(V.blendFrom, V.blendTo, ct) : 0;
     let y = V.y0 + at(R, R.y, ct) * V.sy + (V.lg - V.y0) * bl;
-    if (V.kind === 'climb') y = V.y0 + V.lift * smooth(0, 0.3, ct) + at(R, R.y, ct) * V.sy;
+    if (V.kind === 'climb') y = V.y0 + V.lift * smooth(0, 0.3 + 0.25 * V.lift, ct) + at(R, R.y, ct) * V.sy;   // (a high wall: a longer spring up to the edge)
     // (T16 F4: begun late, the clip's first frame can be half a metre up already: ease into its height over 0.18 s,
     // from the ground where the feet are, instead of jumping there in one frame)
     if (V.yOff === undefined) V.yOff = y - player.pos.y;
@@ -303,13 +297,51 @@ function moveAlong(dt) {
 }
 function endMove(speed) { const V = player.vault; player.vault = null; player.vy = 0; player.ground = true; player.speed = speed; if (V.kind !== 'climb' || V.after === 'on') player.pos.y = Math.max(player.pos.y, hAt(player.pos.x, player.pos.z)); }
 
-function startVault(mag, surface) {
-  if (mag < 0.3 || player.speed < 0.5 || player.drive || player.mount) return false;
-  const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), y = player.pos.y;
+/* ---- Climbing, on a double press of Space (one press is only ever a jump). It looks straight ahead for a wall, a
+   fence, a stall's roof: anything up to 1.7 times the wanderer's height (about 3 m) is climbed. Low, short things
+   are gone over (a hop, a vault, a climb over and down); a wide top that can be stood on (a wall, a bench, a roof)
+   is climbed onto, and you stand up there. Otherwise a short note says why not: too high, too long, no room. ---- */
+const BODY_H = 1.78, MAX_CLIMB = 1.7 * BODY_H;
+const say = t => hooks.say?.(t);
+function tryClimb(surface, y0) {
+  if (player.drive || player.mount || player.carry || player.swimming || player.knockedOut) return false;
+  const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), x = player.pos.x, z = player.pos.z;
+  const v = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, 1.6);
+  if (!v) {
+    // a house's wall (houses have their own walls, not the town's): far too high
+    const q = { x: x + dx * 0.9, y: y0, z: z + dz * 0.9 }, q0 = { ...q }; houseCollide(q, 0.27);
+    if (Math.hypot(q.x - q0.x, q.z - q0.z) > 0.05) say('Too high to climb');
+    return false;
+  }
+  if (v.noVault) { say('Can\u2019t climb this'); return false; }
+  const h = v.top - y0;
+  if (h < VAULT.low) return false;                       // (nothing to climb: the jump goes on)
+  if (h > MAX_CLIMB) { say('Too high to climb'); return false; }
+  // over it, as a vault does: short (front to back) and no higher than a climb over
+  if (v.exit != null && v.exit - v.enter <= VAULT.deep && h <= VAULT.climb && startVault(1, surface, { v, y: y0 })) return true;
+  // onto it, to stand on top
+  if (!v.stand) { say(v.exit == null || v.exit - v.enter > VAULT.deep ? 'Too long to climb over' : 'Can\u2019t climb this'); return false; }
+  const ahead = v.exit == null ? 0.7 : Math.min(0.7, (v.exit - v.enter) / 2);
+  const lx = x + dx * (v.enter + ahead), lz = z + dz * (v.enter + ahead);
+  if ((v.exit != null && v.exit - v.enter < 0.3) || townBlocked(lx, lz, v.top)) { say('No room up there'); return false; }
+  const vv = { top: v.top, enter: v.enter, exit: v.exit ?? v.enter + 2 };
+  if (startMove('climb', vv, y0, v.top, lx, lz, dx, dz)) { vaultSide = -vaultSide; return true; }
+  // (no motion capture for it: the shaped climb, up and onto the top)
+  const approach = Math.max(0, v.enter - 0.5) / 1.5, dur = 1.6 + Math.max(0, h - VAULT.vault) * 0.4 + approach;
+  player.vault = { t: 0, dur, x0: x, z0: z, y0, x1: lx, z1: lz, y1: v.top, top: v.top, climb: true, side: vaultSide, lead: approach / dur, runSpeed: 1.5, dx, dz, runD: Math.max(0, v.enter - 0.5) };
+  player.vault.clip = hasMove('climb') ? 'climb' : null; if (player.vault.clip) player.vault.clipAt = approach;
+  player.vy = 0; jumpOff(surface); hooks.jump?.();
+  return true;
+}
+// (given: { v, y } from a climb's own look ahead (double Space), from standing or from the air of the first jump)
+function startVault(mag, surface, given = null) {
+  if (!given && (mag < 0.3 || player.speed < 0.5)) return false;
+  if (player.drive || player.mount) return false;
+  const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), y = given ? given.y : player.pos.y;
   // running, Space pressed a stride or two early still vaults: look further ahead the faster you go (the approach
   // steps become part of the vault). Only within a metre, it once jumped instead whenever Space came a little early.
   const reach = player.speed > 3 ? 1.9 : player.speed > 1.2 ? 1.4 : 1.0;
-  const v = townVaultScan(player.pos.x, player.pos.z, y, dx, dz, reach + 1.6, reach); if (!v) return false;
+  const v = given ? given.v : townVaultScan(player.pos.x, player.pos.z, y, dx, dz, reach + 1.6, reach); if (!v) return false;
   const h = v.top - y; if (h < VAULT.low || h > VAULT.climb || v.exit - v.enter > VAULT.deep) return false;
   const lx = player.pos.x + dx * (v.exit + 0.45), lz = player.pos.z + dz * (v.exit + 0.45);
   const lg = Math.max(hAt(lx, lz), houseFloor(lx, lz, v.top) ?? -1e9);
@@ -387,6 +419,7 @@ function vaulting(dt) {
   if (k >= 1) { player.vault = null; player.pos.y = V.y1; player.ground = true; player.vy = 0; player.speed = V.climb ? 1.2 : Math.max(1.4, V.runSpeed * 0.75); motion.dip = V.climb ? 0.35 : 0.25; landing('rock', 4); }
   if (model) animate(dt, 'rock', V.y1);
 }
+let spaceT = -9; const jumpFrom = { t: -9, y: 0 };   // (the last press of Space; where and when the last jump left the ground)
 export function updatePlayer(dt, clockT) {
   if (player.vault) { input.consumeJump(); vaulting(dt); return; }
   const out = player.knockedOut;   // (lying on the ground: no moving)
@@ -452,8 +485,13 @@ export function updatePlayer(dt, clockT) {
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
   const surface = surfaceAt(player.pos.x, player.pos.z, hf != null && hf >= terrainG, w > g + 0.05, g);
-  if (input.consumeJump() && player.ground && !player.swimming) {
-    if (!startVault(mag, surface)) {
+  // Space: one press jumps; a second within 0.4 s (on the ground still, or early in that jump) climbs what is ahead
+  const pressed = input.consumeJump(), nowS = performance.now() / 1000;
+  const dbl = pressed && nowS - spaceT < 0.4; if (pressed) spaceT = dbl ? -9 : nowS;
+  if (dbl && !player.swimming && (player.ground || nowS - jumpFrom.t < 0.6) && tryClimb(surface, player.ground ? player.pos.y : jumpFrom.y)) { player.leap = null; stopMove(); }
+  else if (pressed && !dbl && player.ground && !player.swimming) {
+    jumpFrom.t = nowS; jumpFrom.y = player.pos.y;
+    {
       // a running jump is a long, low leap carried on by the stride; from standing or a walk, a spring upward
       const running = player.speed > 2.4, J = MOVE.hop, cap = running && hasMove('jumpRun') && !moveName();
       // with the running-jump capture: its time in the air (take-off to touch-down) is the body's, at its pace

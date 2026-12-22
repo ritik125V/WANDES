@@ -14,7 +14,7 @@ import { net } from '../net/multiplayer.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
-export function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2400); }
+export function toast(t, ms = 2400) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), ms); }
 export const status = (t, p) => { $('status').textContent = t; if (p != null) $('bar').style.width = (clamp(p, 0, 1) * 100).toFixed(0) + '%'; };
 
 export let places = [];
@@ -410,7 +410,7 @@ export const CREDITS = `<h3>Credits</h3>
 <p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>
 <p>Building materials: Poly Haven (CC0): painted_plaster_wall, concrete_wall_008, stone_wall_04, worn_corrugated_iron, slate_floor_02, weathered_planks, painted_metal_shutter, castle_wall_slates, red_brick_03, white_rough_plaster.</p>
 <p>Trees: <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noopener">EZ-Tree</a> by Dan Greenheck (MIT), bark textures from Poly Haven and TextureCan.</p>
-<p>Character: Soldier from the three.js examples (Mixamo).</p>
+<p>Your wanderer and the people about: the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT).</p>
 <p>Fighting, falling, getting up, vaulting and emotes: motion capture from <a href="https://www.mixamo.com" target="_blank" rel="noopener">Adobe Mixamo</a>, fitted to the Rocketbox skeleton.</p>
 <p>The chai uncle: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT). His voice: generated with <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper</a>, Hindi voice 'rohan' trained on the IIT Madras IndicTTS Hindi data (non-commercial use).</p>
 <p>The people's voices: generated with Piper, Hindi voices 'rohan' (as above), 'pratham' and 'priyamvada' (AI4Bharat data, CC BY-NC-SA 4.0); the lines are shared under CC BY-NC-SA 4.0, non-commercial use only.</p>

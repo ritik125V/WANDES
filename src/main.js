@@ -17,7 +17,7 @@ import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { buildPost, buildViewPost, updatePost, post, grade } from './post.js';
-import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
+import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
@@ -194,10 +194,11 @@ const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.
 
 // the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
 let wardrobe = null;
-const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.id !== 'soldier' && character.look.g === 'f'); shareLook(); };
+const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.look.g === 'f'); shareLook(); };
 async function pickCharacter(id) { await setCharacter(id); bodyChanged(); }
 async function wearLook(look) { await setLook(look); bodyChanged(); }
-setPlayerGender(character.id !== 'soldier' && character.look.g === 'f');
+setPlayerGender(character.look.g === 'f');
+hooks.say = t => toast(t, 1100);   // (a climb refused: a short note, gone in a moment)
 function start() {
   if (started) return; started = true;
   closeMenu(); hideTitle();

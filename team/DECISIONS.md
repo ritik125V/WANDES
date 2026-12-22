@@ -403,3 +403,24 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   (onBeforeCompile: terrain, flora, grass, water, fog, town paint) or pmndrs postprocessing and N8AO, and the
   WebGPU renderer runs none of it. Each piece needs a TSL version. Order: ground detail and bake → water → trees →
   grass → town → characters → GTAO/TRAA nodes. Then the preview becomes the game on machines with WebGPU.
+
+## The Soldier removed; Space jumps, double Space climbs (2026-12-22)
+- **User decision:** only the human (Rocketbox) wanderer, never the three.js Soldier. Removed `Soldier.glb`, the
+  wardrobe's "The Soldier (classic)" choice and the code paths. A saved 'soldier' choice loads as the wanderer;
+  if a saved look won't build, the default wanderer is built instead.
+- **User decision:** one press of Space is only ever a jump (it no longer vaults on its own). A second press
+  within 0.4 s, on the ground or in the first 0.6 s of that jump, looks ahead for something to climb:
+  - up to 1.7 × body height (≈3.0 m) is climbed;
+  - low, short things are gone over as before (hop, vault, climb over);
+  - a wide top is climbed onto, and you stand up there (walls, benches, the trek stalls' tin roofs);
+  - otherwise a short note (1.1 s): "Too high to climb", "Too long to climb over", "No room up there" or
+    "Can't climb this" (tents, jeeps).
+  High walls (above the clip's own 1.2 m) get a longer spring up to the edge.
+- **Town:** the tops of solid objects can now be stood on (`stand` flag; not rails, posts, parapets over drops or
+  building boxes). The stall roof is a collider at roof height only. `townClimbScan` does the look ahead.
+- **Checked in Chrome:**
+  - one press jumps 0.47 m with no vault;
+  - a double press at a stall climbs onto its roof (2.3 m) and you stand there;
+  - walking off the roof drops you to the ground;
+  - a Nainital building gives "Too high to climb", gone within 1.5 s;
+  - no errors.

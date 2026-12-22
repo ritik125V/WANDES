@@ -18,7 +18,7 @@ const now = () => performance.now() / 1000;
 const changed = () => net.onChange?.();
 const toast = t => net.onToast?.(t);
 const myName = () => (net.name || '').trim().slice(0, 20) || 'Wanderer';
-const look = () => character.id === 'soldier' ? null : character.look;
+const look = () => character.look;
 const me = () => ({ id: net.myId, name: myName(), look: look(), color: net.color });
 
 export function initNet(scene) { net.scene = scene; }

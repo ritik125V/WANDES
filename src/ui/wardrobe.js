@@ -1,5 +1,5 @@
 // The Character tab: your own wanderer, put together here (face and hair, outfit, colours, a hat, the gear),
-// turning on a stand beside the choices; or the Soldier of old. Every change is worn at once and remembered.
+// turning on a stand beside the choices. Every change is worn at once and remembered.
 import * as THREE from 'three';
 import { $ } from './hud.js';
 import { OUTFITS, FACES, HATS, PALETTE, PRESETS, SHAPE_KEYS, cleanLook, buildLook, disposeLook } from '../player/look.js';
@@ -74,9 +74,7 @@ const swatches = (key, cols, cur, { none, custom = true } = {}) => `<div class="
 
 export function bindWardrobe({ character, setCharacter, setLook }) {
   const el = $('who');
-  el.innerHTML = `<div class="wkind seg" role="group" aria-label="Who walks the hills">
-      <button data-kind="custom">Your wanderer</button><button data-kind="soldier">The Soldier (classic)</button></div>
-    <div class="wgrid"><div class="wstand"><canvas tabindex="0" aria-label="Your wanderer, turning. Drag or use the arrow keys to turn them."></canvas>
+  el.innerHTML = `<div class="wgrid"><div class="wstand"><canvas tabindex="0" aria-label="Your wanderer, turning. Drag or use the arrow keys to turn them."></canvas>
       <div class="wbtns"><button class="wbtn" data-act="random">Surprise me</button><button class="wbtn" data-act="turn">Turn</button></div></div>
       <div class="wopts"></div></div>`;
   const opts = el.querySelector('.wopts'), stand = makeStand(el.querySelector('canvas'));

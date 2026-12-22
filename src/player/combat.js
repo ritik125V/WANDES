@@ -69,7 +69,7 @@ export function hurtPlayer(dmg, from, kind = 'fist') {
   if (punch.t < 0 && hasMove('hitHead') && !player.drive && !player.mount && !player.swimming) { const n = kind === 'car' || Math.random() < 0.55 ? 'hitHead' : 'hitBody'; playMove(n, 0, 1.4, 0.8); vitals.flinch = 0; }
 }
 function ouch() {
-  const v = character.id !== 'soldier' && character.look?.g === 'f' ? 'f1' : 'm1';
+  const v = character.look?.g === 'f' ? 'f1' : 'm1';
   if (!voices) { voices = true; loadVoices(['m1_aah', 'm1_uff', 'm1_hay', 'f1_aah', 'f1_uff', 'f1_hay'], import.meta.env.BASE_URL + 'assets/audio/folk/'); }
   sayLine(v + '_' + ['aah', 'uff', 'hay'][Math.random() * 3 | 0], 0.6);
 }

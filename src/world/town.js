@@ -172,19 +172,21 @@ const SOLIDS = [];
 // (noVault: a thing nobody would go over: a tent, a parked jeep; Space at it does nothing but jump)
 // (top: where its drawn top really is, for a hand to go on, when it blocks higher than that: a parapet stops a body up
 // to 1.2 m, so a jump cannot clear it into the valley, but its concrete is at 0.55)
-function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top }, r = Math.hypot(hw, hd) + 0.8;
+// (stand: its top can be stood on once climbed: a wall, a bench, a roof. Not a rail or a post (too thin), not a
+// thing that blocks higher than it is drawn (a parapet over the valley), not a building's box (drawn far higher))
+function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1, stand = true) {
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.1 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
   SOLIDS.push(o);
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
 }
 // in the frame: a solid box at local (u, v), size hw x hd
 // a street lamp at local (u, y, v) in the current frame: for the night lights (pools on the ground, real lights near you)
 function lampAt(u, y, v) { const e = F.elements; town.lamps.push([e[12] + u * e[0] + v * e[8], e[13] + y, e[14] + u * e[2] + v * e[10]]); }
-function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1); }
+function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top, stand) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1, stand); }
 export function townCollide(p, r) {
   const l = COLL.get(Math.floor(p.x / CG) + ',' + Math.floor(p.z / CG)); if (!l) return;
   for (const o of l) {
-    if (p.y < o.y0 - 0.3 || p.y > o.y1) continue;
+    if (p.y < o.y0 - 0.3 || p.y > o.y1 || (o.stand && p.y >= o.top - 0.05)) continue;   // (on top of it: not in the way)
     const dx = p.x - o.x, dz = p.z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
     const cu = clamp(u, -o.hw, o.hw), cv = clamp(v, -o.hd, o.hd), ex = u - cu, ez = v - cv, d = Math.hypot(ex, ez);
     let nu = u, nv = v;
@@ -416,7 +418,7 @@ function house(p, R, village) {
     box('stone', '#a8a094', W + 0.6, 0.08, 0.7, 0, 0.04, p.hd + 0.3);   // its coping
     solidL(0, p.hd + 0.3, (W + 0.5) / 2, 0.3, 0, p.y - up - 1, p.y - 0.12);
   }
-  solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3);
+  solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3, false, undefined, false);
   return H;
 }
 
@@ -437,7 +439,7 @@ function temple(x, y, z, yaw) {
   box('wood', '#3a2418', 0.9, 1.9, 0.08, 0, 1.45, 1.12);
   box('cloth', '#c81e14', 0.95, 0.25, 0.02, 0, 2.3, 1.18);
   cyl('brass', '#b08a40', 0.16, 0.1, 0.3, 0, 2.55, 1.8, 10); cyl('metal', '#3a3a3a', 0.01, 0.01, 0.4, 0, 2.85, 1.8, 4);
-  solidL(0, -0.4, 1.55, 1.55, 0, y - 1, y + 9); solidL(0, 0, 2.1, 2.3, 0, y - 1, y + 0.45);
+  solidL(0, -0.4, 1.55, 1.55, 0, y - 1, y + 9, false, undefined, false); solidL(0, 0, 2.1, 2.3, 0, y - 1, y + 0.45);
   const e = F.elements; town.bells.push({ x: e[12] + 1.8 * e[8], z: e[14] + 1.8 * e[10], y: y + 2.5 });
 }
 
@@ -454,7 +456,9 @@ function stall(p, label, idx) {
   box('wood', '#5a3e26', W * 0.55 + 0.06, 0.04, 0.68, -W * 0.2, 0.93, D / 2 - 0.4);           // its worn top
   board(sign([label, 'Chai \u00b7 Maggi \u00b7 Bun-omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
   // (the stove, the pot, the glasses, the props and the uncle come from chaiwala.js)
-  solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + 3); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.3, 0, p.y - 1, p.y + 1.2);
+  solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + hb, false, undefined, false); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.3, 0, p.y - 1, p.y + 1.2);
+  // the tin roof: only at its own height (you walk under it), to be climbed onto and stood on
+  solidL(0, 0, (W + 0.8) / 2, (Math.hypot(D, hf - hb) + 0.7) / 2, 0, p.y + (hf + hb) / 2 - 0.15, p.y + (hf + hb) / 2 + 0.09);
   const e = F.elements; town.stalls.push({ x: e[12] + (D / 2 + 1.2) * e[8], z: e[14] + (D / 2 + 1.2) * e[10], y: p.y, label, ox: p.x, oz: p.z, yaw: p.yaw, W, D });
 }
 
@@ -1051,7 +1055,35 @@ export function townFloor(x, z, y) {
     const dx = x - o.x, dz = z - o.z;
     if (Math.abs(dx * o.cs - dz * o.sn) < o.hw && Math.abs(dx * o.sn + dz * o.cs) < o.hd) best = o.y;
   }
+  // the top of a wall, a bench, a stall's roof, once up there (not reached by walking: you are stopped at its side)
+  const c = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
+  if (c) for (const o of c) {
+    if (!o.stand || o.top > y + 0.25 || o.top < y - 0.6 || (best != null && o.top <= best)) continue;
+    const dx = x - o.x, dz = z - o.z;
+    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + 0.05 && Math.abs(dx * o.sn + dz * o.cs) < o.hd + 0.05) best = o.top;
+  }
   return best;
+}
+// For a climb (double Space): the first thing ahead of feet at (x, y, z) going (dx, dz), within `reach`, standing
+// anywhere from the knee to `maxUp` over the feet. Returns { top, enter, exit, stand, noVault } (exit null: it
+// goes on further than `far`, like a roof), or null. Its top is that of the highest thing at the first step it is
+// met, and the far edge is where nothing that high is left under the line.
+export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4) {
+  let enter = -1, top = -1e9, stand = false;
+  for (let s = 0.15; s <= far; s += 0.05) {
+    const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
+    let here = -1e9, st = false, nv = false;
+    if (l) for (const o of l) {
+      if (o.y1 < y + 0.3 || o.y0 > y + maxUp) continue;
+      const ex = px - o.x, ez = pz - o.z, u = ex * o.cs - ez * o.sn, v = ex * o.sn + ez * o.cs;
+      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02 && o.top > here) { here = o.top; st = o.stand; nv = o.noVault; }
+    }
+    if (enter < 0) {
+      if (here > -1e9) { if (nv) return { noVault: true }; enter = s; top = here; stand = st; }
+      else if (s > reach) return null;
+    } else if (here < top - 0.3) return { top, enter, exit: s, stand };
+  }
+  return enter < 0 ? null : { top, enter, exit: null, stand };
 }
 
 /* ---------- build ---------- */
