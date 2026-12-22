@@ -424,3 +424,18 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   - walking off the roof drops you to the ground;
   - a Nainital building gives "Too high to climb", gone within 1.5 s;
   - no errors.
+
+## The body stops going into rock; the roadside divider can be climbed (2026-12-22)
+- **Steep faces:** `groundBody` let the ground rise a flat 0.55 m within 25 cm of the body's middle (about a 65°
+  face) before pushing back, so on the treks the legs stood inside rock steps. Now the allowed rise grows with
+  distance at `FACE = 1.35` per metre (about 53°). Checked: at a Naina Peak rock step he stops with the ground
+  30 cm ahead 4 cm over his feet (it was 38 cm, the leg inside the rock). 31° and 42° slopes still walk up
+  (1.55 m and 1.91 m in 2 s).
+- **Rocks:** only rocks wider than 1 m had colliders, as circles. Every rock is now a dome (`rockFloor`,
+  `rockCollide` in flora.js): stepped onto where it is under a step high, stopped by where it is higher, and big
+  ones can be climbed with double Space (`rockClimbScan`). The feet (IK) plant on rocks too. Checked: he steps up
+  the edge of a boulder (0.43 m) and stops at its body.
+- **The divider:** the roadside parapet blocks to 1.2 m on purpose, and a climb over it was refused wherever the
+  ground beyond drops (nearly everywhere). A deliberate double Space now goes over: you come down on the far side
+  at about road height and fall from there. A single Space still only jumps, so you can't go over by accident.
+  Checked: a double press vaults the parapet; a single press stays on the road.

@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp } from '../core/math.js';
 import { hAt, waterAt, mIdx, world } from '../world/data.js';
-import { treeColliders } from '../world/flora.js';
+import { treeColliders, rockCollide, rockFloor, rockClimbScan } from '../world/flora.js';
 import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
 import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
@@ -188,8 +188,12 @@ const fwd = new THREE.Vector3(), right = new THREE.Vector3(), tmp = new THREE.Ve
 // faces too steep to walk cannot be walked up. Feet are where the wanderer stands (a step or a deck may be
 // above the ground).
 const RING = Array.from({ length: 12 }, (_, k) => [Math.sin(k * Math.PI / 6), Math.cos(k * Math.PI / 6)]);
+// how steep the ground round the body may rise before it is a face that stops you (rise per metre out from the
+// middle: 1.35 is about 53 degrees, as steep as a person walks up). It was a flat 0.55 m at any distance, which let
+// a 65 degree face stand inside the body: on the treks the legs went into the rock.
+const FACE = 1.35;
 function penAt(x, z, y, onGround) {
-  const feet = (onGround ? hAt(x, z) : y) + 0.55; let pen = 0;
+  const feet = (onGround ? hAt(x, z) : y) + FACE * 0.3; let pen = 0;
   for (const [cx, cz] of RING) pen = Math.max(pen, hAt(x + cx * 0.3, z + cz * 0.3) - feet);
   return pen;
 }
@@ -197,10 +201,10 @@ function groundBody(p, ox, oz) {
   // standing on the ground: the ground at each spot is where the feet would be (walking off a drop puts
   // them at its foot, not in the air); on a step, a deck or in a jump, the feet stay where they are
   const onGround = p.y <= hAt(ox, oz) + 0.25, pen0 = penAt(ox, oz, p.y, onGround);
-  const feet = (onGround ? hAt(p.x, p.z) : p.y) + 0.55;
+  const base = onGround ? hAt(p.x, p.z) : p.y;
   let px = 0, pz = 0, depth = 0;
   for (const r of [0.25, 0.4]) for (const [cx, cz] of RING) {
-    const over = hAt(p.x + cx * r, p.z + cz * r) - feet;
+    const over = hAt(p.x + cx * r, p.z + cz * r) - (base + FACE * r);
     if (over > 0) { const w = Math.min(over, 1) * (r < 0.3 ? 1.5 : 1); px -= cx * w; pz -= cz * w; depth = Math.max(depth, over); }
   }
   const l = Math.hypot(px, pz);
@@ -306,7 +310,8 @@ const say = t => hooks.say?.(t);
 function tryClimb(surface, y0) {
   if (player.drive || player.mount || player.carry || player.swimming || player.knockedOut) return false;
   const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), x = player.pos.x, z = player.pos.z;
-  const v = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, 1.6);
+  const vt = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, 1.6), vr = rockClimbScan(x, z, y0, dx, dz, 1.6);
+  const v = vr && (!vt || vt.noVault || vr.enter < vt.enter) ? vr : vt;   // (the nearer: a rock or the town's)
   if (!v) {
     // a house's wall (houses have their own walls, not the town's): far too high
     const q = { x: x + dx * 0.9, y: y0, z: z + dz * 0.9 }, q0 = { ...q }; houseCollide(q, 0.27);
@@ -344,10 +349,13 @@ function startVault(mag, surface, given = null) {
   const v = given ? given.v : townVaultScan(player.pos.x, player.pos.z, y, dx, dz, reach + 1.6, reach); if (!v) return false;
   const h = v.top - y; if (h < VAULT.low || h > VAULT.climb || v.exit - v.enter > VAULT.deep) return false;
   const lx = player.pos.x + dx * (v.exit + 0.45), lz = player.pos.z + dz * (v.exit + 0.45);
-  const lg = Math.max(hAt(lx, lz), houseFloor(lx, lz, v.top) ?? -1e9);
+  const lgReal = Math.max(hAt(lx, lz), houseFloor(lx, lz, v.top) ?? -1e9);
+  // (a climb asked for (double Space) goes over even where the far side drops away, a roadside parapet over the
+  // valley: it comes down on the far side at about the height it left, and falls from there)
+  const lg = given && lgReal < y - 0.5 ? y - 0.5 : lgReal;
   const terrace = h > VAULT.vault && lg >= v.top - 0.4 && lg <= v.top + 0.3;   // (climbing up onto higher ground)
-  if (lg < y - (h > VAULT.vault ? 3 : 1.8) || (lg > v.top - 0.2 && !terrace) || townSolid(lx, lz) && townVaultScan(lx - dx * 0.3, lz - dz * 0.3, lg, dx, dz, 0.5)) return false;
-  if (waterAt(lx, lz) - lg > 1.0) return false;
+  if ((!given && lg < y - (h > VAULT.vault ? 3 : 1.8)) || (lg > v.top - 0.2 && !terrace) || townSolid(lx, lz) && townVaultScan(lx - dx * 0.3, lz - dz * 0.3, lg, dx, dz, 0.5)) return false;
+  if (waterAt(lx, lz) - lgReal > 1.0 && !given) return false;
   // (T16 F1, F2) a rail or parapet is not crossed where the ground beyond falls away: the whole landing stride is
   // looked at, not just the first half metre (a parapet guards a drop that starts a little past it). And nobody climbs
   // onto a rail: anything thinner than ~35 cm is vaulted (up to 1.2 m) or not crossed at all
@@ -357,7 +365,7 @@ function startVault(mag, surface, given = null) {
   // (T16 F3: up onto a terrace only where there is room to stand: a landing inside a house's wall pushed the climber
   // straight back off the edge)
   if (kind === 'climb' && terrace) for (const o2 of [0, 0.35, 0.7]) if (townBlocked(lx + dx * o2, lz + dz * o2, lg)) return false;
-  if (kind !== 'climb') for (const far of [1.2, 2.0, 2.8]) if (hAt(player.pos.x + dx * (v.exit + far), player.pos.z + dz * (v.exit + far)) < y - 1.2) return false;
+  if (kind !== 'climb' && !given) for (const far of [1.2, 2.0, 2.8]) if (hAt(player.pos.x + dx * (v.exit + far), player.pos.z + dz * (v.exit + far)) < y - 1.2) return false;
   // with the motion capture: by height, a running jump over it, a vault, or a climb
   if (startMove(kind, v, y, lg, lx, lz, dx, dz)) { vaultSide = -vaultSide; return true; }
   if (h > 1.35) return false;   // (without it: the shaped vault, for walls up to the chest)
@@ -469,7 +477,7 @@ export function updatePlayer(dt, clockT) {
   for (let i = 0; i < nSub; i++) {
     const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
-    treeColliders(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
+    treeColliders(player.pos, 0.27); rockCollide(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
     if (!player.mount && !player.sit && !player.carry) for (const src of bodySources) src(player.pos.x, player.pos.z, (x, z, r) => { const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz), min = r + 0.27; if (d < min && d > 1e-4) { player.pos.x = x + dx / d * min; player.pos.z = z + dz / d * min; } });   // (the body's own half-width, shoulder to shoulder: close enough to touch)
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
@@ -481,6 +489,7 @@ export function updatePlayer(dt, clockT) {
   const hf = houseFloor(player.pos.x, player.pos.z, player.pos.y), terrainG = hAt(player.pos.x, player.pos.z);
   const jf = townFloor(player.pos.x, player.pos.z, player.pos.y);   // (the boating jetty's deck)
   let g = hf != null ? Math.max(hf, terrainG) : terrainG; if (jf != null) g = Math.max(g, jf);
+  const rf = rockFloor(player.pos.x, player.pos.z, player.pos.y); if (rf != null) g = Math.max(g, rf);   // (on a rock: stood on, not walked through)
   const w = waterAt(player.pos.x, player.pos.z);
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
@@ -560,7 +569,7 @@ function surfaceAt(x, z, onWood, wet, g) {
 const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _Cc = new THREE.Vector3(), _T = new THREE.Vector3(), _n = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3();
 const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _pqi = new THREE.Quaternion();
 export const ik = { drop: 0, w: 0, off: [0, 0] };
-function footGround(x, z, y) { return Math.max(hAt(x, z), houseFloor(x, z, y) ?? -1e9, townFloor(x, z, y) ?? -1e9); }
+function footGround(x, z, y) { return Math.max(hAt(x, z), houseFloor(x, z, y) ?? -1e9, townFloor(x, z, y) ?? -1e9, rockFloor(x, z, y) ?? -1e9); }
 // turn a bone by a rotation given in world space
 function turnWorld(bone, q) {
   bone.parent.getWorldQuaternion(_pq); _pqi.copy(_pq).invert();

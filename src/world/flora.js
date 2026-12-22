@@ -21,6 +21,54 @@ let LOD0 = 35, LOD1 = 120;
 const ROCK_FAR = 380, MAX0 = 260, MAX1 = 1400;
 const colliders = new Map();
 const addCollider = (x, z, r) => { const k = Math.floor(x / 10) + ',' + Math.floor(z / 10); if (!colliders.has(k)) colliders.set(k, []); colliders.get(k).push([x, z, r]); };
+/* ---- rocks as things to walk on and against: a dome over each rock's footprint (radius r, highest point top).
+   Where its surface is no more than a step above the feet, you stand on it; where it is higher, it stops you,
+   sliding round it as round a trunk. ---- */
+const rockGrid = new Map(), RG = 8;
+function addRock(x, z, r, top) {
+  for (let a = Math.floor((x - r) / RG); a <= Math.floor((x + r) / RG); a++) for (let b = Math.floor((z - r) / RG); b <= Math.floor((z + r) / RG); b++) {
+    const k = a + ',' + b; if (!rockGrid.has(k)) rockGrid.set(k, []); rockGrid.get(k).push([x, z, r, top]);
+  }
+}
+// the rock surface at (x, z), or null: a dome from the ground at its edge to its top over its middle
+function rockSurf(o, x, z) {
+  const d = Math.hypot(x - o[0], z - o[1]); if (d >= o[2]) return null;
+  const g = hAt(x, z); return g + (o[3] - g) * Math.sqrt(1 - (d / o[2]) ** 2);
+}
+// the highest rock surface under the feet at (x, z) that is no more than `step` above y (null: no rock there)
+export function rockFloor(x, z, y, step = 0.5) {
+  const l = rockGrid.get(Math.floor(x / RG) + ',' + Math.floor(z / RG)); if (!l) return null;
+  let best = null;
+  for (const o of l) { const s = rockSurf(o, x, z); if (s != null && s <= y + step && (best == null || s > best)) best = s; }
+  return best;
+}
+// pushed out of any rock that stands higher than a step over the feet at p.y (body radius pr)
+export function rockCollide(p, pr, step = 0.5) {
+  const l = rockGrid.get(Math.floor(p.x / RG) + ',' + Math.floor(p.z / RG)); if (!l) return;
+  for (const o of l) {
+    if (o[3] <= p.y + step) continue;
+    const dx = p.x - o[0], dz = p.z - o[1], d = Math.hypot(dx, dz);
+    // (the body meets the dome where its surface is a step over the feet, not at the rock's full footprint)
+    const g = hAt(o[0], o[1]), k = clamp((p.y + step - g) / Math.max(0.05, o[3] - g), 0, 0.98), rr = o[2] * Math.sqrt(1 - k * k), m = rr + pr * 0.6;
+    if (d < m && d > 1e-3) { p.x = o[0] + dx / d * m; p.z = o[1] + dz / d * m; }
+  }
+}
+// for a climb: the first rock straight ahead within reach whose top is over the knee. { top, enter, exit, stand }
+export function rockClimbScan(x, z, y, dx, dz, reach = 1.6) {
+  let best = null;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+    const l = rockGrid.get((Math.floor(x / RG) + a) + ',' + (Math.floor(z / RG) + b)); if (!l) continue;
+    for (const o of l) {
+      if (o[3] < y + 0.3) continue;
+      const ox = o[0] - x, oz = o[1] - z, along = ox * dx + oz * dz, side = Math.abs(ox * dz - oz * dx);
+      if (along <= 0 || side > o[2] * 0.7) continue;
+      const half = Math.sqrt(o[2] * o[2] - side * side), enter = along - half;
+      if (enter > reach || enter < -0.2) continue;
+      if (!best || enter < best.enter) best = { top: o[3], enter: Math.max(0.05, enter), exit: along + half, stand: true, rock: true, cx: o[0], cz: o[1] };
+    }
+  }
+  return best;
+}
 export function treeColliders(p, pr) {
   const cx = Math.floor(p.x / 10), cz = Math.floor(p.z / 10);
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -240,7 +288,10 @@ function placeRocks(scene) {
     if (R() > p || waterAt(x, z) > h + 1.0 || pathAt(x, z) > 0.1 || gardenAt(x, z) > 0.2) continue;
     const big = R() < 0.12, sc = big ? 2.5 + R() * 4 : 0.35 + R() * 1.3, vi = Math.floor(R() * flora.rocks.length);
     per[vi].push({ x, z, y: hAt(x, z) - sc * 0.12, s: sc, ry: R() * 6.283, tx: (R() - 0.5) * 0.3, tz: (R() - 0.5) * 0.3, vi });
-    if (sc > 1) addCollider(x, z, sc * 0.45);
+    // (its body for walking: low ones are stepped onto, high ones stop you, big ones can be climbed; flora.rocks
+    // is filled before this, so the shape's height is known)
+    const hr = flora.rocks[vi].hRatio, hgt = sc * (0.7 + hr * 0.6) * hr;
+    addRock(x, z, sc * 0.46, hAt(x, z) - sc * 0.12 + hgt);
   }
   flora.rocks.forEach((r, i) => {
     r.list = per[i];
