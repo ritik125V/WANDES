@@ -345,3 +345,17 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
 - **Test hooks:** `__wl.vol` (`on`, `lampK`, `headK`, `mistK`), `__wl.headBeam`, `__wl.grade`.
 - **Seen while testing (existing, not from this step):** with the camera behind the olive jeep at its spawn
   (−348, 193), the view was an even dark blue at night, with or without the effect. Worth a tester look (T18).
+
+## Realism step 3: ground relief and asset compression (2026-12-22)
+- **Already in place before this step:** Poly Haven photoscans for the town (plaster, stone, slate, brick, tin,
+  wood, shutters, lime) and for the six terrain layers, and Meshopt-compressed rocks.
+- **Parallax occlusion on the near ground (High: 8 steps, Ultra: 12),** in `detail()` for level ground (the top
+  projection). It marches through each layer's height (`terrain_height.jpg`, now loaded as a third array on
+  High/Ultra only, 512 px tiles), 5 cm deep, with `textureGrad` in the loop and interpolation at the hit. It fades
+  out between 7 and 14 m and at grazing angles. Checked: pebbles on the Deodar Forest path stand up, no errors.
+- **Compression:** Soldier.glb 2.1 → 0.67 MB (WebP + Meshopt; `player.js` now sets the Meshopt decoder). Goat,
+  sheep ×2 and yak Meshopt-compressed (about ⅓ of their size). Rock textures to WebP. Assets 62 → 58 MB. All 60
+  animals and the soldier load (checked).
+- **Deferred to Part B item 6:** KTX2 for the terrain arrays (the biggest graphics-memory user, about 170 MB on
+  High). There is no `toktx`/`basisu` here, and the npm WASM encoder (`ktx2-encoder`) does 2D and cube only, so
+  each layer must be encoded alone and the compressed array rebuilt at load.

@@ -1,6 +1,7 @@
 // Third-person character, movement physics and orbit camera.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp } from '../core/math.js';
 import { hAt, waterAt, mIdx, world } from '../world/data.js';
 import { treeColliders } from '../world/flora.js';
@@ -54,7 +55,7 @@ const save = () => { try { localStorage.setItem('wl-char', character.id); localS
 export const playerBodies = () => character.id === 'soldier' ? [] : [character.look.outfit, character.look.face];
 
 async function loadSoldier(onProgress) {
-  const loader = new GLTFLoader(), base = import.meta.env.BASE_URL + 'assets/character/';
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/character/';
   for (const [file, face] of [['hiker.glb', 0], ['Soldier.glb', Math.PI]]) {
     try { const g = await loader.loadAsync(base + file, e => e.total && onProgress?.(e.loaded / e.total)); return { root: g.scene, anims: g.animations, face, rig: 'mixamo' }; } catch (e) { /* try next */ }
   }

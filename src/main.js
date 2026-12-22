@@ -117,6 +117,8 @@ async function boot() {
     // Low and Medium keep the ground textures at half size: a quarter of the memory and bandwidth
     const tsz = Q.ground >= 2 ? 0 : 1024;
     const tex = { alb: await loadStrip(alb, 6, true, renderer.capabilities.getMaxAnisotropy(), tsz), nrh: await loadStrip(nrh, 6, false, 8, tsz) };
+    // High and Ultra: the height of each ground texture too, for parallax up close (realism step 3; 512 px tiles)
+    if (Q.ground >= 2) { try { const [hg] = await fetchWithProgress([tb + 'terrain_height.jpg'], () => { }); tex.hgt = await loadStrip(hg, 6, false, 4); } catch (e) { console.warn('no ground height', e); } }
     status('Building the sky', 0.5);
     buildSky(scene, renderer, csm); scene.fog.density *= VIEW.fog;   // (before the weather reads it as its clear-air base)
     buildFarRanges(scene, Q.trees === 0); const fogBase0 = scene.fog.density; far.fogBase = fogBase0;

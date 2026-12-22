@@ -24,6 +24,27 @@ ${GLSL_NOISE}
 ${GLSL_GROUND_MACRO}
 #else
 uniform sampler2DArray tAlb; uniform sampler2DArray tNrh; uniform float uTile[6];
+#ifdef GROUND_POM
+uniform sampler2DArray tHgt;
+// parallax occlusion (realism step 3): the ground's own relief up close. March the view ray down through the
+// height field of layer L (about 5 cm deep) and read the textures where it hits, so pebbles and roots stand up from
+// the ground instead of being painted on it. Fades out by 14 m; level ground only (the top projection)
+vec2 pom(int L, vec2 uv, vec3 P, float t) {
+  vec3 V = cameraPosition - P; float d = length(V); V /= d;
+  float k = (1.0 - smoothstep(7.0, 14.0, d)) * smoothstep(0.08, 0.3, V.y);
+  if (k <= 0.0) return uv;
+  vec2 dx = dFdx(uv), dy = dFdy(uv);
+  const int N = GROUND_POM;
+  vec2 step_ = -V.xz / V.y * (0.05 / t) * k / float(N);
+  float layer = 1.0 / float(N), cur = 1.0, h = textureGrad(tHgt, vec3(uv, float(L)), dx, dy).r, prevH = h; vec2 prevUv = uv;
+  for (int i = 0; i < N; i++) {
+    if (h >= cur) break;
+    prevUv = uv; prevH = h; uv += step_; cur -= layer; h = textureGrad(tHgt, vec3(uv, float(L)), dx, dy).r;
+  }
+  float a = h - cur, b = prevH - (cur + layer), w = a / (a - b + 1e-5);
+  return mix(uv, prevUv, clamp(w, 0.0, 1.0));
+}
+#endif
 #endif
 vec3 topToWorld(vec3 tn, vec3 N){ vec3 w=vec3(tn.xy+N.xz,abs(tn.z)*N.y); return normalize(w.xzy); }
 #if GROUND_DETAIL > 0
@@ -53,6 +74,9 @@ Det detail(int L, vec3 P, vec3 Nw, float nStr){
     d.n=ax?normalize(vec3(abs(tn.z)*Nw.x, tn.y+Nw.y, tn.x+Nw.z)):normalize(vec3(tn.x+Nw.x, tn.y+Nw.y, abs(tn.z)*Nw.z));
   } else {
     vec2 uv=P.xz/t;
+    #ifdef GROUND_POM
+    uv=pom(L,uv,P,t);
+    #endif
     a=texture(tAlb,vec3(uv,float(L))); nr=texture(tNrh,vec3(uv,float(L)));
     vec2 nn=(nr.xy*2.0-1.0)*nStr; d.n=topToWorld(vec3(nn,sqrt(max(1.0-dot(nn,nn),0.0))),Nw);
   }
@@ -127,10 +151,11 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
   csm?.setupMaterial(mat);
   const uni = { ...macroUniforms(tex), tBake: { value: baked.color }, tBake2: { value: baked.info }, tFlower: { value: baked.flower },
     uDetailFar: { value: DETAIL_FAR[level] * Math.min(VIEW.k, 1.6) }, ...terrainU };
+  const POM = tex.hgt && level >= 2 ? (level >= 3 ? 12 : 8) : 0; if (POM) uni.tHgt = { value: tex.hgt };
   const patch = (far) => (s) => {
     Object.assign(s.uniforms, uni);
     s.vertexShader = 'varying vec3 vTW;\nvarying vec3 vNormalW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalW=normal;');
-    s.fragmentShader = (far ? '#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n' : `#define GROUND_DETAIL ${level}\n`) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
+    s.fragmentShader = (far ? '#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n' : `#define GROUND_DETAIL ${level}\n` + (POM ? `#define GROUND_POM ${POM}\n` : '')) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
       .replace('#include <map_fragment>', GROUND_MAIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = terrainRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(terrainNormalW,0.0)).xyz);')
