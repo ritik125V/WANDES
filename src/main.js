@@ -49,6 +49,8 @@ import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBe
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS } from './core/viewdist.js';
 import { updateWind } from './world/wind.js';
+import { taa, taaJitter, taaUnjitter, taaReset } from './taa.js';
+const taaLast = new THREE.Vector3();   // (a jump of the camera, a teleport: the TAA history is dropped)
 const _look = new THREE.Vector3();
 
 const params = new URLSearchParams(location.search);
@@ -176,7 +178,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { taa, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -366,7 +368,7 @@ function frame(now) {
   }
   hudTick(dt);
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind });
-  mark('misc'); gpuT.begin(); (view.on && viewComposer ? viewComposer : composer).render(dt); gpuT.end(); mark('render');
+  mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
   longTimes[longI++ % longTimes.length] = rdt;

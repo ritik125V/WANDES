@@ -127,3 +127,17 @@ in multiplayer. Same rules as Round 3: GPU window, short runs, close Chrome betw
      minute, and the CPU temperature if you can read it (`sensors`).
   6. **Bench:** sit and stand 5 times: any hitch or visible quality jump when standing?
   Hand back: per item fixed / still there / new problem, with clips or shots and coordinates. → reports/
+
+### Round 6: realism steps 3–5 (2026-12-22)
+- **T18: blue view at the olive jeep.** At night, the even dark-blue view behind the olive jeep spawn (−348, 193). It
+  looks the same with the volumetric effect off, so it existed before step 2. Find what draws it.
+- **T19: TAA ghosting.** High/Ultra now default to TAA. Look for trails behind walking people, animals, the jeep
+  at speed, falling rain and snow, and on the water. Note the place, the time and a screenshot. Compare with SMAA
+  (Settings → Anti-aliasing).
+- **T20: feet on slopes.** Stand and walk across steep ground, steps, the jetty and house floors. Feet should sit
+  on the ground without sinking, and toes should follow the slope. Report any knee pops or legs that snap.
+  `window.__wlNoIK = true` turns the IK off, for comparison.
+- **T21: wind.** Grass, flowers and trees should lean the same way, with gusts rolling across. Report anything
+  that sways against the rest.
+- **T22: ground relief.** On High/Ultra, the path and forest floor within about 10 m should show depth (pebbles
+  standing up). Look for swimming or stretched texture at grazing angles.

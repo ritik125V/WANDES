@@ -374,3 +374,18 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   15.7 cm without, −3.1 / +2.2 cm with.
 - **Not done:** IK for NPCs within 20 m (their animation is shared and runs at lower rates: needs per-person bone
   copies, which is Part B work), and look-at IK (the head already turns toward the camera).
+
+## Realism step 5: TAA with a CAS sharpen (2026-12-22)
+- **`src/taa.js`:** the camera is jittered by an 8-frame Halton(2,3) sequence, only around the main composer
+  render (the projection is restored exactly afterwards; reflections, shadows and the bench view are unaffected).
+  The resolve reprojects by depth (nearest depth on a cross, this frame's jittered inverse, last frame's unjittered
+  view-projection), clips the history to the 3×3 neighbourhood in YCoCg (variance clipping, 1.25σ), and keeps 0.9
+  of the history (down to 0.75 for fast motion). The history is dropped on a camera jump of more than 20 m.
+- **The copy out is CAS-sharpened,** more when the governor's render scale is below the screen's (the "upscale"
+  half of the plan's step 5: the governor's lower resolutions now come back sharper).
+- **Settings:** anti-aliasing gains "TAA"; it is the new default on High and Ultra (Ultra was MSAA 4×, High SMAA).
+  Also fixed: `msaa` was set to the raw `aa` value, so FXAA (aa=1) gave multisampling 1 and no FXAA pass. Now
+  msaa is 4 only for MSAA.
+- **Cost:** 2–5 ms a frame on the Iris Xe at Ultra (noisy: the governor was moving the resolution). No smearing
+  was visible while turning the camera in the Deodar Forest. Testers: watch for ghosting behind people, animals
+  and the jeep, and on the rain (T19).

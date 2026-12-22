@@ -8,8 +8,8 @@ const KEY = 'wl-gfx';
 export const PRESETS = {
   low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0, vol: 0 },
   medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1, view: 1, vol: 1 },
-  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 0, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2, vol: 1 },
-  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 4, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3, vol: 2 },
+  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 5, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2, vol: 1 },
+  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 5, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3, vol: 2 },
 };
 const PRESET_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 // without a graphics chip (the browser drawing in software): the least that still shows the valley
@@ -53,7 +53,7 @@ const pick = s => Object.fromEntries(FIELDS.filter(f => f in s).map(f => [f, s[f
 export function toQuality(s) {
   return {
     label: labelOf(s), pr: s.res, minPr: s.autoRes ? Math.max(0.5, s.res * 0.6) : s.res, autoRes: s.autoRes,
-    msaa: s.aa, ao: s.ao, view: s.view ?? 1, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
+    msaa: s.aa === 4 ? 4 : 0, taa: s.aa === 5, ao: s.ao, view: s.view ?? 1, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
     // the lake's mirror is a second render of the town and hills: refreshed every second frame on the highest
     // setting, else every third (the ripples hide it; T7 found the water costing up to 7 ms in Nainital)
     refl: REFL[s.refl], reflEvery: s.refl ? (s.refl >= 3 ? 2 : 3) : 0, fxaa: s.aa === 1, bloom: s.bloom, rain: s.rain, vol: s.vol ?? 1, ...SHADOWS[s.shadows],
@@ -94,7 +94,7 @@ const ROWS = [
   { key: 'bloom', label: 'Bloom', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Soft glow around the sun and bright highlights.' },
   { key: 'vol', label: 'Light in the air', type: 'seg', opts: [[0, 'Off'], [1, 'On'], [2, 'High']], hint: 'The glow of street lamps and headlights in the night air, and morning mist in the valleys. High also lights the mist with the headlight beams.' },
   { key: 'god', label: 'Sun rays', type: 'seg', opts: [[false, 'Off'], [true, 'On']] },
-  { key: 'aa', label: 'Anti-aliasing', type: 'seg', opts: [[1, 'FXAA'], [0, 'SMAA'], [4, 'MSAA 4\u00d7']], hint: 'FXAA is the fastest; SMAA is sharper; MSAA is the cleanest and the most costly.' },
+  { key: 'aa', label: 'Anti-aliasing', type: 'seg', opts: [[1, 'FXAA'], [0, 'SMAA'], [5, 'TAA'], [4, 'MSAA 4\u00d7']], hint: 'FXAA is the fastest; SMAA is sharper; TAA blends several frames, so grass, needles and wires stop shimmering (a little soft in fast motion); MSAA cleans hard edges only and costs the most.' },
   { key: 'grass', label: 'Grass and flowers', type: 'range', min: 20, max: 150, step: 5, fmt: v => v + '%' },
   { key: 'plants3d', label: '3D plants around you', type: 'seg', opts: [[0, 'Off'], [8, '8 m'], [14, '14 m'], [20, '20 m']], hint: 'Real 3D grass and flowers up close; flat cards further away.' },
   { key: 'rain', label: 'Rain and snow', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'How many drops or flakes fall around you.' },

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { TAAPass, taa } from './taa.js';
 import { VolumetricEffect, vol } from './world/volumetric.js';
 
 // cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
@@ -88,7 +89,9 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
   composer.addPass(new EffectPass(camera, ...effects));
   // anti-aliasing: MSAA in the main render, or SMAA (3 passes, sharper), or FXAA (1 pass)
-  if (!q.msaa) composer.addPass(new EffectPass(camera, q.fxaa ? new FXAAEffect() : new SMAAEffect({ preset: SMAAPreset.HIGH })));
+  // or TAA (realism step 5): many samples over a few frames, so foliage and wires stop shimmering
+  if (q.taa && st === post) { composer.addPass(new TAAPass(camera)); taa.on = true; }
+  else if (!q.msaa) composer.addPass(new EffectPass(camera, q.fxaa ? new FXAAEffect() : new SMAAEffect({ preset: SMAAPreset.HIGH })));
   st.composer = composer;
   return composer;
 }
