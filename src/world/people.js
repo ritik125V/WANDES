@@ -297,9 +297,11 @@ export function updatePeople(dt, t, player, camera) {
     } else play(m, clip, F ? 0.15 : /^run(Start|Stop)/.test(clip) ? 0.2 : 0.35, clip === 'wave' || /^run(Start|Stop)/.test(clip));
     const a = inst.acts[m.cur]; if (m.act) { /* (its own pace) */ } else if (a && walking && !/^run(Start|Stop)/.test(m.cur)) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5);
     else if (a && /^turn/.test(m.cur)) a.timeScale = clamp(Math.abs(turn) / 0.7, 0.8, 2.2); else if (a) a.timeScale = 1;
-    // the mixer: every frame near (and always in a fight: the fists are laid over it), every third frame further off
+    // the mixer (Part B, animation LOD): every frame near and always in a fight (the fists are laid over it); further
+    // off every 2nd, 4th, 8th frame; out of view beyond 25 m every 8th (the pose is ready when you turn)
     m.mixT += dt;
-    if (m.dist < 40 || F || (frame + m.seed) % 3 === 0) {
+    const every = F || m.dist < 25 ? 1 : !inView(m.pos.x, m.pos.z) ? 8 : m.dist < 50 ? 2 : m.dist < 100 ? 4 : 8;
+    if (every === 1 || (frame + m.seed) % every === 0) {
       inst.mixer.update(m.mixT); m.mixT = 0;
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
     }

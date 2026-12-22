@@ -9,7 +9,7 @@ import { PRESETS } from './settings.js';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const INTEGRATED = /intel|uhd|iris|vega \d|radeon\(tm\) graphics|radeon graphics|apple m\d|mali|adreno|powervr/i;
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
-const ORDER = ['low', 'medium', 'high', 'ultra'], NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+const ORDER = ['lowest', 'low', 'medium', 'high', 'ultra', 'cinematic'], NAMES = { lowest: 'Lowest', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', cinematic: 'Cinematic' };
 
 export function osName() {
   const p = (navigator.userAgentData?.platform || navigator.platform || '') + ' ' + navigator.userAgent;
@@ -108,7 +108,7 @@ function choices(rec) {
   return [
     { id: 'cool', name: 'Coolest', preset: ORDER[Math.max(0, i - 1)], cap: 30, res: null, what: 'Least heat and fan noise, longest battery. Still smooth for walking.' },
     { id: 'balanced', name: 'Balanced', preset: ORDER[i], cap: 60, res: null, what: 'Smooth 60 frames a second with the detail this graphics chip handles well. Recommended.' },
-    { id: 'looks', name: 'Best looks', preset: ORDER[Math.min(3, i + 1)], cap: 45, res: 1, what: 'More detail, held to 45 frames a second at your screen\u2019s own resolution so it does not overheat.' },
+    { id: 'looks', name: 'Best looks', preset: ORDER[Math.min(ORDER.length - 1, i + 1)], cap: 45, res: 1, what: 'More detail, held to 45 frames a second at your screen\u2019s own resolution so it does not overheat.' },
   ];
 }
 

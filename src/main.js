@@ -16,7 +16,7 @@ import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
-import { buildPost, buildViewPost, updatePost, post, grade } from './post.js';
+import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
 import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
@@ -118,7 +118,7 @@ async function boot() {
     const tb = import.meta.env.BASE_URL + 'assets/';
     const [alb, nrh] = await fetchWithProgress([tb + 'terrain_albedo.jpg', tb + 'terrain_nrh.jpg'], p => status('Loading ground textures', 0.28 + p * 0.2));
     // Low and Medium keep the ground textures at half size: a quarter of the memory and bandwidth
-    const tsz = Q.ground >= 2 ? 0 : 1024;
+    const tsz = Q.ground >= 2 ? 0 : Q.lowest ? 512 : 1024;   // (Lowest: quarter-size ground textures, a quarter of the memory)
     const tex = { alb: await loadStrip(alb, 6, true, renderer.capabilities.getMaxAnisotropy(), tsz), nrh: await loadStrip(nrh, 6, false, 8, tsz) };
     // High and Ultra: the height of each ground texture too, for parallax up close (realism step 3; 512 px tiles)
     if (Q.ground >= 2) { try { const [hg] = await fetchWithProgress([tb + 'terrain_height.jpg'], () => { }); tex.hgt = await loadStrip(hg, 6, false, 4); } catch (e) { console.warn('no ground height', e); } }
@@ -268,6 +268,8 @@ function frameCap() {
   if (isMenuOpen() || isBigMapOpen()) return 24;
   const u = userCap();
   if (view.on) return u ? Math.min(u, 30) : 30;
+  // (Part B: on Auto, with the governor already at its last step, a steady 30 rather than an unsteady 40-50)
+  if (capUser < 0 && gov.k >= LADDER.length - 1) return Math.min(u, 30);
   return u;
 }
 export function setFrameCap(v) { capUser = v; try { localStorage.setItem('wl-cap', String(v)); } catch (e) { } }
@@ -347,6 +349,7 @@ function frame(now) {
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
   updatePost(camera, sky.sunDir, sky.day, rdt);
+  updateCas(renderer);
   if (vol.effect) updateVolumetric(camera, { lamps: volLamps, night: sky.night, head: vol.head && headBeam.k ? headBeam : null, mistDensity: mistNow(rdt), mistY: valleyFloor(rdt), mistCol: _mistCol.copy(scene.fog.color).multiplyScalar(1.15), frame: shadowFrame });
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
   const hl = sky.horizon.r * 0.2126 + sky.horizon.g * 0.7152 + sky.horizon.b * 0.0722;

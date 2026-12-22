@@ -69,7 +69,8 @@ function measure() {
 
 export function tierFromMs(ms) {
   if (ms == null || !isFinite(ms)) return null;
-  return ms <= THRESH.ultra ? 'ultra' : ms <= THRESH.high ? 'high' : ms <= THRESH.medium ? 'medium' : 'low';
+  // (more than twice Low's limit: an old or very slow chip, Lowest)
+  return ms <= THRESH.ultra ? 'ultra' : ms <= THRESH.high ? 'high' : ms <= THRESH.medium ? 'medium' : ms <= THRESH.medium * 2 ? 'low' : 'lowest';
 }
 
 // { ms, tier }; cached per GPU name, re-measured when the GPU changes or `force` is set

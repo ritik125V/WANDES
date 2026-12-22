@@ -468,3 +468,25 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   - The 3D cone is now ±110°.
 - Checked in the Valley of Flowers: before and after 2.6 m of walking, the drifts and single flowers keep their
   places and kinds. No shader errors.
+
+## Part B, batch 1: Lowest and Cinematic presets, sharpening, 30 fps lock, animation LOD (2026-12-22)
+- **Lowest** (below Low):
+  - no shadow map, shortest view (Near), 60% resolution, FXAA;
+  - 25% grass, no 3D plants, glow, mist or reflections;
+  - ground textures loaded at 512 px (a quarter of the memory).
+  - Picked by itself when the GPU test is more than 2 × Low's limit (over 7.2 ms), and the start for software
+    rendering (`SOFTWARE_START`).
+  - Checked at Nainital's Mall: 59 fps on the Iris Xe (Ultra about 20 there).
+- **Cinematic** (above Ultra): 4096 shadows to 1100 m, a new view step (k 2.8, haze 0.45), grass 150%. Never
+  picked by itself. Checked: runs without errors; 26 fps on the Iris Xe, so it is for graphics cards.
+- **Sharpening (CAS):** for every frame not using TAA, a CAS pass after FXAA/SMAA/MSAA. Its strength follows how
+  far below the screen's resolution the frame is drawn (0 at full resolution, so the picture is unchanged).
+  TAA's copy out already did this.
+- **30 fps lock:** with the frame limit on Auto and the governor at its last step, the limit is 30, not an
+  unsteady 40–50.
+- **Animation LOD for people:**
+  - every frame within 25 m and in fights;
+  - every 2nd frame to 50 m, 4th to 100 m, 8th beyond;
+  - out of view beyond 25 m, every 8th.
+  Animals already had this.
+- F3 already shows triangles, draw calls, the frame limit and the governor's step.

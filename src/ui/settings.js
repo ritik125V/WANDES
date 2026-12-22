@@ -6,23 +6,31 @@ const DPR = devicePixelRatio || 1;
 const KEY = 'wl-gfx';
 
 export const PRESETS = {
+  // Part B: below Low, for UHD 620-class and older laptops: no shadow map, the shortest view in denser haze, 60% of
+  // the pixels sharpened back up (post.js CasEffect), small ground textures, no glow, mist or reflections
+  lowest: { res: 0.6, autoRes: true, shadows: 0, ao: 0, god: false, aa: 1, grass: 0.25, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0, vol: 0 },
   low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0, vol: 0 },
   medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1, view: 1, vol: 1 },
   high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 5, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2, vol: 1 },
   ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 5, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3, vol: 2 },
+  // Part B: above Ultra, for strong graphics cards: shadows sharp to over a kilometre, the farthest view, the
+  // screen's full resolution. Never picked by itself; the governor still guards it.
+  cinematic: { res: Math.min(DPR, 2), autoRes: true, shadows: 5, ao: 2, god: true, aa: 5, grass: 1.5, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 4, vol: 2 },
 };
-const PRESET_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
+const PRESET_NAMES = { lowest: 'Lowest', low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', cinematic: 'Cinematic' };
 // without a graphics chip (the browser drawing in software): the least that still shows the valley
-export const SOFTWARE_START = { ...PRESETS.low, res: 0.55, shadows: 0, grass: 0.2 };
+export const SOFTWARE_START = { ...PRESETS.lowest, res: 0.55, grass: 0.2 };
 const SHADOWS = [
   { shadowsOn: false, shadow: 512, cascades: 1, shadowFar: 100, fade: false },
   { shadowsOn: true, shadow: 1024, cascades: 2, shadowFar: 220, fade: false },
   { shadowsOn: true, shadow: 2048, cascades: 3, shadowFar: 380, fade: false },
   { shadowsOn: true, shadow: 2048, cascades: 3, shadowFar: 520, fade: true },
   { shadowsOn: true, shadow: 4096, cascades: 4, shadowFar: 800, fade: true },
+  { shadowsOn: true, shadow: 4096, cascades: 4, shadowFar: 1100, fade: true },   // (Cinematic)
 ];
 const REFL = [0, 0.25, 0.4, 0.5];
 const FIELDS = Object.keys(PRESETS.low);
+export const PRESET_ORDER = ['lowest', 'low', 'medium', 'high', 'ultra', 'cinematic'];
 // settings that only take effect when the scene is rebuilt
 const RELOAD = ['shadows', 'ao', 'god', 'aa', 'grass', 'plants3d', 'refl', 'ground', 'trees', 'bloom', 'vol'];
 
@@ -52,7 +60,7 @@ const pick = s => Object.fromEntries(FIELDS.filter(f => f in s).map(f => [f, s[f
 // the settings as the renderer and world builders read them
 export function toQuality(s) {
   return {
-    label: labelOf(s), pr: s.res, minPr: s.autoRes ? Math.max(0.5, s.res * 0.6) : s.res, autoRes: s.autoRes,
+    label: labelOf(s), lowest: presetOf(s) === 'lowest', pr: s.res, minPr: s.autoRes ? Math.max(0.5, s.res * 0.6) : s.res, autoRes: s.autoRes,
     msaa: s.aa === 4 ? 4 : 0, taa: s.aa === 5, ao: s.ao, view: s.view ?? 1, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
     // the lake's mirror is a second render of the town and hills: refreshed every second frame on the highest
     // setting, else every third (the ripples hide it; T7 found the water costing up to 7 ms in Nainital)
@@ -82,14 +90,14 @@ export function gpuName() {
 
 /* the panel */
 const ROWS = [
-  { key: 'preset', label: 'Quality preset', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']] },
+  { key: 'preset', label: 'Quality preset', type: 'seg', opts: [['lowest', 'Lowest'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra'], ['cinematic', 'Cinematic']], hint: 'Lowest is for old or slow laptops. Cinematic is for strong graphics cards: the farthest view and the sharpest shadows.' },
   { key: 'cap', label: 'Frame rate limit', type: 'seg', opts: [[-1, 'Auto'], [30, '30'], [45, '45'], [60, '60'], [0, 'No limit']], hint: 'Auto: 60 on the charger, 30 on battery (or your screen\u2019s own rate if it is lower). The most frames drawn each second. Every frame is work for the graphics chip, and on a laptop that is heat and fan noise: 60 is smooth, 30 or 45 runs much cooler. With no limit, a 120 or 144 Hz screen draws twice the frames for little visible gain.' },
   { key: 'res', label: 'Render resolution', type: 'range', min: 50, max: 200, step: 5, fmt: v => v + '%', hint: 'Sharpness. 100% is your screen\u2019s resolution. Above that the game draws more pixels than the screen can show: 150% is 2\u00bc times the work, 200% is 4 times. It looks only a little sharper and runs a laptop very hot; SMAA or MSAA anti-aliasing smooths edges for far less.', warn: v => v > 100 ? `${(v * v / 10000).toFixed(1)}\u00d7 the pixels of 100%: much more heat` : '' },
   { key: 'autoRes', label: 'Auto-adjust resolution', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Lowers resolution when frames get slow, to keep motion smooth. Turn off for the sharpest image.' },
-  { key: 'view', label: 'View distance', type: 'seg', opts: [[0, 'Near'], [1, 'Normal'], [2, 'Far'], [3, 'Maximum']], hint: 'How far trees, towns, people, shadows and ground detail stay fully drawn, and how clear the air is to the far hills. Far and Maximum cost more; for a strong graphics card.' },
+  { key: 'view', label: 'View distance', type: 'seg', opts: [[0, 'Near'], [1, 'Normal'], [2, 'Far'], [3, 'Very far'], [4, 'Maximum']], hint: 'How far trees, towns, people, shadows and ground detail stay fully drawn, and how clear the air is to the far hills. Far and Maximum cost more; for a strong graphics card.' },
   { key: 'ground', label: 'Ground detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'Close-up texture of grass, earth and rock. The colour of the land is the same on every setting.' },
   { key: 'trees', label: 'Tree detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'How far trees stay fully detailed. Further out they are drawn as pictures taken from every side.' },
-  { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra']] },
+  { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra'], [5, 'Cinematic']] },
   { key: 'ao', label: 'Ambient occlusion', type: 'seg', opts: [[0, 'Off'], [1, 'Half'], [2, 'Full']], hint: 'Soft contact shadows in creases, under trees and rocks.' },
   { key: 'bloom', label: 'Bloom', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Soft glow around the sun and bright highlights.' },
   { key: 'vol', label: 'Light in the air', type: 'seg', opts: [[0, 'Off'], [1, 'On'], [2, 'High']], hint: 'The glow of street lamps and headlights in the night air, and morning mist in the valleys. High also lights the mist with the headlight beams.' },

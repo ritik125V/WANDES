@@ -2,7 +2,7 @@
 // Every full-screen pass costs memory bandwidth, which integrated graphics have least of: Low and
 // Medium use one effect pass plus FXAA; sun shafts get their own pass so it can be skipped.
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect, EffectAttribute } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { TAAPass, taa } from './taa.js';
 import { VolumetricEffect, vol } from './world/volumetric.js';
@@ -61,6 +61,29 @@ function applyGrade(st, e) {
   u.get('contrast').value = g.contrast; u.get('sat').value = g.sat;
 }
 
+// contrast-adaptive sharpening (after AMD's CAS): stronger where local contrast leaves room, none on hard edges
+class CasEffect extends Effect {
+  constructor() {
+    super('CasEffect', /* glsl */`
+      uniform float sharp;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec2 t = texelSize;
+        vec3 b = texture2D(inputBuffer, uv + vec2(0.0, -t.y)).rgb, d = texture2D(inputBuffer, uv + vec2(-t.x, 0.0)).rgb;
+        vec3 e = inputColor.rgb, f = texture2D(inputBuffer, uv + vec2(t.x, 0.0)).rgb, h = texture2D(inputBuffer, uv + vec2(0.0, t.y)).rgb;
+        vec3 mn = min(e, min(min(b, d), min(f, h))), mx = max(e, max(max(b, d), max(f, h)));
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 1e-4), 0.0, 1.0));
+        vec3 w = -amp * 0.2 * sharp;   // (sharp 0: the picture as it is)
+        outputColor = vec4(clamp((e + (b + d + f + h) * w) / (1.0 + 4.0 * w), 0.0, 1.0), inputColor.a);
+      }`, { attributes: EffectAttribute.CONVOLUTION, uniforms: new Map([['sharp', new THREE.Uniform(0.5)]]) });
+  }
+}
+// called each frame: it sharpens only while the frame is drawn below the screen's resolution (the pass stays in the
+// chain, as the last one draws to the screen)
+export function updateCas(renderer) {
+  if (!post.casPass) return;
+  const k = 1 - renderer.getPixelRatio() / (devicePixelRatio || 1);
+  post.cas.uniforms.get('sharp').value = k > 0.05 ? Math.min(1, 0.35 + k * 1.3) : 0;
+}
 export function buildPost(renderer, scene, camera, q, st = post) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa });
   composer.addPass(new RenderPass(scene, camera));
@@ -91,7 +114,12 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   // anti-aliasing: MSAA in the main render, or SMAA (3 passes, sharper), or FXAA (1 pass)
   // or TAA (realism step 5): many samples over a few frames, so foliage and wires stop shimmering
   if (q.taa && st === post) { composer.addPass(new TAAPass(camera)); taa.on = true; }
-  else if (!q.msaa) composer.addPass(new EffectPass(camera, q.fxaa ? new FXAAEffect() : new SMAAEffect({ preset: SMAAPreset.HIGH })));
+  else {
+    if (!q.msaa) composer.addPass(new EffectPass(camera, q.fxaa ? new FXAAEffect() : new SMAAEffect({ preset: SMAAPreset.HIGH })));
+    // (Part B: drawn below the screen's resolution, as Lowest and the governor's lower steps are, the picture is
+    // sharpened back up; TAA does this in its own copy out)
+    if (st === post) { post.cas = new CasEffect(); post.casPass = new EffectPass(camera, post.cas); composer.addPass(post.casPass); }
+  }
   st.composer = composer;
   return composer;
 }
