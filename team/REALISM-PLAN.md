@@ -236,6 +236,19 @@ The user reports occasional flickering and occasional throttling. These are fixe
   - **T1:** heat over long sessions.
   - Draw-call and density hot spots (Part B item 3), probably the towns, Meghtal and the forest. Measure draw calls and GPU ms per place.
 
+### Part C status (2026-12-22, branch `realism`)
+Done: F1 (effect fades, sharpness changes wait for camera motion), F2 (second cascade every frame at the wheel),
+F3 (sun direction in 0.15° steps; CSM already snaps to texels), F4 (lamp slots fade, keep band), F5 (paint offset
+−4), F6 (8% LOD hysteresis on trees and town cells), F7 (fade on standing up), F9 (mirror shrinks instead of
+skipping frames), T1 (one-minute heat trend steps down once and holds 3 min), T2 (screen Hz re-measured), T3 (battery
+in F3), T4 (hidden tab: audio paused, no time jump, network heartbeat), T6 (people's shaders precompiled), T7 (people
+selection 5×/s, speedometer writes only on change), T8 (context loss recovery). F3 overlay and URL switches from C3
+step 1 and 3 are in.
+Carried into Parts A and B: F8 foliage shimmer (grass already fades by distance; the rest needs TAA, step 5),
+F10 (exposure already eases in real time), F11 and T5 (driver and GPU choice: the advisor and the NVIDIA launcher),
+T9 (pixel ratio is the player's resolution setting; Part B "Lowest"), T10 (KTX2 and Meshopt, step 3).
+Verification: tester task T17.
+
 ### C3. How the research gets done (before coding starts, in 3–4 days)
 1. **Instrument first** (a small debug build, no visual changes). The F3 overlay gets:
    - The governor rung and its change log.

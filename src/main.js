@@ -240,7 +240,7 @@ navigator.getBattery?.().then(b => b.addEventListener('chargingchange', () => se
 // frame (no jump in the walk or the jeep, and the governor does not take it for a slow frame and drop the quality)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { try { A.ctx?.suspend(); } catch (e) { } return; }
-  clock.getDelta(); gov.acc = gov.n = gov.t = 0; gov.good = 0; frameTimes.length = 0; lastDraw = 0;
+  clock.getDelta(); gov.acc = gov.n = gov.t = 0; gov.good = 0; gov.slow = 1; frameTimes.length = 0; lastDraw = 0;
   try { if (started && A.ctx) A.ctx.resume(); } catch (e) { }
   setTimeout(measureHz, 500);
 });
@@ -376,7 +376,7 @@ const LADDER = [
   { s: 0.72, god: 1, refl: 0, shadow: 3, ao: 1 },
   { s: 0.62, god: 1, refl: 0, shadow: 4, ao: 1 },
 ];
-const gov = { pending: 0, pendT: 0, k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
+const gov = { slow: 1, heatT: -1e9, pending: 0, pendT: 0, k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
 let renderScale = Q.pr; const rungLog = [];
 function applyRung(k) {
   const L = LADDER[k]; if (k !== gov.k) { rungLog.push(`${fmtTime(sky.tod)} ${gov.k}→${k}`); if (rungLog.length > 4) rungLog.shift(); } gov.k = k;
@@ -401,6 +401,12 @@ function adaptResolution(rdt) {
   const avg = gov.acc / gov.n; gov.t = gov.acc = gov.n = 0;
   const cap = frameCap(), goal = 1 / Math.max(cap || screenHz || 60, 30), gms = gpuT.ok ? gpuT.ms / 1000 : 0;
   // over: the frames are late, or the chip is nearly always busy; room: on time with the chip under 55% busy
+  // Part C, T1: heat. As a laptop warms up its chip slows, a little at a time: frames creep late without ever
+  // crossing the "over" line below, and each climb back up fails. A slow average (about a minute) of how late the
+  // frames run catches that: steadily 6% late, it steps down once and stays down for three minutes
+  gov.slow += (Math.min(2, avg / goal) - gov.slow) * 0.0125;   // (one sample every 0.75 s: about a minute to settle)
+  const warm = gov.slow > 1.06 && now - gov.since > 20 && now - gov.heatT > 60;
+  if (warm && gov.k < LADDER.length - 1) { applyRung(gov.k + 1); gov.since = now; gov.heatT = now; gov.upBlock = Math.max(gov.upBlock, now + 180); gov.good = 0; gov.slow = 1; rungLog.push('(heat)'); return; }
   const over = avg > goal * 1.18 || (gpuT.ok && gms > goal * 0.9);
   const room = avg < goal * 1.06 && (gpuT.ok ? gms < goal * 0.55 : true);
   if (over && gov.k < LADDER.length - 1 && now - gov.since > 1.5) {

@@ -247,6 +247,7 @@ const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;
 const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
 const steps = [];
+let pickGap = 0;
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
   if (!people.ready) return;
@@ -254,10 +255,15 @@ export function updatePeople(dt, t, player, camera) {
   for (const g of people.groups) stepGroup(g, dt, player);
   // who gets a body: the nearest few within ~110 m
   for (const m of people.list) m.dist = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z);
-  const want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
-  const wantSet = new Set(want);
-  for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= people.max))) release(m);
-  for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
+  // (a few times a second, not every frame: Part C, T7, fewer short-lived arrays for the garbage collector)
+  pickGap -= dt;
+  if (pickGap <= 0) {
+    pickGap = 0.2;
+    const want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
+    const wantSet = new Set(want);
+    for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= people.max))) release(m);
+    for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
+  }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2;
   people.fighting = 0;

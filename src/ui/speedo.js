@@ -3,7 +3,7 @@
 const MAX = 80, A0 = -120, A1 = 120;   // (degrees: the dial sweeps 240, from lower left round to lower right)
 const ang = kmh => A0 + (A1 - A0) * Math.min(1, Math.max(0, kmh / MAX));
 const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [60 + Math.cos(a) * r, 60 + Math.sin(a) * r]; };
-let el = null, needle = null, num = null, gear = null, arc = null, shown = false, smooth = 0;
+let lastA = null, el = null, needle = null, num = null, gear = null, arc = null, shown = false, smooth = 0;
 
 function build() {
   el = document.createElement('div'); el.id = 'speedo'; el.className = 'glass'; el.hidden = true;
@@ -29,12 +29,15 @@ function build() {
 export function updateSpeedo(j, gears) {
   if (!el) build();
   const on = !!j; if (on !== shown) { shown = on; el.hidden = !on; }
-  if (!on) { smooth = 0; return; }
+  if (!on) { smooth = 0; lastA = null; return; }
   const kmh = Math.abs(j.speed) * 3.6; smooth += (kmh - smooth) * 0.25;
+  // (the dial is written only when its reading moves a visible step: each write makes the browser restyle it; T7)
+  let g = 0; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
+  const gt = j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
+  if (gear.textContent !== gt) gear.textContent = gt;
+  if (num.textContent !== nt) num.textContent = nt;
+  const a2 = Math.round(ang(smooth) * 2); if (a2 === lastA) return; lastA = a2;
   needle.setAttribute('transform', `rotate(${ang(smooth).toFixed(1)} 60 60)`);
   const [sx, sy] = pt(A0, 49), [ex, ey] = pt(ang(smooth), 49);
   arc.setAttribute('d', smooth < 0.5 ? '' : `M${sx.toFixed(1)} ${sy.toFixed(1)} A49 49 0 ${ang(smooth) - A0 > 180 ? 1 : 0} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}`);
-  num.textContent = Math.round(smooth);
-  let g = 0; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
-  gear.textContent = j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1);
 }
