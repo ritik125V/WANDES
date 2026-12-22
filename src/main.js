@@ -13,7 +13,7 @@ import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
 import { buildWater, updateWater, setReflMul } from './world/water.js';
-import { buildVegetation, updateVegetation } from './world/vegetation.js';
+import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
@@ -132,7 +132,7 @@ async function boot() {
     await buildWater(scene, renderer, camera, Q);
     status('Planting grass and wildflowers', 0.8);
     await buildVegetation(scene, renderer, csm, Q, p => status('Planting grass and wildflowers', 0.8 + p * 0.08));
-    await buildPlants3D(scene, csm, Q.plants3d);
+    await buildPlants3D(scene, csm, Q.plants3d, vegSpans);
     buildFauna(scene);
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);

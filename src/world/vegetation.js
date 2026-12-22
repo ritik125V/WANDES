@@ -56,7 +56,11 @@ const VS_BODY = /* glsl */`
   float grass = m1.r, flower = uGarden > 0.5 ? mix(0.75, 1.0, m1.g) : (1.0 - garden) * m1.g * 0.008, bank = m1.b, snow = m1.a;
   float forest = m2.r, wet = m2.g, slope = m2.b * 2.55, hue = floor(m2.a * 255.0 / 50.0 + 0.5);
   float d = length(wp - uCam.xz);
-  float fade = (1.0 - smoothstep(uR * 0.36, uR * 0.5, d)) * smoothstep(uInner * 0.8, uInner, d);
+  // where this plant changes over: each at its own distance (its cell's number 16/17), once, at full size, so
+  // nothing shrinks or grows as you walk. Nearer than its swap distance it is a 3D plant (plants3d.js reads the
+  // same number); far out, at the ring's edge, they still grow in softly
+  float tSwap = vegRnd(vc, 16 + (uGarden > 0.5 ? 1 : 0));
+  float fade = (1.0 - smoothstep(uR * 0.36, uR * 0.5, d)) * (uInner > 0.0 ? step(uInner * (0.75 + 0.25 * tSwap), d) : 1.0);
   // patchy natural density: clumps of lush grass with thinner gaps
   float patchN = vnoise(wp * 0.08) * 1.3 - 0.15;
   float dens = clamp(max(grass, flower) * (1.0 - snow) * (1.0 - smoothstep(0.55, 0.85, slope)) * (1.0 - forest * 0.55) * (wet > 0.5 ? 0.0 : 1.0), 0.0, 1.0);
@@ -164,7 +168,7 @@ function makeLayer(scene, csm, atlas, spans, { R, inner, scale, dens, garden, ms
   return m;
 }
 
-export let vegDens = 1;
+export let vegDens = 1, vegSpans = null;
 export async function buildVegetation(scene, renderer, csm, Q = { grass: 1, farGrassShadow: true }, onProgress) {
   const amount = Q.grass;
   const base = import.meta.env.BASE_URL + 'assets/';
@@ -175,6 +179,7 @@ export async function buildVegetation(scene, renderer, csm, Q = { grass: 1, farG
   img.colorSpace = THREE.SRGBColorSpace; img.anisotropy = 8; img.generateMipmaps = true;
   img.minFilter = THREE.LinearMipmapLinearFilter;
   const spans = { w: meta.map(m => m.spanW ?? m.span), h: meta.map(m => m.spanH ?? m.span * 1.02), g: meta.map(m => m.ground ?? 0.04) };
+  vegSpans = meta.map((m, i) => ({ w: spans.w[i], h: spans.h[i] }));   // (for plants3d.js: the 3D plants drawn the size of their pictures)
   onProgress?.(0.4);
   const msaa = renderer.getContext().getParameter(renderer.getContext().SAMPLES) > 0;
   // meadow layers everywhere; garden layers add the thick flower beds and are hidden when no garden is in reach

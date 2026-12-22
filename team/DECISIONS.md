@@ -490,3 +490,16 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   - out of view beyond 25 m, every 8th.
   Animals already had this.
 - F3 already shows triangles, draw calls, the frame limit and the governor's step.
+
+## Ground plants, second fix: the card-to-3D handover itself (2026-12-22)
+The user still saw flowers and grass change while walking. Placement and kind already matched (a2efda2); the
+handover still changed how each plant looked:
+- **Colour:** cards tint each plant (random green per plant, darker in forest, drier on slopes, flowers × 1.12);
+  3D plants had one fixed tint. Now each 3D plant gets its card's exact tint (`aTint` attribute, same formula).
+- **Size:** the card pictures' frames are about 25% bigger than the models, so a plant shrank as it became 3D.
+  3D plants are now scaled to their picture's span (`vegSpans` → `fit`).
+- **Crossfade:** cards shrank and 3D plants grew over the same band, so for a few metres every plant was half of
+  each. Now each plant swaps once at full size at its own distance (cell number 16/17, between 75% and 100% of
+  the 3D radius), so swaps are scattered instead of a visible ring. The far edge of the cards (26–36 m) still
+  grows in softly.
+- Checked at the Valley of Flowers: 2 m of walking, flowers and patches stay as they were.

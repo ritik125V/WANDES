@@ -19,7 +19,7 @@ const RECOLOR = /* glsl */`
 vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g)); vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1e-10; return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x); }
 vec3 hsv2rgb(vec3 c){ vec4 K=vec4(1.,2./3.,1./3.,3.); vec3 p=abs(fract(c.xxx+K.xyz)*6.-K.www); return c.z*mix(K.xxx,clamp(p-K.xxx,0.,1.),c.y); }`;
 
-export async function buildPlants3D(scene, csm, radius) {
+export async function buildPlants3D(scene, csm, radius, spans = null) {
   P.R = radius; U3.uR3.value = radius;
   if (!radius) return;
   const base = import.meta.env.BASE_URL + 'assets/plants/';
@@ -44,15 +44,15 @@ export async function buildPlants3D(scene, csm, radius) {
       Object.assign(s.uniforms, vegU, U3, windShared, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.vertexShader = `uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam; uniform float uR3; uniform float uHgt;
 ${GLSL_WIND}
-        varying float vAO;\n` + s.vertexShader
+        attribute float aSwap; attribute vec3 aTint; varying float vAO; varying vec3 vTint3;\n` + s.vertexShader
         // leaves lit like a canopy: normals lean up, so the back of a leaf is not black
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(normal, vec3(0.0, 1.0, 0.0), 0.45));')
         .replace('#include <begin_vertex>', `vec3 transformed = position;
           vec3 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           float d = length(ip.xz - uCam.xz);
           float hf = clamp(position.y / max(uHgt, 0.05), 0.0, 1.0), bend = hf * hf;
-          // shrink away at the rim of the ring, where the cards take over
-          transformed *= 1.0 - smoothstep(uR3 * 0.8, uR3, d);
+          // beyond its own swap distance the card draws it (vegetation.js, the same number): no shrinking
+          transformed *= step(d, uR3 * (0.75 + 0.25 * aSwap));
           float gust = windGust(ip.xz, uTime) * 0.8 + 0.15;   // (the shared wind)
           vec2 windDir = uWindDir;
           float sway = (sin(uTime * 2.1 + ip.x * 0.45 + ip.z * 0.3) * 0.35 + gust * 0.9) * uWind;
@@ -63,19 +63,24 @@ ${GLSL_WIND}
           transformed.y *= 1.0 - push * bend * 0.4;
           // lean is in world space: undo the instance turn and scale
           transformed += inverse(mat3(instanceMatrix)) * lean;
-          vAO = mix(0.5, 1.0, smoothstep(0.0, 0.7, hf));`);
-      s.fragmentShader = `uniform vec3 uTint; uniform vec3 sunDir; uniform vec3 sunCol; varying float vAO;\n${rc == null ? '' : RECOLOR}\n` + s.fragmentShader
+          vAO = mix(0.6, 1.0, smoothstep(0.0, 0.7, hf)); vTint3 = aTint;   // (about the cards' own shading at the foot)`);
+      s.fragmentShader = `uniform vec3 uTint; uniform vec3 sunDir; uniform vec3 sunCol; varying float vAO; varying vec3 vTint3;\n${rc == null ? '' : RECOLOR}\n` + s.fragmentShader
         .replace('#include <map_fragment>', `#include <map_fragment>
           ${rc == null ? '' : `{ vec3 hsv=rgb2hsv(diffuseColor.rgb); bool petal=(hsv.x<0.19||hsv.x>0.93)&&hsv.y>0.35&&hsv.z>0.25;
             if(petal){ ${rc === 'white' ? 'hsv.y*=0.07; hsv.z=max(hsv.z,0.82);' : `hsv.x=${(+rc).toFixed(3)}; hsv.y=min(hsv.y*1.05,0.85);`} diffuseColor.rgb=hsv2rgb(hsv); } }`}
-          diffuseColor.rgb *= uTint * vAO;`)
+          diffuseColor.rgb *= vTint3 * vAO;`)   // (the tint its card has: vegetation.js vTint)
         .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           { vec3 Vw = normalize(vViewPosition); vec3 Sv = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz);
             totalEmissiveRadiance += diffuseColor.rgb * sunCol * pow(max(dot(Vw, Sv), 0.0), 6.0) * 0.3; }`)
         .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.25; reflectedLight.indirectSpecular *= 0.5;\n#include <aomap_fragment>');
     });
+    g.setAttribute('aSwap', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1));
+    g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
     const im = new THREE.InstancedMesh(g, mat, cap);
+    // drawn the size of its picture on the cards (the pictures' frames came out about a quarter bigger than the
+    // models), so the swap from card to 3D does not change its size
+    const sp = spans?.[vi]; im.userData.fit = sp ? Math.sqrt((sp.w / Math.max(m.size[0], 1e-3)) * (sp.h / Math.max(m.size[1], 1e-3))) : 1;
     im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = false; im.layers.set(1);
     im.userData.grass = grass;
     im.name = 'plants3d'; scene.add(im); P.meshes.push(im);
@@ -133,10 +138,16 @@ function place(cx, cz, fx, fz) {
       if (n >= mesh.instanceMatrix.count) continue;
       const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8);
       _p.set(x, hAt(x, z) - 0.02, z); _q.setFromAxisAngle(_y, r(7) * 6.2832); _s.setScalar(k);
-      mesh.setMatrixAt(n, _m.compose(_p, _q, _s)); counts[tile] = n + 1;
+      _s.multiplyScalar(mesh.userData.fit);
+      mesh.setMatrixAt(n, _m.compose(_p, _q, _s)); mesh.geometry.attributes.aSwap.array[n] = hash(i, j, 16 + layer);
+      // the card's tint (vegetation.js): flowers a little brighter, grass a random green, darker in forest, drier on slopes
+      const z6 = r(6), fk = 1 - 0.2 * forest, sk = sm(0.4, 0.9, slope) * 0.6, ta = mesh.geometry.attributes.aTint.array;
+      const t0 = isFlower ? 1.12 : 0.82 + 0.13 * z6, t1 = isFlower ? 1.12 : 1.05 - 0.05 * z6, t2 = isFlower ? 1.12 : 0.62 - 0.07 * z6;
+      ta[n * 3] = (t0 * fk) * (1 - sk) + 1.1 * sk; ta[n * 3 + 1] = (t1 * fk) * (1 - sk) + sk; ta[n * 3 + 2] = (t2 * fk) * (1 - sk) + 0.82 * sk;
+      counts[tile] = n + 1;
     }
   }
-  P.meshes.forEach((m, i) => { m.count = counts[i]; m.instanceMatrix.needsUpdate = true; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, counts[i] * 16); });
+  P.meshes.forEach((m, i) => { m.count = counts[i]; m.instanceMatrix.needsUpdate = true; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, counts[i] * 16); for (const [nm, w] of [['aSwap', 1], ['aTint', 3]]) { const a = m.geometry.attributes[nm]; a.needsUpdate = true; a.clearUpdateRanges(); a.addUpdateRange(0, counts[i] * w); } });
 }
 
 export function updatePlants3D(camera, force) {
