@@ -452,3 +452,19 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   its roof (+2.4 m).
 - From the downhill side of a stall on a steep hill the roof can be more than 1.7 × body height over your feet:
   "Too high to climb" is right there.
+
+## Flowers no longer change kind as you walk (2026-12-22)
+- **Cause:** two systems drew the ground plants. The far flat cards used a random wrap-around pattern (random
+  offsets and random numbers made at load); the 3D plants near you used a per-cell hash on a world grid. Where
+  the 3D ring took over from the cards, which moves with you, each spot's plant changed: another flower,
+  another place. Also, the 3D plants were only placed in a ±78° cone ahead and rebuilt every 14° of turning, so
+  plants could appear at the edges of the screen.
+- **Fix:**
+  - The cards now use the 3D plants' grid: 0.6 m cells, wrapped round the camera, each cell's numbers from the
+    same integer hash (`vegRnd` in GLSL = `hash` in plants3d.js), the same number for the same choice.
+  - The 3D placement reads the masks and the land map the way the GPU does (`lin()`, bilinear on the M grid)
+    and the same noise texture (`vnoiseCPU`), so both decide alike.
+  - Grass amount thins the same cells for both (`vegDens`).
+  - The 3D cone is now ±110°.
+- Checked in the Valley of Flowers: before and after 2.6 m of walking, the drifts and single flowers keep their
+  places and kinds. No shader errors.

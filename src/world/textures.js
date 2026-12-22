@@ -50,6 +50,13 @@ function makeNoiseTexture(S = 256) {
   t.magFilter = t.minFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; return t;
 }
 export const noiseTex = makeNoiseTexture();
+// the shaders' vnoise(p) on the CPU: the same texture, read the way the GPU reads it (linear, repeating)
+export function vnoiseCPU(px, pz) {
+  const S = noiseTex.image.width, d = noiseTex.image.data, u = px / 32 * S - 0.5, v = pz / 32 * S - 0.5;
+  const i = Math.floor(u), j = Math.floor(v), tu = u - i, tv = v - j, w = a => ((a % S) + S) % S;
+  const at = (a, b) => d[(w(b) * S + w(a)) * 4 + 2];
+  return ((at(i, j) * (1 - tu) + at(i + 1, j) * tu) * (1 - tv) + (at(i, j + 1) * (1 - tu) + at(i + 1, j + 1) * tu) * tv) / 255;
+}
 export const GLSL_NOISE = /* glsl */`
 uniform sampler2D tNoise;
 float hash12(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }

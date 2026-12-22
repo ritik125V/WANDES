@@ -3,15 +3,16 @@
 // beyond the ring, so nothing up close ever looks like flat paper.
 import * as THREE from 'three';
 import { clamp, sm, nz } from '../core/math.js';
-import { mask, hAt, waterAt } from './data.js';
-import { gardenAt, pathAt } from './landscape.js';
-import { patchMaterial } from './textures.js';
+import { world, hAt } from './data.js';
+import { land } from './landscape.js';
+import { HALF, M, MCELL } from './layout.js';
+import { patchMaterial, vnoiseCPU } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
-import { vegU } from './vegetation.js';
+import { vegU, vegDens, VEG_CELL } from './vegetation.js';
 
 const P = { meshes: [], R: 0, cx: 1e9, cz: 1e9, fx: 0, fz: 1, mats: [] };
-const CELL = 0.6;                  // one meadow and one garden candidate per cell (matches the near cards' density)
+const CELL = VEG_CELL;             // one meadow and one garden candidate per cell: the very grid the cards use
 const U3 = { uR3: { value: 0 } };
 
 const RECOLOR = /* glsl */`
@@ -86,6 +87,13 @@ function hash(i, j, k) { let h = (i * 374761393 + j * 668265263 + k * 2147483647
 const pick2 = (r, a, b) => (r < 0.5 ? a : b);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0);
 
+// the masks as the cards' shader reads them: linearly filtered textures on the M grid (texel centres at the cells)
+let wetGrid = null;
+function lin(arr, stride, ch, x, z) {
+  const u = Math.min(M - 1, Math.max(0, (x + HALF) / MCELL)), v = Math.min(M - 1, Math.max(0, (z + HALF) / MCELL));
+  const i = Math.min(M - 2, Math.floor(u)), j = Math.min(M - 2, Math.floor(v)), tu = u - i, tv = v - j, k = (j * M + i) * stride + ch;
+  return ((arr[k] * (1 - tu) + arr[k + stride] * tu) * (1 - tv) + (arr[k + M * stride] * (1 - tu) + arr[k + (M + 1) * stride] * tu) * tv) / 255;
+}
 function place(cx, cz, fx, fz) {
   const R = P.R + 3, i0 = Math.floor((cx - R) / CELL), i1 = Math.ceil((cx + R) / CELL), j0 = Math.floor((cz - R) / CELL), j1 = Math.ceil((cz + R) / CELL);
   const counts = P.meshes.map(() => 0);
@@ -96,19 +104,23 @@ function place(cx, cz, fx, fz) {
       const dx = x - cx, dz = z - cz, d2 = dx * dx + dz * dz;
       if (d2 > R * R) continue;
       // only what is in view (with room to turn a little), plus everything right around the camera
-      if (d2 > 16 && (dx * fx + dz * fz) < Math.sqrt(d2) * 0.2) continue;
-      const garden = gardenAt(x, z);
+      // (wide: past the screen's edges, so turning does not show plants arriving at the sides)
+      if (d2 > 16 && (dx * fx + dz * fz) < -Math.sqrt(d2) * 0.35) continue;
+      // exactly the cards' rules (src/world/vegetation.js), read from the same maps the same way, so a card and the
+      // 3D plant that takes over from it are the same plant
+      const MK = world.MASK, LD = land.tex.image.data;
+      const garden = lin(LD, 4, 1, x, z);
       if (layer === 1 && garden < 0.02) continue;
-      // the same density rules as the grass cards (src/world/vegetation.js)
-      const grass = mask(x, z, 0) / 255, fl0 = mask(x, z, 1) / 255, bank = mask(x, z, 2) / 255, snow = mask(x, z, 3) / 255;
-      const forest = mask(x, z, 5) / 255, slope = mask(x, z, 7) / 100, wet = waterAt(x, z) > -100;
+      const grass = lin(MK, 8, 0, x, z), fl0 = lin(MK, 8, 1, x, z), bank = lin(MK, 8, 2, x, z), snow = lin(MK, 8, 3, x, z);
+      const forest = lin(MK, 8, 5, x, z), slope = lin(MK, 8, 7, x, z) * 2.55, wet = lin(wetGrid, 1, 0, x, z) > 0.5;
+      const trail = Math.max(lin(LD, 4, 0, x, z), lin(LD, 4, 2, x, z), lin(LD, 4, 3, x, z));
       const flower = layer ? 0.75 + 0.25 * fl0 : (1 - garden) * fl0 * 0.008;   // the odd stray wildflower, about one per 70 m²
       let dens = clamp(Math.max(grass, flower) * (1 - snow) * (1 - sm(0.55, 0.85, slope)) * (1 - forest * 0.55) * (wet ? 0 : 1), 0, 1);
-      dens *= clamp(nz(x * 0.08, z * 0.08) * 0.65 + 0.95, 0.25, 1);
-      dens *= (layer ? garden : 1) * (1 - sm(0.2, 0.55, pathAt(x, z)));
-      if (r(2) >= dens) continue;
-      const drift = nz(x * 0.05 + 11, z * 0.05) * 0.5 + 0.5, isFlower = r(3) < flower * (0.35 + drift * 0.9) * 0.9, rr = r(4);
-      let hue = Math.round(mask(x, z, 4)); if (layer && garden > 0.5) hue = (hue + Math.floor(drift * 4)) % 5;
+      dens *= clamp(vnoiseCPU(x * 0.08, z * 0.08) * 1.3 + 0.3, 0.25, 1);
+      dens *= (layer ? garden : 1) * (1 - sm(0.2, 0.55, trail));
+      if (r(2) >= dens * vegDens) continue;
+      const drift = vnoiseCPU(x * 0.05 + 11, z * 0.05 + 11), isFlower = r(3) < flower * (0.35 + drift * 0.9) * 0.9, rr = r(4);
+      let hue = Math.floor(lin(MK, 8, 4, x, z) * 255 + 0.5); if (garden > 0.5) hue = (hue + Math.floor(drift * 4)) % 5;
       let tile;
       if (isFlower) {
         const r2 = r(5);
@@ -129,6 +141,7 @@ function place(cx, cz, fx, fz) {
 
 export function updatePlants3D(camera, force) {
   if (!P.R) return;
+  if (!wetGrid) { wetGrid = new Uint8Array(M * M); for (let k = 0; k < M * M; k++) wetGrid[k] = world.WL[k] > -100 ? 255 : 0; }
   const c = camera.position; camera.getWorldDirection(_p);
   const l = Math.hypot(_p.x, _p.z) || 1, fx = _p.x / l, fz = _p.z / l;
   // rebuild when the camera has moved a few metres or turned (the shader fades the rim, so there is no pop)

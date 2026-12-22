@@ -20,15 +20,34 @@ uniform sampler2D tMask; uniform sampler2D tMask2; uniform sampler2D tLand; unif
 uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam;
 ${GLSL_WIND}
 uniform float uR; uniform float uInner; uniform float uDens; uniform float uScale; uniform float uSpanW[16]; uniform float uSpanH[16]; uniform float uGround[16];
-attribute vec2 aOff; attribute vec4 aRnd;
+// Each card is one cell of a world grid (VEG_CELL, the same grid and the same hash as the 3D plants near you,
+// plants3d.js): the cell's random numbers choose whether a plant grows there, where in the cell, which plant and
+// how big. So a flower is the same flower at the same spot whether it is drawn as a card or, closer, in 3D, and
+// it stays so as you walk (it once changed into another flower when the 3D ring passed over it). The cards wrap
+// round the camera: instance (a, b) always draws the cell of the ring congruent to it.
+attribute vec2 aCell;
+uniform float uCell; uniform float uNCell;
 varying vec2 vTileUv; varying float vAO; varying vec3 vTint; varying float vTrans;
 float pick2(float r, float a, float b){ return r < 0.5 ? a : b; }
+ivec2 vegCell(){ vec2 cc = floor(uCam.xz / uCell); return ivec2(cc + mod(aCell - cc + uNCell * 0.5, uNCell) - uNCell * 0.5); }
+// (the same integer hash as plants3d.js: hash(i, j, k))
+float vegRnd(ivec2 c, int k){
+  uint h = uint(c.x) * 374761393u + uint(c.y) * 668265263u + uint(k) * 2147483647u;
+  h = (h ^ (h >> 13u)) * 1274126177u; h ^= h >> 16u;
+  return float(h) / 4294967296.0;
+}
+int vegLayer(){ return uGarden > 0.5 ? 8 : 0; }
+vec2 vegWp(){ ivec2 c = vegCell(); int L = vegLayer(); return (vec2(c) + vec2(vegRnd(c, L), vegRnd(c, L + 1))) * uCell; }
 // cards turn toward the camera, the two quads at 45 degrees either side: never seen edge-on as a flat sheet
-float cardAngle(){ vec2 wp = uCam.xz + mod(aOff - uCam.xz + uR * 0.5, uR) - uR * 0.5; vec2 tc = uCam.xz - wp;
-  return atan(tc.y, tc.x) - 0.7854 + (aRnd.x - 0.5) * 0.5; }
+float cardAngle(){ vec2 wp = vegWp(); vec2 tc = uCam.xz - wp;
+  return atan(tc.y, tc.x) - 0.7854 + (vegRnd(vegCell(), vegLayer() + 7) - 0.5) * 0.5; }
 `;
 const VS_BODY = /* glsl */`
-  vec2 wp = uCam.xz + mod(aOff - uCam.xz + uR * 0.5, uR) - uR * 0.5;
+  ivec2 vc = vegCell(); int VL = vegLayer();
+  vec2 wp = vegWp();
+  // the cell's numbers, as plants3d.js reads them: r(2) grows, r(3) flower, r(4) which plant, r(5) a stray, r(6) size
+  vec4 aRnd = vec4(vegRnd(vc, VL + 4), vegRnd(vc, VL + 3), vegRnd(vc, VL + 6), vegRnd(vc, VL + 2));
+  float rStray = vegRnd(vc, VL + 5);
   vec2 muv = ((wp + uHalf) / ${MCELL.toFixed(1)} + 0.5) / ${M.toFixed(1)};
   vec4 m1 = texture(tMask, muv), m2 = texture(tMask2, muv), ld = texture(tLand, muv);
   // two kinds of layer: the meadow (sparse grass, the odd stray bloom) everywhere, and the garden layer
@@ -43,18 +62,18 @@ const VS_BODY = /* glsl */`
   float dens = clamp(max(grass, flower) * (1.0 - snow) * (1.0 - smoothstep(0.55, 0.85, slope)) * (1.0 - forest * 0.55) * (wet > 0.5 ? 0.0 : 1.0), 0.0, 1.0);
   dens *= clamp(patchN + 0.45, 0.25, 1.0);
   dens *= (uGarden > 0.5 ? garden : 1.0) * (1.0 - smoothstep(0.2, 0.55, trail));
-  float keep = step(aRnd.w, dens * uDens);
+  float keep = 1.0 - step(dens * uDens, aRnd.w);   // (grows where r(2) < density, as plants3d.js)
   // most cards are empty: skip all the remaining work for them (the card lands outside the view and is clipped)
   if (keep * fade <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   // flowers grow in drifts of one colour; grass elsewhere
   float drift = vnoise(wp * 0.05 + 11.0);
   bool isFlower = aRnd.y < flower * (0.35 + drift * 0.9) * 0.9;
   if (garden > 0.5) hue = mod(hue + floor(drift * 4.0), 5.0);   // mixed beds of colour in the gardens
-  float r = fract(aRnd.x * 7.31);
+  float r = aRnd.x;
   float tile;
   if (isFlower) {
     // same palette as the terrain's distant flower tint: 0 pink, 1 violet, 2 yellow, 3 white, 4 orange-red
-    float r2 = fract(aRnd.y * 13.7);
+    float r2 = rStray;
     if (hue < 0.5) tile = pick2(r, 11.0, 13.0);
     else if (hue < 1.5) tile = pick2(r, 14.0, 8.0);
     else if (hue < 2.5) tile = pick2(r, 4.0, 5.0);
@@ -113,19 +132,16 @@ function cardGeometry() {
   return g;
 }
 
-function makeLayer(scene, csm, atlas, spans, { count, R, inner, scale, dens, garden, msaa }) {
-  const g = cardGeometry(), side = Math.ceil(Math.sqrt(count)), cell = R / side;
-  const off = new Float32Array(side * side * 2), rnd = new Float32Array(side * side * 4);
-  for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++, k++) {
-    off[k * 2] = (i + Math.random()) * cell; off[k * 2 + 1] = (j + Math.random()) * cell;
-    for (let c = 0; c < 4; c++) rnd[k * 4 + c] = Math.random();
-  }
-  g.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 2));
-  g.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rnd, 4));
+export const VEG_CELL = 0.6;   // (plants3d.js CELL: one candidate plant per cell and layer)
+function makeLayer(scene, csm, atlas, spans, { R, inner, scale, dens, garden, msaa }) {
+  const side = Math.round(R / VEG_CELL); R = side * VEG_CELL;
+  const g = cardGeometry(), cells = new Float32Array(side * side * 2);
+  for (let j = 0, k = 0; j < side; j++) for (let i = 0; i < side; i++, k++) { cells[k * 2] = i; cells[k * 2 + 1] = j; }
+  g.setAttribute('aCell', new THREE.InstancedBufferAttribute(cells, 2));
   g.instanceCount = side * side;
   const mat = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.82, metalness: 0, alphaToCoverage: !!msaa });
   csm?.setupMaterial(mat);
-  const LU = { uR: { value: R }, uInner: { value: inner }, uDens: { value: dens }, uScale: { value: scale }, uSpanW: { value: spans.w }, uSpanH: { value: spans.h }, uGround: { value: spans.g },
+  const LU = { uCell: { value: VEG_CELL }, uNCell: { value: side }, uR: { value: R }, uInner: { value: inner }, uDens: { value: dens }, uScale: { value: scale }, uSpanW: { value: spans.w }, uSpanH: { value: spans.h }, uGround: { value: spans.g },
     tNoise: { value: noiseTex }, tMask: { value: world.maskTex }, tMask2: { value: world.maskTex2 }, tLand: { value: land.tex }, uGarden: { value: garden ? 1 : 0 }, tHeight: { value: world.heightTex }, uHalf: { value: HALF }, uN: { value: N } };
   patchMaterial(mat, 'veg', s => {
     Object.assign(s.uniforms, vegU, LU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
@@ -148,6 +164,7 @@ function makeLayer(scene, csm, atlas, spans, { count, R, inner, scale, dens, gar
   return m;
 }
 
+export let vegDens = 1;
 export async function buildVegetation(scene, renderer, csm, Q = { grass: 1, farGrassShadow: true }, onProgress) {
   const amount = Q.grass;
   const base = import.meta.env.BASE_URL + 'assets/';
@@ -167,8 +184,10 @@ export async function buildVegetation(scene, renderer, csm, Q = { grass: 1, farG
   const inner = Q.plants3d || 0;
   // one ring of cards out to about 36 m; beyond it the baked ground carries the meadow's and the
   // gardens' colour (world/groundBake.js), so there are no far layers of tiny, speckled cards
-  makeLayer(scene, csm, img, spans, { ...opt, count: Math.round(12000 * amount), R: 72, inner, scale: 1, dens: 1 });
-  gardenLayers.push(makeLayer(scene, csm, img, spans, { ...opt, garden: true, count: Math.round(11000 * amount), R: 72, inner, scale: 1, dens: 1 }));
+  // (grass amount thins the same cells for cards and 3D plants alike, so they still agree)
+  vegDens = Math.min(1, amount);
+  makeLayer(scene, csm, img, spans, { ...opt, R: 72, inner, scale: 1, dens: vegDens });
+  gardenLayers.push(makeLayer(scene, csm, img, spans, { ...opt, garden: true, R: 72, inner, scale: 1, dens: vegDens }));
   onProgress?.(1);
 }
 
