@@ -300,3 +300,15 @@ Verification: tester task T17.
 - N8AO: https://github.com/N8python/n8ao
 - three.js volumetric lighting (WebGPU) discussion: https://discourse.threejs.org/t/volumetric-lighting-in-webgpu/87959
 - Babylon.js 7 GI: https://blogs.windows.com/windowsdeveloper/2024/03/28/part-1-announcing-babylon-js-7-0/
+
+## Part A status (2026-12-22)
+All six steps are on the `realism` branch:
+1. Physically based sky, sun colour from the air, directional haze, colour grade (f00f5a5).
+2. Lamp halos, headlight beams, morning valley mist, "Light in the air" setting (a86df47).
+3. Parallax occlusion on the near ground; WebP + Meshopt for the soldier, animals and rocks (5a8a9ad). KTX2 for
+   the terrain arrays moved to Part B item 6.
+4. One shared wind with rolling gusts; foot IK with ground tilt for the wanderer (8623fc5). NPC IK and look-at
+   IK moved to Part B (need per-person bone copies).
+5. TAA + CAS sharpen scaled to render resolution, the default on High/Ultra (49d9e1f).
+6. The WebGPU port started: `?webgpu` preview (ground, sky, sun, shadows, fog, bloom) with a WebGL 2 fallback.
+   The remaining pieces are listed in DECISIONS.md.

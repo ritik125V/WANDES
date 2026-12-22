@@ -389,3 +389,17 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
 - **Cost:** 2–5 ms a frame on the Iris Xe at Ultra (noisy: the governor was moving the resolution). No smearing
   was visible while turning the camera in the Deodar Forest. Testers: watch for ghosting behind people, animals
   and the jeep, and on the rain (T19).
+
+## Realism step 6: the WebGPU port begins, behind ?webgpu (2026-12-22)
+- **`src/entry.js`** is now the page's script. It loads `main.js` (the WebGL game) or, with `?webgpu`,
+  `src/webgpu/boot.js`. They are separate chunks, so the game does not load any of the WebGPU renderer.
+- **The preview (`boot.js`):** `WebGPURenderer` with the same height map (one 4 m grid), the same atmosphere tables
+  (`skyView` read by a TSL node with the dome's mapping), sun colour and strength from the air, fog from the
+  horizon colour, shadows, AgX, bloom, MSAA 4×. A panel has a time slider and the frame time.
+- **Fallback:** with no WebGPU adapter, three runs the preview on its WebGL 2 backend and the panel says so. This
+  is the case for Chrome on this Ubuntu laptop (WebGPU on Linux is still behind a flag): it ran there at about
+  12–17 ms a frame.
+- **Why the game is not switched:** everything that gives it its look is GLSL patched into three's materials
+  (onBeforeCompile: terrain, flora, grass, water, fog, town paint) or pmndrs postprocessing and N8AO, and the
+  WebGPU renderer runs none of it. Each piece needs a TSL version. Order: ground detail and bake → water → trees →
+  grass → town → characters → GTAO/TRAA nodes. Then the preview becomes the game on machines with WebGPU.
