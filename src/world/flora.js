@@ -10,6 +10,7 @@ import { pathAt, gardenAt, fieldAt, land } from './landscape.js';
 import { HALF } from './layout.js';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
+import { windShared, GLSL_WIND } from './wind.js';
 import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
 import { VIEW } from '../core/viewdist.js';
 
@@ -38,8 +39,12 @@ const WIND = /* glsl */`
   float hgt=max(position.y,0.0);
   float sway=hgt*hgt*0.012*uWind;
   float ph=uTime*0.9+ip.x*0.07+ip.y*0.05;
-  transformed.x+=sin(ph)*sway+sin(ph*2.3)*sway*0.3;
-  transformed.z+=cos(ph*0.8)*sway*0.6;
+  // the shared wind: a lean downwind that grows as a gust passes, and a smaller sway about it
+  // (instances are placed in world space: their own frame's x and z are the world's, give or take their turn)
+  float gst=windGust(ip,uTime);
+  vec2 wl=uWindDir*(0.35+1.1*gst)*sway;
+  transformed.x+=wl.x+sin(ph)*sway*0.45+sin(ph*2.3)*sway*0.15;
+  transformed.z+=wl.y+cos(ph*0.8)*sway*0.3;
 `;
 const LEAF_FLUTTER = /* glsl */`
   transformed+=normal*sin(uTime*5.0+position.x*3.0+position.z*2.0+ip.x)*0.0025*uWind*uv.y;
@@ -84,8 +89,8 @@ function treeMaterials(tree, csm) {
   for (const [m, leafy] of [[bark, false], [leaf, true]]) {
     csm?.setupMaterial(m);
     patchMaterial(m, leafy ? 'leaf' : 'bark', s => {
-      Object.assign(s.uniforms, windU, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
-      s.vertexShader = 'uniform float uTime; uniform float uWind;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND + (leafy ? LEAF_FLUTTER : ''));
+      Object.assign(s.uniforms, windU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
+      s.vertexShader = 'uniform float uTime; uniform float uWind;\n' + GLSL_WIND + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND + (leafy ? LEAF_FLUTTER : ''));
       if (leafy) {
         // light passing through leaves when looking toward the sun
         s.fragmentShader = 'uniform vec3 sunDir; uniform vec3 sunCol;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

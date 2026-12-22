@@ -5,6 +5,7 @@ import { world } from './data.js';
 import { HALF, N, M, MCELL } from './layout.js';
 import { patchMaterial, GLSL_HEIGHT, GLSL_NOISE, noiseTex } from './textures.js';
 import { skyUniforms } from './sky.js';
+import { windShared, GLSL_WIND } from './wind.js';
 import { land } from './landscape.js';
 
 export const vegU = { uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() } };
@@ -17,6 +18,7 @@ ${GLSL_HEIGHT}
 ${GLSL_NOISE}
 uniform sampler2D tMask; uniform sampler2D tMask2; uniform sampler2D tLand; uniform float uGarden;
 uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam;
+${GLSL_WIND}
 uniform float uR; uniform float uInner; uniform float uDens; uniform float uScale; uniform float uSpanW[16]; uniform float uSpanH[16]; uniform float uGround[16];
 attribute vec2 aOff; attribute vec4 aRnd;
 varying vec2 vTileUv; varying float vAO; varying vec3 vTint; varying float vTrans;
@@ -75,8 +77,8 @@ const VS_BODY = /* glsl */`
   local.xz = vec2(local.x * cs.x - local.z * cs.y, local.x * cs.y + local.z * cs.x);
   // wind bend and gusts, plus the wanderer pushing through
   float bend = lp.y * lp.y;
-  float gust = vnoise(wp * 0.04 - vec2(uTime * 0.35, uTime * 0.2));
-  vec2 windDir = normalize(vec2(0.8, 0.45));
+  float gust = windGust(wp, uTime) * 0.8 + vnoise(wp * 0.04 - uWindDir * uTime * 0.4) * 0.35;   // (the shared wind)
+  vec2 windDir = uWindDir;
   float sway = (sin(uTime * 2.1 + wp.x * 0.45 + wp.y * 0.3 + aRnd.z * 6.0) * 0.35 + gust * 0.9) * uWind;
   local.xz += windDir * sway * bend * span * 0.32;
   vec2 away = wp - uPlayer.xz; float pd = length(away);
@@ -126,7 +128,7 @@ function makeLayer(scene, csm, atlas, spans, { count, R, inner, scale, dens, gar
   const LU = { uR: { value: R }, uInner: { value: inner }, uDens: { value: dens }, uScale: { value: scale }, uSpanW: { value: spans.w }, uSpanH: { value: spans.h }, uGround: { value: spans.g },
     tNoise: { value: noiseTex }, tMask: { value: world.maskTex }, tMask2: { value: world.maskTex2 }, tLand: { value: land.tex }, uGarden: { value: garden ? 1 : 0 }, tHeight: { value: world.heightTex }, uHalf: { value: HALF }, uN: { value: N } };
   patchMaterial(mat, 'veg', s => {
-    Object.assign(s.uniforms, vegU, LU, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
+    Object.assign(s.uniforms, vegU, LU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
     s.vertexShader = VS_HEAD + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed;\n' + VS_BODY)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; { float a=cardAngle(); vec2 c=vec2(cos(a),sin(a)); objectNormal.xz=vec2(normal.x*c.x-normal.z*c.y, normal.x*c.y+normal.z*c.x); }`);
     s.fragmentShader = 'uniform vec3 sunDir; uniform vec3 sunCol;\nvarying vec2 vTileUv; varying float vAO; varying vec3 vTint; varying float vTrans;\n' + s.fragmentShader

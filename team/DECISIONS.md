@@ -359,3 +359,18 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
 - **Deferred to Part B item 6:** KTX2 for the terrain arrays (the biggest graphics-memory user, about 170 MB on
   High). There is no `toktx`/`basisu` here, and the npm WASM encoder (`ktx2-encoder`) does 2D and cube only, so
   each layer must be encoded alone and the compressed array rebuilt at load.
+
+## Realism step 4: one wind, feet on the ground (2026-12-22)
+- **Shared wind (`src/world/wind.js`):** one direction for the valley, wandering about ±35° over minutes, and gust
+  bands that roll downwind at about 6 m/s (`windGust(xz, t)` in GLSL). Grass cards, 3D plants and trees all read
+  it, so a gust crosses a meadow and then goes into the trees, all leaning the same way. Before this, each plant
+  type swayed on its own, along a fixed direction.
+- **Foot IK (`footIK` in `player.js`):** after the clips and the overlays. The body drops for the lower foot's
+  ground; a two-bone solve (thigh, knee) moves each planted foot to its own ground (terrain, house floor, jetty
+  deck); the foot tilts to the ground slope (at most 0.45 rad). Everything is weighted by how planted the foot is
+  (a lifted foot is left to the clip). Off while swimming, riding, driving, sitting, vaulting or doing a move.
+  `window.__wlNoIK` turns it off; `__wl.ik` shows its state.
+  Measured on a 0.8 slope: ankles 0.07 / 0.163 m above their ground without it, 0.132 / 0.132 with it; toes 1.3 /
+  15.7 cm without, −3.1 / +2.2 cm with.
+- **Not done:** IK for NPCs within 20 m (their animation is shared and runs at lower rates: needs per-person bone
+  copies, which is Part B work), and look-at IK (the head already turns toward the camera).

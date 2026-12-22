@@ -7,6 +7,7 @@ import { mask, hAt, waterAt } from './data.js';
 import { gardenAt, pathAt } from './landscape.js';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
+import { windShared, GLSL_WIND } from './wind.js';
 import { vegU } from './vegetation.js';
 
 const P = { meshes: [], R: 0, cx: 1e9, cz: 1e9, fx: 0, fz: 1, mats: [] };
@@ -39,8 +40,9 @@ export async function buildPlants3D(scene, csm, radius) {
     csm?.setupMaterial(mat);
     const tint = grass ? new THREE.Vector3(0.88, 1.04, 0.6) : new THREE.Vector3(1, 1, 1);
     patchMaterial(mat, 'plant3d-' + vi, s => {
-      Object.assign(s.uniforms, vegU, U3, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
+      Object.assign(s.uniforms, vegU, U3, windShared, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.vertexShader = `uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam; uniform float uR3; uniform float uHgt;
+${GLSL_WIND}
         varying float vAO;\n` + s.vertexShader
         // leaves lit like a canopy: normals lean up, so the back of a leaf is not black
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mix(normal, vec3(0.0, 1.0, 0.0), 0.45));')
@@ -50,8 +52,8 @@ export async function buildPlants3D(scene, csm, radius) {
           float hf = clamp(position.y / max(uHgt, 0.05), 0.0, 1.0), bend = hf * hf;
           // shrink away at the rim of the ring, where the cards take over
           transformed *= 1.0 - smoothstep(uR3 * 0.8, uR3, d);
-          float gust = sin(uTime * 0.9 + ip.x * 0.04 + ip.z * 0.03) * 0.5 + 0.5;
-          vec2 windDir = normalize(vec2(0.8, 0.45));
+          float gust = windGust(ip.xz, uTime) * 0.8 + 0.15;   // (the shared wind)
+          vec2 windDir = uWindDir;
           float sway = (sin(uTime * 2.1 + ip.x * 0.45 + ip.z * 0.3) * 0.35 + gust * 0.9) * uWind;
           vec3 lean = vec3(windDir.x, 0.0, windDir.y) * sway * bend * uHgt * 0.32;
           vec2 away = ip.xz - uPlayer.xz; float pd = length(away);

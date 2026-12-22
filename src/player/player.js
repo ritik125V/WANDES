@@ -515,6 +515,64 @@ function surfaceAt(x, z, onWood, wet, g) {
   if (land.path && land.path[k] > 120) return 'gravel';
   return (Mk[k * 8 + 7] > 65 || g > 140) ? 'rock' : 'grass';
 }
+/* Feet on the ground (realism step 4). The clips are made on flat ground; on a slope, a step or a kerb one foot
+   floats and the other sinks. After the clips: the body drops by as much as the lower foot's ground is below the
+   flat it was made for, and a two-bone solve (thigh, knee) puts each planted foot on its own ground. A foot in the
+   air (mid-stride) is left to the clip, blending by its height. */
+const _A = new THREE.Vector3(), _B = new THREE.Vector3(), _Cc = new THREE.Vector3(), _T = new THREE.Vector3(), _n = new THREE.Vector3(), _u = new THREE.Vector3(), _v = new THREE.Vector3();
+const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _pqi = new THREE.Quaternion();
+export const ik = { drop: 0, w: 0, off: [0, 0] };
+function footGround(x, z, y) { return Math.max(hAt(x, z), houseFloor(x, z, y) ?? -1e9, townFloor(x, z, y) ?? -1e9); }
+// turn a bone by a rotation given in world space
+function turnWorld(bone, q) {
+  bone.parent.getWorldQuaternion(_pq); _pqi.copy(_pq).invert();
+  bone.quaternion.premultiply(_pqi.clone().multiply(q).multiply(_pq)); bone.updateMatrixWorld(true);
+}
+function solveLeg(up, low, foot, target) {
+  up.getWorldPosition(_A); low.getWorldPosition(_B); foot.getWorldPosition(_Cc);
+  const l1 = _A.distanceTo(_B), l2 = _B.distanceTo(_Cc), d = Math.min(Math.max(_A.distanceTo(target), Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
+  // the knee: open or close it to the angle that makes the leg exactly that long
+  _u.subVectors(_A, _B).normalize(); _v.subVectors(_Cc, _B).normalize();
+  const cur = Math.acos(clamp(_u.dot(_v), -1, 1)), want = Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+  _n.crossVectors(_u, _v); if (_n.lengthSq() < 1e-8) return; _n.normalize();
+  turnWorld(low, _q.setFromAxisAngle(_n, want - cur));
+  // the thigh: swing the whole leg so the foot points at the target
+  foot.getWorldPosition(_Cc);
+  turnWorld(up, _q.setFromUnitVectors(_u.subVectors(_Cc, _A).normalize(), _v.subVectors(target, _A).normalize()));
+}
+function footIK(dt, w) {
+  if (!legs || !body.feet?.[0] || !body.feet?.[1] || window.__wlNoIK) return;
+  ik.dbg = ik.dbg || {};
+  const on = w > 0.5 && player.ground && !player.swimming && !player.drive && !player.mount && !player.sit && !player.knockedOut ? 1 : 0;
+  ik.w = lerp(ik.w, on, 1 - Math.exp(-8 * dt));
+  if (ik.w < 0.01) { ik.drop = 0; return; }
+  model.updateMatrixWorld(true);
+  const base = model.position.y, feet = [body.feet[0], body.feet[1]], fp = [new THREE.Vector3(), new THREE.Vector3()];
+  let lo = 0;
+  for (let i = 0; i < 2; i++) {
+    feet[i].getWorldPosition(fp[i]);
+    const g = footGround(fp[i].x, fp[i].z, player.pos.y + 0.5);
+    ik.off[i] = clamp(g - player.pos.y, -0.45, 0.45);   // (how far this foot's ground is above or below the flat)
+    lo = Math.min(lo, ik.off[i]);
+  }
+  // the body drops for the lower foot (smoothly: a step down is taken, not snapped to)
+  ik.drop = lerp(ik.drop, lo * ik.w, 1 - Math.exp(-12 * dt));
+  model.position.y = base + ik.drop; model.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 'R' : 'L', [up, low] = legs[side]; if (!up || !low) continue;
+    feet[i].getWorldPosition(fp[i]);
+    const lift = fp[i].y - (base + ik.drop) - 0.13;   // (the clip's own height of the ankle above its flat, less a standing ankle's)
+    const plant = 1 - clamp(lift / 0.25, 0, 1);
+    const dy = (ik.off[i] - ik.drop) * plant * ik.w;   // (how far to move this foot up to its own ground)
+    if (Math.abs(dy) >= 0.005) { _T.copy(fp[i]); _T.y += dy; solveLeg(up, low, feet[i], _T.clone()); }
+    // and the foot tilts to the ground under it (toes down a slope, not floating off it), as much as it is planted
+    const fx = fp[i].x, fz = fp[i].z, e = 0.25;
+    _n.set(footGround(fx - e, fz, player.pos.y + 0.5) - footGround(fx + e, fz, player.pos.y + 0.5), 2 * e, footGround(fx, fz - e, player.pos.y + 0.5) - footGround(fx, fz + e, player.pos.y + 0.5)).normalize();
+    const tilt = Math.min(Math.acos(clamp(_n.y, -1, 1)), 0.45) * plant * ik.w;
+    if (tilt > 0.01) { _u.set(_n.z, 0, -_n.x).normalize(); turnWorld(feet[i], _q.setFromAxisAngle(_u, tilt)); }
+    ik.dbg[side] = [+dy.toFixed(3), +plant.toFixed(2), +tilt.toFixed(2)];
+  }
+}
 function animate(dt, surface, g) {
   motionDebug.t += dt;
   const sp = player.speed, sm = k => 1 - Math.exp(-k * dt);
@@ -606,6 +664,7 @@ function animate(dt, surface, g) {
   motion.head = lerp(motion.head, Math.abs(look) < 1.7 && !cam.fpv ? clamp(look * 0.45, -0.6, 0.6) : 0, sm(3));
   if (body.head && Math.abs(motion.head) > 0.002) bend(body.head, model, 0, 1, 0, motion.head);
   hooks.pose?.(body, model);   // (a punch, a flinch, lying knocked out)
+  footIK(dt, k * (1 - moveState.w) * (player.vault ? 0 : 1));
   // the feet: heard at each heel strike of the leading gait (left at its measured contact, right half a cycle on),
   // from the clip's own time, so it keeps step at any frame rate
   motion.feetQuiet -= dt;
