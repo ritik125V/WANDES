@@ -20,6 +20,7 @@ import { templeBell } from '../audio/ambience.js';
 import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopData.js';
 import { inView } from '../core/facing.js';
 import { VIEW } from '../core/viewdist.js';
+import { patchMaterial } from './textures.js';
 
 export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
@@ -98,22 +99,50 @@ class VKit {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.applyMatrix4(m);
-    const cc = col(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+    // (Part B, draw calls: untextured materials share one draw, each part carrying its own roughness, metalness
+    // and glow: see MERGE)
+    const mg = MERGE[mat], cc = mg?.col ? col(mg.col) : col(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    if (mg) {
+      const rm = new Float32Array(n * 2), em = new Float32Array(n * 3), e = mg.em ? col(mg.em) : null;
+      for (let i = 0; i < n; i++) { rm[i * 2] = mg.r; rm[i * 2 + 1] = mg.m; if (e) { em[i * 3] = e.r * mg.ek; em[i * 3 + 1] = e.g * mg.ek; em[i * 3 + 2] = e.b * mg.ek; } }
+      g.setAttribute('rm', new THREE.BufferAttribute(rm, 2)); g.setAttribute('em', new THREE.BufferAttribute(em, 3));
+      mat = mg.to;
+    }
     (this.parts[mat] ||= []).push(g);
   }
   build(mats, shadow) {
     const grp = new THREE.Group();
     for (const [k, list] of Object.entries(this.parts)) {
       const m = new THREE.Mesh(mergeGeometries(list), mats[k]); m.name = 'houses';
-      m.castShadow = shadow && !NO_SHADOW.has(k); m.receiveShadow = true; grp.add(m);
+      m.castShadow = shadow && !NO_SHADOW.has(k); m.userData.noShadow = !m.castShadow; m.receiveShadow = true; grp.add(m);
       for (const g of list) g.dispose();
     }
     return grp;
   }
 }
-const NO_SHADOW = new Set(['glass', 'glassLit', 'bulb', 'sign', 'wire']);
+const NO_SHADOW = new Set(['glass', 'glassLit', 'bulb', 'sign', 'wire', 'glow']);
+// untextured materials drawn together: into `to`, with roughness r, metalness m, a fixed colour (col, for those
+// without vertex colours) and an emissive colour em x ek, scaled at night by the glow material's uGlow
+const MERGE = {
+  metal: { to: 'plain', r: 0.5, m: 0.6 }, brass: { to: 'plain', r: 0.35, m: 1 }, plastic: { to: 'plain', r: 0.45, m: 0 },
+  leaf: { to: 'plain', r: 0.8, m: 0 }, wire: { to: 'plain', r: 0.6, m: 0 },
+  boat: { to: 'plainD', r: 0.55, m: 0 }, cloth: { to: 'plainD', r: 1, m: 0 },
+  glass: { to: 'glow', r: 0.1, m: 0, col: '#1a1e22' }, glassLit: { to: 'glow', r: 0.15, m: 0, col: '#1a1e22', em: '#ffb868', ek: 4.5 },
+  bulb: { to: 'glow', r: 0.5, m: 0, col: '#e8e8e8', em: '#ffd8a0', ek: 8 },
+};
+function perVertexRM(mat, key, glow) {
+  patchMaterial(mat, key, sh => {
+    if (glow) sh.uniforms.uGlow = glow;
+    sh.vertexShader = 'attribute vec2 rm; attribute vec3 em; varying vec2 vRM; varying vec3 vEm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm; vEm = em;');
+    sh.fragmentShader = (glow ? 'uniform float uGlow;\n' : '') + 'varying vec2 vRM; varying vec3 vEm;\n' + sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
+      .replace('#include <emissivemap_fragment>', glow ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEm * uGlow;' : '#include <emissivemap_fragment>');
+  });
+  return mat;
+}
 function boxUV(g, s) {
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
@@ -128,9 +157,16 @@ function boxUV(g, s) {
 const AREA = 220, areas = new Map();
 let K = null, F = new THREE.Matrix4();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+// (Part B, draw calls: the buildings themselves, drawn out to a kilometre, are merged over 2 x 2 areas, so there are
+// about a quarter as many of their draws, in the view and in every shadow cascade; small details stay per area)
+const blocks = new Map(), BLOCK = AREA * 2;
 function areaAt(x, z) {
   const k = Math.floor(x / AREA) + ',' + Math.floor(z / AREA);
-  if (!areas.has(k)) areas.set(k, { base: new VKit(), detail: new VKit(), cx: (Math.floor(x / AREA) + 0.5) * AREA, cz: (Math.floor(z / AREA) + 0.5) * AREA });
+  if (!areas.has(k)) {
+    const bk = Math.floor(x / BLOCK) + ',' + Math.floor(z / BLOCK);
+    if (!blocks.has(bk)) blocks.set(bk, { kit: new VKit(), cx: (Math.floor(x / BLOCK) + 0.5) * BLOCK, cz: (Math.floor(z / BLOCK) + 0.5) * BLOCK });
+    areas.set(k, { base: blocks.get(bk).kit, detail: new VKit(), cx: (Math.floor(x / AREA) + 0.5) * AREA, cz: (Math.floor(z / AREA) + 0.5) * AREA });
+  }
   return areas.get(k);
 }
 const _pos = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
@@ -1112,6 +1148,9 @@ export function buildTown(scene, lite = false) {
     bulb: std({ color: '#e8e8e8', vertexColors: false, emissive: new THREE.Color('#ffd8a0'), emissiveIntensity: 0 }),
     sign: std({ map: atlas.tex, roughness: 0.75, vertexColors: false, side: THREE.DoubleSide, transparent: false, alphaTest: 0.5 }),
   };
+  town.glow = { value: 0 };
+  mats.plain = perVertexRM(std({}), 'town-plain'); mats.plainD = perVertexRM(std({ side: THREE.DoubleSide }), 'town-plainD');
+  mats.glow = perVertexRM(std({}), 'town-glow', town.glow);
   town.mats = mats;
   const R = rng(1717);
   // roads first (their furniture), then the town, the village, the places
@@ -1185,10 +1224,13 @@ export function buildTown(scene, lite = false) {
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   // meshes, area by area
+  for (const b of blocks.values()) {
+    const g = b.kit.build(mats, true); town.group.add(g);
+    town.cells.push({ cx: b.cx, cz: b.cz, detail: null, group: g, r: BLOCK * 0.71 });
+  }
   for (const a of areas.values()) {
-    const base = a.base.build(mats, true), detail = a.detail.build(mats, true);
-    const g = new THREE.Group(); g.add(base, detail); town.group.add(g);
-    town.cells.push({ cx: a.cx, cz: a.cz, detail, group: g });
+    const detail = a.detail.build(mats, true); town.group.add(detail);
+    town.cells.push({ cx: a.cx, cz: a.cz, detail, group: null, r: AREA * 0.71 });
   }
   town.treks = hl.treks.map(t => {
     // distance left to the top and climb left, from each point
@@ -1204,14 +1246,24 @@ let lastNear = 0;
 export function updateTown(dt, t, player, camera) {
   if (!town.cells.length) return;
   const cx = camera.position.x, cz = camera.position.z;
-  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); const G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k; c.group.visible = d < (c.group.visible ? G * 1.06 : G); c.detail.visible = d < (c.detail.visible ? D * 1.08 : D); }   // (Part C, F6: a band, so standing on the line does not flicker)
+  for (const c of town.cells) {
+    // (distance to the block's nearest edge, near enough, so a big block next to you is never hidden)
+    const d = Math.max(0, Math.hypot(c.cx - cx, c.cz - cz) - c.r + AREA * 0.71), G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k;
+    if (c.group) c.group.visible = d < (c.group.visible ? G * 1.06 : G);
+    if (c.detail) {
+      c.detail.visible = d < (c.detail.visible ? D * 1.08 : D);
+      // (small things cast shadows only near you: further off they are too small to see in the far cascades, but
+      // each still cost a draw in every one of them)
+      const sh = d < 150; if (sh !== c.sh) { c.sh = sh; for (const m of c.detail.children) m.castShadow = sh && !m.userData.noShadow; }
+    }
+  }   // (Part C, F6: a band, so standing on the line does not flicker)
   for (const b of drifting) {
     b.a += b.w * dt; const x = LAKE.x + Math.cos(b.a) * b.r, z = LAKE.z + Math.sin(b.a) * b.r;
     b.g.position.set(x, LL + 0.1 + Math.sin(t * 1.3 + b.ph) * 0.04, z);
     b.g.rotation.set(Math.sin(t * 1.1 + b.ph) * 0.03, b.a + (b.w > 0 ? Math.PI : 0), Math.sin(t * 0.9 + b.ph) * 0.05);
   }
   const glow = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4);
-  town.mats.glassLit.emissiveIntensity = glow * 4.5; town.mats.bulb.emissiveIntensity = glow * 8;
+  town.mats.glassLit.emissiveIntensity = glow * 4.5; town.mats.bulb.emissiveIntensity = glow * 8; town.glow.value = glow;
   // what the wanderer can do here
   town.prompt = ''; town.near = null;
   const p = player.pos;

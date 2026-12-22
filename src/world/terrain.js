@@ -1,6 +1,7 @@
 // Chunked level-of-detail terrain. Its colour comes from a map baked once at load
 // (world/groundBake.js); near the camera one or two detail textures add close-up texture.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { world } from './data.js';
 import { HALF, N, W, base } from './layout.js';
 import { patchMaterial, GLSL_NOISE } from './textures.js';
@@ -179,6 +180,15 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
     m.userData.cache[4] = m.geometry;
     terrain.group.add(m); terrain.chunks.push(m);
   }
+  // (Part B, draw calls: 4 x 4 far tiles drawn as one mesh while all of them are at the lowest detail: the 256 tiles
+  // were over 200 draws, in the view and again in each shadow cascade)
+  terrain.supers = [];
+  for (let sz = 0; sz < NC; sz += 4) for (let sx = 0; sx < NC; sx += 4) {
+    const kids = terrain.chunks.filter(m => m.userData.cx >= sx && m.userData.cx < sx + 4 && m.userData.cz >= sz && m.userData.cz < sz + 4);
+    const m = new THREE.Mesh(mergeGeometries(kids.map(k => k.userData.cache[4])), mat);
+    m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData.kids = kids;
+    terrain.group.add(m); terrain.supers.push(m);
+  }
   const far = new THREE.Mesh(farRingGeo(), farMat); far.receiveShadow = true; far.name = 'terrain'; scene.add(far);
   terrain.far = far;
 }
@@ -248,4 +258,8 @@ export function updateTerrain(dt, camPos, force) {
     else if (!pending || u.dist < pending.userData.dist) pending = m;
   }
   if (pending) { const u = pending.userData; u.lod = u.want; pending.geometry = u.cache[u.lod] = chunkGeo(u.cx, u.cz, u.lod); }
+  for (const sm of terrain.supers || []) {
+    const one = sm.userData.kids.every(k => k.userData.lod === 4);
+    sm.visible = one; for (const k of sm.userData.kids) k.visible = !one;
+  }
 }

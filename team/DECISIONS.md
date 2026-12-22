@@ -503,3 +503,20 @@ handover still changed how each plant looked:
   the 3D radius), so swaps are scattered instead of a visible ring. The far edge of the cards (26–36 m) still
   grows in softly.
 - Checked at the Valley of Flowers: 2 m of walking, flowers and patches stay as they were.
+
+## Part B, batch 2: draw calls (2026-12-22)
+Measured at Nainital's Mall (High) by hooking `renderBufferDirect`: town houses about 236 draws in the view and 269
+in the shadow cascades; terrain tiles 141 + 250.
+- **Town buildings merged over 2 × 2 areas (440 m):** small details stay per 220 m area, so they still hide beyond
+  300 m.
+- **Untextured town materials share draws:**
+  - metal, brass, plastic, leaf and wire become `plain`;
+  - boat and cloth become `plainD`;
+  - glass, lit glass and bulbs become `glow`.
+  Roughness, metalness and emissive move into vertex attributes (`rm`, `em`). `town.glow` drives the night glow.
+- **Shadows from small town details:** cast only within 150 m.
+- **Far terrain:** 4 × 4 tiles draw as one mesh while all of them are at the lowest detail. This helps mostly away
+  from the middle of the map.
+- **Result at the Mall:** main-view calls 735 → 672; peak calls with cascades updating 1643 → 1452. Night lights
+  and day materials checked by eye.
+- **Left:** other house groups outside `town.group` (about 96 draws), and terrain near-tile count.
