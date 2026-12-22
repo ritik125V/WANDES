@@ -10,6 +10,7 @@ export function bindPlayTogether(el) {
       const people = [{ name: (net.name || 'Wanderer') + ' (you)', color: net.color, host: net.state === 'host' }, ...[...net.remotes.values()].map(r => ({ name: r.name, color: r.color }))];
       el.innerHTML = `
         <div class="mpcode"><small>Room code</small><b aria-live="polite">${net.code}</b><button class="mpbtn" data-a="copy">Copy</button></div>
+        ${net.via ? `<p class="sub">Connected ${net.via === 'relay' ? 'through the relay (you are on different networks)' : 'directly'}.</p>` : ''}
         <p class="sub">${net.state === 'host' ? 'You opened this room. Friends join with this code from their own game (menu, Play together). It stays open while you are here.' : 'You are in a friend’s room. Time and weather follow the host.'}</p>
         <h4>Players (${people.length})</h4>
         <ul class="mplist">${people.map(p => `<li><i style="background:${p.color}"></i>${esc(p.name)}${p.host ? ' <small>host</small>' : ''}</li>`).join('')}</ul>

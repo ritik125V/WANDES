@@ -11,7 +11,7 @@ import { weather, setWeather } from '../world/weather.js';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'wanderlust-v1-', MAX = 8, RATE = 12;
 const COLORS = ['#e9c46a', '#5fb3d9', '#f28482', '#84c99a', '#c39bd3', '#f4a261', '#7fd1c7', '#e5989b'];
-export const net = { onHit: null, onHand: null, state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
+export const net = { via: '', relay: false, onHit: null, onHand: null, state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
 try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
 let peer = null, conns = new Map(), sendT = 0, worldT = 0, joinTimer = 0, colorN = 1, lastTick = 0, hostSeen = 0;
 const now = () => performance.now() / 1000;
@@ -28,6 +28,39 @@ export function shareLook() { if (net.state === 'host' || net.state === 'guest')
 export const normCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, 6);
 const newCode = () => Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
 
+/* ---------- how two browsers reach each other ---------- */
+// Same Wi-Fi: directly. Different networks: STUN tells each browser its public address and they try to meet
+// through both routers; when a router will not allow that (mobile data, broadband that shares one public address
+// between many homes), a TURN relay passes the game data along. PeerJS's own free relays no longer exist, so the
+// game asks its own server (functions/api/turn.js, Cloudflare) for relay logins. Without them (local dev, or the
+// relay not set up) only direct links work. A fixed relay can also be given at build time: VITE_TURN_URLS
+// (comma-separated), VITE_TURN_USER, VITE_TURN_PASS.
+const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+let ice = null, iceAt = 0, epoch = 0;   // (epoch: bumped on leaving, so a room asked for before then is dropped)
+async function iceServers() {
+  if (ice && performance.now() - iceAt < 3 * 3600e3) return ice;
+  let list = [...STUN];
+  const env = import.meta.env || {};
+  if (env.VITE_TURN_URLS) list.push({ urls: env.VITE_TURN_URLS.split(',').map(u => u.trim()), username: env.VITE_TURN_USER, credential: env.VITE_TURN_PASS });
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch(import.meta.env.BASE_URL + 'api/turn', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
+    if (r.ok) { const j = await r.json(); if (Array.isArray(j.iceServers) && j.iceServers.length) list = [...j.iceServers, ...STUN.slice(0)]; }
+  } catch (e) { /* no relay service here: direct links only */ }
+  net.relay = list.some(s => [].concat(s.urls).some(u => /^turns?:/.test(u)));
+  ice = list; iceAt = performance.now(); return list;
+}
+// once connected: directly, or through the relay (shown in Play together)
+async function linkKind(c) {
+  try {
+    const st = await c.peerConnection?.getStats(); if (!st) return '';
+    let pair = null; st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+    if (!pair) st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
+    const loc = pair && st.get(pair.localCandidateId), rem = pair && st.get(pair.remoteCandidateId);
+    return loc?.candidateType === 'relay' || rem?.candidateType === 'relay' ? 'relay' : pair ? 'direct' : '';
+  } catch (e) { return ''; }
+}
+
 function fail(msg) { net.error = msg; leaveRoom(true); toast(msg); }
 // to everyone else: from the host, every guest (but `except`); from a guest, the host
 function broadcast(m, except) {
@@ -35,11 +68,12 @@ function broadcast(m, except) {
 }
 
 /* ---------- the host ---------- */
-export function createRoom(tries = 0) {
+export async function createRoom(tries = 0) {
   if (tries === 0) leaveRoom(true);
   net.state = 'connecting'; net.error = ''; changed();
-  const code = newCode();
-  peer = new Peer(PREFIX + code, { debug: 1 });
+  const my = ++epoch, code = newCode(), config = { iceServers: await iceServers() };
+  if (my !== epoch || net.state !== 'connecting') return;   // (cancelled while asking)
+  peer = new Peer(PREFIX + code, { debug: 1, config });
   peer.on('open', id => { net.state = 'host'; net.code = code; net.myId = id; net.color = COLORS[0]; colorN = 1; changed(); toast(`Room ${code} is open. Share the code with your friends.`); });
   peer.on('connection', c => hostAccept(c));
   peer.on('disconnected', () => { if (net.state === 'host') try { peer.reconnect(); } catch (e) { } });   // (from the introducer only: players stay connected)
@@ -56,6 +90,7 @@ function hostAccept(c) {
       if (conns.size >= MAX - 1) { c.send({ k: 'full' }); setTimeout(() => c.close(), 300); return; }
       const info = { id: c.peer, name: String(m.name || 'Wanderer').slice(0, 20), look: m.look || null, color: COLORS[colorN++ % COLORS.length] };
       conns.set(c.peer, c); addRemote(info);
+      linkKind(c).then(v => { const r = net.remotes.get(c.peer); if (r) { r.via = v; net.via = [...net.remotes.values()].some(x => x.via === 'relay') ? 'relay' : 'direct'; changed(); } });
       c.send({ k: 'welcome', you: { id: c.peer, color: info.color }, roster: [me(), ...[...net.remotes.values()].filter(r => r.id !== c.peer).map(r => ({ id: r.id, name: r.name, look: r.lookData, color: r.color }))], world: world(), jeeps: jeeps.list.map(jeepState) });
       broadcast({ k: 'join', p: info }, c.peer);
       toast(info.name + ' joined'); changed();
@@ -70,16 +105,24 @@ function hostAccept(c) {
 const world = () => ({ tod: +sky.tod.toFixed(3), kind: weather.to });
 
 /* ---------- a guest ---------- */
-export function joinRoom(raw) {
+export async function joinRoom(raw) {
   const code = normCode(raw);
   if (code.length !== 6) { net.error = 'A room code has 6 letters and numbers'; changed(); return; }
   leaveRoom(true); net.state = 'connecting'; net.error = ''; changed();
-  peer = new Peer({ debug: 1 });
+  const my = ++epoch, config = { iceServers: await iceServers() };
+  if (my !== epoch || net.state !== 'connecting') return;
+  peer = new Peer({ debug: 1, config });
   peer.on('open', id => {
     net.myId = id;
     const c = peer.connect(PREFIX + code, { reliable: true });
-    clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (net.state === 'connecting') fail('No room with that code (or it could not be reached)'); }, 15000);
-    c.on('open', () => { conns.set('host', c); c.send({ k: 'hello', ...me() }); });
+    // the room was found once the two browsers start trying routes to each other; if none works, say that, not
+    // "no room" (that message was shown to friends on other networks when the code was right)
+    let found = false;
+    const noRoute = () => fail(net.relay ? 'Found the room, but could not connect to it, even through the relay. A strict network (office or college Wi-Fi, a VPN) may be blocking it: try mobile data.'
+      : 'Found the room, but your networks will not let the two games connect directly, and no relay is set up here. Try the same Wi-Fi, or the online version of the game.');
+    c.on('iceStateChanged', st => { if (st === 'checking' || st === 'connected' || st === 'completed') found = true; if (st === 'failed' && net.state === 'connecting') noRoute(); });
+    clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (net.state === 'connecting') found ? noRoute() : fail('No room with that code (or it could not be reached)'); }, 20000);
+    c.on('open', () => { conns.set('host', c); c.send({ k: 'hello', ...me() }); linkKind(c).then(v => { net.via = v; changed(); }); });
     c.on('data', m => guestData(m, code));
     // closed: by the host, or because this page went quiet (a frozen tab, a sleeping laptop) and the host let it go;
     // T6 F1: a guest back from a freeze was told the room had closed when it was still open
@@ -150,7 +193,7 @@ function dropPeer(id, announce, why) {
   toast(r.name + ' left'); changed();
 }
 export function leaveRoom(quiet) {
-  clearTimeout(joinTimer);
+  clearTimeout(joinTimer); epoch++;
   const was = net.state; hostSeen = 0; lastTick = 0;
   net.state = 'off';   // (first: closing a connection fires its close handler, which must not think the host left)
   for (const c of conns.values()) { try { c.close(); } catch (e) { } }
@@ -158,7 +201,7 @@ export function leaveRoom(quiet) {
   for (const r of net.remotes.values()) r.dispose();
   net.remotes.clear();
   if (peer) { try { peer.destroy(); } catch (e) { } peer = null; }
-  net.state = 'off'; net.code = ''; net.myId = '';
+  net.state = 'off'; net.code = ''; net.myId = ''; net.via = '';
   if (!quiet && (was === 'host' || was === 'guest')) toast('You left the room');
   changed();
 }

@@ -291,3 +291,15 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   integrated-graphics default → Part B item 5. T7 allocations → needs a profiler run (give the tester a task).
   T9 pixel ratio is the player's own resolution setting. T10 asset streaming → Part A step 3 (KTX2, Meshopt).
   F10 exposure is already smoothed in real time. Tester task T17 checks all of Part C.
+
+## Multiplayer across networks (2026-12-22)
+- **Cause:** with no `config`, PeerJS used its defaults: one Google STUN server plus `eu-0/us-0.turn.peerjs.com`.
+  Those relay hosts no longer resolve in DNS. So players behind carrier-grade NAT, symmetric NAT or mobile data
+  had no fallback when a direct link failed. A friend with the right code saw "No room with that code" at 15 s.
+- **Fix:** `functions/api/turn.js` (Cloudflare Pages Function) mints 6-hour Cloudflare TURN logins from
+  `TURN_KEY_ID` / `TURN_KEY_API_TOKEN`; it refuses other origins. The client fetches `/api/turn` (4 s timeout),
+  falls back to three STUN servers, and also accepts a fixed relay at build time (`VITE_TURN_URLS/USER/PASS`, for
+  Metered or another provider).
+- An ICE `failed` state, or a 20 s timeout after the room was found, now says the networks could not connect
+  (with or without a relay) instead of "no room". Play together shows "connected directly" or "through the relay".
+- Hidden tabs send a 1 Hz heartbeat (Part C, T4). Re-test: T9.
