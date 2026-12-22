@@ -520,3 +520,19 @@ in the shadow cascades; terrain tiles 141 + 250.
 - **Result at the Mall:** main-view calls 735 → 672; peak calls with cascades updating 1643 → 1452. Night lights
   and day materials checked by eye.
 - **Left:** other house groups outside `town.group` (about 96 draws), and terrain near-tile count.
+
+## Human realism 1: people look at you and stand on the slope (2026-12-22)
+- **New `src/world/humanIK.js`:** shared two-bone leg solver, `plantFeet` and `lookToward`. Moved bones are saved
+  and put back before the next mixer update, so a bone no clip keys cannot drift.
+- **Feet (people within 22 m):**
+  - each person drops for the lower foot and the higher foot is lifted to its ground;
+  - planted feet tilt with the slope;
+  - ground is terrain or town floors;
+  - off while sitting, running, in a move or in a fight.
+- **Look (within 7 m, not in a fight or move):**
+  - head 60% and neck 40% turn toward the wanderer's eyes, up to 70° either side and 29° up or down;
+  - eases in over about half a second, and less while walking;
+  - never turns for someone behind them (over 115°).
+  - Checked: Geeta's head turned −41.5° for a wanderer at −42.5°.
+- The wanderer still uses its own copy in player.js (tuned in step 4); moving it onto humanIK.js is a later
+  cleanup.

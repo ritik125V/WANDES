@@ -17,6 +17,7 @@ import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
 import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { humanRig, restore, plantFeet, lookToward } from './humanIK.js';
 import { VIEW } from '../core/viewdist.js';
 import { bodySources } from '../core/bodies.js';
 
@@ -186,6 +187,7 @@ export async function loadPeople(playerIds) {
 }
 const nearestOf = id => Math.min(...people.list.filter(m => m.id === id).map(m => m.dist));
 
+const _look = new THREE.Vector3();
 /* ---------- bodies ---------- */
 function acquire(m) {
   const b = bodies[m.id]; if (!b) return false;
@@ -302,8 +304,18 @@ export function updatePeople(dt, t, player, camera) {
     m.mixT += dt;
     const every = F || m.dist < 25 ? 1 : !inView(m.pos.x, m.pos.z) ? 8 : m.dist < 50 ? 2 : m.dist < 100 ? 4 : 8;
     if (every === 1 || (frame + m.seed) % every === 0) {
+      inst.rig ||= humanRig(inst.root); restore(inst.rig);
       inst.mixer.update(m.mixT); m.mixT = 0;
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
+      // (human realism) near you: feet on the ground under each of them, and a look at you when you are close and in
+      // front of them
+      if (m.dist < 22 && !down) {
+        const sitting = m.clip === 'sit' && !walking;
+        plantFeet(inst.rig, inst.root, (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
+        const wantLook = m.dist < 7 && !F && !m.act && Math.abs(player.pos.y - m.pos.y) < 2.5 ? 1 : 0;
+        m.lookW = lerp(m.lookW || 0, wantLook, 1 - Math.exp(-(wantLook ? 2.5 : 4) * dt));
+        if (m.lookW > 0.01) { _look.set(player.pos.x, player.pos.y + 1.6, player.pos.z); lookToward(inst.rig, inst.root, _look, m.lookW * (walking ? 0.6 : 1), m.yaw); }
+      }
     }
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
