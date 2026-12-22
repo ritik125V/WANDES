@@ -247,7 +247,7 @@ const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;
 const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
 const steps = [];
-let pickGap = 0;
+let pickGap = 0, want = [];
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
   if (!people.ready) return;
@@ -259,7 +259,7 @@ export function updatePeople(dt, t, player, camera) {
   pickGap -= dt;
   if (pickGap <= 0) {
     pickGap = 0.2;
-    const want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
+    want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
     const wantSet = new Set(want);
     for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= people.max))) release(m);
     for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
