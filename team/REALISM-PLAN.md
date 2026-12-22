@@ -175,6 +175,27 @@ Goal: no lag on any machine. Low-end looks good and holds a steady frame rate; h
     - Ultra: 60 on RTX 3050.
     - Cinematic: 60 on an RTX 3060+.
 
+### Part B status (2026-12-22, branch `realism`)
+- **Done:**
+  - item 1: Lowest preset, picked by itself when the GPU test is over 7.2 ms, and for software rendering;
+  - item 2: CAS sharpening on every path; TAA has its own;
+  - item 3, in part: town buildings merged over 2 × 2 areas; untextured town materials share draws; near-only
+    shadows for small details; far terrain tiles merged. Draws at the Mall 735 → 672 (view) and 1643 → 1452 (peak);
+  - item 4, in part: animation LOD for people (animals already had it); terrain tiles were already built one per
+    tick;
+  - item 5: the heat trend in the governor already existed (Part C);
+  - item 6, in part: ground textures at 512 px on Lowest;
+  - item 8: Cinematic preset, never picked by itself;
+  - item 9: 30 fps lock at the governor's last step on Auto;
+  - item 10: handed to the tester (T24).
+- **Deferred, each needing its own round:**
+  - KTX2 conversion of the terrain arrays (needs a texture-encoding step in the asset pipeline);
+  - octahedral impostors for houses;
+  - moving flora building to a worker;
+  - the other house groups outside `town.group`;
+  - the shadow table in item 7 (the current per-preset shadows were tuned in Part C; changing them needs the
+    T24 numbers first).
+
 ### Order relative to Part A
 Do Part B items 1–4 before or alongside Part A steps 1–2, so every new effect lands with its low-end fallback and its own place on the governor's ladder. Items 5–10 follow alongside steps 3–6.
 

@@ -141,3 +141,25 @@ in multiplayer. Same rules as Round 3: GPU window, short runs, close Chrome betw
   that sways against the rest.
 - **T22: ground relief.** On High/Ultra, the path and forest floor within about 10 m should show depth (pebbles
   standing up). Look for swimming or stretched texture at grazing angles.
+
+### Round 7: Part B scaling and the ground-plants fix (2026-12-22)
+- **T23: ground plants stay put.** In the Valley of Flowers and a meadow, walk slowly for 30 s, then run, then turn
+  on the spot. No flower or grass tuft should change kind, colour or size as you approach it. Small scattered
+  swaps 10–14 m ahead are expected; a visible ring or sudden colour change is not. Clip any you see.
+- **T24: preset test matrix (Part B item 10).** On the Iris Xe and the RTX 3050, run each preset (Lowest, Low,
+  Medium, High, Ultra, Cinematic) on four routes:
+  - the Nainital Mall at 21:00;
+  - Meghtal;
+  - the deodar forest;
+  - rain at the lake.
+  For each, note fps, the 1% low, GPU ms, draw calls (all from F3), and the 10-minute drift (fps at minutes 1 and
+  10). Targets:
+  - Lowest: 30 steady (on Iris Xe as the nearest stand-in for a UHD 620);
+  - Medium: 30+ on Iris Xe;
+  - Ultra: 60 on the RTX 3050.
+- **T25: town look after the draw-call merge.** By day and night in Nainital, Sankri and Meghtal, check:
+  - metal, brass, plastic, cloth and boats still look as before (not shinier or flatter);
+  - windows and bulbs light up at dusk;
+  - no buildings disappear at middle distances, while you walk or turn.
+- **T26: Lowest sharpness.** On Lowest (60% resolution), check that edges look sharpened but not haloed. Compare
+  Settings → Render resolution 100%.
