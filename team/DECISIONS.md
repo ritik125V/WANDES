@@ -548,3 +548,20 @@ New `src/world/humanShade.js`, applied to every person (folk.js `loadBody`) and 
 - **Cloth (body pixels that are not skin):** a soft sheen at grazing angles.
 - The "done" mark is a WeakSet, not userData: `clone()` copies userData but not `onBeforeCompile`.
 - Checked at 16:48 at the Mall: no shader errors; hair highlight and warm hands seen up close.
+
+## Asset research done: free sources, real terrain (2026-12-22)
+Full findings: team/ASSET-RESEARCH.md. The user chose **free only** and **real elevation data everywhere**.
+- **People:** Rocketbox stays the base (115 avatars and 417 clips, MIT; we use 19 and 42), plus MakeHuman (CC0)
+  for Indian and Pahadi faces and CC-BY Sketchfab dress as outfits.
+- **Motion:** 100STYLE (CC BY 4.0) for starts, stops and styles; CMU mocap for climbing; Quaternius UAL (CC0).
+- **Terrain:** Copernicus GLO-30 per place, with the world grown to 4 km. Details come from our own erosion pass
+  (Gaea Community is non-commercial, so it is out). ESA WorldCover and OSM drive the masks and roads.
+- **Ground, rock and plants:** Megascans (free on Fab again since 12 Nov 2026, any engine), Poly Haven, ambientCG.
+  Deodar, rhododendron, blue poppy and Brahma Kamal must be made ourselves: no free models exist.
+- **Rejected:**
+  - Mixamo: the raw files cannot be redistributed;
+  - Ready Player Me: shut down;
+  - Bandai Namco and LAFAN1: non-commercial;
+  - MetaHuman: too heavy for the web.
+- **Order:** Rocketbox expansion → motion library → Pahadi faces and dress → real terrain (Nainital first) →
+  Megascans ground and rock → flowers and trees.
