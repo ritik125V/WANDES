@@ -6,10 +6,10 @@ const DPR = devicePixelRatio || 1;
 const KEY = 'wl-gfx';
 
 export const PRESETS = {
-  low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0 },
-  medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1, view: 1 },
-  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 0, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2 },
-  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 4, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3 },
+  low: { res: 0.85, autoRes: true, shadows: 1, ao: 0, god: false, aa: 1, grass: 0.4, plants3d: 0, refl: 0, ground: 0, trees: 0, bloom: false, rain: 0, view: 0, vol: 0 },
+  medium: { res: 1, autoRes: true, shadows: 2, ao: 0, god: false, aa: 1, grass: 0.65, plants3d: 8, refl: 0, ground: 1, trees: 1, bloom: true, rain: 1, view: 1, vol: 1 },
+  high: { res: Math.min(DPR, 1.25), autoRes: true, shadows: 3, ao: 1, god: true, aa: 0, grass: 1, plants3d: 14, refl: 2, ground: 2, trees: 2, bloom: true, rain: 2, view: 2, vol: 1 },
+  ultra: { res: Math.min(DPR, 2), autoRes: true, shadows: 4, ao: 2, god: true, aa: 4, grass: 1.3, plants3d: 20, refl: 3, ground: 3, trees: 3, bloom: true, rain: 3, view: 3, vol: 2 },
 };
 const PRESET_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' };
 // without a graphics chip (the browser drawing in software): the least that still shows the valley
@@ -24,7 +24,7 @@ const SHADOWS = [
 const REFL = [0, 0.25, 0.4, 0.5];
 const FIELDS = Object.keys(PRESETS.low);
 // settings that only take effect when the scene is rebuilt
-const RELOAD = ['shadows', 'ao', 'god', 'aa', 'grass', 'plants3d', 'refl', 'ground', 'trees', 'bloom'];
+const RELOAD = ['shadows', 'ao', 'god', 'aa', 'grass', 'plants3d', 'refl', 'ground', 'trees', 'bloom', 'vol'];
 
 // which preset the values match, or 'custom'
 export const presetOf = s => Object.keys(PRESETS).find(p => FIELDS.every(f => PRESETS[p][f] === s[f])) || 'custom';
@@ -56,7 +56,7 @@ export function toQuality(s) {
     msaa: s.aa, ao: s.ao, view: s.view ?? 1, ground: s.ground, trees: s.trees, god: s.god, grass: s.grass, plants3d: s.plants3d, farGrassShadow: s.shadows >= 3,
     // the lake's mirror is a second render of the town and hills: refreshed every second frame on the highest
     // setting, else every third (the ripples hide it; T7 found the water costing up to 7 ms in Nainital)
-    refl: REFL[s.refl], reflEvery: s.refl ? (s.refl >= 3 ? 2 : 3) : 0, fxaa: s.aa === 1, bloom: s.bloom, rain: s.rain, ...SHADOWS[s.shadows],
+    refl: REFL[s.refl], reflEvery: s.refl ? (s.refl >= 3 ? 2 : 3) : 0, fxaa: s.aa === 1, bloom: s.bloom, rain: s.rain, vol: s.vol ?? 1, ...SHADOWS[s.shadows],
   };
 }
 
@@ -92,6 +92,7 @@ const ROWS = [
   { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra']] },
   { key: 'ao', label: 'Ambient occlusion', type: 'seg', opts: [[0, 'Off'], [1, 'Half'], [2, 'Full']], hint: 'Soft contact shadows in creases, under trees and rocks.' },
   { key: 'bloom', label: 'Bloom', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Soft glow around the sun and bright highlights.' },
+  { key: 'vol', label: 'Light in the air', type: 'seg', opts: [[0, 'Off'], [1, 'On'], [2, 'High']], hint: 'The glow of street lamps and headlights in the night air, and morning mist in the valleys. High also lights the mist with the headlight beams.' },
   { key: 'god', label: 'Sun rays', type: 'seg', opts: [[false, 'Off'], [true, 'On']] },
   { key: 'aa', label: 'Anti-aliasing', type: 'seg', opts: [[1, 'FXAA'], [0, 'SMAA'], [4, 'MSAA 4\u00d7']], hint: 'FXAA is the fastest; SMAA is sharper; MSAA is the cleanest and the most costly.' },
   { key: 'grass', label: 'Grass and flowers', type: 'range', min: 20, max: 150, step: 5, fmt: v => v + '%' },

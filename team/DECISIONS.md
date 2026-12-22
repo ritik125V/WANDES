@@ -325,3 +325,23 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   errors, 65–72 fps on this machine's window.
 - **Fixed on the way:** the T7 people change had crashed every frame (`want` was used after the selection block).
   Found by this check and pushed at once.
+
+## Realism step 2: light in the air (2026-12-22)
+- **`src/world/volumetric.js`, a postprocessing Effect with depth,** first in the final effect pass (before bloom
+  and tone mapping).
+  - **Lamps:** closed-form in-scattering from the 16 nearest lamps, held within a 10 m sphere and fading to zero
+    at its edge (∫ 1/d² − 1/R² along the chord). A first version without the sphere put a grey veil over the whole
+    view. No raymarch; the cost was not measurable (20.3 vs 20.4 ms frame at the Mall on Ultra).
+  - **Headlights:** a 12-step dithered march of the spot cone over 60 m, on the "High" setting of the new option
+    (Ultra preset).
+  - **Mist:** a closed-form exponential layer (28 m scale height) above the valley floor, which is the lowest
+    ground within ~500 m, looked up once a second. Thickest at 06:36, gone by about 09:15, back with rain and
+    overcast, faint at night. Its floor is never above the ground under the camera, and the optical depth is
+    capped (a floor left over from before a teleport made the view solid).
+- **Setting:** "Light in the air", Off / On / High (Low 0, Medium and High 1, Ultra 2).
+- **Not done, and why:** the plan's half-resolution temporal raymarch with CSM sun shafts. The closed forms give
+  the halos and mist at a fraction of the cost; sun shafts stay with the god-rays pass. `@takram/three-clouds`
+  needs its atmosphere package (see step 1), so clouds stay the existing layer.
+- **Test hooks:** `__wl.vol` (`on`, `lampK`, `headK`, `mistK`), `__wl.headBeam`, `__wl.grade`.
+- **Seen while testing (existing, not from this step):** with the camera behind the olive jeep at its spawn
+  (−348, 193), the view was an even dark blue at night, with or without the effect. Worth a tester look (T18).

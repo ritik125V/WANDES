@@ -25,6 +25,9 @@ export function buildNightLights(scene, lamps, low = false) {
   scene.add(head, headTarget); head.target = headTarget;
 }
 export const headlights = { get on() { return headOn; } };
+// for the light in the air (volumetric.js): the 16 nearest lamps at full strength, and the beam
+export const volLamps = Array.from({ length: 16 }, () => new THREE.Vector4());
+export const headBeam = { pos: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, 1), k: 0 };
 export function toggleHeadlights() { headOn = !headOn; autoDone = true; return headOn; }
 
 // Lamps hand over softly (Part C, F4: the lamp light jumped from lamp to lamp as you walked, so walls and the ground
@@ -77,6 +80,7 @@ export function updateNightLights(night, jeep, p, toast, dt = 1 / 60) {
     let real = 0; for (const r of realSlots) if (r.L === s.L) real = r.w;
     UL[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w * (1 - real));
   }
+  for (let i = 0; i < 16; i++) { const s = groundSlots[i]; if (s.L) volLamps[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w); else volLamps[i].w = 0; }
   // headlights: on by themselves the first night you drive (and say so); H after that
   if (jeep && n > 0.5 && !autoDone) { autoDone = true; headOn = true; toast?.('Headlights on (H to switch them)'); }
   const lit = !!jeep && headOn; jeeps.headOn = headOn;
@@ -85,6 +89,7 @@ export function updateNightLights(night, jeep, p, toast, dt = 1 / 60) {
     head.position.set(jeep.pos.x + fx * 1.9, jeep.y + 0.95, jeep.pos.z + fz * 1.9);
     headTarget.position.set(jeep.pos.x + fx * 30, jeep.y - 0.6 - Math.sin(jeep.pitch || 0) * 30, jeep.pos.z + fz * 30);
     head.intensity = 190;
-  } else head.intensity = 0;
+    headBeam.pos.copy(head.position); headBeam.dir.subVectors(headTarget.position, head.position).normalize(); headBeam.k = 1;
+  } else { head.intensity = 0; headBeam.k = 0; }
   return lit;
 }

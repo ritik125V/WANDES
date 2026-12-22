@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
+import { VolumetricEffect, vol } from './world/volumetric.js';
 
 // cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
 export const post = { grade: null, cut: { god: false, ao: false }, fade: { god: 1, ao: 1 }, aoI: 0, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
@@ -72,6 +73,8 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   let sunMesh = post.sunMesh;
   if (!sunMesh) { sunMesh = new THREE.Mesh(new THREE.SphereGeometry(80, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffeedd, fog: false, transparent: true, depthWrite: false })); sunMesh.frustumCulled = false; scene.add(sunMesh); post.sunMesh = sunMesh; }
   const effects = [];
+  // light in the air (realism step 2): first, on the scene's own light, so bloom and tone mapping take it too
+  if (q.vol && st === post) { vol.effect = new VolumetricEffect(); vol.head = q.vol >= 2; effects.push(vol.effect); }
   if (q.god) {
     st.god = new GodRaysEffect(camera, sunMesh, { density: 0.9, decay: 0.93, weight: 0.32, exposure: 0.55, samples: q.ao > 2 ? 60 : 24, clampMax: 1, resolutionScale: q.ao > 2 ? 0.75 : 0.5, blur: true });
     st.godPass = new EffectPass(camera, st.god); composer.addPass(st.godPass);

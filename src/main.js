@@ -45,7 +45,8 @@ import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZon
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
-import { buildNightLights, updateNightLights, toggleHeadlights } from './world/nightlights.js';
+import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
+import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS } from './core/viewdist.js';
 const _look = new THREE.Vector3();
 
@@ -172,7 +173,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -264,6 +265,25 @@ function frameCap() {
   return u;
 }
 export function setFrameCap(v) { capUser = v; try { localStorage.setItem('wl-cap', String(v)); } catch (e) { } }
+// morning mist (realism step 2): lies in the valleys at dawn, thins by late morning, comes back with rain
+const _mistCol = new THREE.Color(); let mistD = 0, floorY = 0, floorT = 0;
+function mistNow(rdt) {
+  const tod = sky.tod, dawn = Math.max(0, 1 - Math.abs(tod - 6.6) / 2.6) ** 1.5;
+  const target = 0.010 * dawn + 0.004 * weather.l.rain + 0.0015 * weather.l.over + 0.0012 * sky.night;
+  mistD += (target - mistD) * Math.min(1, rdt * 0.5); return mistD;
+}
+// the valley floor near you: the lowest ground within ~500 m (the mist settles there), looked up once a second
+function valleyFloor(rdt) {
+  // (never above the ground under you: below the layer's floor its formula has no limit, and the view goes solid)
+  const here = hAt(camera.position.x, camera.position.z);
+  floorT -= rdt;
+  if (floorT <= 0) {
+    floorT = 1;
+    let lo = here; for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) lo = Math.min(lo, hAt(player.pos.x + i * 120, player.pos.z + j * 120));
+    floorY = !floorY || Math.abs(lo - floorY) > 25 ? lo : floorY + (lo - floorY) * 0.3;   // (travelled: at once)
+  }
+  return Math.min(floorY, here);
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const cap = frameCap();
@@ -321,6 +341,7 @@ function frame(now) {
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
   updatePost(camera, sky.sunDir, sky.day, rdt);
+  if (vol.effect) updateVolumetric(camera, { lamps: volLamps, night: sky.night, head: vol.head && headBeam.k ? headBeam : null, mistDensity: mistNow(rdt), mistY: valleyFloor(rdt), mistCol: _mistCol.copy(scene.fog.color).multiplyScalar(1.15), frame: shadowFrame });
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
   const hl = sky.horizon.r * 0.2126 + sky.horizon.g * 0.7152 + sky.horizon.b * 0.0722;
   // the eye only half adapts to cloud: judge the light as if the sun were only partly hidden,
