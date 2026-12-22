@@ -163,3 +163,9 @@ in multiplayer. Same rules as Round 3: GPU window, short runs, close Chrome betw
   - no buildings disappear at middle distances, while you walk or turn.
 - **T26: Lowest sharpness.** On Lowest (60% resolution), check that edges look sharpened but not haloed. Compare
   Settings → Render resolution 100%.
+- **T27: people up close.** Stand within 7 m of people at the Mall and in Sankri:
+  - heads should turn to you smoothly, never snapping or turning past the shoulder;
+  - feet should stay on sloping ground and steps, with no floating toes;
+  - skin should look warm at shadow edges, not orange or glowing; check at noon, at sunset and at night;
+  - hair should have a soft highlight, not a white band;
+  - clothes should have a soft rim, not chalky edges.

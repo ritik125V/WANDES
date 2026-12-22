@@ -536,3 +536,15 @@ in the shadow cascades; terrain tiles 141 + 250.
   - Checked: Geeta's head turned −41.5° for a wanderer at −42.5°.
 - The wanderer still uses its own copy in player.js (tuned in step 4); moving it onto humanIK.js is a later
   cleanup.
+
+## Human realism 2: skin, hair and cloth shading (2026-12-22)
+New `src/world/humanShade.js`, applied to every person (folk.js `loadBody`) and to the wanderer's own materials
+(look.js, after the wear patches). The Rocketbox bodies have only a colour texture, so this is done in shading:
+- **Skin:**
+  - the sun's light wraps about 25° past the shadow line, tinted warm red (1, 0.42, 0.28) × 0.5, as through skin;
+  - skin pixels are chosen from the texture colour (`humanSkin`: r ≥ g ≥ b, moderate saturation).
+- **Hair (the `_opacity` cards):** a Kajiya-Kay highlight, with the strands taken as running down the head. A
+  sharp white one plus a broader one in the hair's own colour.
+- **Cloth (body pixels that are not skin):** a soft sheen at grazing angles.
+- The "done" mark is a WeakSet, not userData: `clone()` copies userData but not `onBeforeCompile`.
+- Checked at 16:48 at the Mall: no shader errors; hair highlight and warm hands seen up close.

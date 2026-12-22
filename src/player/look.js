@@ -10,6 +10,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBody, cloneBody, findBone } from '../world/folk.js';
 import { candleLit } from '../world/houses.js';
 import { patchMaterial } from '../world/textures.js';
+import { humanShade } from '../world/humanShade.js';
 
 // [avatar id, name, bare (arms, legs or feet show: skin is looked for more widely)] — every adult in the game can lend an outfit; faces only from those without headwear
 export const OUTFITS = {
@@ -192,6 +193,7 @@ function bodyMaterial(src, info) {
         diffuseColor.rgb = mix(c, c * uSkinMul, sk);
       }`);
   });
+  humanShade(m, 'body');   // (after the wear patches: it shades the colours they make)
   return m;
 }
 function headMaterial(src, info) {
@@ -203,6 +205,7 @@ function headMaterial(src, info) {
     s.fragmentShader = 'uniform vec3 uHair; uniform float uHairOn; uniform float uHairL; uniform vec3 uSkinRef;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       diffuseColor.rgb = mix(diffuseColor.rgb, tintTo(diffuseColor.rgb, uHair, uHairL), uHairOn * v_aScalp * (1.0 - skinMask(diffuseColor.rgb, uSkinRef)));`);
   });
+  humanShade(m, 'head');   // (after the wear patches: it shades the colours they make)
   return m;
 }
 function cardMaterial(src, info) {
@@ -213,6 +216,7 @@ function cardMaterial(src, info) {
     Object.assign(s.uniforms, u); s.fragmentShader = 'uniform vec3 uHair; uniform float uHairOn; uniform float uHairL;\n' + SKIN_GLSL + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       diffuseColor.rgb = mix(diffuseColor.rgb, tintTo(diffuseColor.rgb, uHair, uHairL), uHairOn);`);
   });
+  humanShade(m, 'hair');   // (after the wear patches: it shades the colours they make)
   return m;
 }
 

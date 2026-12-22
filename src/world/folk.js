@@ -2,6 +2,7 @@
 // (clips.glb, one Bip01 skeleton for all), loaded once and copied for each person. Also the hiking
 // gear (a rucksack, a cap, a pole), put on the bones, and a bend for any limb about the body's own axes.
 import * as THREE from 'three';
+import { humanShade, shadeKind } from './humanShade.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -33,7 +34,7 @@ export function loadBody(id) {
     const s = g.scene; let hip = 0.9;
     s.traverse(o => {
       if (o.name === 'Bip01') hip = o.position.y;
-      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } }
+      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } humanShade(m, shadeKind(m.name)); }
     });
     return { scene: s, info: personInfo(id), hip };
   }));
