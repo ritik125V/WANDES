@@ -266,7 +266,10 @@ export function updateFlora(dt, camPos, force, camera) {
       v.c0.length = 0; v.c1.length = 0;
       for (const t of v.list) {
         const dx = t.x - camPos.x, dz = t.z - camPos.z, d = dx * dx + dz * dz;
-        if (d < a0) v.c0.push(t); else if (d < a1) { v.c1.push(t); flora.mid.push(t); } else flora.far.push(t);
+        // (Part C, F6: a tree keeps its detail level until it is 8% past the line, so one at the boundary does not
+        // switch back and forth as the camera sways)
+        const b = t.b | 0, h0 = b === 0 ? a0 * 1.17 : a0, h1 = b <= 1 ? a1 * 1.17 : a1;
+        if (d < h0) { v.c0.push(t); t.b = 0; } else if (d < h1) { v.c1.push(t); flora.mid.push(t); t.b = 1; } else { flora.far.push(t); t.b = 2; }
       }
     }
     fillImpostors(flora.imp, flora.far); fillImpostors(flora.impShadow, flora.mid);

@@ -6,7 +6,7 @@ import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEf
 import { N8AOPostPass } from 'n8ao';
 
 // cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
-export const post = { cut: { god: false, ao: false }, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
+export const post = { cut: { god: false, ao: false }, fade: { god: 1, ao: 1 }, aoI: 0, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
 const _fwd = new THREE.Vector3();
 
 export function buildPost(renderer, scene, camera, q, st = post) {
@@ -16,7 +16,7 @@ export function buildPost(renderer, scene, camera, q, st = post) {
     const ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
     Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 1.2, intensity: 2.2, aoSamples: q.ao > 1 ? 16 : 8, denoiseSamples: 8, denoiseRadius: 10, halfRes: q.ao < 2, gammaCorrection: false, screenSpaceRadius: false });
     if (q.ao > 2) Object.assign(ao.configuration, { aoSamples: 24, denoiseSamples: 12, aoRadius: 3, intensity: 2.6 });
-    composer.addPass(ao); st.ao = ao;
+    composer.addPass(ao); st.ao = ao; st.aoI = ao.configuration.intensity;
   }
   // sun disc used as the light source for the sun shafts
   let sunMesh = post.sunMesh;
@@ -48,14 +48,19 @@ export function buildViewPost(renderer, scene, camera) {
   return post.view.composer;
 }
 
-export function updatePost(camera, sunDir, day) {
+// Part C, F1: when the governor cuts an effect it fades out over half a second (and back in), instead of popping
+export function updatePost(camera, sunDir, day, dt = 1 / 60) {
   post.sunMesh.position.copy(camera.position).addScaledVector(sunDir, 4000);
   post.sunMesh.visible = sunDir.y > -0.05;
   camera.getWorldDirection(_fwd);
+  const k = Math.min(1, dt * 2), F = post.fade;
+  F.god += Math.sign((post.cut.god ? 0 : 1) - F.god) * Math.min(k, Math.abs((post.cut.god ? 0 : 1) - F.god));
+  F.ao += Math.sign((post.cut.ao ? 0 : 1) - F.ao) * Math.min(k, Math.abs((post.cut.ao ? 0 : 1) - F.ao));
   for (const st of [post, post.view]) if (st?.god) {
-    st.god.blendMode.opacity.value = 0.25 + 0.75 * (1 - day * 0.6);
+    const f = st === post ? F.god : 1;
+    st.god.blendMode.opacity.value = (0.25 + 0.75 * (1 - day * 0.6)) * f;
     // no shafts to see with the sun behind you or below the horizon: skip the whole pass
-    st.godPass.enabled = !(st === post && post.cut.god) && sunDir.y > -0.02 && _fwd.dot(sunDir) > 0.05;
+    st.godPass.enabled = f > 0.001 && sunDir.y > -0.02 && _fwd.dot(sunDir) > 0.05;
   }
-  if (post.ao) post.ao.enabled = !post.cut.ao;
+  if (post.ao) { post.ao.enabled = F.ao > 0.001; const ai = post.aoI * F.ao; if (post.ao.enabled && Math.abs(post.ao.configuration.intensity - ai) > 1e-3) post.ao.configuration.intensity = ai; }
 }

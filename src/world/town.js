@@ -1073,7 +1073,7 @@ export function buildTown(scene, lite = false) {
     tin: std({ ...real('tin'), roughness: 0.55, metalness: 0.25 }), slate: std({ ...real('slate'), roughness: 0.82 }), wood: std({ ...real('wood'), roughness: 0.85 }),
     concrete: std({ ...real('concrete'), roughness: 0.92 }), vstone: std({ ...real('vstone'), roughness: 0.95 }), lime: std({ ...real('lime'), roughness: 0.96 }),
     shutter: std({ ...real('shutter'), roughness: 0.5, metalness: 0.3 }), brick: std({ ...real('brick'), roughness: 0.9 }),
-    paint: std({ roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
+    paint: std({ roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
     plastic: std({ roughness: 0.45 }), boat: std({ roughness: 0.55, side: THREE.DoubleSide }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
     glass: std({ color: '#1a1e22', roughness: 0.1, vertexColors: false }),
     glassLit: std({ color: '#1a1e22', roughness: 0.15, vertexColors: false, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 }),
@@ -1172,7 +1172,7 @@ let lastNear = 0;
 export function updateTown(dt, t, player, camera) {
   if (!town.cells.length) return;
   const cx = camera.position.x, cz = camera.position.z;
-  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); c.group.visible = d < 1100 * Math.max(1, VIEW.k); c.detail.visible = d < 300 * VIEW.k; }
+  for (const c of town.cells) { const d = Math.hypot(c.cx - cx, c.cz - cz); const G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k; c.group.visible = d < (c.group.visible ? G * 1.06 : G); c.detail.visible = d < (c.detail.visible ? D * 1.08 : D); }   // (Part C, F6: a band, so standing on the line does not flicker)
   for (const b of drifting) {
     b.a += b.w * dt; const x = LAKE.x + Math.cos(b.a) * b.r, z = LAKE.z + Math.sin(b.a) * b.r;
     b.g.position.set(x, LL + 0.1 + Math.sin(t * 1.3 + b.ph) * 0.04, z);

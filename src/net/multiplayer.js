@@ -197,3 +197,10 @@ export function netTick(dt) {
   if (net.state === 'host') { worldT -= dt; if (worldT <= 0) { worldT = 2; broadcast({ k: 'world', ...world() }); } }
 }
 addEventListener('pagehide', () => leaveRoom(true));
+// Part C, T4: a hidden tab gets no animation frames, so netTick stops and, after 15 s, friends would drop us. Timers
+// still run (about once a second) in the background: keep telling the room we are here
+setInterval(() => {
+  if (!document.hidden || (net.state !== 'host' && net.state !== 'guest')) return;
+  const s = localState(); broadcast(net.state === 'host' ? { ...s, id: net.myId } : s);
+  if (net.state === 'host') broadcast({ k: 'world', ...world() });
+}, 1000);

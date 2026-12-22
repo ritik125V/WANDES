@@ -77,7 +77,13 @@ vec3 waterN(vec2 p, vec2 flow, float t){
 
 let reflEvery = 1, reflBase = 1, reflFrame = 0, lastRefl = -99, reflMul = 1;
 // the quality governor (main.js): 1 as set, 2 half as often, 0 no mirror (the lake keeps its sky reflection)
-export function setReflMul(m) { reflMul = m; }
+// (Part C, F9: "half as often" made the mirror lag and stutter against the moving water; it now stays every frame
+// and drops to 60% of its size instead)
+let reflSize = null;
+export function setReflMul(m) {
+  const sz = m === 2 ? 0.6 : 1; reflMul = m ? 1 : 0;
+  if (lake && reflSize && Math.abs(reflSize.k - sz) > 0.01) { reflSize.k = sz; lake.getRenderTarget().setSize(Math.max(64, Math.round(reflSize.w * sz)), Math.max(64, Math.round(reflSize.h * sz))); }
+}
 const reflOn = { value: 0 };
 export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflEvery: 1 }) {
   U.tWaterN.value = waterNormalMap();
@@ -106,6 +112,7 @@ export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflE
   lg.setAttribute('aDepth', new THREE.BufferAttribute(ld, 1)); lg.setAttribute('aFlow', new THREE.BufferAttribute(new Float32Array(lp.count * 2), 2));
   const pr = renderer.getPixelRatio();
   const rs = Q.refl || 0.25; reflEvery = reflBase = Q.reflEvery;
+  reflSize = { w: Math.round(innerWidth * rs), h: Math.round(innerHeight * rs), k: 1 };
   lake = new Reflector(lg, { textureWidth: Math.round(innerWidth * rs), textureHeight: Math.round(innerHeight * rs), clipBias: 0.002, multisample: 0 });
   // reflection is a second render of the scene: skip it on Low, and on Medium refresh every other frame
   const renderRefl = lake.onBeforeRender;

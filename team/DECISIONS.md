@@ -260,3 +260,23 @@ Measured in node from the baked height map (`scratchpad/roadcheck.mjs`), before 
 - **Turning:** a turning speed that builds up and eases off (fastest 7 rad/s standing, 6 walking, 3 at full run),
   instead of an exponential snap. The feet lead the hips a little (more when walking). A sharp reversal at speed
   slows you first. Simulated: 90° walking 0.5 s, 90° running 0.7 s, 180° standing 0.7 s.
+
+## Realism branch, Part C batch 1: flicker and slowdown fixes (2026-12-22)
+Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations only (no browser run yet).
+- **F4 lamp light jumping:** the 3 real lamp lights and 16 ground lamps are now slots that fade out (0.4 s) before
+  moving to a new lamp, with a keep band (nearest 5 / 19 instead of 3 / 16). Selection re-sorted 6× a second.
+- **F3 shadow edges crawling:** the sun's shadow direction moves in 0.15° steps (about every 1.5 s of flowing
+  time) instead of every frame. CSM already snaps to texels; the turning light frame defeated it.
+- **F1 governor popping:** sun rays and AO fade over 0.5 s when cut or restored. Resolution steps wait until the
+  camera moves or turns (at most 1 s down, 4 s up).
+- **F9 lake mirror stutter:** rung `refl: 2` now keeps the mirror every frame at 60% size.
+- **F6 LOD popping:** 8% hysteresis on tree detail bands and town cell / detail visibility.
+- **F5 road paint:** polygon offset −2 → −4.
+- **T2:** the screen's refresh rate is measured again every minute, on return to the tab and on charger changes.
+- **T4 background tab:** audio suspends while hidden; on return the gap is not one frame (no physics jump, and
+  the governor no longer drops quality because of it). Multiplayer sends a 1 Hz heartbeat while hidden.
+- **T8 context loss:** handled; if the context does not come back in 6 s, the page reloads at the same spot.
+- **Debug:** F3 shows the 1% low, the screen Hz, battery or charger and the last governor steps. URL switches:
+  `?nolampfade`, `?shadowsall`, `?norung`, `?norungdefer`.
+- Not done yet: F2 (far cascades still rotate), F7 bench easing, F8 foliage shimmer (needs TAA, Part A step 5),
+  F10 exposure (already smoothed), T6 shader precompile for later materials, T7 allocations.

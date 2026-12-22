@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { sm, lerp, rng } from '../core/math.js';
 import { GLSL_NOISE, noiseTex } from './textures.js';
+const _ld = new THREE.Vector3();
 
 // Height-based exponential fog for every built-in material (aerial perspective).
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogWorld;\n#endif';
@@ -118,7 +119,10 @@ export function setTime(t) {
   }
   SH.sunCol.value.copy(sky.sunColor).multiplyScalar(I / 3);
   const csm = sky.csm;
-  if (csm) { csm.lightDirection.copy(sky.lightDir).negate(); for (const l of csm.lights) { l.color.copy(sky.sunColor); l.intensity = I; } }
+  // (Part C, F3: the cascades snap to whole shadow texels, but in the light's own frame, which turned with the sun
+  // every frame as time flowed, so every shadow edge crawled. The direction now moves in steps of ~0.15 degrees,
+  // about one every 1.5 s of flowing time: each step shifts a shadow by a couple of centimetres)
+  if (csm) { _ld.copy(sky.lightDir).negate(); if (_ld.dot(csm.lightDirection) < 0.9999966) csm.lightDirection.copy(_ld); for (const l of csm.lights) { l.color.copy(sky.sunColor); l.intensity = I; } }
   moon.visible = sky.night > 0.01; moon.position.copy(sky.lightDir).multiplyScalar(4500); moon.lookAt(0, 0, 0);
   sky.envDirty = true;
 }

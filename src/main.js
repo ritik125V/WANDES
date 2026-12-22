@@ -51,6 +51,11 @@ const _look = new THREE.Vector3();
 
 const params = new URLSearchParams(location.search);
 const TEST = params.has('test');
+// Part C switches, to find which suspect makes a flicker: ?nolampfade (lamps switch hard, as before), ?shadowsall
+// (every shadow cascade every frame), ?norung (no quality steps at all, like ?fixedres), ?norungdefer (sharpness
+// changes at once, not waiting for the camera to move)
+if (params.has('nolampfade')) window.__wlNoLampFade = true;
+if (params.has('norungdefer')) window.__wlNoRungDefer = true;
 const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 if (IS_TOUCH) document.body.classList.add('touch');
 
@@ -88,10 +93,12 @@ function scheduleShadows() {
   shadowFrame++;
   const n = csm.lights.length, far = shadowFrame % shadowSlow === 0;
   csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (far && i === 1 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 1)); });
-  if (shadowsAll > 0) shadowsAll--;
+  if (shadowsAll > 0 && !SHADOWS_ALL) shadowsAll--;
 }
+const SHADOWS_ALL = params.has('shadowsall'); if (SHADOWS_ALL) shadowsAll = 1;
 
 let resumed = false, started = false, composer, frameTimes = [], introAng = 0;
+const longTimes = new Float32Array(600); let longI = 0;   // (the last ~10 s of frames: the 1% lows in F3)
 
 startLoading();
 async function boot() {
@@ -215,7 +222,32 @@ const mark = TEST ? name => { const n = performance.now(); if (name) { const e =
 let capUser = (() => { try { const v = localStorage.getItem('wl-cap'); return v == null ? -1 : +v; } catch (e) { return -1; } })(), lastDraw = 0;
 let onBattery = false, screenHz = 60;
 navigator.getBattery?.().then(b => { const f = () => { onBattery = !b.charging; }; f(); b.addEventListener('chargingchange', f); }).catch(() => { });
-{ const ts = []; const f = t => { ts.push(t); if (ts.length < 30) requestAnimationFrame(f); else { const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b); screenHz = Math.round(1000 / d[d.length >> 1]) || 60; } }; requestAnimationFrame(f); }
+// the screen's own rate, measured again every minute, on coming back to the tab and when the charger comes or goes
+// (Part C, T2: Chrome's Energy Saver halves it on battery, and it was measured only once, at the start)
+let hzBusy = false;
+function measureHz() {
+  if (hzBusy || document.hidden) return; hzBusy = true;
+  const ts = []; const f = t => { ts.push(t); if (ts.length < 30) requestAnimationFrame(f); else { hzBusy = false; const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b); screenHz = Math.round(1000 / d[d.length >> 1]) || 60; } }; requestAnimationFrame(f);
+}
+measureHz(); setInterval(measureHz, 60000);
+navigator.getBattery?.().then(b => b.addEventListener('chargingchange', () => setTimeout(measureHz, 1500))).catch(() => { });
+// Part C, T4: a hidden tab gets no frames. Going away: the sound pauses. Coming back: the time away is not one huge
+// frame (no jump in the walk or the jeep, and the governor does not take it for a slow frame and drop the quality)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { try { A.ctx?.suspend(); } catch (e) { } return; }
+  clock.getDelta(); gov.acc = gov.n = gov.t = 0; gov.good = 0; frameTimes.length = 0; lastDraw = 0;
+  try { if (started && A.ctx) A.ctx.resume(); } catch (e) { }
+  setTimeout(measureHz, 500);
+});
+// Part C, T8: the graphics context lost (a driver reset, the GPU process crashing, a sleeping laptop): ask the browser
+// to give it back and carry on; if it does not come back within a few seconds, rebuild the page where we stood
+let ctxLostT = 0;
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault(); toast('The graphics stopped. Recovering…');
+  clearTimeout(ctxLostT); ctxLostT = setTimeout(() => { saveResume(); location.reload(); }, 6000);
+}, false);
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); shadowsAll = 3; gov.acc = gov.n = gov.t = 0; toast('Graphics recovered'); }, false);
+function saveResume() { try { if (started) sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
   if (TEST && !params.has('cap')) return 0;
@@ -275,14 +307,14 @@ function frame(now) {
   updateAnimals(dt, t, player, camera); mark('animals');
   updateJeeps(dt, player, sky.night);
   updateSpeedo(player.drive, GEARS);
-  updateNightLights(sky.night, player.drive, player.pos, toast);
+  updateNightLights(sky.night, player.drive, player.pos, toast, rdt);
   if (started) { combatTick(dt); emotesTick(); }
   const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
   const keyF = !!(player.carry || player.drive || player.mount || (pr && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   showPrompt(pr, keyF ? 'F' : 'E');
   csm.update(); scheduleShadows();
-  updatePost(camera, sky.sunDir, sky.day);
+  updatePost(camera, sky.sunDir, sky.day, rdt);
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
   const hl = sky.horizon.r * 0.2126 + sky.horizon.g * 0.7152 + sky.horizon.b * 0.0722;
   // the eye only half adapts to cloud: judge the light as if the sun were only partly hidden,
@@ -307,7 +339,8 @@ function frame(now) {
   mark('misc'); gpuT.begin(); (view.on && viewComposer ? viewComposer : composer).render(dt); gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
-  if (started) view.on ? viewResolution(rdt) : adaptResolution(rdt);
+  longTimes[longI++ % longTimes.length] = rdt;
+  if (started) view.on ? viewResolution(rdt) : (adaptResolution(rdt), applyPendingScale(rdt));
   if ($('stats').classList.contains('on') || TEST) {
     const fps = frameTimes.length / frameTimes.reduce((a, b) => a + b, 0), ri = renderer.info.render;
     window.__scale = renderScale;
@@ -315,10 +348,13 @@ function frame(now) {
     const mem = renderer.info.memory;
     $('stats').textContent = `${fps.toFixed(0)} fps${frameCap() ? ' (limit ' + frameCap() + ')' : ''}  ${Q.label}  ${Math.round(renderScale * 100)}% res` + (gov.k ? `  saving: step ${gov.k} of ${LADDER.length - 1}` : '') +
       (gpuT.ok ? `\nGPU ${gpuT.ms.toFixed(1)} ms / 16.6` : '') +
+      `\n1% low ${low1().toFixed(0)} fps  screen ${screenHz} Hz  ${onBattery ? 'on battery' : 'charger'}` + (rungLog.length ? `\nsteps: ${rungLog.join(', ')}` : '') +
       `\n${(ri.triangles / 1e6).toFixed(2)}M tris  ${ri.calls} calls\n${mem.geometries} meshes  ${mem.textures} textures` +
       (budgetText ? `\n\n${budgetText}` : '\n\nB: check each system against its budget');
   }
 }
+// the slowest 1% of the last ~10 s of frames, as a frame rate
+function low1() { const n = Math.min(longI, longTimes.length); if (n < 20) return 0; const a = Array.from(longTimes.subarray(0, n)).sort((x, y) => y - x); return 1 / (a[Math.max(0, Math.floor(n * 0.01))] || 1 / 60); }
 renderer.info.autoReset = false;   // the composer renders several passes: count the whole frame (reset at frame start)
 
 /* The quality governor: keeps each frame within its budget with as little work as it can. The budget is the
@@ -335,15 +371,25 @@ const LADDER = [
   { s: 0.72, god: 1, refl: 0, shadow: 3, ao: 1 },
   { s: 0.62, god: 1, refl: 0, shadow: 4, ao: 1 },
 ];
-const gov = { k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
-let renderScale = Q.pr;
+const gov = { pending: 0, pendT: 0, k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
+let renderScale = Q.pr; const rungLog = [];
 function applyRung(k) {
-  const L = LADDER[k]; gov.k = k;
+  const L = LADDER[k]; if (k !== gov.k) { rungLog.push(`${fmtTime(sky.tod)} ${gov.k}→${k}`); if (rungLog.length > 4) rungLog.shift(); } gov.k = k;
   post.cut.god = !!L.god; post.cut.ao = !!L.ao; setReflMul(L.refl ?? 1); shadowSlow = L.shadow || 1;
-  const sc = Math.max(Q.minPr, Q.pr * L.s); if (Math.abs(sc - renderScale) > 0.01) setRenderScale(sc);
+  const sc = Math.max(Q.minPr, Q.pr * L.s); gov.pending = Math.abs(sc - renderScale) > 0.01 ? sc : 0; gov.pendT = 0;
+}
+// Part C, F1: a change of sharpness on a still view is seen (the picture blurs, then sharpens), so it waits for the
+// camera to move or turn, when the eye cannot tell; a step down waits at most 1 s (the frames are late), a step up 4 s
+const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3();
+function applyPendingScale(rdt) {
+  const turned = 1 - Math.abs(_pq.dot(camera.quaternion)) > 2e-6, moved = _pp.distanceToSquared(camera.position) > 0.0004;
+  _pq.copy(camera.quaternion); _pp.copy(camera.position);
+  if (!gov.pending) return;
+  gov.pendT += rdt;
+  if (turned || moved || gov.pendT > (gov.pending < renderScale ? 1 : 4) || window.__wlNoRungDefer) { setRenderScale(gov.pending); gov.pending = 0; }
 }
 function adaptResolution(rdt) {
-  if (params.has('fixedres') || !Q.autoRes) return;
+  if (params.has('fixedres') || params.has('norung') || !Q.autoRes) return;
   const now = clock.elapsedTime;
   gov.acc += rdt; gov.n++; gov.t += rdt;
   if (gov.t < 0.75) return;
@@ -442,8 +488,8 @@ const gfx = buildSettingsPanel({
   getFps: () => $('stats').classList.contains('on'),
   onLive: (k, v) => {
     if (k === 'fps') { $('stats').classList.toggle('on', v); renderDisplay?.(); }
-    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; applyRung(0); setRenderScale(v); }
-    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { applyRung(0); setRenderScale(Q.pr); } }
+    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; applyRung(0); gov.pending = 0; setRenderScale(v); }
+    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { applyRung(0); gov.pending = 0; setRenderScale(Q.pr); } }
     if (k === 'rain') { Q.rain = v; setRainDetail(v); }
     if (k === 'cap') setFrameCap(v);
   },
