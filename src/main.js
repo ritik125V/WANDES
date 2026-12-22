@@ -16,7 +16,7 @@ import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
-import { buildPost, buildViewPost, updatePost, post } from './post.js';
+import { buildPost, buildViewPost, updatePost, post, grade } from './post.js';
 import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
@@ -319,6 +319,7 @@ function frame(now) {
   const keyF = !!(player.carry || player.drive || player.mount || (pr && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   showPrompt(pr, keyF ? 'F' : 'E');
   csm.update(); scheduleShadows();
+  grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
   updatePost(camera, sky.sunDir, sky.day, rdt);
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
   const hl = sky.horizon.r * 0.2126 + sky.horizon.g * 0.7152 + sky.horizon.b * 0.0722;

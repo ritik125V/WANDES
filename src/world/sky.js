@@ -1,15 +1,16 @@
 // Sky, sun/moon, time of day, image-based lighting, height fog, stars and clouds.
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { updateAtmosphere, stepAtmosphere, skyView, skyAt, atmo, SKYVIEW_GLSL } from './atmosphere.js';
 import { sm, lerp, rng } from '../core/math.js';
 import { GLSL_NOISE, noiseTex } from './textures.js';
 const _ld = new THREE.Vector3();
+const SKY_SCALE = 0.65;   // (the atmosphere's units into the game's: a noon horizon about as bright as the old sky's)
 
 // Height-based exponential fog for every built-in material (aerial perspective).
 THREE.ShaderChunk.fog_pars_vertex = '#ifdef USE_FOG\nvarying vec3 vFogWorld;\n#endif';
 THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\nvFogWorld = transpose(mat3(viewMatrix)) * (mvPosition.xyz - viewMatrix[3].xyz);\n#endif';
 THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
-uniform vec3 fogColor; varying vec3 vFogWorld;
+uniform vec3 fogColor; uniform vec3 fogGlowCol; uniform vec3 fogGlowDir; varying vec3 vFogWorld;
 #ifdef FOG_EXP2
 uniform float fogDensity;
 #else
@@ -26,8 +27,26 @@ fogFactor = max(fogFactor, 1.0 - exp(-fogDensity * 0.18 * fogDist));
 #else
 float fogFactor = smoothstep(fogNear, fogFar, fogDist);
 #endif
-gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+// the haze glows toward the sun (warm at sunrise and sunset), as the sky does there (realism step 1)
+float fogSun = max(dot(fogRay / max(fogDist, 1e-3), fogGlowDir), 0.0);
+vec3 fogC = fogColor + fogGlowCol * (0.18 * pow(fogSun, 5.0) + 0.82 * pow(fogSun, 24.0));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, fogC, fogFactor);
 #endif`;
+
+// The glow's colour and direction reach every material through its onBeforeCompile (three has no global
+// uniforms): an accessor on Material.prototype adds them to the material's uniforms before its own hook runs.
+// The program cache key stays the material's own hook, so different hooks never share a program.
+export const fogGlow = { fogGlowCol: { value: new THREE.Color(0, 0, 0) }, fogGlowDir: { value: new THREE.Vector3(0, 1, 0) } };
+{
+  const P = THREE.Material.prototype;
+  const inject = function (shader) { Object.assign(shader.uniforms, fogGlow); };
+  Object.defineProperty(P, 'onBeforeCompile', {
+    configurable: true,
+    get() { const own = this._wlObc; if (!own) return inject; return this._wlWrap || (this._wlWrap = function (shader, r) { Object.assign(shader.uniforms, fogGlow); return own.call(this, shader, r); }); },
+    set(fn) { this._wlObc = fn; this._wlWrap = null; },
+  });
+  P.customProgramCacheKey = function () { const f = this._wlObc || this.onBeforeCompile; return f === inject ? '' : f.toString(); };
+}
 
 export const sky = {
   tod: 18.3, sunDir: new THREE.Vector3(), lightDir: new THREE.Vector3(), day: 1, night: 0, gold: 0,
@@ -41,11 +60,28 @@ let skyScene, pmrem, envRT, probeRT, probeCam, stars, moon, clouds, scene, rende
 
 export function buildSky(_scene, _renderer, csm) {
   scene = _scene; renderer = _renderer; sky.csm = csm;
-  const s = new Sky(); s.scale.setScalar(6000); s.name = 'sky'; scene.add(s); sky.mesh = s;
-  // three's Sky outputs radiance ~20x brighter than our physically-lit ground (sun intensity ~4): bring it into the same units
-  s.material.uniforms.skyScale = { value: 0.11 };
-  s.material.fragmentShader = 'uniform float skyScale;\n' + s.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * skyScale, 1.0 );');
-  const u = s.material.uniforms; u.turbidity.value = 4.5; u.rayleigh.value = 1.6; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
+  // the sky dome: the physically based sky (atmosphere.js) and the sun's disc. Its uniforms keep the names the old
+  // sky had (sunPosition, skyScale), and it ends on the same line, so weather.js can grey it under cloud
+  updateAtmosphere(0.5, 1, true);
+  const s = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({
+    name: 'AtmosphereSky', side: THREE.BackSide, depthWrite: false,
+    uniforms: { tSkyView: { value: skyView }, sunPosition: { value: new THREE.Vector3(0, 1, 0) }, sunT: { value: atmo.sunT }, skyScale: { value: SKY_SCALE }, rayleigh: { value: 1 }, uDisc: { value: 1 } },
+    vertexShader: `varying vec3 vWorldPosition;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorldPosition = w.xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }`,
+    fragmentShader: `uniform vec3 sunPosition; uniform vec3 sunT; uniform float skyScale; uniform float uDisc; varying vec3 vWorldPosition;
+      ${SKYVIEW_GLSL}
+      void main() {
+        vec3 dir = normalize(vWorldPosition - cameraPosition);
+        vec3 texColor = skyView(dir, sunPosition);
+        // the sun: a disc 0.53 degrees across, darker at its rim, its colour what the air lets through
+        float c = dot(dir, sunPosition), r = acos(clamp(c, -1.0, 1.0)) / 0.0046;
+        float limb = r < 1.0 ? 0.4 + 0.6 * sqrt(1.0 - r * r) : 0.0;
+        texColor += sunT * limb * 900.0 * smoothstep(-0.01, 0.01, dir.y) * uDisc;   // (not in the sky lighting: the sun's own light is the directional light)
+        gl_FragColor = vec4( texColor * skyScale, 1.0 );
+        #include <colorspace_fragment>
+      }`,
+  }));
+  s.frustumCulled = false; s.scale.setScalar(6000); s.name = 'sky'; scene.add(s); sky.mesh = s;
   skyScene = new THREE.Scene(); const sc = new THREE.Mesh(s.geometry, s.material); sc.scale.setScalar(500); skyScene.add(sc);
   pmrem = new THREE.PMREMGenerator(renderer);
   probeRT = new THREE.WebGLCubeRenderTarget(16, { type: THREE.FloatType }); probeCam = new THREE.CubeCamera(1, 1000, probeRT); skyScene.add(probeCam);
@@ -104,9 +140,16 @@ export function setTime(t) {
   const e = sd.y;
   sky.day = sm(-0.06, 0.22, e); sky.gold = sm(0.4, 0.02, e) * sm(-0.1, 0.02, e); sky.night = 1 - sm(-0.16, 0.0, e);
   SH.night.value = sky.night;
-  sky.mesh.material.uniforms.rayleigh.value = lerp(1.6, 2.8, sky.gold);
+  // the sky for this sun height (a big jump in time is done at once; small steps over the next few frames)
+  const elev = Math.asin(Math.max(-1, Math.min(1, e)));
+  updateAtmosphere(elev, atmo.haze, Math.abs(elev - (atmo.sunEl ?? 99)) > 0.06);
   let I;
-  if (e > -0.03) { sky.lightDir.copy(sd); sky.sunColor.setRGB(1, 0.96, 0.9).lerp(C(1, 0.52, 0.24), sky.gold); I = 4.2 * sm(-0.03, 0.18, e); }
+  // the sun's colour and strength: what the air lets through (reddened and dimmed through more air near the horizon)
+  if (e > -0.03) {
+    const T = atmo.sunT, m = Math.max(T.r, T.g, T.b, 1e-4), lum = 0.2126 * T.r + 0.7152 * T.g + 0.0722 * T.b;
+    sky.lightDir.copy(sd); sky.sunColor.setRGB(T.r / m, T.g / m, T.b / m).lerp(C(1, 0.96, 0.9), 0.25);
+    I = 4.2 * Math.min(1, lum / 0.82) * sm(-0.03, 0.02, e);
+  }
   else { sky.lightDir.set(-sd.x, Math.max(-sd.y, 0.3), -sd.z).normalize(); sky.sunColor.setRGB(0.55, 0.68, 1); I = 0.12 * sky.night; }   // (a faint moon: nights in the hills are dark)
   sky.sunI = I;
   // blue hour: around sunrise and sunset the sun is too low to light much, so the open sky does;
@@ -129,6 +172,7 @@ export function setTime(t) {
 
 export function updateSky(dt, t, camera, force) {
   SH.time.value = t;
+  if (stepAtmosphere(6)) { setTime(sky.tod); sky.envDirty = true; updateGlow(); }   // (a rebuilt sky: the sun's colour and the lighting follow)
   sky.mesh.position.copy(camera.position); stars.position.copy(camera.position);
   clouds.position.x = camera.position.x; clouds.position.z = camera.position.z;
   moon.position.copy(sky.lightDir).multiplyScalar(4500).add(camera.position); moon.lookAt(camera.position);
@@ -140,9 +184,10 @@ export function updateSky(dt, t, camera, force) {
   if ((sky.envDirty && sky.envT <= 0 && moved) || force) {
     sky.envDirty = false; sky.envT = 1.5; sky.envTod = sky.tod; sky.envOver = sky.mesh.material.uniforms.uOver?.value ?? 0;
     // sky lighting (image based) from the current sky
+    const du = sky.mesh.material.uniforms.uDisc; du.value = 0;
     const old = envRT; envRT = pmrem.fromScene(skyScene, 0.02, 0.1, 1000); scene.environment = envRT.texture; old?.dispose();
     // read back the horizon colour so fog matches the sky exactly
-    probeCam.update(renderer, skyScene);
+    probeCam.update(renderer, skyScene); du.value = 1;
     if (force) readHorizonSync(); else readHorizonAsync();
   }
 }
@@ -171,11 +216,31 @@ function applyHorizon(acc) {
     const nAcc = 64;
     sky.horizon.setRGB(acc[0] / nAcc, acc[1] / nAcc, acc[2] / nAcc);
     if (!(sky.horizon.r >= 0)) sky.horizon.setRGB(0.5, 0.6, 0.75);
-    const fogN = sky.horizon.clone().lerp(C(0.003, 0.004, 0.009), sky.night * 0.95);
+    // (realism step 1: the haze is the horizon away from the sun, and glows toward it: fogGlowCol, below)
+    const fogN = sky.horizon.clone().sub(hazeLift()).lerp(C(0.003, 0.004, 0.009), sky.night * 0.95);
     scene.fog.color.copy(fogN); sky.fogCol = fogN.clone();   // weather.js darkens it under storm cloud
     // the lake's oblique reflection projection clips the far sky dome: fall back to the horizon colour
     if (!scene.background?.isColor) scene.background = new THREE.Color(); scene.background.copy(fogN);
     SH.skyCol.value.copy(sky.horizon).lerp(C(0.01, 0.014, 0.03), sky.night);
+    updateGlow();
     scene.environmentIntensity = 1.0;
   }
+}
+// the haze's glow toward the sun: how much brighter the sky's horizon is toward the sun than on average,
+// greyed by overcast as the sky itself is
+const _g = new THREE.Color(), _h = new THREE.Color(), _a = new THREE.Color(), _lift = new THREE.Color();
+const glowK = () => 0.75 * SKY_SCALE * (1 - (sky.mesh.material.uniforms.uOver?.value ?? 0)) * (1 - sky.night);
+function horizonColours() {
+  const el = 0.035; skyAt(el, 0, _g); skyAt(el, Math.PI, _a); let n = 0; _h.setRGB(0, 0, 0);
+  for (let a = 0; a <= Math.PI + 1e-6; a += Math.PI / 6) { const c = skyAt(el, a); _h.r += c.r; _h.g += c.g; _h.b += c.b; n++; }
+  _h.multiplyScalar(1 / n);
+}
+// how much brighter the average horizon (what the fog colour is read from) is than the horizon away from the sun
+function hazeLift() { horizonColours(); const k = glowK(); return _lift.setRGB(Math.max(0, _h.r - _a.r) * k, Math.max(0, _h.g - _a.g) * k, Math.max(0, _h.b - _a.b) * k); }
+// the haze's glow toward the sun: the horizon there over the horizon away from it (greyed by overcast, as the sky is)
+function updateGlow() {
+  if (!scene?.fog) return;
+  horizonColours(); const k = glowK();
+  fogGlow.fogGlowCol.value.setRGB(Math.max(0, _g.r - _a.r) * k, Math.max(0, _g.g - _a.g) * k, Math.max(0, _g.b - _a.b) * k);
+  fogGlow.fogGlowDir.value.set(sky.sunDir.x, Math.max(sky.sunDir.y, 0), sky.sunDir.z).normalize();
 }

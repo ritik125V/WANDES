@@ -2,12 +2,62 @@
 // Every full-screen pass costs memory bandwidth, which integrated graphics have least of: Low and
 // Medium use one effect pass plus FXAA; sun shafts get their own pass so it can be skipped.
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, HueSaturationEffect, BrightnessContrastEffect, BlendFunction } from 'postprocessing';
+import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 
 // cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
-export const post = { cut: { god: false, ao: false }, fade: { god: 1, ao: 1 }, aoI: 0, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
+export const post = { grade: null, cut: { god: false, ao: false }, fade: { god: 1, ao: 1 }, aoI: 0, composer: null, ao: null, god: null, godPass: null, sunMesh: null, bloom: null, tone: null, view: null };
 const _fwd = new THREE.Vector3();
+
+/* ---------- colour grading by time of day (realism step 1) ----------
+   After tone mapping: lift (raises the blacks, tinted), gain (white balance), contrast about mid-grey, saturation,
+   and a tint for the shadows. Five looks, blended by the sun's height: like a film grade, the light at dawn, noon,
+   golden hour, blue hour and night each get their own colour, smoothly. (Plays the part of a LUT, without one.) */
+const LOOKS = {
+  day:    { lift: [0.0, 0.0, 0.004], gain: [1.0, 1.0, 0.99], contrast: 1.07, sat: 1.12, shadow: [0.0, 0.004, 0.012] },
+  gold:   { lift: [0.01, 0.004, 0.0], gain: [1.05, 0.99, 0.88], contrast: 1.08, sat: 1.18, shadow: [0.006, 0.0, 0.016] },
+  blue:   { lift: [0.0, 0.006, 0.018], gain: [0.95, 0.98, 1.06], contrast: 1.04, sat: 0.98, shadow: [0.0, 0.006, 0.022] },
+  night:  { lift: [0.0, 0.004, 0.012], gain: [0.86, 0.93, 1.08], contrast: 1.06, sat: 0.72, shadow: [0.0, 0.004, 0.016] },
+  storm:  { lift: [0.004, 0.006, 0.008], gain: [0.96, 0.98, 1.0], contrast: 1.02, sat: 0.82, shadow: [0.0, 0.0, 0.006] },
+};
+class GradeEffect extends Effect {
+  constructor() {
+    super('GradeEffect', `
+      uniform vec3 lift; uniform vec3 gain; uniform float contrast; uniform float sat; uniform vec3 shadowTint;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+        vec3 c = max(inputColor.rgb, 0.0);
+        c = 0.18 * pow(c / 0.18 + 1e-5, vec3(contrast));
+        float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(l), c, sat);
+        c = c * gain + lift * (1.0 - clamp(c, 0.0, 1.0));
+        c += shadowTint * (1.0 - smoothstep(0.0, 0.22, l));
+        outputColor = vec4(c, inputColor.a);
+      }`, { uniforms: new Map([['lift', new THREE.Uniform(new THREE.Vector3())], ['gain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['contrast', new THREE.Uniform(1)], ['sat', new THREE.Uniform(1)], ['shadowTint', new THREE.Uniform(new THREE.Vector3())]]) });
+  }
+}
+const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const _mix = { lift: [0, 0, 0], gain: [0, 0, 0], contrast: 0, sat: 0, shadow: [0, 0, 0] };
+// weights of the five looks for the sun's height e (sin of its elevation) and how stormy it is
+function gradeFor(e, storm) {
+  const gold = sm(0.32, 0.03, e) * sm(-0.06, 0.03, e), blue = sm(0.05, -0.04, e) * sm(-0.22, -0.08, e), night = sm(-0.1, -0.22, e);
+  const day = Math.max(0, 1 - gold - blue - night);
+  const w = { day: day * (1 - storm), gold: gold * (1 - storm), blue, night, storm: day * storm + gold * storm };
+  let tot = 0; for (const k in w) tot += w[k];
+  _mix.contrast = _mix.sat = 0; for (const a of ['lift', 'gain', 'shadow']) _mix[a].fill(0);
+  for (const k in w) {
+    const L = LOOKS[k], f = w[k] / (tot || 1);
+    _mix.contrast += L.contrast * f; _mix.sat += L.sat * f;
+    for (const a of ['lift', 'gain', 'shadow']) for (let i = 0; i < 3; i++) _mix[a][i] += L[a][i] * f;
+  }
+  return _mix;
+}
+export const grade = { storm: 0 };
+function applyGrade(st, e) {
+  if (!st?.grade) return;
+  const g = gradeFor(e, grade.storm), u = st.grade.uniforms;
+  u.get('lift').value.fromArray(g.lift); u.get('gain').value.fromArray(g.gain); u.get('shadowTint').value.fromArray(g.shadow);
+  u.get('contrast').value = g.contrast; u.get('sat').value = g.sat;
+}
 
 export function buildPost(renderer, scene, camera, q, st = post) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa });
@@ -31,10 +81,8 @@ export function buildPost(renderer, scene, camera, q, st = post) {
     effects.push(st.bloom);
   }
   st.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
-  effects.push(st.tone,
-    new HueSaturationEffect({ saturation: 0.12, hue: 0 }),
-    new BrightnessContrastEffect({ brightness: 0.0, contrast: 0.08 }),
-    new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
+  st.grade = new GradeEffect();
+  effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
   composer.addPass(new EffectPass(camera, ...effects));
   // anti-aliasing: MSAA in the main render, or SMAA (3 passes, sharper), or FXAA (1 pass)
   if (!q.msaa) composer.addPass(new EffectPass(camera, q.fxaa ? new FXAAEffect() : new SMAAEffect({ preset: SMAAPreset.HIGH })));
@@ -62,5 +110,6 @@ export function updatePost(camera, sunDir, day, dt = 1 / 60) {
     // no shafts to see with the sun behind you or below the horizon: skip the whole pass
     st.godPass.enabled = f > 0.001 && sunDir.y > -0.02 && _fwd.dot(sunDir) > 0.05;
   }
+  applyGrade(post, sunDir.y); applyGrade(post.view, sunDir.y);
   if (post.ao) { post.ao.enabled = F.ao > 0.001; const ai = post.aoI * F.ao; if (post.ao.enabled && Math.abs(post.ao.configuration.intensity - ai) > 1e-3) post.ao.configuration.intensity = ai; }
 }

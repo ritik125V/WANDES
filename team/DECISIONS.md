@@ -303,3 +303,25 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
 - An ICE `failed` state, or a 20 s timeout after the room was found, now says the networks could not connect
   (with or without a relay) instead of "no room". Play together shows "connected directly" or "through the relay".
 - Hidden tabs send a 1 Hz heartbeat (Part C, T4). Re-test: T9.
+
+## Realism step 1: physical sky and colour grading (2026-12-22)
+- **Atmosphere (`src/world/atmosphere.js`):** our own Nishita/Hillaire-style single scattering on the CPU, not
+  `@takram/three-atmosphere`. That package needs its own precomputed textures, a world-to-ECEF frame and a deferred
+  normal buffer, which is too much plumbing for the gain. It covers Rayleigh, haze (Mie, 2.2× standard, for a
+  valley) and ozone, with the viewer 2 km up. A transmittance table is built once (≈35 ms at boot). A 48×40 sky-view
+  table (by bearing from the sun, and elevation) is rebuilt as the sun moves, 6 rows a frame (≤1.5 ms), and swapped
+  in when complete.
+- **Sky dome:** samples the table, plus a limb-darkened sun disc in the colour the air lets through. Same uniform
+  names and final line as before, so the weather's overcast greying still works. The disc is left out of the sky
+  lighting capture and the horizon probe (it is the directional light's job).
+- **Sun colour and strength:** from the atmosphere's transmittance, not a hand-tuned gradient.
+- **Haze:** the fog colour is the horizon away from the sun, and it glows toward the sun (`fogGlowCol/Dir`,
+  narrow: 0.18·s⁵ + 0.82·s²⁴). The uniforms reach every material through an `onBeforeCompile` accessor on
+  `Material.prototype`; the program cache key stays the material's own hook.
+- **Grade (`GradeEffect` in `src/post.js`):** five looks (day, golden, blue hour, night, storm), blended by the
+  sun's height and the weather. Lift, gain, contrast, saturation and shadow tint replace the fixed hue/saturation
+  and contrast effects. Parametric instead of a LUT texture: same result, nothing to load.
+- **Checked** in real Chrome at noon, golden hour, sunset toward and away from the sun, and blue hour: no shader
+  errors, 65–72 fps on this machine's window.
+- **Fixed on the way:** the T7 people change had crashed every frame (`want` was used after the selection block).
+  Found by this check and pushed at once.
