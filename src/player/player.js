@@ -219,7 +219,9 @@ function groundBody(p, ox, oz) {
   // bank of the upper one may stand right at the edge of the lower, and must not stop you there)
   const onPath = land.path && land.path[mIdx(p.x, p.z)] > 140;
   const pen1 = penAt(p.x, p.z, p.y, onGround);
-  if (!onPath && pen1 > 0 && pen1 > pen0 - 1e-3) { p.x = ox; p.z = oz; }
+  // (only a step that goes further in: on an even steep slope every spot is as far in as the last, and the old
+  // test, "no better than before", froze you there in every direction, even downhill)
+  if (!onPath && pen1 > 0 && pen1 > pen0 + 0.01) { p.x = ox; p.z = oz; }
 }
 // Over a wall: Space while heading into a wall, rail or fence up to chest height vaults it (a hand on top, legs
 // swung over); up to a little over head height, climbs over. Refused if the far side drops away (a road's edge
@@ -307,20 +309,23 @@ function endMove(speed) { const V = player.vault; player.vault = null; player.vy
    is climbed onto, and you stand up there. Otherwise a short note says why not: too high, too long, no room. ---- */
 const BODY_H = 1.78, MAX_CLIMB = 1.7 * BODY_H;
 const say = t => hooks.say?.(t);
+// (returns true: climbing; false: refused, with a note; 'none': nothing in reach yet, so a double press made a
+// moment early (running up to it, in the air of the first jump) keeps looking until it is)
 function tryClimb(surface, y0) {
   if (player.drive || player.mount || player.carry || player.swimming || player.knockedOut) return false;
   const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), x = player.pos.x, z = player.pos.z;
-  const vt = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, 1.6), vr = rockClimbScan(x, z, y0, dx, dz, 1.6);
+  const reach = 1.4 + Math.min(player.speed, 6) * 0.15;
+  const vt = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, reach), vr = rockClimbScan(x, z, y0, dx, dz, reach);
   const v = vr && (!vt || vt.noVault || vr.enter < vt.enter) ? vr : vt;   // (the nearer: a rock or the town's)
   if (!v) {
     // a house's wall (houses have their own walls, not the town's): far too high
     const q = { x: x + dx * 0.9, y: y0, z: z + dz * 0.9 }, q0 = { ...q }; houseCollide(q, 0.27);
-    if (Math.hypot(q.x - q0.x, q.z - q0.z) > 0.05) say('Too high to climb');
-    return false;
+    if (Math.hypot(q.x - q0.x, q.z - q0.z) > 0.05) { say('Too high to climb'); return false; }
+    return 'none';
   }
   if (v.noVault) { say('Can\u2019t climb this'); return false; }
   const h = v.top - y0;
-  if (h < VAULT.low) return false;                       // (nothing to climb: the jump goes on)
+  if (h < VAULT.low) return 'none';                      // (nothing to climb: the jump goes on)
   if (h > MAX_CLIMB) { say('Too high to climb'); return false; }
   // over it, as a vault does: short (front to back) and no higher than a climb over
   if (v.exit != null && v.exit - v.enter <= VAULT.deep && h <= VAULT.climb && startVault(1, surface, { v, y: y0 })) return true;
@@ -427,7 +432,7 @@ function vaulting(dt) {
   if (k >= 1) { player.vault = null; player.pos.y = V.y1; player.ground = true; player.vy = 0; player.speed = V.climb ? 1.2 : Math.max(1.4, V.runSpeed * 0.75); motion.dip = V.climb ? 0.35 : 0.25; landing('rock', 4); }
   if (model) animate(dt, 'rock', V.y1);
 }
-let spaceT = -9; const jumpFrom = { t: -9, y: 0 };   // (the last press of Space; where and when the last jump left the ground)
+let spaceT = -9, climbUntil = 0; const jumpFrom = { t: -9, y: 0 };   // (the last press of Space; where and when the last jump left the ground)
 export function updatePlayer(dt, clockT) {
   if (player.vault) { input.consumeJump(); vaulting(dt); return; }
   const out = player.knockedOut;   // (lying on the ground: no moving)
@@ -497,7 +502,14 @@ export function updatePlayer(dt, clockT) {
   // Space: one press jumps; a second within 0.4 s (on the ground still, or early in that jump) climbs what is ahead
   const pressed = input.consumeJump(), nowS = performance.now() / 1000;
   const dbl = pressed && nowS - spaceT < 0.4; if (pressed) spaceT = dbl ? -9 : nowS;
-  if (dbl && !player.swimming && (player.ground || nowS - jumpFrom.t < 0.6) && tryClimb(surface, player.ground ? player.pos.y : jumpFrom.y)) { player.leap = null; stopMove(); }
+  if (dbl) climbUntil = nowS + 1.0;
+  let climbed = false;
+  if (climbUntil > nowS && !player.swimming && (player.ground || nowS - jumpFrom.t < 1.1)) {
+    const r = tryClimb(surface, player.ground ? player.pos.y : jumpFrom.y);
+    if (r === true) { climbed = true; climbUntil = 0; player.leap = null; stopMove(); }
+    else if (r === false) climbUntil = 0;   // (refused: the note is up; nothing more)
+  } else if (climbUntil <= nowS) climbUntil = 0;
+  if (climbed) { /* the climb has the body now */ }
   else if (pressed && !dbl && player.ground && !player.swimming) {
     jumpFrom.t = nowS; jumpFrom.y = player.pos.y;
     {

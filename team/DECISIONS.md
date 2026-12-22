@@ -439,3 +439,16 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   ground beyond drops (nearly everywhere). A deliberate double Space now goes over: you come down on the far side
   at about road height and fall from there. A single Space still only jumps, so you can't go over by accident.
   Checked: a double press vaults the parapet; a single press stays on the road.
+
+## Climbing: stuck on steep ground, and a double press made a moment early (2026-12-22)
+- **Stuck in place:** after the steep-face change, a spot on an even slope steeper than 53° froze the wanderer
+  in every direction. The step rollback undid any step that didn't reduce the overlap, and on an even slope none
+  does. So Space could only jump in place, which is common round the trek stalls (slopes of 1.4–2.8 just in
+  front of them). Now only a step that goes further into the face (+1 cm) is undone. Checked at the stuck spot:
+  downhill and sideways 0.7–1.2 m in 0.8 s; straight up the face 0.1 m (still stopped).
+- **Early double press:** it looked 1.6 m ahead at that instant only, so a double press 2–4 m before a shack while
+  running was just a jump. It now stays ready for 1 s (through the first jump and the run up to it) and climbs
+  when in reach; the reach is 1.4 m + 0.15 × speed. Checked: running at a tapri, double press 4 m out → climbs onto
+  its roof (+2.4 m).
+- From the downhill side of a stall on a steep hill the roof can be more than 1.7 × body height over your feet:
+  "Too high to climb" is right there.
