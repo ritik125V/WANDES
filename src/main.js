@@ -92,7 +92,10 @@ let shadowSlow = 1;   // (the governor: far cascades only every n-th frame)
 function scheduleShadows() {
   shadowFrame++;
   const n = csm.lights.length, far = shadowFrame % shadowSlow === 0;
-  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (far && i === 1 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 1)); });
+  // (Part C, F2: at the wheel the ground ahead moves fast, so the second cascade is drawn every frame too: a jeep's
+  // and a person's shadow there no longer lag and jump)
+  const fast = !!player.drive && Math.abs(player.drive.speed || 0) > 6 && n > 2;
+  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (fast && i === 1) || (far && i === (fast ? 2 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 2) : 1 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 1))); });
   if (shadowsAll > 0 && !SHADOWS_ALL) shadowsAll--;
 }
 const SHADOWS_ALL = params.has('shadowsall'); if (SHADOWS_ALL) shadowsAll = 1;
@@ -197,7 +200,9 @@ function start() {
   if (!TEST) { try { initAudio(); A.ctx.resume(); } catch (e) { console.warn(e); } }
   setTimeout(() => $('help').classList.add('hide'), 14000);
   canvas.focus();
-  setTimeout(() => loadPeople(playerBodies()), 1500);   // the people come after the start
+  // the people come after the start; their shaders are then compiled in the background (Part C, T6: otherwise the
+  // first person to walk into view stalls a frame while their materials compile)
+  setTimeout(() => Promise.resolve(loadPeople(playerBodies())).then(() => renderer.compileAsync(scene, camera)).catch(e => console.warn(e)), 1500);
 }
 
 let budgetText = '', budgetBusy = false;
@@ -276,7 +281,7 @@ function frame(now) {
   // friends first: a jeep a friend drives, the horse a friend rides, then the seats in them
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
-  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sit) setViewMode(!!player.sit); updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
+  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sit && !standT) { if (player.sit) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -453,6 +458,12 @@ function onSit(bench) {
   }, 280);
 }
 
+// standing up: the same short fade hides the step back from the bench view's sharpness and shadows (Part C, F7)
+let standT = 0;
+function standUpView() {
+  const f = $('fade'); f.classList.add('on');
+  standT = setTimeout(() => { setViewMode(false); setTimeout(() => { f.classList.remove('on'); standT = 0; }, 200); }, 220);
+}
 /* input + toolbar */
 bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),

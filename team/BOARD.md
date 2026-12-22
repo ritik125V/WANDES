@@ -111,3 +111,19 @@ in multiplayer. Same rules as Round 3: GPU window, short runs, close Chrome betw
   two early: it must vault, not jump; the hand on the top, the legs swung to one side, no hanging on top; and it
   should land running. Chest-high walls: the climb. Video or 3–4 stills per move, first and third person.
   → reports/2026-12-20-T16-movement.md
+
+## Round 5 (opened 2026-12-22, branch `realism`)
+
+- [ ] **T17 Flicker and slowdown check (Part C).** Build: the `realism` branch. Real GPU window, F3 on.
+  1. **Night on lit roads:** at 21:00 (`__wl.setTime(21)`), walk then drive the Nainital Mall road and Meghtal's
+     streets. Does lamp light on the walls and ground pop, or fade? Repeat with `?nolampfade` to compare. Short clips.
+  2. **Shadows:** at 16:00 with time flowing, stand still for 60 s watching a wall's shadow edge, then drive 60 s.
+     Any crawl, shimmer or jump? Compare with `?shadowsall`.
+  3. **Governor:** on High with the window maximised, note each "steps:" line in F3 and whether you saw the picture
+     blur, sharpen or sun rays pop when it changed. Compare with `?norungdefer`.
+  4. **Background tab:** play 2 min, switch tabs for 60 s, come back. The F3 step should not drop and nothing
+     should jump. In a 2-player room, hide the host's tab for 60 s: the guest must stay in the room.
+  5. **10-minute run** on a fixed route (Mall → lake → Sankri road), charger and battery: FPS and 1% low every
+     minute, and the CPU temperature if you can read it (`sensors`).
+  6. **Bench:** sit and stand 5 times: any hitch or visible quality jump when standing?
+  Hand back: per item fixed / still there / new problem, with clips or shots and coordinates. → reports/

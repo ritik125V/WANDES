@@ -280,3 +280,14 @@ Plan: `team/REALISM-PLAN.md`. Checked with `vite build` and node simulations onl
   `?nolampfade`, `?shadowsall`, `?norung`, `?norungdefer`.
 - Not done yet: F2 (far cascades still rotate), F7 bench easing, F8 foliage shimmer (needs TAA, Part A step 5),
   F10 exposure (already smoothed), T6 shader precompile for later materials, T7 allocations.
+
+## Part C batch 2 (2026-12-22)
+- **F2:** at the wheel above 6 m/s, the second shadow cascade updates every frame (the far ones keep rotating).
+  Note: a cascade that skips a frame stays consistent for static shadows (its lookup matrix is from its own last
+  render), so only moving things lag there.
+- **F7:** standing up from a bench fades like sitting down, hiding the switch back from the bench view.
+- **T6:** once the people load, their shaders compile in the background (`compileAsync`).
+- **Left for later, with reasons:** F8 foliage shimmer → TAA (Part A step 5). T1 heat trend and the 30 fps
+  integrated-graphics default → Part B item 5. T7 allocations → needs a profiler run (give the tester a task).
+  T9 pixel ratio is the player's own resolution setting. T10 asset streaming → Part A step 3 (KTX2, Meshopt).
+  F10 exposure is already smoothed in real time. Tester task T17 checks all of Part C.
