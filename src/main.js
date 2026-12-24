@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
-import { loadStrip } from './world/textures.js';
+import { loadStrip, loadKtx2Array, doneKtx2 } from './world/textures.js';
 import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
 import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
 import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug } from './world/town.js';
@@ -43,7 +43,7 @@ import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
 import { toggleEmotes, takeHand, emotesTick, emoteUi, playEmote, emotesOpen } from './player/emotes.js';
 import { hitPerson } from './world/people.js';
 import { FIGHT } from './world/fight.js';
-import { $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
+import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
@@ -118,10 +118,19 @@ async function boot() {
     loadHills(); buildGardens(); buildTrails(buildPlaces());
     status('Loading ground textures', 0.28);
     const tb = import.meta.env.BASE_URL + 'assets/';
-    const [alb, nrh] = await fetchWithProgress([tb + 'terrain_albedo.jpg', tb + 'terrain_nrh.jpg'], p => status('Loading ground textures', 0.28 + p * 0.2));
-    // Low and Medium keep the ground textures at half size: a quarter of the memory and bandwidth
-    const tsz = Q.ground >= 2 ? 0 : Q.lowest ? 512 : 1024;   // (Lowest: quarter-size ground textures, a quarter of the memory)
-    const tex = { alb: await loadStrip(alb, 6, true, renderer.capabilities.getMaxAnisotropy(), tsz), nrh: await loadStrip(nrh, 6, false, 8, tsz) };
+    // Medium and up have the full 2048 px colour, Low half, Lowest a quarter (compressed: Medium's full size takes less
+    // memory than its half size did unpacked)
+    const tsz = Q.ground >= 1 ? 0 : Q.lowest ? 512 : 1024, an = renderer.capabilities.getMaxAnisotropy(), bar = p => status('Loading ground textures', 0.28 + p * 0.2);
+    let tex;
+    try {
+      const [a, n] = await fetchWithProgress([tb + 'terrain_albedo.ktx2', tb + 'terrain_nrh.ktx2'], bar);
+      const [alb, nrh] = await Promise.all([loadKtx2Array(a, renderer, an, tsz), loadKtx2Array(n, renderer, 8, tsz)]); tex = { alb, nrh };
+    } catch (e) {   // (a browser that cannot unpack them: the plain pictures)
+      console.warn('no compressed ground textures', e); const z = Q.ground >= 2 ? 0 : tsz || 1024;
+      const [alb, nrh] = await fetchWithProgress([tb + 'terrain_albedo.jpg', tb + 'terrain_nrh.jpg'], bar);
+      tex = { alb: await loadStrip(alb, 6, true, an, z), nrh: await loadStrip(nrh, 6, false, 8, z) };
+    }
+    doneKtx2();
     // High and Ultra: the height of each ground texture too, for parallax up close (realism step 3; 512 px tiles)
     if (Q.ground >= 2) { try { const [hg] = await fetchWithProgress([tb + 'terrain_height.jpg'], () => { }); tex.hgt = await loadStrip(hg, 6, false, 4); } catch (e) { console.warn('no ground height', e); } }
     status('Building the sky', 0.5);
@@ -181,7 +190,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { taa, floraInfo, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),

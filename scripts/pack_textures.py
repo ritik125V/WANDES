@@ -45,6 +45,12 @@ for i, id in enumerate(layers):
         h = d.convert('L').resize((Hs, Hs))
     hgt.paste(h, (0, i * Hs))
     print('  packed', id)
+if len(sys.argv) > 3:   # (a folder for one lossless tile per layer: what scripts/bake-ktx2.sh compresses)
+    for i in range(len(layers)):
+        alb.crop((0, i * A, A, (i + 1) * A)).save(os.path.join(sys.argv[3], f'albedo{i}.png'), compress_level=1)
+        nrh.crop((0, i * N, N, (i + 1) * N)).save(os.path.join(sys.argv[3], f'nrh{i}.png'), compress_level=1)
+        hgt.crop((0, i * Hs, Hs, (i + 1) * Hs)).save(os.path.join(sys.argv[3], f'height{i}.png'), compress_level=1)
+    sys.exit()
 alb.save(os.path.join(out, 'terrain_albedo.jpg'), quality=90)
 nrh.save(os.path.join(out, 'terrain_nrh.jpg'), quality=92)
 hgt.save(os.path.join(out, 'terrain_height.jpg'), quality=90)

@@ -22,6 +22,19 @@ export async function loadStrip(buffer, layers, srgb, maxAniso = 8, maxSize = 0)
   return t;
 }
 
+// A texture array that stays compressed on the graphics chip (scripts/bake-ktx2.sh): a quarter of the memory of the same
+// picture unpacked. It carries its own smaller copies; a player on low settings simply leaves out the biggest ones.
+let ktx2 = null;
+export async function loadKtx2Array(buffer, renderer, maxAniso = 8, maxSize = 0) {
+  ktx2 ||= import('three/addons/loaders/KTX2Loader.js').then(m => new m.KTX2Loader().detectSupport(renderer));   // (a promise: two loads at once share one)
+  const ld = await ktx2, t = await new Promise((ok, no) => ld.parse(buffer, ok, no));
+  let mips = t.mipmaps; while (maxSize && mips.length > 1 && mips[0].width > maxSize) mips = mips.slice(1);
+  t.mipmaps = mips; t.image = { width: mips[0].width, height: mips[0].height, depth: t.image.depth };
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = false; t.anisotropy = maxAniso; t.needsUpdate = true; return t;
+}
+export const doneKtx2 = () => { ktx2?.then(l => l.dispose(), () => { }); ktx2 = null; };   // (its workers are only needed while loading)
+
 // Chains a shader patch after whatever onBeforeCompile a material already has (CSM sets one).
 export function patchMaterial(mat, key, fn) {
   const prev = mat.onBeforeCompile;

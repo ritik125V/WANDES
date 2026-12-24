@@ -613,3 +613,13 @@ The user said to go ahead with everything on the list, starting with movement.
   (`src/world/beds.js`), not cubes.
 - **Not used:** fir saplings (420,000 to 685,000 triangles each), nettles, shrubs (need a new plant atlas).
 - **Cost, High, Iris Xe, all rocks on against off:** the Mall 37.8 / 37.0 ms, the forest 39.2 / 38.6 ms.
+
+## Speed round 1: ground textures stay compressed on the graphics chip (2026-12-24)
+- Ground colour and relief are KTX2 arrays (`scripts/bake-ktx2.sh`; `loadKtx2Array` in textures.js): colour as ETC1S,
+  relief as UASTC. The old JPGs are only the fallback. Download 13.4 MB (was 12.7).
+- **Graphics memory of the two (worked out from their sizes):** High and Ultra 160 -> 40 MB, Medium 64 -> 40 MB with the
+  colour at full 2048 px (was 1024), Low 64 -> 16 MB, Lowest 16 -> 4 MB.
+- Seen in the real game on High, Medium, Low and Lowest: ground right, no errors. Also seen: the six new outfits, the
+  frown and the squint in rain.
+- `__wl.loadLog`: each loading stage and when it began. High: 10.6 s, of which shaders 5.0 s, forest 1.1 s. So growing the
+  forest in a worker is dropped: it would save a second at most.
