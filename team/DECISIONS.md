@@ -623,3 +623,14 @@ The user said to go ahead with everything on the list, starting with movement.
   frown and the squint in rain.
 - `__wl.loadLog`: each loading stage and when it began. High: 10.6 s, of which shaders 5.0 s, forest 1.1 s. So growing the
   forest in a worker is dropped: it would save a second at most.
+
+## Speed round 2: shaders were made two or three times over (2026-12-24)
+- **Wrong target:** `compileAsync` ran with the screen as target, but the game draws into the post-processing buffer, and
+  three keeps a separate version for each. `compileScene()` in main.js sets the buffer as target. Always use it.
+- **Retired shadow type:** `PCFSoftShadowMap` is swapped for `PCFShadowMap` by three at the first frame, which remade every
+  shader. main.js now asks for `PCFShadowMap`, which is what was drawn all along.
+- **High, Iris Xe, one load each, before / after:** shaders 288 / 129; shader wait 4.6 / 0.7 s; loading 10.2 / 6.2 s;
+  freezes in the first seconds of play 7.4 s (longest 5.1 s) / 1.4 s (longest 1.1 s). Nightfall makes no new shaders.
+- **House impostors dropped:** the whole town costs about 1.4 ms (19.8 against 18.4 ms, facing it).
+- **Testing:** load the game in a fresh tab and close the old one. Six reloads in one tab ran the laptop out of memory
+  and the system killed Chrome. One loaded game on High takes about 3.5 GB.

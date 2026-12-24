@@ -85,7 +85,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(Q.pr); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping;
 const gpuT = gpuTimer(renderer);   // GPU time per frame, for the stats readout and the budget check
-renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFShadowMap;   // (not PCFSoft: three swaps that for this at the first frame, and every shader made while loading is made again)
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 16000);
 const clock = new THREE.Clock();
@@ -176,7 +176,7 @@ async function boot() {
     updateTerrain(0, camera.position, true); updateFlora(0, camera.position, true); updateSky(0, 0, camera, true);
     status('Preparing shaders', 0.98);
     camera.layers.enable(1);
-    try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
+    try { await compileScene(); } catch (e) { console.warn(e); }
     status('Ready', 1);
     $('go').disabled = false;
     requestAnimationFrame(frame);
@@ -208,6 +208,13 @@ const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.
 let wardrobe = null;
 const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.look.g === 'f'); shareLook(); };
 async function pickCharacter(id) { await setCharacter(id); bodyChanged(); }
+// Shaders are made for where they draw: the game draws into the post-processing chain's buffer, not straight to the
+// screen, so that buffer must be the target while they are prepared, or every one of them is made again on first sight.
+// (Which version is decided at the call; only the waiting is later, so the target can go back at once.)
+function compileScene() {
+  const prev = renderer.getRenderTarget(); renderer.setRenderTarget(composer?.inputBuffer || null);
+  try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(prev); }
+}
 async function wearLook(look) { await setLook(look); bodyChanged(); }
 setPlayerGender(character.look.g === 'f');
 hooks.say = t => toast(t, 1100);   // (a climb refused: a short note, gone in a moment)
@@ -221,7 +228,7 @@ function start() {
   canvas.focus();
   // the people come after the start; their shaders are then compiled in the background (Part C, T6: otherwise the
   // first person to walk into view stalls a frame while their materials compile)
-  setTimeout(() => Promise.resolve(loadPeople(playerBodies())).then(() => renderer.compileAsync(scene, camera)).catch(e => console.warn(e)), 1500);
+  setTimeout(() => Promise.resolve(loadPeople(playerBodies())).then(compileScene).catch(e => console.warn(e)), 1500);
 }
 
 let budgetText = '', budgetBusy = false;
