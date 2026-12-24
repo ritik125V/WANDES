@@ -44,6 +44,23 @@ function unturn(c) {
   }
   c.yaw = { t: tr.times, a };
 }
+// The strips of hair stand off the head like fins; lit by their own flat sides they showed as pale bars. They take the
+// light as the round of the head does: every normal points away from the middle of the skull.
+function roundHair(scene) {
+  scene.updateMatrixWorld(true);
+  const eyes = ['LEye', 'REye'].map(e => findBone(scene, new RegExp(e + '$'))), P = new THREE.Vector3(), M = new THREE.Matrix4();
+  if (!eyes[0] || !eyes[1]) return;
+  const mid = eyes[0].getWorldPosition(new THREE.Vector3()).add(eyes[1].getWorldPosition(P)).multiplyScalar(0.5).add(P.set(0, 0.01, -0.085));
+  scene.traverse(m => {
+    if (!m.isSkinnedMesh || shadeKind(m.material.name) !== 'hair') return;
+    const h = m.skeleton.bones.findIndex(b => /Head$/.test(b.name)); if (h < 0) return;
+    // the middle of the skull, in the mesh's own space
+    M.copy(m.matrixWorld).multiply(m.bindMatrixInverse).multiply(m.skeleton.bones[h].matrixWorld).multiply(m.skeleton.boneInverses[h]).multiply(m.bindMatrix).invert();
+    const c = mid.clone().applyMatrix4(M), p = m.geometry.attributes.position, n = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) P.fromBufferAttribute(p, i).sub(c).normalize().toArray(n, i * 3);
+    m.geometry.setAttribute('normal', new THREE.BufferAttribute(n, 3)); delete m.geometry.morphAttributes.normal;
+  });
+}
 // one avatar, loaded once; returns { scene, info, hip (rest height of the hips) }
 export function loadBody(id) {
   if (!cache.has(id)) cache.set(id, loader.loadAsync(BASE + id + '.glb').then(g => {
@@ -52,6 +69,7 @@ export function loadBody(id) {
       if (o.name === 'Bip01') hip = o.position.y;
       if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } if (FOLK.softHair && shadeKind(m.name) === 'hair') { m.alphaHash = true; m.alphaTest = 0; } humanShade(m, shadeKind(m.name)); }
     });
+    roundHair(s);
     return { scene: s, info: personInfo(id), hip };
   }));
   return cache.get(id);

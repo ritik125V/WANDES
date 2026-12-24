@@ -11,6 +11,7 @@ import { loadBody, cloneBody, findBone } from '../world/folk.js';
 import { candleLit } from '../world/houses.js';
 import { patchMaterial } from '../world/textures.js';
 import { humanShade } from '../world/humanShade.js';
+import { smoothSkin } from '../core/smooth.js';
 
 // [avatar id, name, bare (arms, legs or feet show: skin is looked for more widely)] — every adult in the game can lend an outfit; faces only from those without headwear
 export const OUTFITS = {
@@ -226,9 +227,13 @@ function cardMaterial(src, info) {
 
 /* ---------- the things worn: built in the body's space at rest, then fixed to a bone ---------- */
 const VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+// spectacles: dark glass you can just see the eyes through, with the sky in it; a polished frame
+const LENS = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, transparent: true, opacity: 0.8, depthWrite: false });
+const FRAME = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 });
+const RIM = new THREE.TorusGeometry(1, 0.075, 8, 32);
 candleLit(VC);
 const _m = new THREE.Matrix4(), _pm = new THREE.Matrix4(), _c = new THREE.Color();
-function bake(bone, parts, root, shadow = true) {
+function bake(bone, parts, root, shadow = true, mat = VC) {
   if (!bone || !parts.length) return null;
   root.updateMatrixWorld(true);
   _m.copy(bone.matrixWorld).invert().multiply(root.matrixWorld);
@@ -239,7 +244,7 @@ function bake(bone, parts, root, shadow = true) {
     for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
   });
-  const mesh = new THREE.Mesh(mergeGeometries(geos), VC); geos.forEach(g => g.dispose());
+  const mesh = new THREE.Mesh(mergeGeometries(geos), mat); geos.forEach(g => g.dispose());
   mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.worn = true;
   bone.add(mesh); return mesh;
 }
@@ -335,6 +340,7 @@ export async function buildLook(look) {
       cardMats = [cm, L.hat === 'none' ? cm : hidden, cm]; hair.material = cardMats;
     } else hair.material = cm;
   }
+  if (HERO.hd) for (const m of [own.body, head]) if (m) { const g = m.geometry; m.geometry = smoothSkin(g); g.dispose(); }   // rounder outlines
   // what is worn
   const headBone = findBone(root, /Head$/), neck = findBone(root, /Neck$/), spine = findBone(root, /Spine2$/) || findBone(root, /Spine1$/);
   if (L.hat !== 'none' && head) bake(headBone, hatParts(L.hat, L.hatCol, headFit(head)), root, false);
@@ -343,10 +349,11 @@ export async function buildLook(look) {
     const le = findBone(root, /LEye$/), re = findBone(root, /REye$/);
     if (le && re) {
       const a = wp(le), b = wp(re), y = (a.y + b.y) / 2, zf = Math.max(a.z, b.z) + 0.022, w = Math.abs(a.x - b.x);
-      const P = [a, b].map(e => [G.disc, '#14181c', at(e.x, y, zf, 0.021, 0.004, 0.018, Math.PI / 2)]);
-      P.push([G.box, '#2a2a2a', at((a.x + b.x) / 2, y + 0.008, zf, w - 0.03, 0.004, 0.004)]);
-      for (const e of [a, b]) { const s = Math.sign(e.x - (a.x + b.x) / 2); P.push([G.box, '#2a2a2a', at(e.x + s * 0.022, y + 0.006, zf - 0.045, 0.003, 0.003, 0.09)]); }
-      bake(headBone, P, root, false);
+      const lens = [a, b].map(e => [G.dome, '#17130f', at(e.x, y, zf - 0.001, 0.0215, 0.004, 0.0185, Math.PI / 2)]);
+      const P = [a, b].map(e => [RIM, '#1b1512', at(e.x, y, zf, 0.0218, 0.0188, 0.02)]);
+      P.push([G.box, '#1b1512', at((a.x + b.x) / 2, y + 0.006, zf, Math.max(0.008, w - 0.042), 0.0028, 0.003)]);
+      for (const e of [a, b]) { const s = Math.sign(e.x - (a.x + b.x) / 2); P.push([G.box, '#1b1512', at(e.x + s * 0.0225, y + 0.006, zf - 0.045, 0.0024, 0.0034, 0.09)]); }
+      bake(headBone, P, root, false, FRAME); bake(headBone, lens, root, false, LENS);
     }
   }
   if (L.scarf && neck) {   // a muffler round the neck, its end hanging in front

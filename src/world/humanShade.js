@@ -44,7 +44,9 @@ float humanSkin(vec3 c) {
 }
 // hair takes far less light than a painted surface (it is a mass of strands shading each other): deeper, with the strands apart
 // (a strand is told from its neighbours in the scan itself, sharp against blurred, so it shows whatever the dye)
-float strandOf(sampler2D t, vec2 uv) { return clamp(dot(texture2D(t, uv, -0.7).rgb, LUMA) / max(dot(textureLod(t, uv, 4.5).rgb, LUMA), 0.002), 0.15, 2.6); }
+float strandOf(sampler2D t, vec2 uv) {   // (the blur near a card's edge takes in the dark background: allowed for by its cover)
+  vec4 b = textureLod(t, uv, 3.6); return clamp(dot(texture2D(t, uv, -0.7).rgb, LUMA) / max(dot(b.rgb, LUMA) / mix(0.3, 1.0, b.a), 0.002), 0.15, 1.75);
+}
 float oval(vec2 p, vec2 c, vec2 r) { return 1.0 - smoothstep(0.55, 1.0, length((p - c) / r)); }
 `;
 // after the normal is known: relief, wetness, the eye
@@ -81,7 +83,7 @@ const SURFACE = {
       vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.5, fine.rg * 0.3, sk);
       normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
     #endif`,
-  hair: 'float hs = strandOf(map, vMapUv); diffuseColor.rgb *= 0.6 * mix(0.35, 1.0, hs);',
+  hair: 'normal *= faceDirection; float hs = strandOf(map, vMapUv); diffuseColor.rgb *= 0.6 * mix(0.35, 1.0, hs);',
 };
 // how much of the sun gets here: what the lights gave against what the open sun would give (this is how the extra terms
 // below know about shadows)
@@ -92,7 +94,7 @@ const LIT = /* glsl */`
         float sh = mix(1.0, clamp(dot(reflectedLight.directDiffuse, LUMA) / max(open_, 1e-5), 0.0, 1.0), smoothstep(0.03, 0.14, ndl));`;
 const HAIR = k => /* glsl */`
         {
-          float str = hs * hs * 0.7;   // the strands painted in the texture break the shine up
+          float str = min(hs * hs * 0.55, 1.3);   // (held down: the gaps between two locks shone as pale bands)   // the strands painted in the texture break the shine up
           vec3 T = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz); T = normalize(T - normal * dot(T, normal) + 1e-4);
           float th = dot(T, Hh) + (hs - 1.0) * 0.09, t2 = th - 0.14;
           float s1 = pow(sqrt(max(1.0 - th * th, 0.0)), 90.0), s2 = pow(sqrt(max(1.0 - t2 * t2, 0.0)), 22.0);
@@ -114,7 +116,7 @@ const done = new WeakSet();
 export function humanShade(mat, kind) {
   if (done.has(mat)) return mat;   // (not a userData mark: a clone copies userData but not the shader patch)
   done.add(mat);
-  patchMaterial(mat, 'human4-' + kind, s => {
+  patchMaterial(mat, 'human7-' + kind, s => {
     s.uniforms.sunDir = skyUniforms.sunDir; s.uniforms.sunCol = skyUniforms.sunCol; s.uniforms.tHuman = { value: detailTex() };
     const light = kind === 'hair' ? HAIR('1.0') : kind === 'head' ? SKIN.replace('GLOSS', '(0.6 + 1.2 * oil + 2.0 * lips)') + `
         reflectedLight.directDiffuse += sunCol * vec3(0.55, 0.1, 0.045) * pow(max(dot(Vv, -Ls), 0.0), 3.0) * ear * sk;   // sun through the ears

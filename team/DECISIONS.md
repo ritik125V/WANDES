@@ -650,3 +650,15 @@ Asked for: people like GTA V / Red Dead 2. This round is what the avatars we hav
 - **Cost, Iris Xe, the Mall:** High 22-27 ms (20-26 in earlier runs), Low 13.5 ms. High was being drawn at 0.74 of 1.19 pixel ratio by
   the speed governor: that is why the picture is soft.
 - **What is left needs new models:** about 3,000 triangles a head, hair in a few cards, clothes as one skin with painted folds.
+
+### Human realism 5, second part (2026-12-24)
+- **Working copy moved** to the shared volume. The old one is deleted; `assets_src` (6.9 GB, not in git) is only there.
+- **Rounder wanderer** (`src/core/smooth.js`, High and up): every triangle of head and body becomes four on the curve of the
+  normals (body 19,040, head 12,944 triangles). Tested on a sphere: 0.1% off round, 2% for a flat split.
+- **Hair strips** take the light as the round of the head (`roundHair` in folk.js), for everyone. Their own flat sides
+  showed as pale bars. Faint lines remain at the back of the short curly hair.
+- **Glasses:** clear dark lenses and thin rims in place of black discs.
+- **Cost:** High 23-24 ms at the Mall. Worst frames varied, 27 to 72 ms (p95), just after loading.
+- **New bodies looked at and turned down:** Grab3D (CC0, but AI-made drafts, hair sculpted on, no face shapes), MakeHuman (CC0,
+  faces no better than ours, plainer clothes). MetaHuman: Epic's licence page allows any engine, free under $1M a year; it
+  needs Unreal on Windows.
