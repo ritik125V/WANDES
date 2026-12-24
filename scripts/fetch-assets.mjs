@@ -10,7 +10,7 @@ const SRC = join(ROOT, 'assets_src'), OUT = join(ROOT, 'public/assets');
 mkdirSync(SRC, { recursive: true }); mkdirSync(OUT, { recursive: true });
 
 // terrain layers, in texture-array order (keep in sync with src/world/terrain.js)
-export const TERRAIN = ['leafy_grass', 'forest_leaves_04', 'lichen_rock', 'rocks_ground_02', 'snow_02', 'river_small_rocks'];
+export const TERRAIN = ['leafy_grass', 'forest_leaves_04', 'rock_face_03', 'rocks_ground_02', 'snow_02', 'river_small_rocks'];
 const ROCKS = ['rock_07', 'rock_09', 'boulder_01', 'rock_moss_set_02'];
 const PLANTS = ['grass_medium_01', 'grass_medium_02', 'dandelion_01', 'celandine_01', 'flower_ursinia', 'flower_gazania', 'periwinkle_plant', 'shrub_sorrel_01', 'fern_02'];
 
@@ -59,6 +59,7 @@ for (const id of ROCKS) {
     execFileSync(cli, ['meshopt', tmp, out], { stdio: 'inherit' });
   }
 }
+// (the crags, boulders, stumps and trunks: scripts/bake-rocks.mjs)
 console.log('Plants (for the sprite atlas bake)');
 for (const id of PLANTS) await model(id, '1k');
 writeFileSync(join(SRC, 'manifest.json'), JSON.stringify({ TERRAIN, ROCKS, PLANTS }, null, 1));

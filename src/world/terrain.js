@@ -106,7 +106,9 @@ const GROUND_MAIN = /* glsl */`
     float nStr=mix(1.0,0.5,smoothstep(10.0,uDetailFar,camD));
     vec4 bi=texture(tBake2,buv);
     // the dominant hard layer is an index: read it unfiltered (blending indices gives wrong layers)
-    int hardL=int(texelFetch(tBake2,clamp(ivec2(P.xz+uHalf),ivec2(0),ivec2(${W - 1})),0).b*7.0+0.5);
+    // (the metre squares it is stored in are broken up: the lookup is shifted by a wavy offset, so rock meets scree along a ragged line)
+    vec2 rag=0.75*sin(P.zx*vec2(2.7,3.1)+1.9*sin(P.xz*vec2(1.3,1.1)))+0.3*sin(P.zx*vec2(9.1,8.3)+P.xz*vec2(4.0,-5.0));
+    int hardL=int(texelFetch(tBake2,clamp(ivec2(P.xz+uHalf+rag),ivec2(0),ivec2(${W - 1})),0).b*7.0+0.5);
     #if GROUND_DETAIL > 1
     // High and Ultra: soft ground and hard ground each have a detail texture, blended by share
     float lo=0.02, hi=0.98;

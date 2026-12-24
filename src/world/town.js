@@ -8,6 +8,7 @@
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills).
 // Geometry is merged per material and per area, with vertex colours, so the whole of it is a few
 // draw calls; the small details of an area are drawn only near it.
+import { BEDS } from './beds.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
@@ -839,7 +840,7 @@ function chowk(p, R, name = 'Nainital', title = 'The Mall \u00b7 Lake View') {
   // a raised stone bed of marigolds in the middle, and a flagpole
   frame(p.x, p.y, p.z, p.yaw);
   bbox('stone', '#c8c0b0', 3.0, 0.5, 2.0, -2, 0.25, 0); box('concrete', '#5a4430', 2.7, 0.06, 1.7, -2, 0.5, 0);
-  for (let k = 0; k < 40; k++) { const u = -3.25 + (k % 8) * 0.36, v = -0.7 + Math.floor(k / 8) * 0.35; box('leaf', '#3a6a2a', 0.3, 0.22, 0.3, u, 0.62, v, k); box('cloth', k % 3 ? '#ff9a1a' : '#f2c21e', 0.16, 0.12, 0.16, u, 0.78, v, k * 0.7); }
+  for (let k = 0; k < 40; k++) { const u = -3.25 + (k % 8) * 0.36, v = -0.7 + Math.floor(k / 8) * 0.35; const e = F.elements; BEDS.push([e[12] + u * e[0] + v * e[8], p.y + 0.52, e[14] + u * e[2] + v * e[10], k]); }
   cyl('metal', '#d8d8d8', 0.05, 0.035, 7, -0.2, 3.5, 0.6, 8);
   box('cloth', '#ff7a10', 1.1, 0.7, 0.01, 0.37, 6.6, 0.6);
   solidL(-2, 0, 1.5, 1.0, 0, p.y - 1, p.y + 0.6);

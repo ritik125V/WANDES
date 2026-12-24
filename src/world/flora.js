@@ -12,6 +12,7 @@ import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
+import { plainGeo } from '../core/geo.js';
 import { VIEW } from '../core/viewdist.js';
 
 // detail levels: full tree mesh, simplified mesh, then multi-angle impostor (world/impostors.js).
@@ -217,18 +218,31 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   }
   // rocks
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/rocks/';
-  for (const id of ['rock_07', 'rock_09', 'boulder_01', 'rock_moss_set_02']) {
-    const g = await loader.loadAsync(base + id + '.glb');
+  // (crag: a slab of cliff for steep ground, its open back turned into the hill; trunk and stump: the forest floor)
+  const SCANS = [['rock_07'], ['rock_09'], ['boulder_01'], ['rock_moss_set_02'], ['namaqualand_boulder_02'], ['rock_moss_set_01'],
+    ['rock_face_01', 'crag'], ['rock_face_02', 'crag'], ['namaqualand_cliff_01', 'crag'], ['dead_tree_trunk_02', 'trunk'], ['tree_stump_01', 'stump']];
+  const files = await Promise.all(SCANS.map(([id]) => loader.loadAsync(base + id + '.glb')));
+  for (const [si, g] of files.entries()) {
+    const kind = SCANS[si][1] || 'stone';
     g.scene.updateMatrixWorld(true);
     g.scene.traverse(o => {
       if (!o.isMesh) return;
-      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld); geo.computeBoundingBox();
+      const geo = plainGeo(o.geometry, o.matrixWorld); geo.computeBoundingBox();
       const b = geo.boundingBox, size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3());
       geo.translate(-c.x, -b.min.y, -c.z); const s = 1 / Math.max(size.x, size.z); geo.scale(s, s, s);
       const tris = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
       if (tris > 6000) { const sg = simplifyGeo(geo, 5000 / tris, 0.05); geo.setIndex(sg.index); }
       const mat = o.material; mat.envMapIntensity = 1; csm?.setupMaterial(mat);
-      flora.rocks.push({ geo, mat, hRatio: size.y / Math.max(size.x, size.z) });
+      // which way an open-backed slab faces: the sum of its triangles' areas times normals
+      let face = 0;
+      if (kind === 'crag') {
+        const P = geo.attributes.position, ix = geo.index.array, a = new THREE.Vector3(), b2 = new THREE.Vector3(), c2 = new THREE.Vector3(), sum = new THREE.Vector3();
+        for (let k = 0; k < ix.length; k += 3) { a.fromBufferAttribute(P, ix[k]); b2.fromBufferAttribute(P, ix[k + 1]).sub(a); c2.fromBufferAttribute(P, ix[k + 2]).sub(a); sum.add(b2.cross(c2)); }
+        face = Math.atan2(sum.x, sum.z);
+      }
+      // farther off: the same shape in a tenth of the triangles
+      const n1 = geo.index.count / 3, geo1 = n1 > 700 ? simplifyGeo(geo, 500 / n1, 0.2) : geo;
+      flora.rocks.push({ geo, geo1, mat, kind, face, depth: size.z / Math.max(size.x, size.z), hRatio: size.y / Math.max(size.x, size.z) });
     });
   }
   onProgress?.(1);
@@ -281,12 +295,39 @@ function placeTrees() {
 }
 
 function placeRocks(scene) {
-  const R = rng(77), per = flora.rocks.map(() => []);
-  for (let t = 0; t < 60000 && per.reduce((a, b) => a + b.length, 0) < 1600; t++) {
+  const R = rng(77), per = flora.rocks.map(() => []), of = k => flora.rocks.map((r, i) => i).filter(i => flora.rocks[i].kind === k), stones = of('stone');
+  // open ground: no path, road, field, garden or water within r of (x, z)
+  const seats = land.hills?.benches || [], clear = (x, z, r) => !seats.some(b => { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); return d < r + 2.5 || (d < 25 && (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d > 0.75); });   // (nor on a bench, nor across its view)
+  const free = (x, z, r) => { if (!clear(x, z, r)) return false; for (let a = 0; a < 9; a++) { const q = a ? r : 0, u = x + Math.cos(a * 0.785) * q, v = z + Math.sin(a * 0.785) * q; if (pathAt(u, v) > 0.05 || fieldAt(u, v) > 0.05 || gardenAt(u, v) > 0.05 || waterAt(u, v) > -100) return false; } return true; };
+  // crags: where the hill is steep the living rock breaks out, facing downhill, its foot under the ground
+  const R2 = rng(4177), crags = of('crag'); let n = 0;
+  for (let t = 0; t < 60000 && n < 300 && crags.length; t++) {
+    const x = (R2() * 2 - 1) * (HALF - 40), z = (R2() * 2 - 1) * (HALF - 40), slope = mask(x, z, 7) / 100; if (slope < 0.55 || slope > 1.1) continue;
+    const s = 3.5 + R2() * R2() * 7; if (!free(x, z, s * 0.75 + 1.5)) continue;
+    const vi = crags[Math.floor(R2() * crags.length)], r = flora.rocks[vi], gx = hAt(x + 3, z) - hAt(x - 3, z), gz = hAt(x, z + 3) - hAt(x, z - 3), l = Math.hypot(gx, gz) || 1, dx = -gx / l, dz = -gz / l;
+    // the slab leans back: its top edge meets the hill behind it, its foot goes into the ground in front, its middle stands out
+    const e = s * r.depth * 0.5, y = hAt(x - dx * e, z - dz * e) + s * 0.04 - s * r.hRatio; if (y > hAt(x + dx * e, z + dz * e) - 0.1 || slope > r.hRatio / r.depth) continue;
+    per[vi].push({ x, z, y, s, ry: Math.atan2(dx, dz) - r.face + (R2() - 0.5) * 0.5, tx: 0, tz: 0, vi });
+    addRock(x, z, s * 0.42, Math.max(hAt(x, z) + 0.1, y + s * r.hRatio * 0.65)); n++;
+  }
+  // the forest floor: fallen trunks, and stumps of felled trees
+  const trunks = of('trunk'), stumps = of('stump'); let nt = 0, ns = 0;
+  for (let t = 0; t < 40000 && (nt < 90 || ns < 150); t++) {
+    const x = (R2() * 2 - 1) * (HALF - 40), z = (R2() * 2 - 1) * (HALF - 40), log = R2() < 0.4, ry = R2() * 6.283, s = log ? 3.4 + R2() * 1.6 : 1 + R2() * 0.6;
+    if (mask(x, z, 5) < 90 || mask(x, z, 7) > 45 || (log ? nt >= 90 : ns >= 150) || !free(x, z, log ? s * 0.6 : 1.4)) continue;
+    const vi = log ? trunks[0] : stumps[0]; if (vi == null) break; const r = flora.rocks[vi], y0 = hAt(x, z);
+    if (log) {   // lying along the ground: tilted to the height of its two ends, a row of low domes to step over or climb
+      const ax = Math.cos(ry), az = -Math.sin(ry), h0 = hAt(x - ax * s * 0.4, z - az * s * 0.4), h1 = hAt(x + ax * s * 0.4, z + az * s * 0.4), y = (h0 + h1) / 2 - 0.08;
+      per[vi].push({ x, z, y, s, ry, tx: 0, tz: Math.atan2(h1 - h0, s * 0.8), vi }); nt++;
+      for (let k = -2; k <= 2; k++) { const u = x + ax * s * 0.2 * k, v = z + az * s * 0.2 * k; addRock(u, v, s * 0.13, y + (h1 - h0) * 0.25 * k + s * r.hRatio * 0.75); }
+    } else { per[vi].push({ x, z, y: y0 - 0.06, s, ry, tx: 0, tz: 0, vi }); addRock(x, z, s * 0.33, y0 - 0.06 + s * r.hRatio * 0.85); ns++; }
+  }
+  flora.extras = { crags: n, trunks: nt, stumps: ns };
+  for (let t = 0; t < 60000 && stones.reduce((a, i) => a + per[i].length, 0) < 1600; t++) {
     const x = (R() * 2 - 1) * (HALF - 30), z = (R() * 2 - 1) * (HALF - 30), h = hAt(x, z), slope = mask(x, z, 7) / 100, rd = mask(x, z, 6);
     const p = slope > 0.45 ? 0.5 : rd < 14 ? 0.45 : h > 90 ? 0.25 : mask(x, z, 1) > 60 ? 0.01 : 0.03;
     if (R() > p || waterAt(x, z) > h + 1.0 || pathAt(x, z) > 0.1 || gardenAt(x, z) > 0.2) continue;
-    const big = R() < 0.12, sc = big ? 2.5 + R() * 4 : 0.35 + R() * 1.3, vi = Math.floor(R() * flora.rocks.length);
+    const big = R() < 0.12, sc = big ? 2.5 + R() * 4 : 0.35 + R() * 1.3, vi = stones[Math.floor(R() * stones.length)];
     per[vi].push({ x, z, y: hAt(x, z) - sc * 0.12, s: sc, ry: R() * 6.283, tx: (R() - 0.5) * 0.3, tz: (R() - 0.5) * 0.3, vi });
     // (its body for walking: low ones are stepped onto, high ones stop you, big ones can be climbed; flora.rocks
     // is filled before this, so the shape's height is known)
@@ -295,9 +336,10 @@ function placeRocks(scene) {
   }
   flora.rocks.forEach((r, i) => {
     r.list = per[i];
-    for (const o of r.list) { _o.position.set(o.x, o.y, o.z); _o.rotation.set(o.tx, o.ry, o.tz); _o.scale.set(o.s, o.s * (0.7 + r.hRatio * 0.6), o.s); _o.updateMatrix(); o.m = Float32Array.from(_o.matrix.elements); }
+    for (const o of r.list) { _o.position.set(o.x, o.y, o.z); _o.rotation.set(o.tx, o.ry, o.tz, r.kind === 'trunk' ? 'YXZ' : 'XYZ'); _o.scale.set(o.s, r.kind === 'stone' ? o.s * (0.7 + r.hRatio * 0.6) : o.s, o.s); _o.updateMatrix(); o.m = Float32Array.from(_o.matrix.elements); }
     r.cand = [];
-    r.mesh = new THREE.InstancedMesh(r.geo, r.mat, Math.max(1, r.list.length)); r.mesh.name = 'rocks'; r.mesh.count = 0; r.mesh.castShadow = r.mesh.receiveShadow = true; r.mesh.frustumCulled = false; r.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(r.mesh);
+    const mk = g => { const m = new THREE.InstancedMesh(g, r.mat, Math.max(1, r.list.length)); m.name = 'rocks'; m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; };
+    r.mesh = mk(r.geo); r.mesh1 = mk(r.geo1); _o.rotation.order = 'XYZ';
   });
 }
 
@@ -332,7 +374,7 @@ export function updateFlora(dt, camPos, force, camera) {
     const r2 = ROCK_FAR * ROCK_FAR;
     for (const r of flora.rocks) {
       r.cand.length = 0;
-      for (const o of r.list) { const dx = o.x - camPos.x, dz = o.z - camPos.z; if (dx * dx + dz * dz < r2 * (o.s > 2 ? 2.5 : o.s < 0.8 ? 0.12 : 0.6)) r.cand.push(o); }
+      for (const o of r.list) { const dx = o.x - camPos.x, dz = o.z - camPos.z; const d = dx * dx + dz * dz; if (d < r2 * (o.s > 2 ? 2.5 : o.s < 0.8 ? 0.12 : 0.6)) { const l = 14 + o.s * 14; o.far = d > l * l * (o.far ? 0.85 : 1); r.cand.push(o); } }
     }
   }
   // every frame: only what the camera can see goes to the GPU
@@ -343,9 +385,9 @@ export function updateFlora(dt, camPos, force, camera) {
     fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); v.leaf1.instanceMatrix.needsUpdate = true;
   }
   for (const r of flora.rocks) {
-    const a = r.mesh.instanceMatrix.array; let n = 0;
-    for (const o of r.cand) { if (inView(o.x, o.y, o.z, o.s * 1.2 + 2)) { a.set(o.m, n * 16); n++; } }
-    r.mesh.count = n; r.mesh.instanceMatrix.needsUpdate = true;
+    const a = r.mesh.instanceMatrix.array, a1 = r.mesh1.instanceMatrix.array; let n = 0, n1 = 0;
+    for (const o of r.cand) { if (inView(o.x, o.y, o.z, o.s * 1.2 + 2)) { if (o.far) a1.set(o.m, n1++ * 16); else a.set(o.m, n++ * 16); } }
+    r.mesh.count = n; r.mesh.instanceMatrix.needsUpdate = true; r.mesh1.count = n1; r.mesh1.instanceMatrix.needsUpdate = true;
   }
 }
 // the bench view: full-detail and mid trees out further while the wanderer sits still
@@ -354,4 +396,4 @@ export function treeBoost(on) {
   if (on && !lodSaved) { lodSaved = [LOD0, LOD1]; LOD0 = Math.max(LOD0, NEAR[3]); LOD1 = Math.max(LOD1, MID[3] * 1.15); floraT = 0; }
   else if (!on && lodSaved) { [LOD0, LOD1] = lodSaved; lodSaved = null; floraT = 0; }
 }
-export const floraInfo = () => ({ trees: flora.treeCount, variants: flora.variants.length, rocks: flora.rocks.reduce((a, r) => a + r.list.length, 0) });
+export const floraInfo = () => ({ trees: flora.treeCount, variants: flora.variants.length, rocks: flora.rocks.reduce((a, r) => a + r.list.length, 0), ...flora.extras, at: kind => flora.rocks.filter(r => r.kind === kind).flatMap(r => r.list.map(o => [o.x, o.z, o.s, o.ry + r.face])) });

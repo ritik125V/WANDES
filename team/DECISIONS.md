@@ -598,3 +598,18 @@ The user said to go ahead with everything on the list, starting with movement.
 - **Wardrobe:** six more outfits and faces.
 - **Cost at the Mall, High, Iris Xe:** 35.4 ms with relief, 35.6 ms without (the same, within noise).
 - Movement round 3 was also looked at in the real game: turn, first step, walk in profile and folded-arms walk are fine.
+
+## Ground, rocks and plants round (2026-12-24)
+- **Bug fixed, rocks were boxes:** compressed models store positions as whole numbers for -1..1; flora.js moved and
+  scaled them in that form, so anything outside was flattened onto the sides of a box. `src/core/geo.js` `plainGeo`
+  turns them into plain numbers first. Use it before `applyMatrix4`, `translate` or `scale` on any loaded .glb geometry.
+- **New scans** (Poly Haven, CC0; `scripts/bake-rocks.mjs`, one process per scan, about 4 s in all): 300 crags on
+  slopes of 0.55 to 1.1, 90 fallen trunks, 150 stumps, two more boulder sets. They keep off paths, fields, gardens,
+  water, benches and the benches' views.
+- **Every rock has a far version** of about 500 triangles.
+- **Ground:** cliffs use rock_face_03, greyed (it was lichen_rock, almost black); the black cracks in the snow texture are
+  lifted; the edge between hard layers is ragged, not in 1 m squares.
+- **Plants:** ferns are 0.55 of their old size (some were 2.6 m wide). The square's flower bed is real flowers
+  (`src/world/beds.js`), not cubes.
+- **Not used:** fir saplings (420,000 to 685,000 triangles each), nettles, shrubs (need a new plant atlas).
+- **Cost, High, Iris Xe, all rocks on against off:** the Mall 37.8 / 37.0 ms, the forest 39.2 / 38.6 ms.

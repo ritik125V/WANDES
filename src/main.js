@@ -11,7 +11,8 @@ import { buildShops, updateShops, shopInteract, shops } from './world/shops.js';
 import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlayerBody, setPlayerGender, simPeople } from './world/people.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, sky } from './world/sky.js';
-import { buildFlora, updateFlora, windU, treeBoost } from './world/flora.js';
+import { buildFlora, updateFlora, windU, treeBoost, floraInfo } from './world/flora.js';
+import { plantBeds } from './world/beds.js';
 import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
@@ -138,7 +139,7 @@ async function boot() {
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
-    buildTown(scene, Q.trees === 0); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
+    buildTown(scene, Q.trees === 0); await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
     vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
@@ -180,7 +181,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { taa, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { taa, floraInfo, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),

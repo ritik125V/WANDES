@@ -90,6 +90,7 @@ const VS_BODY = /* glsl */`
   int ti = int(tile);
   // each sprite is framed tightly round its plant: the card takes the plant's own width and height
   float k = uScale * (0.75 + aRnd.z * 0.55) * (isFlower ? 1.9 : 1.7);
+  if (ti == 10) k *= 0.55;   // (ferns: knee high, not head high)
   k *= fade * (uGarden > 0.5 ? 1.0 : mix(0.8, 1.0, step(0.3, forest)));   // shorter grass on the open meadow
   float spanW = uSpanW[ti] * k, span = uSpanH[ti] * k;
   // card: position.x in [-0.5,0.5], position.y in [0,1]

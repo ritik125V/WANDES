@@ -136,7 +136,7 @@ function place(cx, cz, fx, fz) {
       else tile = Math.floor(rr * 3.999);
       const mesh = P.meshes[tile], n = counts[tile];
       if (n >= mesh.instanceMatrix.count) continue;
-      const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8);
+      const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8) * (tile === 10 ? 0.55 : 1);   // (ferns knee high, as the cards)
       _p.set(x, hAt(x, z) - 0.02, z); _q.setFromAxisAngle(_y, r(7) * 6.2832); _s.setScalar(k);
       _s.multiplyScalar(mesh.userData.fit);
       mesh.setMatrixAt(n, _m.compose(_p, _q, _s)); mesh.geometry.attributes.aSwap.array[n] = hash(i, j, 16 + layer);
