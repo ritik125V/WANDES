@@ -585,3 +585,16 @@ The user said to go ahead with everything on the list, starting with movement.
   and how far planted feet slide. Before -> after (male, m/s): setting off 0.52 -> 0.33, turning round 0.67 -> 0.54,
   reversing 0.74 -> 0.58, up a 0.6 slope 0.83 -> 0.64. Gentle slopes and stopping are about the same as before.
 - **Not yet seen in the browser** (the Chrome extension was not connected): needs a look by eye.
+
+## Human realism 4: faces that move, relief on skin and cloth, ten more people (2026-12-24)
+- **All avatars rebuilt** from the facial versions (`scripts/fetch-people.mjs`): 29 people (19 before), 1024 px colour and
+  relief (normal) maps, about 0.5 MB each. The 175 expression shapes are mixed down to eight (`FACE` in
+  peopleData.js), on the head and hair only.
+- **`src/world/face.js`:** blinks, speech, smile, frown, squint in rain or snow, breath after a climb. People within 14 m
+  and in view; the wanderer always in third person. Friends chatting take turns to speak.
+- **Left out on purpose:** swimwear, chef, burqas, Gulf dress (they do not belong in these hills).
+- **Relief maps:** green is checked per map (Male_Adult_06's head was the wrong way up). Off on Low and Lowest.
+- **Hair painted on heads** is no longer shiny.
+- **Wardrobe:** six more outfits and faces.
+- **Cost at the Mall, High, Iris Xe:** 35.4 ms with relief, 35.6 ms without (the same, within noise).
+- Movement round 3 was also looked at in the real game: turn, first step, walk in profile and folded-arms walk are fine.

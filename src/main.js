@@ -17,6 +17,7 @@ import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
+import { FOLK } from './world/folk.js';
 import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
@@ -143,6 +144,7 @@ async function boot() {
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
+    FOLK.relief = Q.ground >= 1;
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);

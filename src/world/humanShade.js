@@ -31,6 +31,8 @@ export function humanShade(mat, kind) {
         float wrap = clamp((ndl + 0.45) / 1.45, 0.0, 1.0) - clamp(ndl, 0.0, 1.0);
         reflectedLight.directDiffuse += base * sunCol * vec3(1.0, 0.42, 0.28) * wrap * 0.5 * sk;
         ${kind === 'body' ? 'reflectedLight.indirectDiffuse += base * pow(1.0 - ndv, 3.0) * 0.45 * (1.0 - sk);' : ''}`;
+    // (hair painted on the head, stubble, brows: not shiny like the skin's own oil; it looked like a helmet)
+    if (kind === 'head') s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.95, roughnessFactor, humanSkin(diffuseColor.rgb));');
     s.fragmentShader = GLSL + s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       {
         vec3 Ls = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz), Vv = normalize(vViewPosition), base = diffuseColor.rgb;

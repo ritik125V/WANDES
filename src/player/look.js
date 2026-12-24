@@ -16,13 +16,13 @@ import { humanShade } from '../world/humanShade.js';
 export const OUTFITS = {
   m: [['Male_Adult_04', 'Hooded jacket'], ['Male_Adult_17', 'Windcheater'], ['Male_Adult_10', 'Track jacket'], ['Male_Adult_20', 'Pullover hoodie'],
     ['Male_Adult_18', 'Hood up'], ['Male_Adult_14', 'Shirt & chinos'], ['Wood_Male_01', 'Denim shirt'], ['Male_Adult_15', 'Kurta pyjama', true],
-    ['Male_Adult_07', 'Blazer'], ['Male_Adult_03', 'Tweed jacket']],
+    ['Male_Adult_07', 'Blazer'], ['Male_Adult_03', 'Tweed jacket'], ['Male_Adult_06', 'Red pullover'], ['Male_Adult_12', 'Denim jacket'], ['Male_Adult_09', 'T-shirt & jeans', true], ['Male_Adult_01', 'Polo & shorts', true]],
   f: [['Female_Adult_04', 'Leather jacket'], ['Female_Adult_12', 'Hoodie & shorts', true], ['Female_Adult_07', 'Belted jacket'], ['Female_Adult_09', 'Long cardigan'],
-    ['Female_Adult_14', 'Wrap cardigan'], ['Female_Adult_15', 'Blouse & skirt', true], ['Female_Adult_11', 'Knit dress', true]],
+    ['Female_Adult_14', 'Wrap cardigan'], ['Female_Adult_15', 'Blouse & skirt', true], ['Female_Adult_11', 'Knit dress', true], ['Female_Adult_05', 'Pink jacket'], ['Female_Adult_02', 'Cardigan & skirt', true]],
 };
 export const FACES = {
-  m: ['Male_Adult_10', 'Male_Adult_04', 'Male_Adult_17', 'Male_Adult_20', 'Male_Adult_14', 'Male_Adult_07', 'Male_Adult_03'],
-  f: ['Female_Adult_04', 'Female_Adult_12', 'Female_Adult_07', 'Female_Adult_09', 'Female_Adult_11', 'Female_Adult_14', 'Female_Adult_15'],
+  m: ['Male_Adult_10', 'Male_Adult_04', 'Male_Adult_17', 'Male_Adult_20', 'Male_Adult_14', 'Male_Adult_07', 'Male_Adult_03', 'Male_Adult_06', 'Male_Adult_09', 'Male_Adult_01', 'Male_Adult_12'],
+  f: ['Female_Adult_04', 'Female_Adult_12', 'Female_Adult_07', 'Female_Adult_09', 'Female_Adult_11', 'Female_Adult_14', 'Female_Adult_15', 'Female_Adult_05', 'Female_Adult_02'],
 };
 export const HATS = [['none', 'None'], ['topi', 'Pahadi topi'], ['beanie', 'Woollen beanie'], ['cap', 'Cap'], ['sunhat', 'Sun hat'], ['bucket', 'Bucket hat']];
 // swatches offered for each colour (null: as made)

@@ -18,6 +18,7 @@ import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { humanRig, restore, plantFeet, lookToward } from './humanIK.js';
+import { faceRig, updateFace, restFace } from './face.js';
 import { VIEW } from '../core/viewdist.js';
 import { bodySources } from '../core/bodies.js';
 
@@ -205,7 +206,7 @@ function acquire(m) {
     if (m.role === 'hiker') addGear(root, m.seed, { pole: true });
     if (m.role === 'porter') addLoad(root);
     const mixer = new THREE.AnimationMixer(root);
-    inst = { root, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5 };
+    inst = { root, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5, face: faceRig(root) };
     const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
   }
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
@@ -256,7 +257,7 @@ const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;
 /* ---------- each frame ---------- */
 const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
-const steps = [];
+const steps = [], FACE_WANT = {};
 let pickGap = 0, want = [];
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
@@ -326,6 +327,17 @@ export function updatePeople(dt, t, player, camera) {
         m.lookW = lerp(m.lookW || 0, wantLook, 1 - Math.exp(-(wantLook ? 2.5 : 4) * dt));
         if (m.lookW > 0.01) { _look.set(player.pos.x, player.pos.y + 1.6, player.pos.z); lookToward(inst.rig, inst.root, _look, m.lookW * (walking ? 0.6 : 1), m.yaw); }
       }
+    }
+    // the face, near enough to see one
+    if (m.sayT > 0) m.sayT -= dt;
+    if (inst.face) {
+      if (m.dist < 14 && inView(m.pos.x, m.pos.z)) {
+        const chat = m.sayT > 0 || people.talking === m ? 1 : /^(talk|phone)/.test(m.cur) ? 0.8 : 0;   // (friends talking take turns: one of a pair at a time)
+        const turn2 = chat === 1 || !/^talk/.test(m.cur) || Math.sin(t * 0.45 + m.k * Math.PI) > 0 ? 1 : 0, near = m.dist < 5 && !F ? 1 : 0;
+        FACE_WANT.talk = chat * turn2; FACE_WANT.smile = F || down ? 0 : people.talking === m ? 0.55 : m.waveT > 0 ? 0.8 : near * 0.35 * (m.lookW || 0) + (m.role === 'child' ? 0.3 : 0);
+        FACE_WANT.frown = F && !down ? 0.9 : 0; FACE_WANT.squint = Math.min(0.7, weather.l.rain * 0.6 + weather.l.snow * 0.5); FACE_WANT.open = m.speed > 2.6 ? 0.25 : 0; FACE_WANT.blink = down ? 1 : 0;
+        updateFace(inst.face, dt, FACE_WANT);
+      } else restFace(inst.face);
     }
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
@@ -478,7 +490,8 @@ function panOf(m, camera) {
   return clamp(_cv.dot(_cr), -1, 1) * 0.8;
 }
 // a line from this person, as loud as they are near; returns its length (0 if none)
-function say(m, key, vol, camera) {
+function say(m, key, vol, camera) { const len = sayIt(m, key, vol, camera); if (key) m.sayT = Math.max(len, 1.1); return len; }   // (the mouth moves as long as the line)
+function sayIt(m, key, vol, camera) {
   if (!key) return 0;
   if (!voicesAsked) { voicesAsked = true; const base = import.meta.env.BASE_URL + 'assets/audio/folk/'; loadVoices([...['m1', 'm2', 'f1'].flatMap(v => VOICE_KEYS.map(k => v + '_' + k)), ...CHILD_KEYS.map(k => 'c1_' + k)], base); }
   const v = voiceOf(m); if (v === 'c1' && !CHILD_KEYS.includes(key)) return 0;

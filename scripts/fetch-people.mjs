@@ -6,7 +6,7 @@ import { mkdirSync, existsSync, writeFileSync, readFileSync, chmodSync } from 'n
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { NodeIO } from '@gltf-transform/core';
-import { PEOPLE, CLIPS } from '../src/world/peopleData.js';
+import { PEOPLE, CLIPS, FACE } from '../src/world/peopleData.js';
 
 const ROOT = new URL('..', import.meta.url).pathname, SRC = join(ROOT, 'assets_src/rocketbox'), OUT = join(ROOT, 'public/assets/people');
 const REPO = 'https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/master/Assets';
@@ -22,6 +22,11 @@ async function get(url, file) {
 const io = new NodeIO();
 const py = (code, ...args) => execFileSync('python3', ['-I', '-c', code, ...args], { stdio: 'inherit' });
 
+const GAITS = `gaits.glb: walkStart and walkStop from Microsoft Rocketbox (MIT). The walking styles from the 100STYLE dataset,
+I. Mason, S. Starke, T. Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and
+Local Motion Phases" (2022), https://ianxmason.github.io/100style/, CC BY 4.0; changed: single cycles cut out, looped and
+retargeted to the Rocketbox skeleton.
+`;
 /* ---- the avatars ---- */
 const TEX = `
 import sys
@@ -29,6 +34,24 @@ from PIL import Image
 src, dst, size = sys.argv[1], sys.argv[2], int(sys.argv[3])
 im = Image.open(src); im = im.convert('RGBA' if dst.endswith('.png') else 'RGB').resize((size, size), Image.LANCZOS)
 im.save(dst, **({'optimize': True} if dst.endswith('.png') else {'quality': 88}))
+`;
+// The relief maps: glTF wants green pointing up. Rocketbox's do, but not every one (Male_Adult_06's head is
+// the other way up), so it is worked out from the map itself: read the right way round, the slopes of a real surface agree with each other.
+const NORMAL = `
+import sys
+from PIL import Image, ImageOps
+src, dst, size = sys.argv[1], sys.argv[2], int(sys.argv[3])
+im = Image.open(src).convert('RGB'); px = im.resize((512, 512)).load(); g = d = 0.0
+def s(x, y, k):
+    v = px[x, y]; return (v[k] / 127.5 - 1) / max(v[2] / 127.5 - 1, 0.2)
+for y in range(1, 511, 2):
+    for x in range(1, 511, 2):
+        a = s(x, y + 1, 0) - s(x, y - 1, 0); b = s(x + 1, y, 1) - s(x - 1, y, 1)
+        if 0.02 < abs(a) + abs(b) < 1.5: g += abs(a + b); d += abs(a - b)
+im = im.resize((size, size), Image.LANCZOS)
+if d < g:
+    r, gr, b = im.split(); im = Image.merge('RGB', (r, ImageOps.invert(gr), b))
+im.save(dst); print('   relief', src.split('/')[-1], 'green down, turned' if d < g else 'green up')
 `;
 const PORTRAIT = `
 import sys
@@ -45,6 +68,32 @@ im = Image.open(sys.argv[1]).convert('RGB'); g = im.convert('L').point(lambda v:
 h = im.height; w = int(h * 0.34); x0 = (im.width - w) // 2
 im = im.crop((x0, int(h * 0.158), x0 + w, h)).resize((120, 300), Image.LANCZOS); im.save(sys.argv[2], quality=86)
 `;
+// the names of the expression shapes, in the order of the morph targets (FBX2glTF leaves the names out)
+function shapeNames(fbx, mesh) {
+  const names = [...readFileSync(fbx).toString('latin1').matchAll(/([\w .]+)\x00\x01SubDeformerS/g)].map(m => m[1].split('.').pop());
+  return names.length === mesh.listPrimitives()[0].listTargets().length ? names : null;
+}
+// 175 expression shapes -> the game's eight (peopleData.js FACE), on the head and its hair and lashes only; the body
+// becomes a mesh of its own without any
+function condenseFace(doc, dir, id) {
+  const root = doc.getRoot(), node = root.listNodes().find(n => n.getMesh()), mesh = node.getMesh(), buf = root.listBuffers()[0];
+  const names = shapeNames(join(dir, id + '_facial.fbx'), mesh); if (!names) throw new Error('no expression names in ' + id);
+  const bodyMesh = doc.createMesh('body'), faceMesh = doc.createMesh('face').setExtras({ targetNames: Object.keys(FACE) });
+  for (const pr of mesh.listPrimitives()) {
+    const old = pr.listTargets(), isBody = !/_head|_opacity/.test(pr.getMaterial().getName()), mixes = isBody ? [] : Object.values(FACE).map(mix => {
+      const a = new Float32Array(pr.getAttribute('POSITION').getCount() * 3);
+      for (const [n, k] of Object.entries(mix)) { const i = names.indexOf(n); if (i < 0) throw new Error(id + ' lacks ' + n); const src = old[i].getAttribute('POSITION').getArray(); for (let j = 0; j < a.length; j++) a[j] += src[j] * k; }
+      return a;
+    });
+    for (const t of old) pr.removeTarget(t);
+    for (const a of mixes) pr.addTarget(doc.createPrimitiveTarget().setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(a).setBuffer(buf)));
+    mesh.removePrimitive(pr); (isBody ? bodyMesh : faceMesh).addPrimitive(pr);
+  }
+  faceMesh.setWeights(Object.keys(FACE).map(() => 0));
+  node.setMesh(bodyMesh); const f = doc.createNode('face').setMesh(faceMesh).setSkin(node.getSkin()), par = root.listNodes().find(n => n.listChildren().includes(node));
+  if (par) par.addChild(f); else root.listScenes()[0].addChild(f);
+  mesh.dispose();
+}
 for (const p of PEOPLE) {
   const dir = join(SRC, p.id); mkdirSync(dir, { recursive: true });
   const base = `${REPO}/Avatars/${p.group}/${p.id}`, out = join(OUT, p.id + '.glb');
@@ -53,9 +102,9 @@ for (const p of PEOPLE) {
   if (p.role !== 'child') py(OUTFIT, join(dir, 'thumb.png'), join(OUT, 'portraits', p.id + '_outfit.jpg'));
   if (existsSync(out)) continue;
   console.log(p.id);
-  await get(`${base}/Export/${p.id}.fbx`, join(dir, p.id + '.fbx'));
-  const raw = join(dir, 'raw'); execFileSync(FBX, ['--binary', '--input', join(dir, p.id + '.fbx'), '--output', raw], { stdio: 'ignore' });
-  const doc = await io.read(raw + '.glb'), size = p.hiker || p.player ? 1024 : 512;
+  await get(`${base}/Export/${p.id}_facial.fbx`, join(dir, p.id + '_facial.fbx'));
+  const raw = join(dir, 'raw_facial'); execFileSync(FBX, ['--binary', '--input', join(dir, p.id + '_facial.fbx'), '--output', raw], { stdio: 'ignore' });
+  const doc = await io.read(raw + '.glb'), size = 1024;
   // the textures: body and head colour, and the hair / eyelash card with its alpha
   for (const m of doc.getRoot().listMaterials()) {
     const key = m.getName(), kind = /opacity/.test(key) ? 'opacity' : /head/.test(key) ? 'head' : 'body';
@@ -64,8 +113,14 @@ for (const p of PEOPLE) {
     const t = doc.createTexture(kind).setImage(readFileSync(img)).setMimeType(kind === 'opacity' ? 'image/png' : 'image/jpeg');
     m.setBaseColorTexture(t).setBaseColorFactor([1, 1, 1, 1]).setMetallicFactor(0).setRoughnessFactor(kind === 'head' ? 0.6 : 0.85);
     if (kind === 'opacity') m.setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true);
-    m.setNormalTexture(null).setOcclusionTexture(null).setEmissiveTexture(null).setMetallicRoughnessTexture(null);
+    m.setNormalTexture(null);
+    if (kind !== 'opacity') {
+      const nt = join(dir, `${key}_normal.tga`), nf = join(dir, `${kind}_normal.png`); await get(`${REPO}/Avatars/${p.group}/${p.id}/Textures/${key}_normal.tga`, nt); if (!existsSync(nf)) py(NORMAL, nt, nf, String(size));
+      m.setNormalTexture(doc.createTexture(kind + '_normal').setImage(readFileSync(nf)).setMimeType('image/png'));
+    }
+    m.setOcclusionTexture(null).setEmissiveTexture(null).setMetallicRoughnessTexture(null);
   }
+  condenseFace(doc, dir, p.id);
   for (const n of doc.getRoot().listNodes()) n.setName(n.getName().replace(/^Bip02/, 'Bip01'));   // the children's rig
   for (const t of doc.getRoot().listTextures()) if (!t.listParents().some(x => x.propertyType === 'Material')) t.dispose();
   for (const a of doc.getRoot().listAnimations()) a.dispose();
@@ -142,4 +197,5 @@ MIT licence (c) Microsoft Corporation. Converted to glTF (FBX2glTF), textures re
 chaiwala.glb: "Male_Adult_05". Others: ${PEOPLE.map(p => p.id).join(', ')}.
 Clips: ${CLIPS.map(c => c.file.replace('.max.fbx', '')).join(', ')}.
 `);
+writeFileSync(join(OUT, 'CREDITS.txt'), readFileSync(join(OUT, 'CREDITS.txt'), 'utf8') + `Faces: the avatars' expression shapes, mixed down to ${Object.keys(FACE).length}.\n` + GAITS);
 console.log('done');

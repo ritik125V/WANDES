@@ -13,6 +13,8 @@ import { candleLit } from './houses.js';
 const BASE = import.meta.env.BASE_URL + 'assets/people/';
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
+// (Low and Lowest go without the relief maps on skin and cloth: less to load on the graphics chip, one texture read fewer)
+export const FOLK = { relief: true };
 let clipsP = null;
 export const personInfo = id => PEOPLE.find(p => p.id === id);
 export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
@@ -47,7 +49,7 @@ export function loadBody(id) {
     const s = g.scene; let hip = 0.9;
     s.traverse(o => {
       if (o.name === 'Bip01') hip = o.position.y;
-      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } humanShade(m, shadeKind(m.name)); }
+      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } humanShade(m, shadeKind(m.name)); }
     });
     return { scene: s, info: personInfo(id), hip };
   }));

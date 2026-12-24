@@ -22,9 +22,30 @@ export const PEOPLE = [
   { id: 'Female_Adult_11', group: 'Adults', g: 'f', role: 'village' },
   { id: 'Female_Adult_14', group: 'Adults', g: 'f', role: 'town' },
   { id: 'Female_Adult_15', group: 'Adults', g: 'f', role: 'town' },
+  // (added with the moving faces, 2026-12: more of the towns, a man of the terraced fields, a road worker, two children)
+  { id: 'Male_Adult_01', group: 'Adults', g: 'm', role: 'town' },
+  { id: 'Male_Adult_06', group: 'Adults', g: 'm', role: 'town' },
+  { id: 'Male_Adult_09', group: 'Adults', g: 'm', role: 'town' },
+  { id: 'Male_Adult_12', group: 'Adults', g: 'm', role: 'town' },
+  { id: 'Female_Adult_02', group: 'Adults', g: 'f', role: 'town' },
+  { id: 'Female_Adult_05', group: 'Adults', g: 'f', role: 'town' },
+  { id: 'Gardener_Male_01', group: 'Professions', g: 'm', role: 'village' },
+  { id: 'Construction_Male_02', group: 'Professions', g: 'm', role: 'town' },
+  { id: 'Female_Child_01', group: 'Children', g: 'f', role: 'child' },
+  { id: 'Male_Child_02', group: 'Children', g: 'm', role: 'child' },
   { id: 'Female_Child_02', group: 'Children', g: 'f', role: 'child' },
   { id: 'Male_Child_01', group: 'Children', g: 'm', role: 'child' },
 ];
+// The faces: Rocketbox's 175 expression shapes boiled down to the eight the game uses, each a mix of theirs. The order
+// is the order in the files (fetch-people.mjs) and in src/world/face.js.
+export const FACE = {
+  blink: { AK_09_EyeBlinkLeft: 1, AK_10_EyeBlinkRight: 1 },
+  smile: { AK_44_MouthSmileLeft: 0.9, AK_45_MouthSmileRight: 0.9, AK_07_CheekSquintLeft: 0.5, AK_08_CheekSquintRight: 0.5, AK_19_EyeSquintLeft: 0.25, AK_20_EyeSquintRight: 0.25 },
+  open: { AA_VI_10_aa: 1 }, ooh: { AA_VI_14_U: 1 }, ee: { AA_VI_11_E: 1 },
+  brows: { AK_03_BrowInnerUp: 1, AK_04_BrowOuterUpLeft: 1, AK_05_BrowOuterUpRight: 1 },
+  frown: { AK_01_BrowDownLeft: 1, AK_02_BrowDownRight: 1, AK_36_MouthPressLeft: 0.5, AK_37_MouthPressRight: 0.5 },
+  squint: { AK_19_EyeSquintLeft: 0.8, AK_20_EyeSquintRight: 0.8 },
+};
 // the clips: name in the game, gender, file and folder in the Rocketbox repo (root motion is removed)
 const S = 'all_animations_max_motextr_static', XY = 'all_animations_max_motextr_xy', XYZ = 'all_animations_max_motextr_xyz';
 export const CLIPS = [

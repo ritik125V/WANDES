@@ -14,6 +14,7 @@ import { rideStep } from '../world/animals.js';
 import { driveStep, jeepCollide, leaveJeep, SEAT } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, bend } from '../world/folk.js';
+import { faceRig, updateFace } from '../world/face.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 import { bodySources } from '../core/bodies.js';
 
@@ -38,7 +39,7 @@ export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), l
 let roots = null;   // the travelling moves' paths (moves-root.json, for this body's build): { vault: { fps, z[], y[] }, ... }
 // (walking moves that must be silent while seated, riding or driving)
 const SETTLED = ['WalkStart', 'WalkStop', 'WalkHill', 'WalkHurt', 'TurnL', 'TurnR', 'TurnL180', 'TurnR180'];
-let gaitRoots = null, model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, sitHip = 0, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
+let face = null, gaitRoots = null, model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, sitHip = 0, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
@@ -145,7 +146,7 @@ function useModel(m) {
   body = { arms: { L: [bone(/L_UpperArm$|^(mixamorig:?)?LeftArm$/), bone(/L_Forearm$|^(mixamorig:?)?LeftForeArm$/)], R: [bone(/R_UpperArm$|^(mixamorig:?)?RightArm$/), bone(/R_Forearm$|^(mixamorig:?)?RightForeArm$/)] }, feet: [bone(/L_Foot$|^(mixamorig:?)?LeftFoot$/), bone(/R_Foot$|^(mixamorig:?)?RightFoot$/)], spine: bone(/Spine1$|^(mixamorig:?)?Spine1$/), head: bone(/Head$/) };
   gait = {}; for (const k of ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint', 'WalkHill', 'WalkHurt']) if (map[k]) gait[k] = measureGait(map[k]);
   step = {}; for (const k of ['WalkStart', 'WalkStop']) if (map[k] && gaitRoots?.[k[0].toLowerCase() + k.slice(1)] && body.feet[0] && body.feet[1]) step[k] = measureStep(map[k], gaitRoots[k[0].toLowerCase() + k.slice(1)].z);
-  model.rotation.order = 'YXZ';
+  model.rotation.order = 'YXZ'; face = faceRig(model);
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   for (const c of m.anims) if (/^M_/.test(c.name)) { acts[c.name] = mixer.clipAction(c); acts[c.name].setEffectiveWeight(0); }
   moveState.name = null; moveState.w = 0; moveState.t = 0; moveState.hold = false;
@@ -958,7 +959,13 @@ function carried(dt) {
 }
 
 const _dir = new THREE.Vector3();
+const FACE_WANT = {};
 export function updateCamera(dt, camera, clockT) {
+  // the wanderer's own face: blinks, out of breath after a climb, a smile for whoever they glance at
+  if (face && model && !cam.fpv) {
+    const E = motion.effort; FACE_WANT.open = E > 0.35 ? (0.12 + 0.12 * Math.sin(clockT * lerp(2.2, 6, E))) * E * 2 : 0; FACE_WANT.smile = motion.glanceT > 0 && motion.glanceAt && !player.limp ? 0.45 : 0.06;
+    FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; updateFace(face, dt, FACE_WANT);
+  }
   if (model) model.visible = !cam.fpv;
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points
