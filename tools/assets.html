@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Wanderlust: asset preview</title>
+<style>
+  body { margin: 0; background: #15181c; color: #e6e2d8; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #side { position: fixed; left: 0; top: 0; bottom: 0; width: 320px; background: #1d2126; border-right: 1px solid #2c3238; display: flex; flex-direction: column; }
+  #side h1 { font-size: 16px; margin: 14px 16px 4px; }
+  #side .sub { margin: 0 16px 10px; color: #9aa0a6; font-size: 12px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 10px; }
+  #tabs button { background: #2a3037; color: #cfd3d6; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #tabs button.on { background: #3f6fa0; color: #fff; }
+  #list { flex: 1; overflow: auto; padding: 0 8px 12px; }
+  #list .grp { color: #9aa0a6; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; margin: 12px 8px 4px; }
+  #list .it { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  #list .it:hover { background: #262b31; } #list .it.on { background: #2f4a66; }
+  #list .it img { width: 36px; height: 36px; object-fit: cover; border-radius: 4px; background: #111; }
+  #list .it small { display: block; color: #9aa0a6; font-size: 11px; }
+  #info { position: fixed; right: 12px; top: 12px; width: 300px; background: rgba(29,33,38,.92); border: 1px solid #2c3238; border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+  #info b { color: #fff; } #info .lic { color: #8fc28f; } #info a { color: #8ab4e8; }
+  #bar { position: fixed; left: 332px; bottom: 12px; right: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #bar button, #bar select { background: #2a3037; color: #e6e2d8; border: 1px solid #3a4148; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #bar button.on { background: #3f6fa0; }
+  #msg { position: fixed; left: 50%; top: 45%; transform: translate(-50%); color: #cfd3d6; display: none; }
+  canvas { display: block; }
+</style></head>
+<body>
+<div id="side">
+  <h1>Asset preview</h1>
+  <div class="sub">Candidates for Wanderlust, before anything goes into the game. Drag to turn, scroll to zoom.</div>
+  <div id="tabs"></div>
+  <div id="list"></div>
+</div>
+<div id="info"></div>
+<div id="bar"></div>
+<div id="msg">Loading…</div>
+<script type="module" src="./assets.js"></script>
+</body></html>

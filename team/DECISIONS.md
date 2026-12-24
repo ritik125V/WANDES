@@ -565,3 +565,23 @@ Full findings: team/ASSET-RESEARCH.md. The user chose **free only** and **real e
   - MetaHuman: too heavy for the web.
 - **Order:** Rocketbox expansion → motion library → Pahadi faces and dress → real terrain (Nainital first) →
   Megascans ground and rock → flowers and trees.
+
+## Human realism 3: setting off, stopping, turning, hills, and everyone's own walk (2026-12-24)
+The user said to go ahead with everything on the list, starting with movement.
+- **New `public/assets/people/gaits.glb` + `gaits.json`** (`scripts/bake-gaits.mjs`): Rocketbox walk_start and
+  walk_stop with their way forward kept as a curve, and seven 100STYLE walks (CC BY 4.0, credited) cut to one
+  clean cycle each: hill, tired, hands in pockets, hands behind the back, arms folded, heavy, limping.
+- **Wanderer (third person):**
+  - setting off and stopping from a walk use the real clips, and the body moves by the clip's own curve; the stop
+    starts at the moment that best matches where the feet are;
+  - facing the wrong way, the feet step round first (turn clips), then the walk starts;
+  - walking slows with the slope, steps get shorter, the body bends to a climb, knees stay soft going down;
+  - badly hurt, the walk limps (and is slower); the head follows the camera up and down and glances at people near.
+- **Bug found:** the Rocketbox turn clips carry the turn in the root bone, and the game turned the body as well, so
+  townspeople stepping round went twice as far as they should. `unturn()` in folk.js takes it out for everyone.
+- **People:** porters bend under the load, hikers bend to steep climbs, townspeople and villagers each have a walk of
+  their own; groups gather pace instead of starting at full speed.
+- **`team/tools/walk-lab.mjs [m|f]`:** runs the real player.js in node on a plain slope and prints speeds, clip weights
+  and how far planted feet slide. Before -> after (male, m/s): setting off 0.52 -> 0.33, turning round 0.67 -> 0.54,
+  reversing 0.74 -> 0.58, up a 0.6 slope 0.83 -> 0.64. Gentle slopes and stopping are about the same as before.
+- **Not yet seen in the browser** (the Chrome extension was not connected): needs a look by eye.

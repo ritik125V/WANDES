@@ -57,12 +57,20 @@ function chooseId(role, not = []) {
   ids.sort((a, b) => (usedIds.get(a) || 0) - (usedIds.get(b) || 0) + (R() - 0.5) * 0.9);   // spread the faces about
   const id = ids[0]; usedIds.set(id, (usedIds.get(id) || 0) + 1); return id;
 }
+// how someone walks, for good: from who they are and their own number (not the shared dice, which place people)
+function gaitOf(m) {
+  const r = (m.seed * 0.6180339) % 1, man = m.info.g === 'm';
+  if (m.role === 'porter') return 'walkHill';   // (bent under the load)
+  if (m.role === 'town') return r < 0.18 ? 'walkFolded' : r < 0.4 ? 'walkHandsBack' : man && r < 0.6 ? 'walkPockets' : man && r < 0.72 ? 'walkHeavy' : null;
+  if (m.role === 'village') return r < 0.35 ? 'walkHandsBack' : r < 0.5 ? 'walkTired' : null;
+  return m.role === 'hiker' && r < 0.12 ? 'walkTired' : null;
+}
 function person(role, g, where, not) {
   const id = chooseId(role, not), info = PEOPLE.find(p => p.id === id);
   const child = role === 'child', names = child ? NAMES['c' + info.g] : NAMES[info.g];
   const m = { id, info, role, where, name: pick(names), from: role === 'hiker' ? pick(CITIES) : '', g, k: g.members.length, pos: new THREE.Vector3(), yaw: R() * 6.28, tyaw: 0,
     speed: 0, clip: 'idle', rest: 'idle', body: null, mixer: null, acts: null, cur: '', dist: 1e9, greetT: -1e9, mixT: 0, shadow: null, seed: R() * 1000 | 0 };
-  g.members.push(m); people.list.push(m); return m;
+  m.gait = gaitOf(m); g.members.push(m); people.list.push(m); return m;
 }
 function group(kind, route, opts = {}) {
   const g = { kind, route, s: 0, dir: 1, speed0: 1.3, state: 'walk', t: 0, members: [], stops: [], lastStop: -1, ylat: 0, hold: 0, base: 0.3, ...opts };
@@ -267,7 +275,7 @@ export function updatePeople(dt, t, player, camera) {
     for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
   }
   // the bodies: where they are, what they do
-  let nearM = null, nd = 2.2;
+  let nearM = null, nd = 2.2, gl = null, gd = 5;
   people.fighting = 0;
   for (const m of people.list) if (m.fight && !m.body) m.fight = null;   // (too far off to keep it up)
   steps.length = 0;
@@ -282,6 +290,8 @@ export function updatePeople(dt, t, player, camera) {
     const walking = m.speed > 0.05;
     let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? (mc && F.mode === 'chase' ? 'fightIdle' : inst.clips.idleAngry ? 'idleAngry' : 'idle') : m.clip);
     if (F && mc && F.mode === 'chase' && walking && m.speed < 2.6 && F.guard > 0.5) clip = 'fightIdle';   // (closing in, fists up)
+    // everyone has their own way of walking (100STYLE motion capture); trekkers bend to a steep climb
+    if ((clip === 'walk' || clip === 'walkSlow') && !F) { const w = m.g.grade > 0.2 && m.role === 'hiker' ? 'walkHill' : m.gait; if (w && inst.clips[w]) clip = w; }
     if (m.waveT > 0 && !F) { m.waveT -= dt; clip = 'wave'; }
     // how they really move: setting off into a run and pulling up from one, stepping round when they turn on the spot
     const turn = wrap(m.yaw - (m.lastYaw ?? m.yaw)) / Math.max(dt, 1e-3); m.lastYaw = m.yaw;
@@ -297,7 +307,7 @@ export function updatePeople(dt, t, player, camera) {
     if (m.act) {   // a move: over everything else
       if (m.act.fresh) { m.act.fresh = false; const was = m.cur; m.cur = null; play(m, m.act.name, 0.12, true); if (was && was !== m.act.name) inst.acts[was]?.fadeOut(0.12); const a = inst.acts[m.act.name]; a.time = MOVES[m.act.name].from; a.timeScale = MOVES[m.act.name].ts; }
     } else play(m, clip, F ? 0.15 : /^run(Start|Stop)/.test(clip) ? 0.2 : 0.35, clip === 'wave' || /^run(Start|Stop)/.test(clip));
-    const a = inst.acts[m.cur]; if (m.act) { /* (its own pace) */ } else if (a && walking && !/^run(Start|Stop)/.test(m.cur)) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walk' ? 1.3 : 0.85), 0.6, 1.5);
+    const a = inst.acts[m.cur]; if (m.act) { /* (its own pace) */ } else if (a && walking && !/^run(Start|Stop)/.test(m.cur)) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walkSlow' ? 0.85 : m.cur === 'walkTired' ? 0.95 : 1.3), 0.6, 1.5);
     else if (a && /^turn/.test(m.cur)) a.timeScale = clamp(Math.abs(turn) / 0.7, 0.8, 2.2); else if (a) a.timeScale = 1;
     // the mixer (Part B, animation LOD): every frame near and always in a fight (the fists are laid over it); further
     // off every 2nd, 4th, 8th frame; out of view beyond 25 m every 8th (the pose is ready when you turn)
@@ -320,6 +330,7 @@ export function updatePeople(dt, t, player, camera) {
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
+    if (m.dist < gd && !down) { gd = m.dist; gl = m; }   // (who your wanderer might glance at)
     // you cannot walk through people
     if (m.dist < 0.55 && !player.mount && !player.sit && !player.carry && !down) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
     if (m.dist < nd && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5 && inView(m.pos.x, m.pos.z)) { nd = m.dist; nearM = m; }
@@ -335,7 +346,7 @@ export function updatePeople(dt, t, player, camera) {
   // the nearest few feet only (a crowd is a murmur, not a drum roll)
   steps.sort((a, b) => a.dist - b.dist);
   for (const m of steps.slice(0, 4)) { const k = Math.pow(1 - m.dist / 16, 2); footstep(m.where === 'road' || (m.role === 'town' && m.where !== 'Sankri') ? 'rock' : m.role === 'hiker' ? 'gravel' : 'gravel', m.speed > 2.6, null, 0.75 * k, panOf(m, camera)); }
-  people.near = nearM;
+  people.near = nearM; player.glance = gl ? gl.pos : null;
   if (nearM && !player.busy && !player.mount && !player.sit) people.prompt = (nearM.role === 'child' ? 'Say hello to ' : 'Talk to ') + roleName(nearM);
   updateBubbles(dt, camera);
   if (people.talking) updateTalk(dt, player);
@@ -352,6 +363,7 @@ const DOWN8 = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Ma
 function stepGroup(g, dt, player) {
   if (g.kind === 'fixed') { for (const m of g.members) placeFixed(m, dt, player); return; }
   if (g.members.some(m => m.fight)) g.hold = Math.max(g.hold, 1.5);
+  if (g.state !== 'walk' || g.hold > 0) g.v = 0;
   const r = g.route, talking = people.talking && people.talking.g === g;
   if (talking || g.hold > 0) { g.hold -= dt; for (const m of g.members) { m.speed = 0; if (m !== people.talking) m.clip = m.rest; } if (!talking && g.hold <= 0) g.hold = 0; placeAll(g, dt, g.state !== 'walk'); return; }
   if (g.state === 'walk') {
@@ -359,7 +371,8 @@ function stepGroup(g, dt, player) {
     const grade = (y1 - y0) / 3;
     let sp = g.speed0 * (grade > 0 ? clamp(1 - grade * 1.7, 0.5, 1) : clamp(1 + grade * 0.7, 0.72, 1));
     // the wanderer in the way: slow, stop, and step aside (on a trek, to the downhill side)
-    const yld = yieldTo(g, player); sp *= yld.k;
+    const yld = yieldTo(g, player); sp *= yld.k; g.grade = grade;
+    sp = g.v = Math.min(sp, (g.v || 0) + 1.6 * dt);   // (they gather pace over a step or two, not all at once)
     g.ylat += (yld.side - g.ylat) * (1 - Math.exp(-3 * dt));
     const s0 = g.s; g.s += g.dir * sp * dt;
     for (const m of g.members) m.speed = sp;

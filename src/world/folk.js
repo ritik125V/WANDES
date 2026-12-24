@@ -20,13 +20,26 @@ export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
 // every clip by its name in the game ('m_walk', 'f_talk', ...)
 export function loadClips() {
   // the everyday clips (Rocketbox), and the fighting and climbing ones (Mixamo motion capture, fitted to the same bones)
-  if (!clipsP) clipsP = Promise.all([loader.loadAsync(BASE + 'clips.glb'), loader.loadAsync(BASE + 'moves.glb').catch(() => ({ animations: [] }))]).then(([g, mv]) => {
-    const all = [...g.animations, ...mv.animations], m = {}; for (const c of all) m[c.name] = c;
+  if (!clipsP) clipsP = Promise.all([loader.loadAsync(BASE + 'clips.glb'), loader.loadAsync(BASE + 'moves.glb').catch(() => ({ animations: [] })), loader.loadAsync(BASE + 'gaits.glb').catch(() => ({ animations: [] }))]).then(([g, mv, gt]) => {
+    // (gaits.glb: setting off, stopping, and the ways of walking; scripts/bake-gaits.mjs)
+    const all = [...g.animations, ...mv.animations, ...gt.animations], m = {}; for (const c of all) m[c.name] = c;
     // the height of the hips in each clip, to fit the clips to shorter bodies
     for (const c of all) { const t = c.tracks.find(t => /^Bip01\.position$/.test(t.name)); c.userData = { hip: t ? t.values[1] : 0.9 }; }
+    for (const c of all) if (/_turn[LR]\d/.test(c.name)) unturn(c);
     return m;
   });
   return clipsP;
+}
+// The turning clips carry the turn itself in the root bone. The game turns the body, so it is taken out of the clip
+// (left in, people went round twice as far as they should) and kept beside it: clip.yaw = { t, a }, radians by time.
+function unturn(c) {
+  const tr = c.tracks.find(t => /^Bip01\.quaternion$/.test(t.name)); if (!tr) return;
+  const v = tr.values = tr.values.slice(), q0 = new THREE.Quaternion().fromArray(v).invert(), q = new THREE.Quaternion(), r = new THREE.Quaternion(), a = []; let last = 0;
+  for (let i = 0; i < v.length; i += 4) {
+    q.fromArray(v, i); r.copy(q).multiply(q0); let y = 2 * Math.atan2(r.y, r.w); y = last + Math.atan2(Math.sin(y - last), Math.cos(y - last)); a.push(last = y);
+    r.set(0, Math.sin(-y / 2), 0, Math.cos(-y / 2)).multiply(q).toArray(v, i);
+  }
+  c.yaw = { t: tr.times, a };
 }
 // one avatar, loaded once; returns { scene, info, hip (rest height of the hips) }
 export function loadBody(id) {
