@@ -169,6 +169,10 @@ float bareMask(vec3 c, vec3 ref) {   // looser: skin in other light (the legs ar
   float Lr = dot(ref, vec3(.2126, .7152, .0722)), L = dot(c, vec3(.2126, .7152, .0722));
   return (1.0 - smoothstep(0.1, 0.14, length(a - b))) * smoothstep(0.25 * Lr, 0.35 * Lr, L) * (1.0 - smoothstep(1.3 * Lr, 1.6 * Lr, L));
 }
+float hairLike(vec3 c, vec3 ref, float hairL) {   // nearer the hair's brightness than the skin's (pale and creased foreheads were dyed too)
+  float Lr = dot(ref, vec3(.2126, .7152, .0722)), L = dot(c, vec3(.2126, .7152, .0722)), d = Lr - hairL;
+  return d < 0.15 * Lr ? 1.0 : smoothstep(0.35, 0.65, (Lr - L) / d);
+}
 vec3 tintTo(vec3 c, vec3 t, float lavg) { float L = dot(c, vec3(.2126, .7152, .0722)); return t * clamp(L / lavg, 0.25, 2.2); }
 `;
 function vary(s, attr) {
@@ -200,10 +204,10 @@ function headMaterial(src, info) {
   const m = src.clone(); candleLit(m); m.userData.lit = true;
   const u = { uHair: { value: new THREE.Color() }, uHairOn: { value: 0 }, uHairL: { value: info.hairL }, uSkinRef: { value: new THREE.Vector3(...info.skin) } };
   m.userData.u = u;
-  patchMaterial(m, 'wearHead', s => {
+  patchMaterial(m, 'wearHead2', s => {
     Object.assign(s.uniforms, u); vary(s, 'aScalp');
     s.fragmentShader = 'uniform vec3 uHair; uniform float uHairOn; uniform float uHairL; uniform vec3 uSkinRef;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb = mix(diffuseColor.rgb, tintTo(diffuseColor.rgb, uHair, uHairL), uHairOn * v_aScalp * (1.0 - skinMask(diffuseColor.rgb, uSkinRef)));`);
+      diffuseColor.rgb = mix(diffuseColor.rgb, tintTo(diffuseColor.rgb, uHair, uHairL), uHairOn * v_aScalp * (1.0 - skinMask(diffuseColor.rgb, uSkinRef)) * hairLike(diffuseColor.rgb, uSkinRef, uHairL));`);
   });
   humanShade(m, 'head');   // (after the wear patches: it shades the colours they make)
   return m;
@@ -284,6 +288,19 @@ function hatParts(kind, col, f) {
   return P;
 }
 
+/* ---------- sharp textures: the wanderer is looked at all day, so on High and up it wears the full-size scans ---------- */
+export const HERO = { hd: false };
+const hdCache = new Map();
+function hdMap(mat, id, kind) {
+  if (!HERO.hd || !mat.map) return;
+  const key = id + '_' + kind, old = mat.map;
+  if (!hdCache.has(key)) hdCache.set(key, new THREE.TextureLoader().loadAsync(import.meta.env.BASE_URL + 'assets/people/hd/' + key + '.webp').then(t => {
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = old.wrapS; t.wrapT = old.wrapT; t.anisotropy = 8; return t;
+  }).catch(() => null));   // (missing: the everyday one stays)
+  hdCache.get(key).then(t => { if (t) mat.map = t; });
+  while (hdCache.size > 8) { const k = hdCache.keys().next().value; hdCache.delete(k); }
+}
+
 /* ---------- putting a wanderer together ---------- */
 const kindOf = name => /opacity/.test(name) ? 'hair' : /head/.test(name) ? 'head' : 'body';
 function parts(root) { const o = {}; root.traverse(m => { if (m.isSkinnedMesh) o[kindOf(m.material.name)] = m; }); return o; }
@@ -306,11 +323,11 @@ export async function buildLook(look) {
   const bi = { ...readBody(L.outfit, own.body), bare: !!OUTFITS[L.g].find(o => o[0] === L.outfit)?.[2] }, fi = head ? readFace(L.face, head, hair) : null;
   // own copies of what is changed (the people about share the originals)
   own.body.geometry = own.body.geometry.clone(); own.body.geometry.setAttribute('aRegion', new THREE.BufferAttribute(bi.region, 1));
-  own.body.material = bodyMaterial(own.body.material, bi);
-  if (head) { head.geometry = head.geometry.clone(); head.geometry.setAttribute('aScalp', new THREE.BufferAttribute(fi.scalp, 1)); head.material = headMaterial(head.material, fi); }
+  own.body.material = bodyMaterial(own.body.material, bi); hdMap(own.body.material, L.outfit, 'body');
+  if (head) { head.geometry = head.geometry.clone(); head.geometry.setAttribute('aScalp', new THREE.BufferAttribute(fi.scalp, 1)); head.material = headMaterial(head.material, fi); hdMap(head.material, L.face, 'head'); }
   let cardMats = null;
   if (hair) {
-    const cm = cardMaterial(hair.material, fi); hair.geometry = hair.geometry.clone();
+    const cm = cardMaterial(hair.material, fi); hdMap(cm, L.face, 'hair'); hair.geometry = hair.geometry.clone();
     if (fi.cards) {   // three groups: lashes, top, hanging; the top goes under a hat
       const all = [...fi.cards[0], ...fi.cards[1], ...fi.cards[2]]; hair.geometry.setIndex(all);
       hair.geometry.clearGroups(); let s = 0; fi.cards.forEach((l, i) => { hair.geometry.addGroup(s, l.length, i); s += l.length; });
@@ -342,7 +359,7 @@ export async function buildLook(look) {
     bake(spine, [[G.box, col, at(c.x, c.y - 0.07, c.z - 0.17, 0.28, 0.42, 0.16)], [G.box, col, at(c.x, c.y + 0.15, c.z - 0.165, 0.26, 0.06, 0.15, 0.12)],
       [G.box, '#1c1c1e', at(c.x, c.y - 0.14, c.z - 0.255, 0.19, 0.17, 0.03)], [G.cyl, '#3f8f8c', at(c.x, c.y - 0.32, c.z - 0.17, 0.055, 0.32, 0.055, 0, 0, Math.PI / 2)]], root, true);
   }
-  root.traverse(o => { if (o.isMesh) { o.castShadow = o.userData.worn ? o.castShadow : true; o.receiveShadow = true; o.frustumCulled = false; if (o.material && !Array.isArray(o.material)) o.material.envMapIntensity = 0.8; } });
+  root.traverse(o => { if (o.isMesh) { o.castShadow = o.userData.worn ? o.castShadow : !o.userData.noShadow; o.receiveShadow = true; o.frustumCulled = false; if (o.material && !Array.isArray(o.material)) o.material.envMapIntensity = 0.8; } });
 
   const skinMul = fi ? fi.skin.map((v, k) => THREE.MathUtils.clamp(v / Math.max(1e-3, bi.skin[k]), 0.45, 2.2)) : [1, 1, 1];
   const apply = l => {

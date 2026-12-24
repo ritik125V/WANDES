@@ -634,3 +634,19 @@ The user said to go ahead with everything on the list, starting with movement.
 - **House impostors dropped:** the whole town costs about 1.4 ms (19.8 against 18.4 ms, facing it).
 - **Testing:** load the game in a fresh tab and close the old one. Six reloads in one tab ran the laptop out of memory
   and the system killed Chrome. One loaded game on High takes about 3.5 GB.
+
+## Human realism 5: how people take the light (2026-12-24)
+
+Asked for: people like GTA V / Red Dead 2. This round is what the avatars we have can give; no new downloads.
+- **All heads share one texture layout,** so `humanShade.js` finds eyes, lips, nose, forehead and ears by place.
+- **Skin:** pores (a tiled relief), light carried past the shadow line with red furthest, oilier nose/forehead/lips, ears
+  that glow against the sun. **Eyes:** wet cornea, iris set back, ring round it, lid shade, brown for everyone.
+- **Hair:** strands told from the scan itself (sharp against blurred), so any dye keeps them; much darker than before;
+  dithered soft edges where TAA is on (`FOLK.softHair`). Hair cards no longer cast shadows (they threw blocks on the face).
+- **Old bug:** the hair dye also coloured a strip of forehead (`hairLike` in look.js stops it).
+- **Rest:** a trace of smile and raised brow, so nobody scowls.
+- **The wanderer** wears the 2048 px scans on High and up (`scripts/bake-hero.py`, `public/assets/people/hd`, 32 MB in all, only
+  the two chosen are loaded).
+- **Cost, Iris Xe, the Mall:** High 22-27 ms (20-26 in earlier runs), Low 13.5 ms. High was being drawn at 0.74 of 1.19 pixel ratio by
+  the speed governor: that is why the picture is soft.
+- **What is left needs new models:** about 3,000 triangles a head, hair in a few cards, clothes as one skin with painted folds.

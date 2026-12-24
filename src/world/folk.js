@@ -14,7 +14,8 @@ const BASE = import.meta.env.BASE_URL + 'assets/people/';
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 // (Low and Lowest go without the relief maps on skin and cloth: less to load on the graphics chip, one texture read fewer)
-export const FOLK = { relief: true };
+// (softHair: the strands' edges dithered and smoothed over frames, where temporal smoothing is on)
+export const FOLK = { relief: true, softHair: false };
 let clipsP = null;
 export const personInfo = id => PEOPLE.find(p => p.id === id);
 export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
@@ -49,7 +50,7 @@ export function loadBody(id) {
     const s = g.scene; let hip = 0.9;
     s.traverse(o => {
       if (o.name === 'Bip01') hip = o.position.y;
-      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } humanShade(m, shadeKind(m.name)); }
+      if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } if (FOLK.softHair && shadeKind(m.name) === 'hair') { m.alphaHash = true; m.alphaTest = 0; } humanShade(m, shadeKind(m.name)); }
     });
     return { scene: s, info: personInfo(id), hip };
   }));
@@ -74,7 +75,8 @@ export function clipsFor(clips, body) {
 }
 export function cloneBody(body, shadows = true) {
   const o = SkeletonUtils.clone(body.scene);
-  o.traverse(m => { if (m.isMesh) { m.castShadow = shadows; m.receiveShadow = true; m.frustumCulled = false; } });
+  o.traverse(m => { if (m.isMesh) { if (shadeKind(m.material.name) === 'hair') m.userData.noShadow = true; m.castShadow = shadows && !m.userData.noShadow; m.receiveShadow = true;   // (loose strands threw blocky shadows on the face; the head casts its own)
+    m.frustumCulled = false; } });
   return o;
 }
 export function findBone(root, re) { let b = null; root.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }

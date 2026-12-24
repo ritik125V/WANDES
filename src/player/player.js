@@ -127,7 +127,7 @@ function useModel(m) {
     const box = new THREE.Box3().setFromObject(model), h = box.max.y - box.min.y;
     if (h > 0.5 && Math.abs(h - 1.78) > 0.2) model.scale.multiplyScalar(1.78 / h);
   }
-  model.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; if (o.material && rig === 'mixamo') { o.material.envMapIntensity = 0.8; candleLit(o.material); } } });
+  model.traverse(o => { if (o.isMesh) { o.castShadow = o.userData.worn ? o.castShadow : !o.userData.noShadow; o.receiveShadow = true; o.frustumCulled = false; if (o.material && rig === 'mixamo') { o.material.envMapIntensity = 0.8; candleLit(o.material); } } });
   model.name = 'character'; sceneRef.add(model);
   mixer = new THREE.AnimationMixer(model);
   const find = re => m.anims.find(c => re.test(c.name));

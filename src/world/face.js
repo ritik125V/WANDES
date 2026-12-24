@@ -13,6 +13,7 @@ export function updateFace(f, dt, want) {
   if (!f) return;
   const { w, to } = f; f.t += dt; to.fill(0);
   for (const k in want) if (I[k] != null) to[I[k]] = want[k];
+  if (!want.frown && !want.blink) { to[I.smile] = Math.max(to[I.smile] || 0, 0.14); to[I.brows] = Math.max(to[I.brows] || 0, 0.12); }   // at rest: easy, not stern
   if (want.talk > 0) {
     // syllables: about five a second, uneven, the mouth going between open, round and wide, with small stops for breath
     const t = f.t, beat = Math.max(0, Math.sin(t * 15.7 + Math.sin(t * 4.3) * 1.6)) * (0.55 + 0.45 * Math.sin(t * 2.9 + 1)), rest = Math.sin(t * 1.27) > -0.8 ? 1 : 0, k = want.talk * rest, v = Math.sin(t * 6.1);
