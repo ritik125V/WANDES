@@ -1,3 +1,4 @@
+import { capTextures, texLimit } from './core/texcap.js';
 import * as THREE from 'three';
 import './core/lights.js';   // (before CSM is made)
 import { depthOnly } from './core/shadowGate.js';
@@ -305,6 +306,7 @@ function measureHz() {
   const ts = []; const f = t => { ts.push(t); if (ts.length < 30) requestAnimationFrame(f); else { hzBusy = false; const d = ts.slice(1).map((t, i) => t - ts[i]).sort((a, b) => a - b); screenHz = Math.round(1000 / d[d.length >> 1]) || 60; } }; requestAnimationFrame(f);
 }
 measureHz(); setInterval(measureHz, 60000);
+setInterval(() => { if (started) capTextures(scene, renderer, params.has('fulltex') ? null : texLimit(Q)); }, 1500);   // (pictures no larger than the preset can show; new ones come with new people)
 navigator.getBattery?.().then(b => b.addEventListener('chargingchange', () => setTimeout(measureHz, 1500))).catch(() => { });
 // Part C, T4: a hidden tab gets no frames. Going away: the sound pauses. Coming back: the time away is not one huge
 // frame (no jump in the walk or the jeep, and the governor does not take it for a slow frame and drop the quality)

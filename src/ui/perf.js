@@ -27,7 +27,7 @@ export function resourceMemory(scene, targets = []) {
     tex += w * h * d * (t.type === 1016 ? 8 : t.type === 1015 ? 16 : 4) * (t.generateMipmaps ? 1.33 : 1);
   };
   scene.traverse(o => {
-    const g = o.geometry; if (g && !seen.has(g)) { seen.add(g); for (const k in g.attributes) geo += g.attributes[k].array?.byteLength || 0; geo += g.index?.array.byteLength || 0; }
+    const g = o.geometry; if (g && !seen.has(g)) { seen.add(g); for (const a of [...Object.values(g.attributes), g.index]) { const b = a?.isInterleavedBufferAttribute ? a.data : a; if (b && !seen.has(b)) { seen.add(b); geo += b.array?.byteLength || 0; } } }   // (each buffer once: bodies of one kind share theirs)
     if (o.instanceMatrix) geo += o.instanceMatrix.array.byteLength;
     if (o.skeleton) picture(o.skeleton.boneTexture);
     for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) { if (seen.has(m)) continue; seen.add(m); for (const k in m) if (m[k]?.isTexture) picture(m[k]); for (const k in m.uniforms || {}) picture(m.uniforms[k].value); }
