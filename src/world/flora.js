@@ -8,7 +8,7 @@ import { rng, clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt } from './data.js';
 import { pathAt, gardenAt, fieldAt, land } from './landscape.js';
 import { HALF } from './layout.js';
-import { patchMaterial } from './textures.js';
+import { patchMaterial, matte } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
@@ -149,6 +149,7 @@ function treeMaterials(tree, csm) {
   for (const [m, leafy] of [[bark, false], [leaf, true]]) {
     csm?.setupMaterial(m);
     patchMaterial(m, leafy ? 'leaf' : 'bark', s => {
+      matte(s);
       Object.assign(s.uniforms, windU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.vertexShader = 'uniform float uTime; uniform float uWind;\n' + GLSL_WIND + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND + (leafy ? LEAF_FLUTTER : ''));
       if (leafy) {
@@ -218,7 +219,7 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   const baked = bakeImpostors(renderer, flora.variants.map(v => ({ group: v.grp, barkMap: v.mats.bark.map, barkColor: v.mats.bark.color, leafMap: v.mats.leaf.map, leafColor: v.mats.leaf.color })));
   placeTrees();
   const total = flora.variants.reduce((a, v) => a + v.list.length, 0);
-  flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; scene.add(flora.imp);
+  flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; flora.imp.renderOrder = 0.6; scene.add(flora.imp);
   // mid-distance trees cast their shadows as impostor cards instead of thousands of leaf cards
   flora.impShadow = impostorMesh(baked, total, csm, { shadowOnly: true }); flora.impShadow.name = 'trees-mid'; scene.add(flora.impShadow);
   flora.far = []; flora.mid = [];

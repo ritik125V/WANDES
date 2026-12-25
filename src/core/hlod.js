@@ -4,6 +4,7 @@
 // distance the parts are hidden and this copy stands in: the same shape, each part in its picture's own colours.
 import * as THREE from 'three';
 import { LOAD } from './viewdist.js';
+import { thin } from './weld.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const S = 64, shots = new Map(), _c = new THREE.Color(), _t = new THREE.Color(), _m = new THREE.Matrix4(), _inv = new THREE.Matrix4();
@@ -22,8 +23,9 @@ function shot(map) {
   }
   return shots.get(map);
 }
+// (thinned to what can be told apart from `at` metres: a third of a pixel at 900 lines)
 // the parts under `root` that are drawn now, as one mesh in root's own space. keep(mesh): left out (lit windows)
-function farMesh(root, parts, name) {
+function farMesh(root, parts, name, at) {
   root.updateWorldMatrix(true, true); _inv.copy(root.matrixWorld).invert();
   const geos = [];
   for (const o of parts) {
@@ -49,7 +51,7 @@ function farMesh(root, parts, name) {
     }
   }
   if (!geos.length) return null;
-  const m = new THREE.Mesh(mergeGeometries(geos), farMat); geos.forEach(g => g.dispose());
+  const m = new THREE.Mesh(thin(mergeGeometries(geos), at * 0.0004), farMat); geos.forEach(g => g.dispose());
   m.name = name; m.castShadow = m.receiveShadow = true; m.visible = false; return m;
 }
 const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
@@ -66,7 +68,7 @@ export function farCopy(root, { at = 60, shadowAt = 1e9, skip = [], name = 'hous
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (m.emissive && m.emissive.getHex() && !m.emissiveMap) lit.push(o); else parts.push(o);
   });
-  const far = farMesh(root, parts, name); if (far) root.add(far);
+  const far = farMesh(root, parts, name, at); if (far) root.add(far);
   const cast = parts.filter(p => p.castShadow); let isFar = false, sh = true;
   // (hidden by a layer nothing draws, not by `visible`: the game itself opens, closes and hides some of these parts)
   const was = parts.map(p => p.layers.mask);

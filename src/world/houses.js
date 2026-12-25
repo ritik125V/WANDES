@@ -13,6 +13,7 @@
 // wanderer (a few lines added to those shaders), so the rest of the world pays nothing for it.
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
+import { weld } from '../core/weld.js';
 import { VIEW } from '../core/viewdist.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, sm, lerp, rng } from '../core/math.js';
@@ -183,7 +184,7 @@ class Kit {
   build(mats, castShadow = true) {
     const grp = new THREE.Group();
     for (const [k, list] of Object.entries(this.parts)) {
-      const m = new THREE.Mesh(mergeGeometries(list), mats[k]); m.castShadow = castShadow; m.receiveShadow = true; m.name = 'houses'; grp.add(m);
+      const m = new THREE.Mesh(weld(mergeGeometries(list)), mats[k]); m.castShadow = castShadow; m.receiveShadow = true; m.name = 'houses'; grp.add(m);
       for (const g of list) g.dispose();
     }
     return grp;

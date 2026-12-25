@@ -22,6 +22,7 @@ import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopD
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
+import { weld } from '../core/weld.js';
 
 export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
@@ -71,7 +72,7 @@ class VKit {
   build(mats, shadow) {
     const grp = new THREE.Group();
     for (const [k, list] of Object.entries(this.parts)) {
-      const m = new THREE.Mesh(mergeGeometries(list), mats[k]); m.name = 'houses';
+      const m = new THREE.Mesh(weld(mergeGeometries(list)), mats[k]); m.name = 'houses';
       m.castShadow = shadow && !NO_SHADOW.has(k); m.userData.noShadow = !m.castShadow; m.receiveShadow = true; grp.add(m);
       for (const g of list) g.dispose();
     }

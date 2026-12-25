@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './core/lights.js';   // (before CSM is made)
 import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';

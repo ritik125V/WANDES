@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { world } from './data.js';
 import { HALF, N, M, MCELL } from './layout.js';
-import { patchMaterial, GLSL_HEIGHT, GLSL_NOISE, noiseTex } from './textures.js';
+import { patchMaterial, matte, GLSL_HEIGHT, GLSL_NOISE, noiseTex } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { land } from './landscape.js';
@@ -155,6 +155,7 @@ function makeLayer(scene, csm, atlas, spans, { R, inner, scale, dens, garden, ms
   const LU = { uCell: { value: VEG_CELL }, uNCell: { value: side }, uR: { value: R }, uInner: { value: inner }, uDens: { value: dens }, uScale: { value: scale }, uSpanW: { value: spans.w }, uSpanH: { value: spans.h }, uGround: { value: spans.g },
     tNoise: { value: noiseTex }, tMask: { value: world.maskTex }, tMask2: { value: world.maskTex2 }, tLand: { value: land.tex }, uGarden: { value: garden ? 1 : 0 }, tHeight: { value: world.heightTex }, uHalf: { value: HALF }, uN: { value: N } };
   patchMaterial(mat, 'veg', s => {
+    matte(s);
     Object.assign(s.uniforms, vegU, LU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
     s.vertexShader = VS_HEAD + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed;\n' + VS_BODY)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; { float a=cardAngle(); vec2 c=vec2(cos(a),sin(a)); objectNormal.xz=vec2(normal.x*c.x-normal.z*c.y, normal.x*c.y+normal.z*c.x); }`);

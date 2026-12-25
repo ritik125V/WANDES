@@ -6,7 +6,7 @@ import { clamp, sm, nz } from '../core/math.js';
 import { world, hAt } from './data.js';
 import { land } from './landscape.js';
 import { HALF, M, MCELL } from './layout.js';
-import { patchMaterial, vnoiseCPU } from './textures.js';
+import { patchMaterial, matte, vnoiseCPU } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { vegU, GLSL_TRAIL, vegDens, VEG_CELL } from './vegetation.js';
@@ -41,6 +41,7 @@ export async function buildPlants3D(scene, csm, radius, spans = null) {
     csm?.setupMaterial(mat);
     const tint = grass ? new THREE.Vector3(0.88, 1.04, 0.6) : new THREE.Vector3(1, 1, 1);
     patchMaterial(mat, 'plant3d-' + vi, s => {
+      matte(s);
       Object.assign(s.uniforms, vegU, U3, windShared, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.vertexShader = `uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam; uniform float uR3; uniform float uHgt;
 ${GLSL_TRAIL}

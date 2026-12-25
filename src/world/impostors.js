@@ -5,7 +5,7 @@
 // All tree types share one texture array and one instanced mesh: one draw call for every far
 // tree in the valley, plus one for their shadows.
 import * as THREE from 'three';
-import { patchMaterial } from './textures.js';
+import { patchMaterial, matte } from './textures.js';
 import { skyUniforms } from './sky.js';
 
 const FR = 8, CELL = 128, SIZE = FR * CELL;
@@ -115,6 +115,7 @@ export function impostorMesh(baked, capacity, csm, { shadowOnly = false } = {}) 
     mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, alphaTest: 0.45 });
     csm?.setupMaterial(mat);
     patchMaterial(mat, 'impostor-oct', s => {
+      matte(s);
       vs(s);
       Object.assign(s.uniforms, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.fragmentShader = VARY_F + 'uniform vec3 sunDir; uniform vec3 sunCol;\n' + s.fragmentShader

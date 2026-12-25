@@ -4,6 +4,7 @@
 // and everything else goes in the bag. The fronts themselves are built with the houses (town.js).
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
+import { weld } from '../core/weld.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, sm, lerp, rng } from '../core/math.js';
@@ -89,7 +90,7 @@ class Kit {
   build() {
     const grp = new THREE.Group();
     for (const [k, list] of Object.entries(this.parts)) {
-      const m = new THREE.Mesh(mergeGeometries(list), M[k]); m.castShadow = k !== 'glass' && k !== 'light'; m.receiveShadow = true; grp.add(m);
+      const m = new THREE.Mesh(weld(mergeGeometries(list)), M[k]); m.castShadow = k !== 'glass' && k !== 'light'; m.receiveShadow = true; grp.add(m);
       for (const g of list) g.dispose();
     }
     return grp;

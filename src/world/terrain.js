@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { world } from './data.js';
 import { HALF, N, W, base } from './layout.js';
-import { patchMaterial, GLSL_NOISE } from './textures.js';
+import { patchMaterial, matte, GLSL_NOISE } from './textures.js';
 import { GLSL_GROUND_MACRO, macroUniforms, bakeGround } from './groundBake.js';
 import { VIEW } from '../core/viewdist.js';
+import { bands } from '../core/weld.js';
 
-const C = 128, NC = 2048 / C, STEPS = [1, 2, 4, 8, 16], LOD_DIST = [120, 300, 640, 1150];
+const C = 128, NC = 2048 / C, STEPS = [1, 2, 4, 8, 16], LOD_DIST = [85, 230, 520, 1000];   // (the light on it comes from the full-detail normal map at any step)
 // ground quality: how far the detail textures reach (metres), by setting 0 (Low) .. 3 (Ultra)
 const DETAIL_FAR = [0, 45, 60, 80];
 
@@ -158,7 +159,7 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
   const patch = (far) => (s) => {
     Object.assign(s.uniforms, uni);
     s.vertexShader = 'varying vec3 vTW;\nvarying vec3 vNormalW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalW=normal;');
-    s.fragmentShader = (far ? '#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n' : `#define GROUND_DETAIL ${level}\n` + (POM ? `#define GROUND_POM ${POM}\n` : '')) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
+    matte(s); s.fragmentShader = (far ? '#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n' : `#define GROUND_DETAIL ${level}\n` + (POM ? `#define GROUND_POM ${POM}\n` : '')) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
       .replace('#include <map_fragment>', GROUND_MAIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = terrainRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(terrainNormalW,0.0)).xyz);')
@@ -194,6 +195,9 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
   }
   const far = new THREE.Mesh(farRingGeo(), farMat); far.receiveShadow = true; far.name = 'terrain'; scene.add(far);
   terrain.far = far;
+  // (the ground's shading is the dearest there is: drawn after the plants and houses that stand in front of it, and before
+  // the far trees (0.6, flora.js), which hills hide. three.js draws by material first, so it had been painted first of all)
+  for (const m of [...terrain.chunks, ...terrain.supers, far]) m.renderOrder = 0.5;
 }
 
 function chunkGeo(cx, cz, lod) {
@@ -214,7 +218,7 @@ function chunkGeo(cx, cz, lod) {
   for (let j = 0; j < n; j++) put(0, j, sk);
   for (let j = 0; j < n; j++) put(n - 1, j, sk);
   const idx = []; const q = (a, b, c, d) => idx.push(a, c, b, b, c, d);
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; q(a, a + 1, a + n, a + n + 1); }
+  bands(n - 1, (j, i) => { const a = j * n + i; q(a, a + 1, a + n, a + n + 1); });
   const S0 = n * n, S1 = S0 + n, S2 = S1 + n, S3 = S2 + n;
   for (let i = 0; i < n - 1; i++) {
     q(S0 + i, S0 + i + 1, i, i + 1);                       // north edge (z0): skirt below
@@ -238,7 +242,7 @@ function farRingGeo() {
     const r = Math.hypot(x, z), north = Math.max(0, -z / (r || 1)), low = 1 - 0.72 * Math.pow(north, 1.5) * Math.min(1, Math.max(0, (r - 1010) / 700));
     pos[k] = x; pos[k + 2] = z; pos[k + 1] = inner ? -40 : base(x, z) * (1 + 0.25 * Math.min(1, (r - 1000) / 1500)) * low;
   }
-  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); }
+  bands(n - 1, (j, i) => { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
   return g;
 }

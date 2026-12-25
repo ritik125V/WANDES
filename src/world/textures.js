@@ -36,6 +36,12 @@ export async function loadKtx2Array(buffer, renderer, maxAniso = 8, maxSize = 0)
 export const doneKtx2 = () => { ktx2?.then(l => l.dispose(), () => { }); ktx2 = null; };   // (its workers are only needed while loading)
 
 // Chains a shader patch after whatever onBeforeCompile a material already has (CSM sets one).
+// Rough things (ground, leaves, bark) take the sky's light from one blurred lookup, not two: the second, for their gleam, is
+// as blurred at this roughness and faint (4%). The skylight lookups were 3 ms of a frame on an Iris Xe. Wet ground is not rough.
+export function matte(s) {
+  s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_maps>', THREE.ShaderChunk.lights_fragment_maps.replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );',
+    '#ifdef ENVMAP_TYPE_CUBE_UV\n if ( material.roughness > 0.7 ) radiance += iblIrradiance * RECIPROCAL_PI; else\n #endif\n radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );'));
+}
 export function patchMaterial(mat, key, fn) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => { if (prev) prev.call(mat, s, r); fn(s); };

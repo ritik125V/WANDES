@@ -77,12 +77,13 @@ class CasEffect extends Effect {
       }`, { attributes: EffectAttribute.CONVOLUTION, uniforms: new Map([['sharp', new THREE.Uniform(0.5)]]) });
   }
 }
-// called each frame: it sharpens only while the frame is drawn below the screen's resolution (the pass stays in the
-// chain, as the last one draws to the screen)
+// called each frame: it sharpens only while the frame is drawn below the screen's resolution (otherwise the pass is off)
 export function updateCas(renderer) {
   if (!post.casPass) return;
   const k = 1 - renderer.getPixelRatio() / (devicePixelRatio || 1);
-  post.cas.uniforms.get('sharp').value = k > 0.05 ? Math.min(1, 0.35 + k * 1.3) : 0;
+  const on = k > 0.05; post.cas.uniforms.get('sharp').value = on ? Math.min(1, 0.35 + k * 1.3) : 0;
+  // (at full sharpness it had only copied the picture to the screen, 0.2 to 0.6 ms: the pass before it draws there itself)
+  if (post.casPass.enabled !== on) { const p = post.composer.passes, b = p[p.indexOf(post.casPass) - 1]; post.casPass.enabled = on; b.renderToScreen = !on; }
 }
 export function buildPost(renderer, scene, camera, q, st = post) {
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: q.msaa });
