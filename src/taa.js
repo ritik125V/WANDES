@@ -14,6 +14,7 @@ const VS = /* glsl */`varying vec2 vUv; void main(){ vUv=position.xy*0.5+0.5; gl
 const RESOLVE = /* glsl */`
 uniform sampler2D tColor; uniform sampler2D tHistory; uniform sampler2D tDepth;
 uniform mat4 uInvViewProj; uniform mat4 uPrevViewProj; uniform vec2 uTexel; uniform vec2 uJitter; uniform float uReset;
+uniform mat4 uMovInv; uniform mat4 uMovBack; uniform vec3 uMovLo; uniform vec3 uMovHi; uniform float uMov;
 varying vec2 vUv;
 vec3 toY(vec3 c){ return vec3(0.25*c.r+0.5*c.g+0.25*c.b, 0.5*c.r-0.5*c.b, -0.25*c.r+0.5*c.g-0.25*c.b); }
 vec3 fromY(vec3 y){ return vec3(y.x+y.y-y.z, y.x+y.z, y.x-y.y-y.z); }
@@ -31,6 +32,9 @@ void main(){
   m1 /= 9.0; vec3 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
   // where this point was last frame
   vec4 wp = uInvViewProj * vec4(vUv * 2.0 - 1.0, dMin * 2.0 - 1.0, 1.0); wp /= wp.w;
+  // (on the thing being driven, ridden or walked: it moved since the last frame too. Taken for still ground, its highlights
+  // were mixed with the wrong place each frame, and flickered)
+  if (uMov > 0.5) { vec3 l = (uMovInv * wp).xyz; if (all(greaterThan(l, uMovLo)) && all(lessThan(l, uMovHi))) wp = uMovBack * wp; }
   vec4 pc = uPrevViewProj * wp; vec2 prev = pc.xy / pc.w * 0.5 + 0.5;
   // (this frame's jittered inverse and last frame's unjittered view: the jitter is undone by the lookup itself)
   bool off = uReset > 0.5 || any(lessThan(prev, vec2(0.0))) || any(greaterThan(prev, vec2(1.0)));
@@ -66,6 +70,13 @@ const SEQ = Array.from({ length: 8 }, (_, i) => [HALTON(i + 1, 2) - 0.5, HALTON(
 
 export const taa = { pass: null, on: false, sharp: 0.35, frame: 0, jx: 0, jy: 0, saved: [0, 0], applied: false };
 
+// the one thing that moves with you: its place this frame and last, and the box (in its own space) it fills
+const mover = { on: false, id: null, now: new THREE.Matrix4(), was: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
+export function taaMover(id, matrix, lo, hi) {
+  if (!id) { mover.on = false; mover.id = null; return; }
+  if (mover.id === id) mover.was.copy(mover.now); else mover.was.copy(matrix);
+  mover.id = id; mover.now.copy(matrix); mover.lo.set(...lo); mover.hi.set(...hi); mover.on = true;
+}
 export class TAAPass extends Pass {
   constructor(camera) {
     super('TAAPass');
@@ -74,7 +85,8 @@ export class TAAPass extends Pass {
     this.idx = 0; this.reset = true;
     this.resolve = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: RESOLVE, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: { tColor: { value: null }, tHistory: { value: null }, tDepth: { value: null }, uInvViewProj: { value: new THREE.Matrix4() }, uPrevViewProj: { value: new THREE.Matrix4() },
-        uTexel: { value: new THREE.Vector2() }, uJitter: { value: new THREE.Vector2() }, uReset: { value: 1 } } });
+        uTexel: { value: new THREE.Vector2() }, uJitter: { value: new THREE.Vector2() }, uReset: { value: 1 },
+        uMovInv: { value: new THREE.Matrix4() }, uMovBack: { value: new THREE.Matrix4() }, uMovLo: { value: new THREE.Vector3() }, uMovHi: { value: new THREE.Vector3() }, uMov: { value: 0 } } });
     this.sharpen = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SHARPEN, depthTest: false, depthWrite: false, toneMapped: false,
       uniforms: { tColor: { value: null }, uTexel: { value: new THREE.Vector2() }, uSharp: { value: taa.sharp } } });
     this.fullscreenMaterial = this.resolve;
@@ -92,6 +104,7 @@ export class TAAPass extends Pass {
     R.uPrevViewProj.value.copy(this.prevVP);
     R.uTexel.value.set(1 / w, 1 / h); R.uJitter.value.set(taa.applied ? taa.jx : 0, taa.applied ? taa.jy : 0); R.uReset.value = this.reset ? 1 : 0;
     R.tColor.value = inputBuffer.texture; R.tHistory.value = this.hist[this.idx].texture;
+    if (mover.on && !taa.noMover) { R.uMov.value = 1; R.uMovInv.value.copy(mover.now).invert(); R.uMovBack.value.multiplyMatrices(mover.was, R.uMovInv.value); R.uMovLo.value.copy(mover.lo); R.uMovHi.value.copy(mover.hi); } else R.uMov.value = 0;
     const out = this.hist[1 - this.idx];
     this.fullscreenMaterial = this.resolve; renderer.setRenderTarget(out); renderer.render(this.scene, this.camera);
     // the copy out, sharpened (more when fewer pixels are drawn than the screen has)

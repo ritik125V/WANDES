@@ -7,7 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, sm, lerp } from '../core/math.js';
 import { hAt } from './data.js';
-import { town } from './town.js';
+import { town, propSolid } from './town.js';
 import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
@@ -136,11 +136,15 @@ export function buildChai(scene) {
     const glow = []; lantern.traverse(m => { if (m.isMesh && /glass/i.test(m.material.name + m.name)) { m.material = m.material.clone(); m.material.emissive = new THREE.Color('#ffb060'); glow.push(m.material); } });
     // the packet strips hanging from the front beam
     for (let k = 0; k < 3; k++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.0), packMat); pl.material = packMat; const geo = pl.geometry, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (k % 2) * 0.5); put(pl, W / 2 - 0.4 - k * 0.55, 1.85, D / 2 + 0.03, (k - 1) * 0.06); }
-    // for the customers: a bench, two plastic chairs, a stool at the counter
-    put(prop('painted_wooden_bench', 1.2), W * 0.22, 0, D / 2 + 1.5, Math.PI, true);
-    put(prop('plastic_monobloc_chair_01', 0.86), -W * 0.32, 0, D / 2 + 1.7, Math.PI + 0.4, true);
-    put(prop('plastic_monobloc_chair_01', 0.86), W * 0.02, 0, D / 2 + 2.3, Math.PI - 0.5, true);
-    put(prop('metal_stool_01', 0.68), cx + 0.5, 0, D / 2 + 0.35, 0, true);
+    // for the customers: a bench, two plastic chairs, a stool at the counter; each as solid as it is big
+    const set = (o, x, z, ry, k = 1, post = true) => {
+      o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); put(o, x, 0, z, ry, true); root.updateMatrixWorld(true);
+      const c = b.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld); propSolid(c.x, c.z, st.yaw + ry, (b.max.x - b.min.x) / 2 * k, (b.max.z - b.min.z) / 2 * k, c.y - (b.max.y + b.min.y) / 2, c.y + (b.max.y - b.min.y) / 2, post);
+    };
+    set(prop('painted_wooden_bench', 1.2), W * 0.22, D / 2 + 1.5, Math.PI, 1, false);
+    set(prop('plastic_monobloc_chair_01', 0.86), -W * 0.32, D / 2 + 1.7, Math.PI + 0.4, 0.85);
+    set(prop('plastic_monobloc_chair_01', 0.86), W * 0.02, D / 2 + 2.3, Math.PI - 0.5, 0.85);
+    set(prop('metal_stool_01', 0.68), cx + 0.5, D / 2 + 0.35, 0, 0.8);
     // the uncle, behind the counter, facing out
     const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
     put(body, cx - 0.1, 0, cz - 0.62, 0);

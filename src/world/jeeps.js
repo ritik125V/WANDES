@@ -55,18 +55,46 @@ async function loadModel() {
   PROBES = [[HW, NOSE - 0.1], [-HW, NOSE - 0.1], [0, NOSE], [HW, 0], [-HW, 0], [HW, TAIL + 0.1], [-HW, TAIL + 0.1], [0, TAIL]];
   // the driver: behind the wheel (on whichever side it is), on the cushion
   const seats = new THREE.Box3().setFromObject(fix.getObjectByName('Seats') || fix);
-  const wheelSide = Math.sign(wheels[0].c.x) || 1;   // (filled in properly below if the steering wheel is found)
-  SEAT.set(SEAT.x * wheelSide, seats.min.y + (seats.max.y - seats.min.y) * 0.38, SEAT.z);
-  OUT = [[Math.sign(SEAT.x) * (HW + 0.55), SEAT.z], [-Math.sign(SEAT.x) * (HW + 0.55), SEAT.z], [0, TAIL - 0.8]];
+  SEAT.set(0.278, 0.66, -0.45);   // (measured off the mesh: the middle of the cushion, the back against the backrest)
+  splitWheel(fix);
+  OUT = [[Math.sign(SEAT.x) * (HW + 0.36), SEAT.z + 0.22], [-Math.sign(SEAT.x) * (HW + 0.36), SEAT.z + 0.22], [0, TAIL - 0.8]];
   // the back: behind the front seats, toward the tail (whether or not the model's seat mesh covers it)
   const rearZ = Math.max(TAIL + 0.45, Math.min(SEAT.z - 0.8, seats.min.z + 0.3));
   SEATS.length = 1;
-  SEATS.push(new THREE.Vector3(-SEAT.x, SEAT.y, SEAT.z), new THREE.Vector3(SEAT.x, SEAT.y + 0.03, rearZ), new THREE.Vector3(-SEAT.x, SEAT.y + 0.03, rearZ));
+  SEATS.push(new THREE.Vector3(-0.413, SEAT.y, SEAT.z), new THREE.Vector3(0.33, 0.77, rearZ), new THREE.Vector3(-0.33, 0.77, rearZ));
   fix.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material) o.material.envMapIntensity = 0.7; } });
   if (wm) { wm.colorSpace = THREE.SRGBColorSpace; wm.flipY = false; whiteMap = wm; }
   template = { fix, wheels };
   jeeps.dims = { WB, TRACK, WR, HW, NOSE, TAIL, seats: [seats.min.toArray(), seats.max.toArray()] };
 }
+// The steering wheel: part of the body's mesh, found by its shape (team/tools/find-wheel.mjs), cut out here onto its own
+// pivot so it turns. c: its middle, n: the way it faces (up and back at the driver), r: the rim.
+export const WHEEL = { c: new THREE.Vector3(0.278, 1.138, -0.11), n: new THREE.Vector3(0, 0.695, -0.719), r: 0.185, turn: 3 };
+const WHEEL_U = new THREE.Vector3(0, 0.719, 0.695);   // (up the wheel's face)
+function splitWheel(fix) {
+  const pivot = new THREE.Group(); pivot.name = 'SteeringWheel'; pivot.position.copy(WHEEL.c); pivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), WHEEL.n); pivot.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), cut = [], meshes = []; fix.updateMatrixWorld(true); fix.traverse(o => { if (o.isMesh && o.geometry.index) meshes.push(o); });
+  for (const m of meshes) {
+    if (Array.isArray(m.material)) continue;
+    const g = m.geometry, P = g.attributes.position, I = g.index, inW = new Uint8Array(P.count); let any = false;
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).sub(WHEEL.c); const h = v.dot(WHEEL.n), r = Math.sqrt(Math.max(0, v.lengthSq() - h * h)); if (Math.abs(h) < 0.075 && r < 0.215) { inW[i] = 1; any = true; } }
+    if (!any) continue;
+    const a = [], b = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; (t.every(k => inW[k]) ? a : b).push(...t); }
+    if (!a.length) continue;
+    const w = g.clone(), rest = g.clone(); w.setIndex(a); rest.setIndex(b); m.geometry = rest;
+    const wm = new THREE.Mesh(w, m.material); wm.name = m.name; m.matrixWorld.decompose(wm.position, wm.quaternion, wm.scale); wm.updateMatrixWorld(true); cut.push(wm);
+  }
+  for (const w of cut) pivot.attach(w);
+  fix.attach(pivot); WHEEL.found = cut.length;
+}
+// where a hand holds the rim, in the world: it goes round with the wheel as far as an arm does, then slips on it
+export function wheelGrip(j, side, out) {
+  const a = (side === 'L' ? 0.3 : Math.PI - 0.3) - Math.max(-0.75, Math.min(0.75, j.steer * WHEEL.turn));
+  out.copy(WHEEL.c).addScaledVector(WHEEL_U, Math.sin(a) * WHEEL.r); out.x += Math.cos(a) * WHEEL.r;
+  return j.body.localToWorld(out);
+}
+const turnWheel = j => { if (j.sw === undefined) { j.sw = j.body.getObjectByName('SteeringWheel') || null; if (j.sw) j.swQ = j.sw.quaternion.clone(); } if (j.sw) j.sw.quaternion.copy(j.swQ).multiply(_wq.setFromAxisAngle(_wz, j.steer * WHEEL.turn)); };
+const _wq = new THREE.Quaternion(), _wz = new THREE.Vector3(0, 0, 1);
 // one jeep: the body (which rocks on its springs) and the wheels on their own pivots (which turn and steer)
 function buildModel(o) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
@@ -92,6 +120,13 @@ function buildModel(o) {
   });
   return { root, body, wheels, M };
 }
+// where a foot rests in the jeep, the ankle, in the world: the floor is at 0.48 (measured off the mesh), the driver's by the pedals
+export function jeepFoot(j, seat, side, out) {
+  const S = SEATS[seat] || SEAT, sg = side === 'L' ? 1 : -1, front = seat < 2;
+  out.set(S.x + sg * (seat === 0 ? 0.115 : 0.1), 0.6, S.z + (front ? 0.7 : 0.42)); return j.body.localToWorld(out);
+}
+// which side of the jeep a place is on: + the left
+export const jeepSide = (j, p) => Math.sign((p.x - j.pos.x) * Math.cos(j.yaw) - (p.z - j.pos.z) * Math.sin(j.yaw)) || 1;
 export async function loadJeeps() { if (!template) await loadModel(); }
 
 /* ---------- where they stand ---------- */
@@ -119,6 +154,15 @@ const KINDS = [
   { name: 'the white jeep', paint: 0xd8d3c2, white: true, road: 'Sankri Road', dist: 70, fromEnd: true },
   { name: 'the maroon jeep', paint: 0x7a2a24, tint: 0xd86a5a, road: 'Meghtal Road', dist: 230, fromEnd: true },   // (up in Meghtal, by its gate)
 ];
+function makeJeep(scene, i, k, s) {
+    const m = buildModel(k); scene.add(m.root);
+    const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, hAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: hAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0 };
+    settle(j, 0, true); jeeps.list.push(j);
+    return j;
+}
+// (one jeep, put down anywhere: the animation lab)
+export async function addJeep(scene, x, z, yaw) { await loadJeeps(); return makeJeep(scene, jeeps.list.length, KINDS[0], { x, z, yaw }); }
+export const placeJeep = (j, x, z, yaw) => { j.pos.set(x, hAt(x, z), z); j.yaw = yaw; j.speed = j.steer = 0; settle(j, 0, true); };
 export async function buildJeeps(scene) {
   const hl = land.hills; if (!hl) return;
   try { await loadJeeps(); } catch (e) { console.warn('jeeps: could not load the model', e); return; }
@@ -126,9 +170,7 @@ export async function buildJeeps(scene) {
   KINDS.forEach((k, i) => {
     const road = hl.roads.find(r => r.name === k.road) || hl.roads[i % hl.roads.length]; if (!road) return;
     const s = saved?.[i] && isFinite(saved[i].x) ? saved[i] : verge(road, k.dist, k.fromEnd);
-    const m = buildModel(k); scene.add(m.root);
-    const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, hAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: hAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0 };
-    settle(j, 0, true); jeeps.list.push(j);
+    makeJeep(scene, i, k, s);
   });
 }
 function save() { try { localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3) })))); } catch (e) { } }
@@ -242,6 +284,8 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
     }
   }
   const rr = Math.hypot(j.pos.x, j.pos.z); if (rr > 890) { j.pos.x *= 890 / rr; j.pos.z *= 890 / rr; j.speed *= 0.5; }
+  // what the people in it feel, m/s2: along it and across it (smoothed a little: a body does not feel a single frame)
+  { const k = 1 - Math.exp(-14 * dt); j.gz = lerp(j.gz || 0, clamp((j.speed - v) / Math.max(dt, 1e-3), -14, 14), k); j.gx = lerp(j.gx || 0, clamp(j.speed * yawRate, -14, 14), k); }
   // the springs
   j.squat = lerp(j.squat, clamp(-acc * 0.006, -0.05, 0.05), 1 - Math.exp(-5 * dt));
   j.lean = lerp(j.lean, clamp(nv * yawRate * 0.012, -0.07, 0.07), 1 - Math.exp(-5 * dt));
@@ -250,6 +294,7 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   // the wheels turn and steer
   j.spin += nv * dt / WR;
   for (const w of j.wheels) { w.w.rotation.x = j.spin; if (w.front) w.pivot.rotation.y = j.steer; }
+  turnWheel(j);
   // the engine: four gears, the revs climbing through each
   const sp = Math.abs(nv); let rpm;
   if (nv < -0.2) rpm = 800 + sp / 4.5 * 2000;
@@ -267,6 +312,7 @@ export function poseJeep(j, x, y, z, yaw, pitch, roll, steer, speed, dt) {
   j.root.position.copy(j.pos); j.root.rotation.set(-pitch, yaw, roll, 'YXZ');
   j.spin += speed * dt / WR;
   for (const w of j.wheels) { w.w.rotation.x = j.spin; if (w.front) w.pivot.rotation.y = steer; }
+  turnWheel(j);
 }
 // what the others need to draw the jeep you are driving
 export const jeepState = j => [j.pos.x, j.y, j.pos.z, j.yaw, j.pitch, j.roll, j.steer, j.speed].map(v => +v.toFixed(3));
@@ -284,8 +330,18 @@ export function jeepInteract(player) {
   const j = nearest(player, 3.4); if (!j) return false;
   // a friend at the wheel: in beside them (net/seats.js finds a free seat)
   if (taken(j)) { if (!jeeps.board?.(j)) jeeps.onToast?.('The jeep is full'); return true; }
+  const inside = () => {
+  if (player.drive || taken(j)) return;
   player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true);
   if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space handbrake, E horn, H headlights, F to get out'); }
+  };
+  // to the side of it by the driver's seat, then in
+  const [x, z] = local(j, OUT[0][0], OUT[0][1]);
+  if (!player.walkTo) { inside(); return true; }
+  // (from its far side: round the nearer end of it, not into its flank)
+  const side = Math.sign(OUT[0][0]), go = () => player.walkTo(x, z, j.yaw - side * 0.7, inside), c = Math.cos(j.yaw), sn = Math.sin(j.yaw), dx = player.pos.x - j.pos.x, dz = player.pos.z - j.pos.z, u = (dx * c - dz * sn) * side, w = dx * sn + dz * c;
+  const end = w > (NOSE + TAIL) / 2 ? NOSE + 0.6 : TAIL - 0.6, via = (a, next) => { const [vx, vz] = local(j, a * side * (HW + 0.6), end); player.walkTo(vx, vz, j.yaw, next, true); };
+  if (u > HW * 0.9) go(); else if (Math.abs(w - end) < 0.75 || w > NOSE || w < TAIL) via(1, go); else via(-1, () => via(1, go));
   return true;
 }
 export function leaveJeep(player) {
@@ -294,7 +350,7 @@ export function leaveJeep(player) {
   for (const w of j.wheels) if (w.front) w.pivot.rotation.y = 0;
   const spot = stepOut(j, 0);
   player.pos.set(spot[0], hAt(spot[0], spot[1]), spot[1]); player.speed = 0; player.vy = 0;
-  save();
+  player.riseT = 1.5; save();
 }
 // where someone in seat `seat` steps out: their own side first, then the other, then the back
 export function stepOut(j, seat) {

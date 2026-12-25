@@ -31,6 +31,17 @@ function addRock(x, z, r, top) {
     const k = a + ',' + b; if (!rockGrid.has(k)) rockGrid.set(k, []); rockGrid.get(k).push([x, z, r, top]);
   }
 }
+// (one scanned rock or fallen trunk put down on flat ground, solid as placeRocks makes them: the animation lab)
+export async function addScan(scene, id, kind, x, z, s, ry = 0) {
+  const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL + 'assets/rocks/' + id + '.glb'); g.scene.updateMatrixWorld(true);
+  let src = null; g.scene.traverse(o => { if (!src && o.isMesh) src = o; });
+  const geo = plainGeo(src.geometry, src.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox, size = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), w = Math.max(size.x, size.z), hr = size.y / w;
+  geo.translate(-c.x, -b.min.y, -c.z); geo.scale(1 / w, 1 / w, 1 / w);
+  const m = new THREE.Mesh(geo, src.material), log = kind === 'trunk', sy = log ? s : s * (0.7 + hr * 0.6), y = hAt(x, z) - (log ? 0.08 : s * 0.12);
+  m.position.set(x, y, z); m.rotation.y = ry; m.scale.set(s, sy, s); m.castShadow = m.receiveShadow = true; scene.add(m);
+  if (log) for (let k = -2; k <= 2; k++) addRock(x + Math.cos(ry) * s * 0.2 * k, z - Math.sin(ry) * s * 0.2 * k, s * 0.13, y + s * hr * 0.75); else addRock(x, z, s * 0.46, y + sy * hr);
+  return { mesh: m, top: y + sy * hr, r: log ? s * 0.13 : s * 0.46 };
+}
 // the rock surface at (x, z), or null: a dome from the ground at its edge to its top over its middle
 function rockSurf(o, x, z) {
   const d = Math.hypot(x - o[0], z - o[1]); if (d >= o[2]) return null;

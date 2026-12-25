@@ -27,7 +27,10 @@ export function loadClips() {
     // (gaits.glb: setting off, stopping, and the ways of walking; scripts/bake-gaits.mjs)
     const all = [...g.animations, ...mv.animations, ...gt.animations], m = {}; for (const c of all) m[c.name] = c;
     // the height of the hips in each clip, to fit the clips to shorter bodies
-    for (const c of all) { const t = c.tracks.find(t => /^Bip01\.position$/.test(t.name)); c.userData = { hip: t ? t.values[1] : 0.9 }; }
+    // (standing, for that build: taken from the idle. It was each clip's own first frame, so a clip that begins low, a
+    // climb, a hard landing, sitting, was stretched up to 2.6 times and floated)
+    const hipOf = c => c?.tracks.find(t => /^Bip01\.position$/.test(t.name))?.values[1] ?? 0.9, stand = { m: hipOf(m.m_idle), f: hipOf(m.f_idle) };
+    for (const c of all) c.userData = { hip: stand[c.name[0]] ?? 0.9 };
     for (const c of all) if (/_turn[LR]\d/.test(c.name)) unturn(c);
     return m;
   });
@@ -74,6 +77,20 @@ export function loadBody(id) {
   }));
   return cache.get(id);
 }
+// A walk or run whose last frame is not its first: at every turn of the loop a foot hopped (10 cm, in the wanderer's walk), a
+// hitch in each stride. What the end misses the start by is spread over the last third of the cycle.
+export function closeLoop(clip) {
+  if (!clip || clip.userData?.closed) return clip; (clip.userData ||= {}).closed = true;
+  const D = clip.duration, qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qd = new THREE.Quaternion(), id = new THREE.Quaternion();
+  for (const t of clip.tracks) {
+    const n = t.times.length, z = t.getValueSize(); if (n < 4 || t.times[n - 1] < D * 0.9) continue; const V = t.values = t.values.slice(), e = (n - 1) * z, w = i => { const x = Math.max(0, (t.times[i] / t.times[n - 1] - 0.65) / 0.35); return x * x * (3 - 2 * x); };
+    if (z === 4) {
+      qa.fromArray(V, 0); qb.fromArray(V, e); qd.copy(qa).multiply(qb.invert()); if (qd.w < 0) qd.set(-qd.x, -qd.y, -qd.z, -qd.w);
+      for (let i = 1; i < n; i++) { const k = w(i); if (k > 0) qb.fromArray(V, i * z).premultiply(qa.copy(id).slerp(qd, k)).toArray(V, i * z); }
+    } else { const d = Array.from({ length: z }, (_, j) => V[j] - V[e + j]); for (let i = 1; i < n; i++) { const k = w(i); for (let j = 0; j < z; j++) V[i * z + j] += d[j] * k; } }
+  }
+  return clip;
+}
 // a person's own copy, and their clips (by short name: walk, run, idle, talk, ...), fitted to their height
 const fitted = new Map();
 export function clipsFor(clips, body) {
@@ -87,7 +104,7 @@ export function clipsFor(clips, body) {
       clip = c.clone(); const t = clip.tracks.find(t => /^Bip01\.position$/.test(t.name));
       if (t) { t.values = t.values.slice(); for (let i = 0; i < t.values.length; i++) t.values[i] *= k; }
     }
-    out[name.slice(2)] = clip;
+    out[name.slice(2)] = /walk|run|sprint|jog/i.test(name) && !/start|stop|jump|turn/i.test(name) ? closeLoop(clip) : clip;
   }
   fitted.set(key, out); return out;
 }

@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, mkdirSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OWN, ownPose } from './own-moves.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IN = join(ROOT, 'downloads/mixamo'), TMP = join(ROOT, 'assets_src/mixamo'), OUT = join(ROOT, 'public/assets/people/moves.glb');
@@ -95,9 +96,9 @@ const S0 = skeleton(await io.read(srcOf(files[0])), n => n.replace(/^mixamorig:/
 const Sw = worldOf(S0);   // (the T pose: Mixamo files stand in it at rest)
 
 const out = new (await import('@gltf-transform/core')).Document(); const buf = out.createBuffer(); const scene = out.createScene();
-const bodies = {};
-for (const [g, file] of Object.entries(BODIES)) {
-  const T = skeleton(await io.read(join(ROOT, file)), n => n.replace(/^Bip01 ?/, '') || 'Bip01');
+// our rest pose for one of theirs. (Mixamo's files come from characters of different sizes, one of them half as tall: measured by
+// another's height, every punch and blow stood knee-deep in the ground.)
+function alignTo(T, Sw) {
   const restT = new Map();   // our rest, swung to point where Mixamo's bones point
   const order = [...T.keys()];
   for (const name of order) {
@@ -108,7 +109,12 @@ for (const [g, file] of Object.entries(BODIES)) {
     const q = swing.multiply(w.get(name).q);   // the new world turn; back to a turn from the parent
     restT.set(name, P.clone().invert().multiply(q));
   }
-  const Tw = worldOf(T, restT);
+  return worldOf(T, restT);
+}
+const bodies = {};
+for (const [g, file] of Object.entries(BODIES)) {
+  const T = skeleton(await io.read(join(ROOT, file)), n => n.replace(/^Bip01 ?/, '') || 'Bip01');
+  const Tw = alignTo(T, Sw);
   // a node tree for the clips to name (only the bones that move)
   // (one tree, the first body's, for both: the clips only name the bones, and two trees would rename the second)
   const nodes = bodies.m?.nodes || new Map();
@@ -121,7 +127,7 @@ for (const [g, file] of Object.entries(BODIES)) {
 
 const ROOTED = /^(vault|climb|jumpRun)$/, root = {};
 for (const f of files) {
-  const name = clipName(f), doc = await io.read(srcOf(f)), anim = doc.getRoot().listAnimations()[0];
+  const name = clipName(f), own = OWN[name], doc = await io.read(srcOf(f)), anim = doc.getRoot().listAnimations()[0];
   if (!anim) { console.log('  (no motion in', f + ')'); continue; }
   const S = skeleton(doc, n => n.replace(/^mixamorig:/, ''));
   const chans = new Map();
@@ -129,14 +135,14 @@ for (const f of files) {
     const s = ch.getSampler(); chans.set(ch.getTargetNode().getName().replace(/^mixamorig:/, '') + '#' + ch.getTargetPath(),
       { inp: s.getInput().getArray(), out: s.getOutput().getArray(), n: ch.getTargetPath() === 'rotation' ? 4 : 3 });
   }
-  const end = Math.max(...anim.listSamplers().map(s => s.getInput().getMax([])[0])), N = Math.max(2, Math.round(end * 30) + 1);
-  const srcHip0 = Sw.get('Hips').p.y;
-  for (const [g, B] of Object.entries(bodies)) {
-    const times = new Float32Array(N), rot = new Map(), hipT = new Float32Array(N * 3);
+  const end = own ? own.len : Math.max(...anim.listSamplers().map(s => s.getInput().getMax([])[0])), N = Math.max(2, Math.round(end * 30) + 1);
+  const rest = worldOf(S), srcHip0 = rest.get('Hips').p.y;
+  for (const [g, B0] of Object.entries(bodies)) {
+    const B = { ...B0, Tw: alignTo(B0.T, rest) }, times = new Float32Array(N), rot = new Map(), hipT = new Float32Array(N * 3);
     for (let i = 0; i < N; i++) {
       const t = i / 30; times[i] = t;
-      const local = new Map();
-      for (const bn of S.keys()) {
+      const local = own ? ownPose(name, t, S, rest) : new Map();   // (posed by us: own-moves.mjs)
+      if (!own) for (const bn of S.keys()) {
         const r = chans.get(bn + '#rotation'); if (r) local.set(bn, Q(sample(r, t)));
         const p = chans.get(bn + '#translation'); if (p && bn === 'Hips') local.set(bn + '#t', V(sample(p, t)));
       }
@@ -147,7 +153,7 @@ for (const f of files) {
         const sName = Object.keys(MAP).find(k => MAP[k] === tName), tb = B.T.get(tName);
         const parentQ = tb.parent && tw.has(tb.parent) ? tw.get(tb.parent) : (tb.parent ? B.Tw.get(tb.parent).q : new THREE.Quaternion());
         let wq;
-        if (sName && sw.has(sName)) wq = sw.get(sName).q.clone().multiply(Sw.get(sName).q.clone().invert()).multiply(B.Tw.get(tName).q);
+        if (sName && sw.has(sName)) wq = sw.get(sName).q.clone().multiply(rest.get(sName).q.clone().invert()).multiply(B.Tw.get(tName).q);
         else wq = parentQ.clone().multiply(tName === 'Bip01' ? tb.r : (B.Tw.get(tName).q.clone().premultiply(B.Tw.get(tb.parent)?.q.clone().invert() || new THREE.Quaternion())));
         tw.set(tName, wq);
         if (!rot.has(tName)) rot.set(tName, new Float32Array(N * 4));
@@ -174,7 +180,7 @@ for (const f of files) {
     for (const [tName, arr] of rot) if (tName !== 'Bip01' && B.nodes.has(tName)) add(B.nodes.get(tName), 'rotation', arr, 'VEC4');
     add(B.nodes.get('Bip01'), 'translation', hipT, 'VEC3');
   }
-  console.log('  ', name.padEnd(12), end.toFixed(2) + 's', '<-', f);
+  console.log('  ', name.padEnd(12), end.toFixed(2) + 's', '<-', own ? 'own-moves.mjs' : f);
 }
 for (const g of Object.values(root)) for (const r of Object.values(g)) { delete r.z0; delete r.f0; }
 writeFileSync(OUT.replace(/\.glb$/, '-root.json'), JSON.stringify(root));

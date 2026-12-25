@@ -174,10 +174,12 @@ const _pos = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
 function frame(x, y, z, yaw) { K = areaAt(x, z); F.compose(_pos.set(x, y, z), _q.setFromAxisAngle(_Y, yaw), _one); }
 const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one); return _m.premultiply(F); };
 // a box in the current frame; detail = drawn only near
-function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { if (mat === 'glassLit' || mat === 'bulb') detail = false;   // (lit windows and lamps: seen from far off at night)
+let DRAWN = null;   // (the animation lab asks for every box and post as drawn, to measure how far a body goes into them)
+function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { DRAWN?.push({ m: L(x, y, z, rx, ry, rz).clone(), h: [w / 2, h / 2, d / 2] }); if (mat === 'glassLit' || mat === 'bulb') detail = false;   // (lit windows and lamps: seen from far off at night)
   (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
 const bbox = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5) => box(mat, c, w, h, d, x, y, z, ry, rx, rz, s, false);
 function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0) {
+  DRAWN?.push({ m: L(x, y, z, rx, 0, rz).clone(), h: [Math.min(r0, r1) * 0.8, h / 2, Math.min(r0, r1) * 0.8] });
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, 1);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * (r0 + r1), uv.getY(i) * h * 0.5);
   (detail ? K.detail : K.base).add(mat, g, L(x, y, z, rx, 0, rz), c);
@@ -213,18 +215,31 @@ const SOLIDS = [];
 // thing that blocks higher than it is drawn (a parapet over the valley), not a building's box (drawn far higher))
 function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1, stand = true) {
   const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.1 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
-  SOLIDS.push(o);
+  SOLIDS.push(o); o.tilt = 0;
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
+  return o;
 }
+// (tilt: a top that slopes, a stall's tin roof: rise per metre along the box's own z)
+const topAt = (o, v) => o.tilt ? o.top + clamp(v, -o.hd, o.hd) * o.tilt : o.top;
+// a bench: the seat, that can be stood on, and its back, that cannot (the two were one block as high as the back,
+// or nothing at all, so a body went through some benches and stood in the air over others). vb: where the back is.
+function seatSolid(u, v, hw, hd, top, vb = null, topB = 0, hb = 0.05) {
+  const y = F.elements[13]; solidL(u, v, hw, hd, 0, y - 1, y + top);
+  if (vb != null) solidL(u, vb, hw, hb, 0, y - 1, y + topB, false, undefined, false);
+}
+// (a thing set down by another file, a stall's chairs: its box, as measured)
+export function propSolid(x, z, yaw, hw, hd, y, top, noVault = false) { solid(x, z, yaw, hw, hd, y - 1, top, noVault, top, false); }
+const postL = (u, v, h, r = 0.06) => { const y = F.elements[13]; solidL(u, v, r, r, 0, y - 1, y + h, true); };
 // in the frame: a solid box at local (u, v), size hw x hd
 // a street lamp at local (u, y, v) in the current frame: for the night lights (pools on the ground, real lights near you)
 function lampAt(u, y, v) { const e = F.elements; town.lamps.push([e[12] + u * e[0] + v * e[8], e[13] + y, e[14] + u * e[2] + v * e[10]]); }
-function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top, stand) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1, stand); }
+function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top, stand) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; return solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1, stand); }
 export function townCollide(p, r) {
   const l = COLL.get(Math.floor(p.x / CG) + ',' + Math.floor(p.z / CG)); if (!l) return;
   for (const o of l) {
-    if (p.y < o.y0 - 0.3 || p.y > o.y1 || (o.stand && p.y >= o.top - 0.05)) continue;   // (on top of it: not in the way)
+    if (p.y < o.y0 - 0.3 || p.y > o.y1) continue;
     const dx = p.x - o.x, dz = p.z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
+    if (o.stand && p.y >= topAt(o, v) - (o.step || 0.05)) continue;   // (on top of it: not in the way)
     const cu = clamp(u, -o.hw, o.hw), cv = clamp(v, -o.hd, o.hd), ex = u - cu, ez = v - cv, d = Math.hypot(ex, ez);
     let nu = u, nv = v;
     if (d > 1e-4) { if (d >= r) continue; nu = cu + ex / d * r; nv = cv + ez / d * r; }
@@ -243,7 +258,7 @@ export function townVaultScan(x, z, y, dx, dz, far = 2.4, reach = 1.0) {
     if (l) for (const o of l) {
       if (o.y1 < y + 0.3 || o.y0 > y + 1.0) continue;   // (not in the way of a body: under the knee, or overhead)
       const ex = px - o.x, ez = pz - o.z, u = ex * o.cs - ez * o.sn, v = ex * o.sn + ez * o.cs;
-      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02) { if (o.noVault) return null; inside = true; top = Math.max(top, o.top); }
+      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02) { if (o.noVault) return null; inside = true; top = Math.max(top, topAt(o, v)); }
     }
     if (inside && enter < 0) enter = s;
     else if (!inside && enter >= 0) return { top, enter, exit: s };
@@ -476,7 +491,11 @@ function temple(x, y, z, yaw) {
   box('wood', '#3a2418', 0.9, 1.9, 0.08, 0, 1.45, 1.12);
   box('cloth', '#c81e14', 0.95, 0.25, 0.02, 0, 2.3, 1.18);
   cyl('brass', '#b08a40', 0.16, 0.1, 0.3, 0, 2.55, 1.8, 10); cyl('metal', '#3a3a3a', 0.01, 0.01, 0.4, 0, 2.85, 1.8, 4);
-  solidL(0, -0.4, 1.55, 1.55, 0, y - 1, y + 9, false, undefined, false); solidL(0, 0, 2.1, 2.3, 0, y - 1, y + 0.45);
+  solidL(0, -0.4, 1.55, 1.55, 0, y - 1, y + 9, false, undefined, false);
+  // the plinth, and a step up to it before the bell (there was none: the bell could not be reached)
+  solidL(0, 0, 2.1, 2.3, 0, y - 1, y + 0.5).step = 0.3; floorL(0, 0, 2.1, 2.3, y + 0.5);
+  bbox('stone', '#cfc6b4', 1.8, 0.25, 0.42, 0, 0.125, 2.5, 0, 0, 0, 0.45); floorL(0, 2.5, 0.9, 0.23, y + 0.25);
+  for (const s of [1, -1]) postL(s * 1.2, 1.8, 2.9, 0.15);   // (the porch's pillars)
   const e = F.elements; town.bells.push({ x: e[12] + 1.8 * e[8], z: e[14] + 1.8 * e[10], y: y + 2.5 });
 }
 
@@ -493,9 +512,10 @@ function stall(p, label, idx) {
   box('wood', '#5a3e26', W * 0.55 + 0.06, 0.04, 0.68, -W * 0.2, 0.93, D / 2 - 0.4);           // its worn top
   board(sign([label, 'Chai \u00b7 Maggi \u00b7 Bun-omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
   // (the stove, the pot, the glasses, the props and the uncle come from chaiwala.js)
-  solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + hb, false, undefined, false); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.3, 0, p.y - 1, p.y + 1.2);
+  solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + hb, false, undefined, false); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.34, 0, p.y - 1, p.y + 0.95);
+  solidL(-W / 2, 0, 0.04, D / 2, 0, p.y - 1, p.y + hb, true, undefined, false); for (const x of [-W / 2, W / 2]) postL(x, D / 2, hf);   // (the side tarp, the front posts)
   // the tin roof: only at its own height (you walk under it), to be climbed onto and stood on
-  solidL(0, 0, (W + 0.8) / 2, (Math.hypot(D, hf - hb) + 0.7) / 2, 0, p.y + (hf + hb) / 2 - 0.15, p.y + (hf + hb) / 2 + 0.09);
+  solidL(0, 0, (W + 0.8) / 2, (Math.hypot(D, hf - hb) + 0.7) / 2, 0, p.y + (hf + hb) / 2 - 0.3, p.y + (hf + hb) / 2 + 0.09).tilt = (hf - hb) / D;
   const e = F.elements; town.stalls.push({ x: e[12] + (D / 2 + 1.2) * e[8], z: e[14] + (D / 2 + 1.2) * e[10], y: p.y, label, ox: p.x, oz: p.z, yaw: p.yaw, W, D });
 }
 
@@ -609,13 +629,9 @@ function roadside(road, dest, destDist) {
         // wall past each end of a run, and a whole one where a run was a single point, with nothing drawn)
         if (prev && prev.i === i - 1) {
           railSeg(prev, here, s);
-          const mx = (prev.x + cx) / 2, mz = (prev.z + cz) / 2, len = Math.hypot(cx - prev.x, cz - prev.z);
-          solid(mx, mz, Math.atan2(cx - prev.x, cz - prev.z), 0.15, len / 2 + 0.06, y - 1.5, y + 1.2, false, y + (bend[i] ? 0.8 : 0.56));
         }
         if (bend[i]) {   // steel W-beam on a bend: a post at each sample, down to the ground; a reflector every other one
-          const post = y + 0.78 - Math.min(y, here.g - 0.05);
-          frame(cx, y + 0.78 - post, cz, heading(i)); bbox('metal', '#7e8488', 0.12, post, 0.12, 0, post / 2, 0);
-          if (i % 2) { frame(cx, y, cz, heading(i)); box('bulb', '#f2b81e', 0.02, 0.08, 0.1, -s * 0.13, 0.62, 0); }
+          railPost(here, heading(i), s);
         }
         rail[si] = here;
       } else rail[si] = null;
@@ -634,7 +650,7 @@ function roadside(road, dest, destDist) {
     const km = Math.max(0, (destDist - i * step) / 1000);
     if (!offRoad(x + nx * (hw + 0.5), z + nz * (hw + 0.5))) continue;
     frame(x + nx * (hw + 0.5), y, z + nz * (hw + 0.5), heading(i) + Math.PI);
-    bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0); solidL(0, 0, 0.26, 0.13, 0, y - 1, y + 0.8);
+    bbox('concrete', '#f2f0ea', 0.5, 0.6, 0.22, 0, 0.3, 0); solidL(0, 0, 0.26, 0.13, 0, y - 1, y + 0.85);
     cyl('concrete', '#f2c21e', 0.25, 0.25, 0.2, 0, 0.6, 0, 12, true, Math.PI / 2, 0);
     board(sign([dest.toUpperCase(), km.toFixed(1) + ' km'], { bg: '#f2f0ea', fg: '#1a1a1a' }), 0.46, 0.2, 0, 0.36, 0.115);
     d++;
@@ -750,8 +766,16 @@ function prism(mat, c, a, b, off, w, y0, y1) {
 }
 // the valley-side barrier between two samples: black-and-white parapet on the straights, steel W-beam on the
 // bends, with stone made up to the ground under a parapet wherever the ground falls away below it
+function railPost(p, yaw, s) {
+  const post = p.y + 0.78 - Math.min(p.y, p.g - 0.05);
+  frame(p.x, p.y + 0.78 - post, p.z, yaw); bbox('metal', '#7e8488', 0.12, post, 0.12, 0, post / 2, 0);
+  if (p.i % 2) { frame(p.x, p.y, p.z, yaw); box('bulb', '#f2b81e', 0.02, 0.08, 0.1, -s * 0.13, 0.62, 0); }
+}
 function railSeg(a, b, s) {
-  if (a.bend && b.bend) {
+  const steel = a.bend && b.bend, len = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - a.x, b.z - a.z), o = steel ? -0.05 : 0, nx = (a.nx + b.nx) / 2, nz = (a.nz + b.nz) / 2, mx = (a.x + b.x) / 2 + nx * o, mz = (a.z + b.z) / 2 + nz * o;
+  solid(mx, mz, yaw, steel ? 0.11 : 0.15, len / 2 + 0.06, b.y - 1.5, b.y + 1.2, false, b.y + (steel ? 0.78 : 0.55));   // (as thick as it is drawn: the beam on the road's side of its posts)
+  DRAWN?.push({ m: new THREE.Matrix4().makeRotationY(yaw).setPosition(mx + nx * (steel ? -0.05 : 0), b.y + (steel ? 0.65 : 0.275), mz + nz * (steel ? -0.05 : 0)), h: [steel ? 0.045 : 0.15, steel ? 0.13 : 0.275, len / 2] });
+  if (steel) {
     prism('metal', '#9aa0a4', a, b, -0.1, 0.05, 0.52, 0.78);
     prism('metal', '#80868a', a, b, -0.13, 0.04, 0.6, 0.7);
   } else {
@@ -791,6 +815,7 @@ function stoneWall(pts) {
     // its collider: this piece, from the face to the back, foot to top (the top is for a hand: walls this tall are climbed)
     const mx = (a.x + b.x) / 2 + (a.nx + b.nx) / 2 * (WALL_T / 2 + (a.bat + b.bat) / 4), mz = (a.z + b.z) / 2 + (a.nz + b.nz) / 2 * (WALL_T / 2 + (a.bat + b.bat) / 4);
     solid(mx, mz, Math.atan2(b.x - a.x, b.z - a.z), WALL_T / 2 + Math.max(a.bat, b.bat) / 2, seg / 2 + 0.05, Math.min(a.y0, b.y0) - 0.7, Math.max(a.y1, b.y1) + 0.12);
+    DRAWN?.push({ m: new THREE.Matrix4().makeRotationY(Math.atan2(b.x - a.x, b.z - a.z)).setPosition(mx, (a.y0 + a.y1 + 0.12) / 2, mz), h: [WALL_T / 2, (a.y1 + 0.12 - a.y0) / 2, seg / 2] });
     u += seg;
   }
   // the two ends, closed
@@ -830,9 +855,9 @@ function chowk(p, R, name = 'Nainital', title = 'The Mall \u00b7 Lake View') {
   rail(-W / 2, -D / 2, W / 2, -D / 2); rail(-W / 2, -D / 2, -W / 2, D / 2 - 1.5); rail(W / 2, -D / 2, W / 2, D / 2 - 6);
   solidL(0, -D / 2, W / 2, 0.06, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);   // (the railing as drawn: its top rail at 0.95)
   solidL(-W / 2, -0.75, 0.06, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98); solidL(W / 2, -3, 0.06, (D - 6) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);
-  for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, 'The Mall'); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); }
+  for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, 'The Mall'); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('metal', '#2a2a2a', 0.06, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); seatSolid(x, -D / 2 + 1.2, 0.9, 0.225, 0.495, -D / 2 + 1.44, 0.95); }
   board(sign([title, name + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8', border: '#e8d8a0' }), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
-  for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25);
+  for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25); for (const s of [-1, 1]) postL(-W / 2 + 2.2 + s * 1.1, D / 2 - 1.25, 1.9);
   // lamp posts at the corners
   for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { lampAt(x, 3.45, z); solidL(x, z, 0.08, 0.08, 0, p.y - 1, p.y + 4, true);   // (T16 F7: the post stops you)
     box('metal', '#2a2a2a', 0.1, 3.4, 0.1, x, 1.7, z); box('glassLit', '#ffffff', 0.32, 0.4, 0.32, x, 3.55, z); box('metal', '#2a2a2a', 0.42, 0.06, 0.42, x, 3.78, z); }
@@ -843,7 +868,7 @@ function chowk(p, R, name = 'Nainital', title = 'The Mall \u00b7 Lake View') {
   for (let k = 0; k < 40; k++) { const u = -3.25 + (k % 8) * 0.36, v = -0.7 + Math.floor(k / 8) * 0.35; const e = F.elements; BEDS.push([e[12] + u * e[0] + v * e[8], p.y + 0.52, e[14] + u * e[2] + v * e[10], k]); }
   cyl('metal', '#d8d8d8', 0.05, 0.035, 7, -0.2, 3.5, 0.6, 8);
   box('cloth', '#ff7a10', 1.1, 0.7, 0.01, 0.37, 6.6, 0.6);
-  solidL(-2, 0, 1.5, 1.0, 0, p.y - 1, p.y + 0.6);
+  solidL(-2, 0, 1.5, 1.0, 0, p.y - 1, p.y + 0.52); postL(-0.2, 0.6, 7);
   // the tapri along the left railing, facing into the square
   tapri(p, -W / 2 + 1.6, 0.6, Math.PI / 2);
 }
@@ -863,7 +888,7 @@ function tapri(p, u, v, ry) {
   board(sign(['CHAI', 'Bun \u00b7 Maggi \u00b7 Omelette'], { bg: '#f2f0ea', fg: '#a8281e' }), 1.3, 0.38, 0, 2.05, 0.53);
   // the bench in front, for sitting with the glass
   bbox('wood', '#6a4a2e', 1.6, 0.06, 0.36, 0, 0.45, 1.75); for (const x of [-0.7, 0.7]) bbox('wood', '#5a3e26', 0.06, 0.45, 0.32, x, 0.22, 1.75);
-  seatHere(0, 0.5, 1.75, yaw + Math.PI, 'the tapri');
+  seatHere(0, 0.5, 1.75, yaw + Math.PI, 'the tapri'); seatSolid(0, 1.75, 0.8, 0.18, 0.48);
   solidL(0, -0.25, 1.2, 0.8, 0, p.y - 1, p.y + 2.4);
   const e = F.elements;
   town.shops.push({ kind: 'tapri', name: SHOP_KINDS.tapri.name, x: wx, y: p.y, z: wz, yaw, W: 2.2, D: 1.1, B: 0, SD: 0, sw: 2.2, tapri: true,
@@ -876,6 +901,7 @@ function junction(p) {
   bbox('tin', '#2e5a7a', 4.0, 0.06, 2.4, 0, 2.5, -0.3, 0, -0.08); bbox('concrete', '#b8b4ac', 3.2, 0.08, 0.45, 0, 0.45, -0.9);
   board(sign(['BUS STOP', 'Nainital \u00b7 Sankri \u00b7 Valley'], { bg: '#f2c21e', fg: '#1a1a1a' }), 2.0, 0.5, 0, 2.1, -1.1);
   solidL(0, -1.2, 1.8, 0.1, 0, p.y - 1, p.y + 2.6);
+  for (const s of [-1, 1]) solidL(s * 1.75, -0.5, 0.075, 0.8, 0, p.y - 1, p.y + 2.4, true, undefined, false); seatSolid(0, -0.9, 1.6, 0.225, 0.49);
   // the signpost to the two places
   bbox('metal', '#e8e8e8', 0.08, 2.6, 0.08, p.hw - 0.6, 1.3, p.hd - 0.4); solidL(p.hw - 0.6, p.hd - 0.4, 0.1, 0.1, 0, p.y - 1, p.y + 3);
   board(sign(['Nainital \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
@@ -887,7 +913,7 @@ function trailhead(p, trek) {
   const climb = trek ? trek.climb : 0, len = trek ? (trek.len / 1000).toFixed(1) : '?';
   for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.14, 2.6, 0.14, -p.hw + 2 + s * 1.3, 1.3, -p.hd + 1);
   board(sign(['KEDARKANTHA TREK', `${len} km \u00b7 climb ${climb} m \u00b7 summit ${Math.round(ELEV + (trek ? trek.pts.at(-1)[2] : 0)).toLocaleString('en-US')} m`, 'Start here \u2191  Carry water \u00b7 Do not litter'], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 2.8, 1.0, -p.hw + 2, 1.95, -p.hd + 1.08);
-  bbox('wood', '#5a3e26', 3.2, 0.12, 0.3, -p.hw + 2, 2.55, -p.hd + 1);
+  bbox('wood', '#5a3e26', 3.2, 0.12, 0.3, -p.hw + 2, 2.55, -p.hd + 1); for (const s of [-1, 1]) postL(-p.hw + 2 + s * 1.3, -p.hd + 1, 2.6, 0.08);
   // a jeep, parked
   const jx = p.hw - 2.2, jz = 0.3;
   bbox('plastic', '#e8e8e0', 1.7, 0.75, 3.9, jx, 0.85, jz); bbox('plastic', '#e8e8e0', 1.6, 0.75, 2.2, jx, 1.6, jz - 0.5);
@@ -899,7 +925,7 @@ function trailhead(p, trek) {
   for (let k = 0; k < 4; k++) box('cloth', '#b8a070', 0.55, 0.45, 0.4, -1 + k * 0.6, 0.22, p.hd - 1.0, k * 0.3);
   frame(p.x, p.y, p.z, p.yaw);
   board(sign(['SANKRI', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
-  box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65);
+  box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65); postL(-p.hw + 0.8, p.hd - 0.65, 1.8);
   tapri(p, -p.hw + 2.4, 1.0, Math.PI / 2);   // and a tapri, for the chai before the climb
 }
 function summit(p, name) {
@@ -920,14 +946,14 @@ function summit(p, name) {
   }
   frame(p.x, p.y, p.z, p.yaw);
   board(sign([name, (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#f2f0ea', fg: '#8a1a0a', border: '#8a1a0a' }), 1.4, 0.35, 2.4, 1.25, 0.6, 0.5);
-  box('wood', '#4a3422', 0.08, 1.2, 0.08, 2.4, 0.6, 0.55);
+  box('wood', '#4a3422', 0.08, 1.2, 0.08, 2.4, 0.6, 0.55); postL(2.4, 0.55, 1.2);
 }
 function viewpoint(p, name) {
   frame(p.x, p.y, p.z, p.yaw);
   bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, 0, 0.46, -1.5); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, 0, 0.75, -1.72, 0, 0.15);
   for (const s of [-1, 1]) box('wood', '#5a3a22', 0.07, 0.46, 0.45, s * 0.8, 0.23, -1.5);
   board(sign([name, (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m'], { bg: '#2e5a3a', fg: '#f6f0d8' }), 1.6, 0.4, 2.2, 1.6, 0, -0.6);
-  box('wood', '#4a3422', 0.1, 1.6, 0.1, 2.2, 0.8, -0.05);
+  box('wood', '#4a3422', 0.1, 1.6, 0.1, 2.2, 0.8, -0.05); postL(2.2, -0.05, 1.6); seatSolid(0, -1.5, 0.9, 0.225, 0.495, -1.73, 0.95);
   const a = new THREE.Vector3(p.x - 3, p.y + 2.4, p.z - 3), b = new THREE.Vector3(p.x + 3, p.y + 2.2, p.z + 3);
   for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.08, q.y - hAt(q.x, q.z) + 0.05, 0.08, 0, (q.y - hAt(q.x, q.z)) / 2, 0); }
   flags(a, b, 18, 0.5);
@@ -942,7 +968,7 @@ function seatHere(u, y, v, yaw, name) {
 // plank benches on the lower trek, stone slab benches up high where no wood grows
 function bench(b, R) {
   frame(b.x, b.y, b.z, b.yaw);
-  const high = b.where === 'trek' && b.y > 150, park = b.where !== 'trek';
+  const high = b.high ?? (b.where === 'trek' && b.y > 150), park = b.where !== 'trek';
   // a flagstone base, deep enough to sit into the slope
   bbox('stone', park ? '#b8b0a2' : '#8e887c', 2.7, 1.4, 2.0, 0, -0.64, -0.1, 0, 0, 0, 1.0);
   const top = 0.06;
@@ -962,7 +988,8 @@ function bench(b, R) {
     box('stone', '#aaa49a', 1.9, 0.1, 0.5, 0, top + 0.47, 0, (R() - 0.5) * 0.04, 0, 0, 1.0);
     box('stone', '#8a847a', 2.0, 0.34, 0.26, 0, top + 0.66, -0.36, 0, 0, 0, 1.0);
   }
-  solidL(0, -0.05, 0.95, 0.28, 0, b.y - 1, b.y + 1);
+  floorL(0, -0.1, 1.35, 1.0, b.y + top);   // (the flagstones: feet go on them, not into them)
+  if (park) seatSolid(0, 0, 0.92, 0.25, top + 0.48, -0.31, top + 0.89); else if (!high) seatSolid(0, 0, 0.95, 0.21, top + 0.505, -0.28, top + 0.89); else seatSolid(0, 0, 0.95, 0.25, top + 0.52, -0.36, top + 0.83, 0.13);
   seatHere(0, top + 0.5, 0.02, b.yaw, b.where === 'trek' ? 'A bench with a view' : b.where === 'lake' ? 'A bench by Naini Lake' : 'A bench on the hill road');
 }
 
@@ -995,7 +1022,7 @@ function trekside(t) {
     if (i % 200 === 40 && rem[i] > 150) {
       const s = 1, bx = x - tz * s * 2.1, bz = z + tx * s * 2.1, by = hAt(bx, bz);
       frame(bx, by, bz, yaw + Math.PI);
-      bbox('wood', '#4a3422', 0.09, 1.5, 0.09, 0, 0.75, 0);
+      bbox('wood', '#4a3422', 0.09, 1.5, 0.09, 0, 0.75, 0); postL(0, 0, 1.5);
       board(sign([t.top + ' \u2191', (rem[i] / 1000).toFixed(1) + ' km \u00b7 keep to the path'], { bg: '#2a4a2a', fg: '#f6f0d8' }), 1.1, 0.3, 0, 1.4, 0.06);
     }
   }
@@ -1072,6 +1099,7 @@ function jetty(p, R) {
   box('glass', '#ffffff', 1.0, 0.7, 0.04, 0, 1.4, 0.92);
   board(sign(['BOATING \u00b7 NAINI LAKE', 'Rowing Rs 210 \u00b7 Paddle Rs 300 \u00b7 Life jacket must'], { bg: '#1e4a8a', fg: '#ffffff' }), 2.2, 0.55, 0, 2.05, 0.93);
   solidL(0, 0, 1.15, 0.95, 0, by - 1, by + 2.5);
+  frame(p.x, LL, p.z, p.yaw); solidL(1.35, DL / 2 - 1, 0.05, DL / 2, 0, LL, LL + 1.49, false, undefined, false);   // (the jetty's rail)
   town.deck = { x: p.x, z: p.z, cs: Math.cos(p.yaw), sn: Math.sin(p.yaw), hw: 1.4, v0: -1.5, v1: DL - 1, y: LL + 0.62 };
   // boats out on the water, drifting and bobbing (each one draw call)
   for (let k = 0; k < 5; k++) {
@@ -1095,9 +1123,10 @@ export function townFloor(x, z, y) {
   // the top of a wall, a bench, a stall's roof, once up there (not reached by walking: you are stopped at its side)
   const c = COLL.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
   if (c) for (const o of c) {
-    if (!o.stand || o.top > y + 0.25 || o.top < y - 0.6 || (best != null && o.top <= best)) continue;
-    const dx = x - o.x, dz = z - o.z;
-    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + 0.05 && Math.abs(dx * o.sn + dz * o.cs) < o.hd + 0.05) best = o.top;
+    if (!o.stand) continue;
+    const dx = x - o.x, dz = z - o.z, v = dx * o.sn + dz * o.cs, tp = topAt(o, v);
+    if (tp > y + 0.25 || tp < y - 0.6 || (best != null && tp <= best)) continue;
+    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + 0.05 && Math.abs(v) < o.hd + 0.05) best = tp;
   }
   return best;
 }
@@ -1106,27 +1135,28 @@ export function townFloor(x, z, y) {
 // goes on further than `far`, like a roof), or null. Its top is that of the highest thing at the first step it is
 // met, and the far edge is where nothing that high is left under the line.
 export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4) {
-  let enter = -1, top = -1e9, stand = false;
+  let enter = -1, top = -1e9, stand = false, off = null;
   for (let s = 0.15; s <= far; s += 0.05) {
     const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
     let here = -1e9, st = false, nv = false;
     if (l) for (const o of l) {
       if (o.y1 < y + 0.3 || o.y0 > y + maxUp) continue;
       const ex = px - o.x, ez = pz - o.z, u = ex * o.cs - ez * o.sn, v = ex * o.sn + ez * o.cs;
-      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02 && o.top > here) { here = o.top; st = o.stand; nv = o.noVault; }
+      if (Math.abs(u) <= o.hw + 0.02 && Math.abs(v) <= o.hd + 0.02 && topAt(o, v) > here) { here = topAt(o, v); st = o.stand; nv = o.noVault; }
     }
     if (enter < 0) {
       if (here > -1e9) { if (nv) return { noVault: true }; enter = s; top = here; stand = st; }
       else if (s > reach) return null;
-    } else if (here < top - 0.3) return { top, enter, exit: s, stand };
+    } else if (off == null) {   // (past its top: over the edge, or on to something lower, a bench's seat behind its back)
+      if (here < top - 0.3) { if (here < y + 0.3) return { top, enter, exit: s, stand }; off = s; }
+    } else if (here < y + 0.3) return { top, enter, exit: s, stand, step: off };
+    else if (s - off > 0.8) return { top, enter, exit: off, stand };
   }
-  return enter < 0 ? null : { top, enter, exit: null, stand };
+  return enter < 0 ? null : { top, enter, exit: off, stand };
 }
 
 /* ---------- build ---------- */
-export function buildTown(scene, lite = false) {
-  const hl = land.hills; if (!hl) return;
-  atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0;
+function townMats(lite) {
   const T = makeTextures();
   // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
   const TL = new THREE.TextureLoader(), TB = import.meta.env.BASE_URL + 'assets/town/';
@@ -1153,6 +1183,38 @@ export function buildTown(scene, lite = false) {
   mats.plain = perVertexRM(std({}), 'town-plain'); mats.plainD = perVertexRM(std({ side: THREE.DoubleSide }), 'town-plainD');
   mats.glow = perVertexRM(std({}), 'town-glow', town.glow);
   town.mats = mats;
+  return mats;
+}
+function buildAreas(mats) {
+  // meshes, area by area
+  for (const b of blocks.values()) {
+    const g = b.kit.build(mats, true); town.group.add(g);
+    town.cells.push({ cx: b.cx, cz: b.cz, detail: null, group: g, r: BLOCK * 0.71 });
+  }
+  for (const a of areas.values()) {
+    const detail = a.detail.build(mats, true); town.group.add(detail);
+    town.cells.push({ cx: a.cx, cz: a.cz, detail, group: null, r: AREA * 0.71 });
+  }
+}
+/* ---- the animation lab's yard (animations.html): the same builders, each piece put down on flat ground at (x, z).
+   Nothing here is made for the lab: change a bench above and the lab's bench changes. Returns what was drawn, box by box. ---- */
+export function buildYard(scene, at) {
+  atlasInit(); areas.clear(); blocks.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0;
+  const mats = townMats(false), R = rng(5); DRAWN = [];
+  // the road's edge, as roadside() makes it: parapet, steel barrier, the retaining wall
+  const run = (o, bend) => { let prev = null; for (let i = 0; i < 4; i++) { const p = { i, x: o.x - 3 + i * 2, z: o.z, y: 0, nx: 0, nz: 1, g: 0, bend }; if (prev) railSeg(prev, p, 1); if (bend) railPost(p, Math.PI / 2, 1); prev = p; } };
+  run(at.parapet, 0); run(at.barrier, 1);
+  stoneWall([-4, -2, 0, 2, 4].map(d => [at.wall.x + d, at.wall.z, -0.3, at.wall.h, 0, 1]));
+  stall({ x: at.stall.x, y: 0, z: at.stall.z, yaw: Math.PI, hw: 2.9, hd: 2.2 }, 'Tiffin Top chai', 0);
+  bench({ ...at.park, y: 0, yaw: 0, where: 'town' }, R); bench({ ...at.plank, y: 0, yaw: 0, where: 'trek', high: false }, R); bench({ ...at.slab, y: 0, yaw: 0, where: 'trek', high: true }, R);
+  chowk({ ...at.mall, y: 0, yaw: 0, hw: 11, hd: 7 }, R);
+  atlas.tex.needsUpdate = true; buildAreas(mats); scene.add(town.group);
+  const out = DRAWN; DRAWN = null; return out;
+}
+export function buildTown(scene, lite = false) {
+  const hl = land.hills; if (!hl) return;
+  atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0;
+  const mats = townMats(lite);
   const R = rng(1717);
   // roads first (their furniture), then the town, the village, the places
   const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead'), flatsPad = hl.pads.find(p => p.kind === 'flats');
@@ -1224,15 +1286,7 @@ export function buildTown(scene, lite = false) {
   for (const st of town.stalls) { const a = new THREE.Vector3(st.x - 3, st.y + 3, st.z), b = new THREE.Vector3(st.x + 3, st.y + 2.6, st.z + 2); flags(a, b, 12, 0.3); for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.07, q.y - hAt(q.x, q.z) + 0.05, 0.07, 0, (q.y - hAt(q.x, q.z)) / 2, 0); } }
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
-  // meshes, area by area
-  for (const b of blocks.values()) {
-    const g = b.kit.build(mats, true); town.group.add(g);
-    town.cells.push({ cx: b.cx, cz: b.cz, detail: null, group: g, r: BLOCK * 0.71 });
-  }
-  for (const a of areas.values()) {
-    const detail = a.detail.build(mats, true); town.group.add(detail);
-    town.cells.push({ cx: a.cx, cz: a.cz, detail, group: null, r: AREA * 0.71 });
-  }
+  buildAreas(mats);
   town.treks = hl.treks.map(t => {
     // distance left to the top and climb left, from each point
     const n = t.pts.length, left = new Float32Array(n), up = new Float32Array(n);
@@ -1273,10 +1327,15 @@ export function updateTown(dt, t, player, camera) {
 }
 const FOOD = ['A plate of hot Maggi and a glass of kadak chai. Just right up here.', 'Maggi with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
 export function townInteract(player) {
+  const p0 = player.pos;
   const n = town.near; if (!n) return false;
   if (n.yaw != null) { town.onSit?.(n); return true; }
   if (n.label) { town.onToast?.(FOOD[Math.random() * FOOD.length | 0]); return true; }
-  templeBell(0.5); return true;
+  // (up to it first, near enough for the hand to reach)
+  const ring = () => { town.onTouch?.(v => v.set(n.x, Math.min(n.y - 0.06, p0.y + 2.02), n.z), { T: 1.2, grip: 0.7 }); setTimeout(() => templeBell(0.5), 250); };
+  const dx = p0.x - n.x, dz = p0.z - n.z, d = Math.hypot(dx, dz) || 1;
+  if (d > 0.45 && player.speed < 0.3 && player.walkTo) player.walkTo(n.x + dx / d * 0.12, n.z + dz / d * 0.12, Math.atan2(-dx, -dz), ring); else ring();
+  return true;
 }
 // where on a trek the wanderer is: the trek's name, how far to the top and how much climb is left
 export function trekInfo(p) {

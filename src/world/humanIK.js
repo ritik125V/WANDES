@@ -15,13 +15,18 @@ export function turnWorld(bone, q) {
 }
 
 // bend the knee and swing the thigh so the foot reaches target (world space)
-export function solveLeg(up, low, foot, target) {
+// side: which way round the knee turns to bend (across the body, world); left out, as it is bent already (elbows)
+export function solveLeg(up, low, foot, target, side = null) {
   up.getWorldPosition(_A); low.getWorldPosition(_B); foot.getWorldPosition(_C);
   const l1 = _A.distanceTo(_B), l2 = _B.distanceTo(_C), d = Math.min(Math.max(_A.distanceTo(target), Math.abs(l1 - l2) + 1e-3), l1 + l2 - 1e-3);
   _u.subVectors(_A, _B).normalize(); _v.subVectors(_C, _B).normalize();
   const cur = Math.acos(clamp(_u.dot(_v), -1, 1)), want = Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
-  _n.crossVectors(_u, _v); if (_n.lengthSq() < 1e-8) return; _n.normalize();
-  turnWorld(low, _q.setFromAxisAngle(_n, want - cur));
+  _n.crossVectors(_u, _v); let turn = want - cur;
+  if (side) {   // (a knee bends one way only. On an all but straight leg the way it bends cannot be read from the leg: it once folded backwards)
+    const sn = _n.length(); if (sn < 0.06) { _n.copy(side).addScaledVector(_v, -side.dot(_v)); } else if (_n.dot(side) < 0) { _n.negate(); turn = want + cur; }
+  }
+  if (_n.lengthSq() < 1e-8) return; _n.normalize();
+  turnWorld(low, _q.setFromAxisAngle(_n, turn));
   foot.getWorldPosition(_C);
   turnWorld(up, _q.setFromUnitVectors(_u.subVectors(_C, _A).normalize(), _v.subVectors(target, _A).normalize()));
 }
@@ -69,6 +74,15 @@ export function plantFeet(rig, root, ground, on, dt, st) {
     if (tilt > 0.01) { save(rig, foot); _u.set(_n.z, 0, -_n.x).normalize(); turnWorld(foot, _q.setFromAxisAngle(_u, tilt)); }
   }
   return st.drop;
+}
+
+// Sitting: the soles on the ground in front of the seat, whatever its height (the hips stay where they are)
+export function seatFeet(rig, root, ground) {
+  if (!rig.ok) return; root.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) {
+    const [up, low] = rig.legs[i ? 'R' : 'L'], foot = rig.feet[i], p = foot.getWorldPosition(new THREE.Vector3()), dy = ground(p.x, p.z) + 0.1 - p.y;
+    if (Math.abs(dy) > 0.005 && Math.abs(dy) < 0.35) { save(rig, up); save(rig, low); p.y += dy; solveLeg(up, low, foot, p); }
+  }
 }
 
 /**

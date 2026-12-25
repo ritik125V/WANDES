@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 export default defineConfig({
   server: { port: 5173, host: true },
-  build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 2000, rollupOptions: { input: ['index.html', 'animations.html'] } },
   assetsInclude: ['**/*.glb', '**/*.bin'],
 });

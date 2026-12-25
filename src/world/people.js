@@ -17,7 +17,7 @@ import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
 import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
-import { humanRig, restore, plantFeet, lookToward } from './humanIK.js';
+import { humanRig, restore, plantFeet, seatFeet, lookToward } from './humanIK.js';
 import { faceRig, updateFace, restFace } from './face.js';
 import { VIEW } from '../core/viewdist.js';
 import { bodySources } from '../core/bodies.js';
@@ -322,6 +322,7 @@ export function updatePeople(dt, t, player, camera) {
       // front of them
       if (m.dist < 22 && !down) {
         const sitting = m.clip === 'sit' && !walking;
+        if (sitting && !m.act && !F) seatFeet(inst.rig, inst.root, (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9));
         plantFeet(inst.rig, inst.root, (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
         const wantLook = m.dist < 7 && !F && !m.act && Math.abs(player.pos.y - m.pos.y) < 2.5 ? 1 : 0;
         m.lookW = lerp(m.lookW || 0, wantLook, 1 - Math.exp(-(wantLook ? 2.5 : 4) * dt));
@@ -466,7 +467,7 @@ function placeFixed(m, dt, player) {
     if (away) { x = f.x + Math.sin(f.yaw) * 1.0 + Math.cos(f.yaw) * 0.9; z = f.z + Math.cos(f.yaw) * 1.0 - Math.sin(f.yaw) * 0.9; m.clip = 'idle'; m.pos.set(x, hAt(x, z), z); }
     else {
       m.clip = 'sit'; const hip = m.body?.sitHip ?? 0.5;
-      m.pos.set(f.x - Math.sin(f.yaw) * 0.06, m.seat.y + 0.04 - hip, f.z - Math.cos(f.yaw) * 0.06);
+      m.pos.set(f.x - Math.sin(f.yaw) * 0.06, m.seat.y + 0.08 - hip, f.z - Math.cos(f.yaw) * 0.06);
     }
   } else {
     if (m !== people.talking) m.clip = m.rest;

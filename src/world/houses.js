@@ -401,8 +401,9 @@ function buildCabin(h, mats, flameMat) {
   h.walls = [[-hw, -hd, hw, -hd, 0.16], [hw, -hd, hw, hd, 0.16], [-hw, hd, -hw, -hd, 0.16], [-hw, hd, -1.85, hd, 0.16], [-0.75, hd, hw, hd, 0.16],
     [cx - 0.5, cz - 0.5, cx - 0.5, cz + 0.5, 0], [cx + 0.5, cz - 0.5, cx + 0.5, cz + 0.5, 0], [cx - 0.5, cz - 0.5, cx + 0.5, cz - 0.5, 0], [cx - 0.5, cz + 0.5, cx + 0.5, cz + 0.5, 0],
     [-2.2, -2.55, -2.2, -0.45, 0.02], [-3.3, -0.45, -2.2, -0.45, 0.02],
-    [-hw - 0.2, rz, -2.05, rz, 0.05], [-0.55, rz, hw + 0.2, rz, 0.05], [-hw - 0.1, hd + 0.4, -hw - 0.1, rz, 0.05], [hw + 0.1, hd + 0.4, hw + 0.1, rz, 0.05]];
-  h.posts = [[-hw + 0.15, pz + 0.8, 0.12], [hw - 0.15, pz + 0.8, 0.12], [-2.75, 0.05, 0.42], [0.6, -1.4, 0.62], [sx, cz, 0.42], [tx, tz, 0.36]];
+    [-hw - 0.2, rz, -2.05, rz, 0.05], [-0.55, rz, hw + 0.2, rz, 0.05], [-hw - 0.1, hd + 0.4, -hw - 0.1, rz, 0.05], [hw + 0.1, hd + 0.4, hw + 0.1, rz, 0.05],
+    [1.1, pz - 0.3, 2.1, pz - 0.3, 0.2, -5, 0.45], [-2.4, -(hd + LOG + 0.4), -0.8, -(hd + LOG + 0.4), 0.25, -5, 0.75]];   // (the porch's bench, the woodpile)
+  h.posts = [[-hw + 0.15, pz + 0.8, 0.12], [hw - 0.15, pz + 0.8, 0.12], [-2.75, 0.05, 0.42], [0.6, -1.4, 0.62], [0.6, -0.7, 0.24], [1.55, -1.4, 0.24], [sx, cz, 0.42], [tx, tz, 0.36]];
   if (flags) h.posts.push([fpx, fpz, 0.1]);
   h.rooms = [[-hw + 0.2, hw - 0.2, -hd + 0.2, hd - 0.2, -0.5, top - 0.15]];
   return grp;
@@ -720,9 +721,15 @@ export function houseCamera(camera, target) {
   camera.lookAt(target);
 }
 // E: open or close the nearest door within reach
-export function interact(player) {
+export function interact(player, direct = false) {
   const n = nearestDoor(player); if (!n) return false;
-  n.d.target = n.d.target > 0.5 ? 0 : 1;
+  // standing off from it: a step up to the handle first, then the hand on it (moving: it just opens)
+  if (!direct && player.walkTo && player.speed < 0.3 && n.d.open < 0.1) {
+    const [u, v] = toLocal(n.h, player.pos.x, player.pos.z), sd = v < n.d.v ? -1 : 1, [x, z] = toWorld(n.h, n.d.u + n.d.w - 0.3, n.d.v + sd * 0.44), [hx, hz] = toWorld(n.h, n.d.u + n.d.w - 0.3, n.d.v);
+    if (Math.hypot(player.pos.x - x, player.pos.z - z) > 0.1) { player.walkTo(x, z, Math.atan2(hx - x, hz - z), () => interact(player, true)); return true; }
+  }
+  n.d.target = n.d.target > 0.5 ? 0 : 1; n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
+  if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, Math.sign(toLocal(n.h, player.pos.x, player.pos.z)[1] - n.d.v) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
   if (n.d.target) creak(0.1, 1.0, 0); else setTimeout(() => thud(0.25, 0), 450);
   return true;
 }
@@ -747,6 +754,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   for (const k of ['log', 'plank', 'slate', 'stone', 'slateH', 'plankH', 'stoneH', 'logH']) houses.mats[k].roughness = 0.9 - 0.45 * weather.wet;
   // doors swing toward where they were told to go
   for (const h of houses.list) for (const d of h.doors) {
+    if (d.wait > 0) { d.wait -= dt; continue; }
     const sp = d.slam > 0 ? 9 : 2.2; if (d.slam > 0) d.slam -= dt;
     d.open += (d.target - d.open) * Math.min(1, dt * sp); d.grp.rotation.y = d.open * 1.55;
   }

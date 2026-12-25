@@ -662,3 +662,74 @@ Asked for: people like GTA V / Red Dead 2. This round is what the avatars we hav
 - **New bodies looked at and turned down:** Grab3D (CC0, but AI-made drafts, hair sculpted on, no face shapes), MakeHuman (CC0,
   faces no better than ours, plainer clothes). MetaHuman: Epic's licence page allows any engine, free under $1M a year; it
   needs Unreal on Windows.
+
+### Movement and contact, and the animation lab (2026-12-25)
+- **Asked for:** keep the character, make every movement and touch look real; a page where each move is played and improved one by one.
+- **`animations.html` (`src/lab/lab.js`):** every object on it is built by the game's own code (`buildYard` in town.js, a cabin, chai stall,
+  boulder, trunk, horse, dog, jeep); only the plain floor, slope and pool are the page's. 49 moves, slow motion, one frame at a time,
+  "Solid edges" (the colliders), notes. `lab.check('Over a park bench')` in the console plays a move fast and gives: fastest one-frame
+  jump (m/s), foot slip, hand miss (cm), and how far the body is inside a drawn object (`sink`, cm; `lab.sink.box` says which).
+- **`src/player/contact.js`:** hands on wheel, reins, wall tops, doors, dogs; feet that stay put; every change of pose eased.
+- **Standing jump and stepping off an edge** are shaped (`airPose`). Mixamo's "Jump" was a dancer's leap, a leg kicked out.
+- **Getting on a horse:** hands to the saddle, foot in the stirrup, up, the far leg over the rump; the reverse getting down.
+- **Old bug:** clips were scaled by their own first frame (climb 2.6x too much, so it floated 0.9 m high). Scaled by the standing hip now (folk.js).
+- **Solid as drawn:** benches (seat and back apart), stall counter, roof, posts and furniture, temple plinth and pillars, rails, signs, flower
+  bed, cabin furniture. New solids: `seatSolid`, `postL`, `propSolid`. The temple got a step: its bell could not be reached.
+- **Feet:** toes kept above the ground, no foot into a solid ahead, a vault lands short of what stands behind the obstacle.
+- **`player.walkTo` / `walkToSeat`:** he walks up to a door, a bell or a bench, round its end if need be, and stops before he acts.
+- **Still weak:** 5-10 cm of a foot or thigh in the obstacle at take-off of a vault; the woman's feet slip after a vault (about 1 m/s), both slip
+  punching; a hard landing and taking a blow are abrupt (16-18 m/s). Haunted house furniture not checked.
+
+### Smooth switches, sitting, the jeep, the glare (2026-12-25)
+- **Any switch of pose** starts at once at full weight, and the gap to the pose before fades over about 0.3 s, keeping the speed the limbs had
+  (`closeGap` in contact.js). A net catches any jump nobody asked for (`layer.caught` counts them).
+- **Double Space on the run:** the second press used to put him back on the ground in one frame. The first press's jump is now carried on into the vault.
+- **Sitting:** backs up to the bench (`SEAT_GAP`), feet planted, hips down and back. **Jeep:** one leg in, a hand on the wheel, across, the
+  other leg; out the same way (`layer.path`, `along`). All feet on its floor (`jeepFoot`), passengers' and friends' too.
+- **Walk that seemed held back:** (1) the clips cover less ground than the body moves: the stride is now stretched to match; (2) the walk's last
+  frame was not its first, a 10 cm hop every stride (`closeLoop` in folk.js); (3) on slopes a fifth of the standing pose was mixed in, and the
+  rear foot was held as if planted: height is now measured from the ground under each foot.
+- **Driver's body** leans by the felt acceleration on a damped spring (`swayWith`): back at most 7 degrees, forward 15, sideways 10.
+- **Glare at the wheel:** TAA took the jeep for still ground and smeared it. `taaMover` gives it its own motion. Flicker on it, measured
+  frame to frame: 13.5 before, 6.9 now, 6.3 with TAA off.
+- **`lab.strip(name, from, step, view)`** draws ten moments of a move side by side.
+
+### The real horse, stopping from a run, the running jump (2026-12-25)
+- **Horse:** "Title Midnight" by Hoodbooger420 (Sketchfab, CC BY 4.0, credited in the game's credits), baked by `scripts/bake-horse.mjs` to
+  `Horse_Real.glb` (2 MB; 28k triangles, saddle 11k). It is sold in black only: five coats are coloured by vertex in animals.js (`COATS`). Its own
+  saddle and stirrups; seat, stirrups and bit are measured from it at loading. Walk, trot, gallop, idle, graze. Five close by cost 0.8 ms a frame.
+  `Horse.glb` and `Horse_White.glb` are no longer used.
+- **Stopping from a run:** braked at 4-6 m/s2 (about 1.4 s) through a jog and a walk to the walk's own last step. It took a third of a second, then
+  a captured skid; that one is now only for being stopped short.
+- **Running jump:** after landing, the run came back at any moment of its stride, so the leg about to land kicked up to 67 cm. It now comes back at
+  the moment whose feet are where his are, going the same way (`matchStride`).
+- **Steps:** the body rises over a few frames after the foot (`stepLag`); it hopped a whole step in one frame.
+- **Knees bend one way:** `solveLeg` takes the side; on an almost straight leg it could fold the knee backwards.
+
+### Our own layer over bought models: the horse first (2026-12-25)
+- **The way:** the bought clips stay the base; `src/world/horseLayer.js` works on the bones after the mixer (`restore` -> mixer -> `apply`). To do the
+  same for another animal: name its bones, keep the order, add to the clip and never replace it, except in a move of our own.
+- **Added to every clip:** hooves on the ground each on its own, lean into turns, neck and tail bending, head up in braking, eyes and ears on whoever is
+  near, ear flicks, tail flicks, breath after a gallop. **Moves of our own, without a clip:** jump, head shake, pawing. `Rear` is the author's clip.
+- **Jump (Space, riding):** the arc is measured first against what stands under it (`hopNow`); it takes off where it clears, up to 1.6 m of rise, else
+  it refuses and rears. Standing still, Space rears. Friends' horses read the jump from their height; no new network message.
+- **Skin (`horseSkin`):** blaze, star, socks, dapples, dust, sweat, hair grain in the shader from the rest position (`aRest`), different per horse. A wild
+  horse surprised within 6 m may rear before it bolts. Nine horses close by: 1.7 ms a frame on High.
+- The rider turns with the saddle (`a.tilt`) and his back with part of it (`a.rp`); no riding off before he is seated.
+
+### Obstacles by their measures, not by their names (2026-12-25)
+- **Jumping (as it was):** height and depth of whatever is ahead choose the move: under 30 cm walked at, to 55 cm a hop, to 1.05 m a vault (thin rails to
+  1.2), above that a climb, to 3 m; up to 1.4 m deep he goes over, deeper and standable he ends on top.
+- **Going round (`src/core/steer.js`):** a point is walked ahead through the game's own colliders (trees, rocks, houses, town, jeeps, people, animals), so
+  anything new that collides is gone round without a line written for it. The smallest turn that gets past the front of it wins, up to 54 degrees (80
+  when touching); he keeps to the side he chose; no way past, he goes on and is stopped. Not in first person, nor when walked to a seat.
+- **Running at something low he keeps straight**, to jump it with Space; walking he goes round it. Space while going round looks where he was sent.
+- Ridden horses use the same (wider, looking further). Horses now collide with rocks; they walked through them.
+
+### "They look broken": what numbers did not show (2026-12-25)
+- **Look at the strips, not only at `lab.check`.** Two plain faults passed every number. The check now also gives `under` (legs under the ground) and
+  `away` (hips turned from the way he goes).
+- **Vault and running jump are our own now** (`scripts/own-moves.mjs`: keys of directions, put on the bodies by `retarget-mixamo.mjs`). Mixamo's "Vault
+  Over Box" is a parkour spin, 340 degrees; its "Jump" bends him double. To change one, edit its keys and run the retarget script.
+- **Fight moves stood knee-deep:** Mixamo's files come from characters of two sizes and all were measured by the first. Each by its own rest now.
+- A standing jump bends the knees first (0.11 s). A boulder is climbed along its side.

@@ -79,7 +79,7 @@ function place() {
   }
   const r = net.remotes.get(c.on), H = r?.mode === 'ride' && r.horse?.a;
   if (!H) return false;
-  c.seat ||= new THREE.Vector3(); rearSeat(H, c.seat); c.yaw = H.yaw; c.pitch = H.pitch;
+  c.seat ||= new THREE.Vector3(); rearSeat(H, c.seat); c.yaw = H.yaw; c.pitch = H.rp ?? H.pitch;
   player.pos.set(H.pos.x, H.pos.y, H.pos.z); player.yaw = H.yaw; c.speed = Math.abs(r.speed);
   return true;
 }

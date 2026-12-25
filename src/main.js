@@ -20,7 +20,7 @@ import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
 import { FOLK } from './world/folk.js';
 import { HERO } from './player/look.js';
-import { player, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, standUp, toggleView } from './player/player.js';
+import { player, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
@@ -52,7 +52,7 @@ import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBe
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS } from './core/viewdist.js';
 import { updateWind } from './world/wind.js';
-import { taa, taaJitter, taaUnjitter, taaReset } from './taa.js';
+import { taa, taaMover, taaJitter, taaUnjitter, taaReset } from './taa.js';
 const taaLast = new THREE.Vector3();   // (a jump of the camera, a teleport: the TAA history is dropped)
 const _look = new THREE.Vector3();
 
@@ -329,7 +329,7 @@ function frame(now) {
   // friends first: a jeep a friend drives, the horse a friend rides, then the seats in them
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
-  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sit && !standT) { if (player.sit) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
+  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -392,6 +392,8 @@ function frame(now) {
   }
   hudTick(dt);
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind });
+  { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
+    if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
   mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
@@ -507,12 +509,18 @@ function viewResolution(rdt) {
 let sitT = 0;
 function onSit(bench) {
   const seat = benchSeat(bench); if (!seat) { toast('Both places on this bench are taken'); return; }
-  const f = $('fade'); f.classList.add('on');
-  clearTimeout(sitT); sitT = setTimeout(() => {
-    sitDown(seat); setViewMode(true); wantPostcard(clock.elapsedTime, 7, zoneInfo(player.pos).name || seat.name);
-    toast('You sit and take in the view. V: first or third person \u00b7 E or move to stand up');
-    setTimeout(() => f.classList.remove('on'), 380);
-  }, 280);
+  const f = $('fade');
+  // walk to the front of the bench, turn, sit down; then the view from it, behind a short fade
+  player.walkToSeat(seat, () => {
+    sitDown(seat); const mine = player.sit; clearTimeout(sitT);
+    sitT = setTimeout(() => {
+      if (player.sit !== mine) return; f.classList.add('on');
+      sitT = setTimeout(() => {
+        if (player.sit === mine) { sitView(); setViewMode(true); wantPostcard(clock.elapsedTime, 7, zoneInfo(player.pos).name || seat.name); toast('You sit and take in the view. V: first or third person \u00b7 E or move to stand up'); }
+        setTimeout(() => f.classList.remove('on'), 380);
+      }, 280);
+    }, 1500);
+  });
 }
 
 // standing up: the same short fade hides the step back from the bench view's sharpness and shadows (Part C, F7)
@@ -521,6 +529,7 @@ function standUpView() {
   const f = $('fade'); f.classList.add('on');
   standT = setTimeout(() => { setViewMode(false); setTimeout(() => { f.classList.remove('on'); standT = 0; }, 200); }, 220);
 }
+houses.onTouch = town.onTouch = animals.onTouch = touch;   // (a hand on the door, the bell, the dog)
 /* input + toolbar */
 bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),
@@ -627,6 +636,7 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>E</kbd></dt><dd>Talk to someone, buy, order chai, sit on a bench, open or close a door, pet a dog (it follows you). Only what is in front of you</dd>
   <dt><kbd>F</kbd></dt><dd>Get in or out of the jeep (or a free seat beside a friend), get on or off a horse, ride behind a friend. <kbd>E</kbd> works for these on foot too</dd>
   <dt>In the jeep</dt><dd><kbd>W</kbd>/<kbd>S</kbd> drive and brake, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> for more, <kbd>Space</kbd> handbrake, <kbd>E</kbd> horn, <kbd>H</kbd> headlights, <kbd>F</kbd> get out</dd>
+  <dt>On a horse</dt><dd><kbd>Space</kbd> jump (walls and fences too, at a trot or faster); standing still, it rears</dd>
   <dt><kbd>C</kbd></dt><dd>Whistle for your horse</dd>
   <dt><kbd>M</kbd></dt><dd>The full map: click a place to set a marker, follow the purple route</dd>
   <dt><kbd>J</kbd></dt><dd>Travel straight to the marker</dd>
@@ -661,6 +671,7 @@ $('credits').innerHTML = CREDITS;
 // E (or a tap on the prompt): whatever is at hand, nearest kind first
 // F: into or out of a vehicle (the jeep, a seat in a friend's jeep, a horse, behind a friend on a horse)
 function useF() {
+  if (player.goto) return;   // (already on the way to it)
   if (player.carry) { leaveCarry(); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
   if (player.sit || player.busy) return;
   if (jeepInteract(player) || seatsInteract()) return;
@@ -668,6 +679,7 @@ function useF() {
 }
 // E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)
 function useE() {
+  if (player.goto) return;
   if (player.sit) { standUp(); return; } if (player.carry) { leaveCarry(); return; } if (player.busy) return; if (player.drive) return;
   const foot = !player.mount && !houses.prompt;
   if (foot && (shopInteract(player) || chaiInteract(player) || peopleInteract(player) || townInteract(player) || jeepInteract(player) || seatsInteract())) return;

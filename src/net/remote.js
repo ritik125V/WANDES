@@ -4,8 +4,8 @@
 import * as THREE from 'three';
 import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
-import { jeeps, SEAT, SEATS, poseJeep } from '../world/jeeps.js';
-import { proxyHorse, rearSeat } from '../world/animals.js';
+import { jeeps, SEAT, wheelGrip, SEATS, poseJeep, jeepFoot } from '../world/jeeps.js';
+import { proxyHorse, STIRRUP, setReins, rearSeat } from '../world/animals.js';
 import { clamp, lerp } from '../core/math.js';
 import { fightPose, fightBones, PUNCH_T, PUNCHES, handPose, sideOf } from '../world/fight.js';
 // who a friend holds hands with, and where they are (filled in by emotes.js: it knows the room)
@@ -14,6 +14,7 @@ export const handLink = { pos: null };
 export const links = { horseOf: null };
 const RIDE_LEGS = { thigh: -1.35, spread: 0.42, knee: 1.55 }, SEATED = { thigh: -1.45, spread: 0.12, knee: 1.35 };
 const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion();
+import { BodyLayer, swimPose } from '../player/contact.js';
 import { EMOTES } from '../player/emoteData.js';
 
 const DELAY = 0.15;   // seconds behind the latest update: enough to always have two to blend between
@@ -51,7 +52,7 @@ export class Remote {
       for (const [k, clip] of [['Idle', c.idle], ['Walk', c.walk], ['Run', c.run], ['Sit', c.sit]]) if (clip) { const a = this.mixer.clipAction(clip); a.play(); a.setEffectiveWeight(k === 'Idle' ? 1 : 0); this.acts[k] = a; }
       for (const n of ['punchCross', 'punchHook', 'hitHead', 'hitBody', 'knockedOut', 'vault', 'climb', 'jumpRun', 'land', ...EMOTES.map(e => e.id)]) if (c[n]) this.acts['M_' + n] = this.mixer.clipAction(c[n]);
       if (!c.emWave && c.wave) this.acts.M_emWave = this.mixer.clipAction(c.wave);
-      this.mv = null;
+      this.mv = null; this.headB = null; this.layer = new BodyLayer(this.body); if (!this.layer.ok) this.layer = null; this.lastMode = null;
       const bone = re => findBone(this.body, re);
       this.legs = { L: [bone(/L_Thigh$/), bone(/L_Calf$/)], R: [bone(/R_Thigh$/), bone(/R_Calf$/)] };
       this.arms = { L: [bone(/L_UpperArm$/), bone(/L_Forearm$/)], R: [bone(/R_UpperArm$/), bone(/R_Forearm$/)] };
@@ -92,7 +93,7 @@ export class Remote {
     this.hh = b.hh || null;
     // a vault or a climb, started there: played here at the same pace
     // (each move as the sender played it: which clip, which part of it, at their pace; a jump, a hard landing)
-    const SEG = { hop: ['jumpRun', 0.03, 0.8], vault: ['vault', 0.3, 1.65], climb: ['climb', 0, 1.13], jump: ['jumpRun', 0.03, 0.8], land: ['land', 0.12, 1.42] }, sg = SEG[b.m];
+    const SEG = { hop: ['jumpRun', 0.02, 0.82], vault: ['vault', 0, 0.9], climb: ['climb', 0, 1.13], jump: ['jumpRun', 0.02, 0.82], land: ['land', 0.12, 1.42] }, sg = SEG[b.m];
     if (!sg) this.mvKind = null;
     else if (this.mvKind !== b.m && this.acts?.['M_' + sg[0]]) { this.mvKind = b.m; const d = b.m === 'jump' ? 0.6 : b.m === 'land' ? 1.2 : b.vd || 0.9; this.move(sg[0], sg[1], (sg[2] - sg[1]) / d, d); }
     if (this.acts?.M_knockedOut) { const dn = this.mode === 'down'; if (dn && this.mv?.name !== 'knockedOut') this.move('knockedOut', 0.9, 1.25, 1e9); else if (!dn && this.mv?.name === 'knockedOut') this.mv.t = 0; }
@@ -115,20 +116,20 @@ export class Remote {
     } else if (H) {
       if (this.mode === 'pillion') rearSeat(H, _rp); else _rp.copy(H.seat);
       this.body.position.copy(_rp); this.body.position.y -= this.hipH + 0.04;
-      this.body.rotation.set(H.pitch || 0, H.yaw, 0, 'YXZ');
+      this.body.rotation.set(H.rp ?? H.pitch ?? 0, H.yaw, 0, 'YXZ');
     } else if (sitting) {
       // on a bench: the sitting clip, the hips on the seat (their position is the seat; its top half a metre up)
       this.body.position.set(this.pos.x - Math.sin(this.yaw) * 0.06, this.pos.y + 0.5 + 0.04 - this.sitHip, this.pos.z - Math.cos(this.yaw) * 0.06);
       this.body.rotation.set(0, this.yaw, 0);
     } else {
       this.body.position.copy(this.pos); this.body.quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, this.yaw);
-      if (this.mode === 'swim') this.body.position.y -= 1.1;
+      if (this.mode === 'swim' && !this.layer) this.body.position.y -= 1.1;
       // knocked out: on the ground
       this.fall = this.mode === 'down' && !this.acts?.M_knockedOut ? Math.min(1, this.fall + dt * 2.6) : 0;
       if (this.fall) { this.body.rotation.set(-Math.PI / 2 * this.fall, this.yaw, 0, 'YXZ'); this.body.position.y += 0.12 * this.fall; }
     }
     // the walk: idle, walk and run blended by speed, the legs keeping pace
-    const still = J || H || sitting, sp = still ? 0 : this.speed, A = this.acts;
+    const swims = this.mode === 'swim' && this.layer, still = J || H || sitting || swims, sp = still ? 0 : this.speed, A = this.acts;
     const wW = sp < 0.15 ? 0 : sp < 1.4 ? sp / 1.4 : Math.max(0, 1 - (sp - 1.4) / 3.6), wR = sp < 1.4 ? 0 : Math.min(1, (sp - 1.4) / 3.6);
     // a move (a punch, a blow taken, lying knocked out) over the walk
     let keep = 1;
@@ -140,7 +141,8 @@ export class Remote {
     const sw = sitting ? 1 : 0; A.Sit?.setEffectiveWeight(sw); keep *= 1 - sw;
     A.Idle?.setEffectiveWeight(Math.max(0, 1 - wW - wR) * keep); A.Walk?.setEffectiveWeight(wW * keep); A.Run?.setEffectiveWeight(wR * keep);
     if (A.Walk) A.Walk.timeScale = clamp(sp / 0.95, 0.6, 1.6); if (A.Run) A.Run.timeScale = clamp(sp / 2.9, 0.7, 1.6);
-    this.mixer.update(dt * (J || H ? 0.5 : 1));
+    this.layer?.before(); this.mixer.update(dt * (J || H ? 0.5 : 1)); this.layer?.clipped();
+    if (swims) swimPose(this.layer, this.swim ||= {}, this.pos.y + 1.35, this.yaw, this.speed, dt, null, this.headB ||= findBone(this.body, /_Head$/)); else this.swim = null;
     if (J || H) {   // seated: in the jeep (the driver's hands on the wheel, the others' in their laps), or astride a horse
       const L = H ? RIDE_LEGS : SEATED, drv = J && this.seatN === 0, pil = this.mode === 'pillion';
       for (const [side, sg] of [['L', 1], ['R', -1]]) {
@@ -155,7 +157,27 @@ export class Remote {
     const hp = !J && !H && this.hh && handLink.pos?.(this.hh);
     this.handW = (this.handW || 0) + ((hp ? 1 : 0) - (this.handW || 0)) * 0.15;
     if (this.handW > 0.02) { if (hp) this.handSide = sideOf(this.pos.x, this.pos.z, this.yaw, hp.x, hp.z); handPose(this.arms, this.body, this.handSide || 'L', this.handW); }
-    this.tag.position.copy(this.body.position).y += (J ? 1.6 : H ? 2.0 : sitting ? 1.55 : this.fall ? 0.7 : 2.05);
+    if (this.layer) this.touchThings(dt, J, H);
+    this.tag.position.copy(this.body.position).y += (swims ? 1.9 : J ? 1.6 : H ? 2.0 : sitting ? 1.55 : this.fall ? 0.7 : 2.05);
+  }
+  // the same contact as the wanderer's own body has (player/contact.js): no snapping between poses, hands on the wheel or
+  // the reins, feet in the stirrups
+  touchThings(dt, J, H) {
+    const Y = this.layer, m = this.mode, soft = /^(sit|drive|jeep|ride|pillion|swim)$/;
+    if (this.lastMode && m !== this.lastMode && (soft.test(m) || soft.test(this.lastMode))) Y.carryOver(m === 'swim' || this.lastMode === 'swim' ? 0.6 : 1, m === 'ride' || m === 'pillion' ? 0.3 : 0);
+    this.lastMode = m; this.body.updateMatrixWorld(true);
+    const k = Y.blend(dt), w = Y.moving ? clamp((k - 0.45) / 0.55, 0, 1) : 1, drv = J && this.seatN === 0, rider = H && m === 'ride', hand = {};
+    this.body.updateMatrixWorld(true);
+    // (their feet on the jeep's floor, not through it)
+    if (J && w > 0) for (const s of ['L', 'R']) { Y.step(s, jeepFoot(J, this.seatN, s, new THREE.Vector3()), w); Y.aimFoot(s, new THREE.Vector3(0, this.seatN < 2 ? 0.42 : 0, 1).transformDirection(J.body.matrixWorld), w); }
+    if (drv) for (const s of ['L', 'R']) hand[s] = wheelGrip(J, s, new THREE.Vector3());
+    else if (rider) {
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(H.rp ?? H.pitch ?? 0, H.yaw, 0, 'YXZ'));
+      for (const [s, sg] of [['L', 1], ['R', -1]]) { hand[s] = new THREE.Vector3(sg * 0.075, 0.27, 0.42).applyQuaternion(q).add(H.seat); Y.step(s, new THREE.Vector3(sg * STIRRUP.x, STIRRUP.y + 0.1, STIRRUP.z).applyQuaternion(q).add(H.seat), w); }
+    }
+    for (const s of ['L', 'R']) { Y.reach(s, hand[s] || (Y.w[s] > 0.01 ? Y.at[s] : null), hand[s] ? w : 0, dt, 14); if (hand[s]) Y.grip(s, 0.85 * w); }
+    if (rider) setReins(H, ['L', 'R'].map(s => Y.fingers[s][0].getWorldPosition(new THREE.Vector3())));
+    Y.settle();
   }
   move(name, from, ts, len, loop = false) {   // one motion-capture clip over the rest, for len seconds
     const a = this.acts?.['M_' + name]; if (!a) return;

@@ -5,24 +5,25 @@
 // Dogs: one with each flock, one by each cabin; E pets a dog and it follows (E again: stay).
 // Models: the dog is "Barry" by the PetFlow team, the University of Hong Kong (CC BY 4.0, made
 // from photographs); sheep, goat and yak are mint.gg's free realistic models (CC0), still models
-// rigged and animated here in code (autorig.js); horses are Quaternius (CC0), each merged into a
-// single skinned mesh (one draw call) with vertex colours, and its normals softened.
+// rigged and animated here in code (autorig.js); the horse is "Title Midnight" by Hoodbooger420 (CC BY 4.0;
+// scripts/bake-horse.mjs), its coats coloured here by vertex, its saddle its own.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
-import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, sm } from '../core/math.js';
 import { hAt, waterAt, mask } from './data.js';
-import { treeColliders } from './flora.js';
+import { treeColliders, rockCollide } from './flora.js';
 import { houseCollide, houseFloor } from './houses.js';
-import { townCollide, townSolid } from './town.js';
+import { townCollide, townSolid, townBlocked, townVaultScan } from './town.js';
+import { HorseLayer, restOf, marksOf, horseSkin } from './horseLayer.js';
 import { land, nearBuilt } from './landscape.js';
 import { people } from './people.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 import { inView as facing } from '../core/facing.js';
 import { bodySources } from '../core/bodies.js';
+import { goRound } from '../core/steer.js';
 
 export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false };
 // (bodies: a horse or a yak is two circles, chest and haunches, so you walk round it, not through it; not the one you ride)
@@ -30,46 +31,40 @@ bodySources.push((px, pz, fn) => { for (const a of animals.list) if ((a.kind ===
 
 // metres per model unit, how they move, and which clips do what
 const KIND = {
-  horse: { S: 0.44, r: 0.6, L: 1.0, walk: 1.6, run: 8, runAt: 4.2, idles: ['Idle', 'Idle_2', 'Idle_Headlow'], graze: 'Eating', walkClip: 'Walk', runClip: 'Gallop' },
+  horse: { S: 1, r: 0.6, L: 1.0, walk: 1.24, trot: 3.2, run: 6.7, trotAt: 2.1, runAt: 5.0, idles: ['Idle_HeadTail'], graze: 'Graze_Loop', walkClip: 'Harness_Walk', trotClip: 'Trot', runClip: 'Gallop' },
   dog: { S: 1.25, r: 0.3, L: 0.35, walk: 1.1, trot: 2.8, run: 6.5, trotAt: 1.9, runAt: 4.6, idles: ['Fafa_v004_Idle', 'Fafa_v004_Look_At_Owner', 'look_left', 'look_right', 'Fafa_v004_Curious', 'pant'], walkClip: 'Fafa_v012_Walk', trotClip: 'Fafa_v012_Trot', runClip: 'Fafa_v012_Gallop', sit: 'Fafa_v009_Sit', lie: 'Fafa_v009_Sleep', wag: 'tail_wag' },
   // rigged in code: real length (m); below walkAt they walk, then trot, and above runAt they run
   sheep: { proc: true, len: 1.35, r: 0.4, L: 0.6, walk: 0.9, run: 3.4, walkAt: 1.4, runAt: 2.6, idles: ['idle'], gap: 0.95, herdR: 9 },
   goat: { proc: true, len: 1.25, r: 0.35, L: 0.55, walk: 1.0, run: 4.2, walkAt: 1.6, runAt: 3.0, idles: ['idle'], gap: 0.9, herdR: 10 },
   yak: { proc: true, len: 2.4, r: 0.8, L: 1.1, walk: 1.0, run: 4.5, walkAt: 1.9, runAt: 3.4, idles: ['idle'], gap: 2.1, herdR: 14 },
 };
-// horse coats (linear colours for the model's parts)
+// horse coats (linear colours): body, mane and tail, the lower legs, the muzzle, the hooves
 const COATS = {
-  bay: {},
-  chestnut: { Main: [0.3, 0.11, 0.035], Main_Dark: [0.2, 0.07, 0.025], Main_Light: [0.42, 0.18, 0.06], Hair: [0.26, 0.09, 0.03] },
-  black: { Main: [0.022, 0.018, 0.015], Main_Dark: [0.012, 0.01, 0.009], Main_Light: [0.045, 0.035, 0.028], Hair: [0.01, 0.01, 0.01], Muzzle: [0.03, 0.025, 0.02] },
-  palomino: { Main: [0.52, 0.33, 0.12], Main_Dark: [0.4, 0.24, 0.08], Main_Light: [0.68, 0.5, 0.25], Hair: [0.78, 0.72, 0.55], Muzzle: [0.12, 0.09, 0.07] },
+  bay: { body: [0.105, 0.041, 0.018], hair: [0.013, 0.011, 0.01], leg: [0.02, 0.014, 0.011], muzzle: [0.035, 0.022, 0.017], hoof: [0.05, 0.042, 0.034] },
+  chestnut: { body: [0.165, 0.06, 0.024], hair: [0.14, 0.053, 0.022], leg: [0.13, 0.049, 0.021], muzzle: [0.14, 0.07, 0.045], hoof: [0.13, 0.1, 0.07] },
+  black: { body: [0.017, 0.0155, 0.015], hair: [0.009, 0.009, 0.009], leg: [0.012, 0.011, 0.011], muzzle: [0.022, 0.02, 0.019], hoof: [0.04, 0.036, 0.032] },
+  palomino: { body: [0.34, 0.195, 0.075], hair: [0.66, 0.57, 0.4], leg: [0.5, 0.36, 0.2], muzzle: [0.16, 0.1, 0.075], hoof: [0.16, 0.12, 0.08] },
+  grey: { body: [0.37, 0.345, 0.31], hair: [0.25, 0.235, 0.22], leg: [0.15, 0.14, 0.13], muzzle: [0.075, 0.07, 0.07], hoof: [0.07, 0.065, 0.06] },
 };
 const GRAZER = k => k === 'sheep' || k === 'goat' || k === 'yak';
 
 const src = {};   // per kind: { gltf, geos: {variant: geometry}, mat, seatOff, torsoName }
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-// one geometry for the whole animal: every part's colour baked into the vertices, normals
-// smoothed below a crease angle so the facets soften
-function mergeModel(root, recolor) {
-  const parts = []; root.updateMatrixWorld(true); root.traverse(o => { if (o.isSkinnedMesh) parts.push(o); });
-  const geos = parts.map(m => {
-    let g = m.geometry.clone();
-    const c = recolor[m.material.name] ? new THREE.Color(...recolor[m.material.name]) : m.material.color.clone();
-    if (/white/i.test(m.material.name) && !recolor[m.material.name] && root.userData.dim) c.multiplyScalar(root.userData.dim);
-    const n = g.attributes.position.count, col = new Float32Array(n * 3), ex = g.attributes.color;
-    for (let i = 0; i < n; i++) { const k = ex ? [ex.getX(i), ex.getY(i), ex.getZ(i)] : [1, 1, 1]; col[i * 3] = c.r * k[0]; col[i * 3 + 1] = c.g * k[1]; col[i * 3 + 2] = c.b * k[2]; }
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    g = toCreasedNormals(g, 1.0);
-    return g;
-  });
-  return mergeGeometries(geos);
+// the horse in one coat: the same body, its colours from what each vertex is (r mane or tail, g muzzle, b hoof, a height: the bake)
+function coatOf(geo, C, rest) {
+  const g = new THREE.BufferGeometry(); for (const k in geo.attributes) if (k !== 'color') g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index);
+  const m = geo.attributes.color, n = m.count, col = new Float32Array(n * 3), st = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }, GRAIN = 0.58;
+  for (let i = 0; i < n; i++) {
+    const hair = m.getX(i), muz = m.getY(i), hoof = m.getZ(i), y = m.getW(i) * 2.3, leg = 1 - st(0.42, 0.82, y), belly = 1 - 0.18 * (1 - st(0.95, 1.3, y));
+    for (let k = 0; k < 3; k++) { let c = C.body[k] * belly; c = lerp(c, C.leg[k], leg); c = lerp(c, C.muzzle[k], muz); c = lerp(c, C.hair[k], hair); c = lerp(c, C.hoof[k], hoof); col[i * 3 + k] = c / GRAIN; }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aRest', rest); return g;
 }
 
 export async function buildAnimals(scene, places) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/animals/';
-  const [horse, horseW, dog, sheepW, sheepB, goat, yak] = await Promise.all(['Horse.glb', 'Horse_White.glb', 'Dog.glb', 'Sheep_Woolly.glb', 'Sheep_White.glb', 'Goat.glb', 'Yak.glb'].map(f => loader.loadAsync(base + f)));
+  const [horse, dog, sheepW, sheepB, goat, yak] = await Promise.all(['Horse_Real.glb', 'Dog.glb', 'Sheep_Woolly.glb', 'Sheep_White.glb', 'Goat.glb', 'Yak.glb'].map(f => loader.loadAsync(base + f)));
   // the still models get a skeleton and their weights here; wool and the yak's coat get a soft sheen
   const fur = (m, sheen) => { const p = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, aoMap: m.aoMap, roughness: 1, metalness: 0, sheen: 0.6, sheenRoughness: 0.9, sheenColor: new THREE.Color(sheen), envMapIntensity: 0.6 }); return p; };
   const rig = (g, kind, sheen) => { const r = rigQuadruped(g.scene, KIND[kind].len); r.mat = sheen ? fur(r.material, sheen) : r.material; r.mat.envMapIntensity = 0.7; return r; };
@@ -79,28 +74,24 @@ export async function buildAnimals(scene, places) {
   src.yak = { rigs: { brown: rig(yak, 'yak', '#8a6a52') } };
   dog.scene.traverse(o => { if (o.isMesh) o.material.envMapIntensity = 0.7; });
   src.dog = { gltf: dog };
-  const mat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.7 });
-  const hm = mat();
-  horseW.scene.userData.dim = 0.8;
-  src.horse = { gltf: horse, mat: hm, geos: {} };
-  for (const [k, c] of Object.entries(COATS)) src.horse.geos[k] = mergeModel(horse.scene, c);
-  src.horse.geos.grey = mergeModel(horseW.scene, {});
-  // the saddle sits on the back just behind the withers: find how high the back is over the torso bone
-  // (a third of the way back from the shoulders to the hips, on top of the back), riding on the
-  // nearest torso bone so it rises and falls with the gait
-  const hs = horse.scene, wp = n => hs.getObjectByName(n)?.getWorldPosition(new THREE.Vector3());
-  const fs = wp('FrontShoulderL'), bs = wp('BackShoulderL'), seatZ = fs.z - 0.33 * (fs.z - bs.z), bone0 = () => [fs.y.toFixed(2), bs.y.toFixed(2)];
-  // (the compressed file keeps vertices in a quantised space and folds the scale into the
-  // skeleton's bind matrices, so measure each vertex through its bones)
-  let top = -1e9; const v = new THREE.Vector3();
-  hs.traverse(m => {
-    if (!m.isSkinnedMesh) return;
-    const pa = m.geometry.attributes.position;
-    for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); m.applyBoneTransform(i, v); v.applyMatrix4(m.matrixWorld); if (Math.abs(v.z - seatZ) < 0.3 && Math.abs(v.x) < 0.3) top = Math.max(top, v.y); }
-  });
-  animals.seatInfo = [bone0(), +seatZ.toFixed(2), +top.toFixed(2)];
-  let bone = 'Torso', bd = 1e9; for (const n of ['Body', 'Back', 'Torso', 'Torso2', 'Torso3']) { const q = wp(n); if (q && Math.abs(q.z - seatZ) < bd) { bd = Math.abs(q.z - seatZ); bone = n; } }
-  src.horse.seatBone = bone; src.horse.boneRest = wp(bone); src.horse.seatRest = new THREE.Vector3(0, top, seatZ);
+  // the horse: its body, and its saddle (worn only by those that are ridden)
+  const hs = horse.scene; hs.updateMatrixWorld(true); let hb = null, tack = null;
+  hs.traverse(o => { if (o.isSkinnedMesh) { if (/Saddle/i.test(o.material.name)) tack = o; else hb = o; } });
+  const hm = hb.material; hm.vertexColors = true; hm.envMapIntensity = 0.7; hm.side = THREE.FrontSide; tack.material.envMapIntensity = 0.7;
+  src.horse = { gltf: horse, mat: hm, geos: {}, body: hb.name, tack: tack.name };
+  for (const [k, c] of Object.entries(COATS)) src.horse.geos[k] = coatOf(hb.geometry, c, src.horse.rest ||= restOf(hb));
+  // (the compressed file folds the scale into the skeleton's bind matrices: measure each vertex through its bones)
+  const v = new THREE.Vector3(), each = (m, fn) => { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i); m.applyBoneTransform(i, v); v.applyMatrix4(m.matrixWorld); fn(v); } };
+  // the seat: the lowest of the saddle's top between its horn and its back
+  const topAt = {}; each(tack, p => { if (Math.abs(p.x) < 0.05) { const k = Math.round(p.z * 20); topAt[k] = Math.max(topAt[k] ?? -9, p.y); } });
+  let sk = -3; for (let k = -5; k <= 1; k++) if ((topAt[k] ?? 9) < (topAt[sk] ?? 9)) sk = k;
+  const low = [9, 0, 0, 0]; each(tack, p => { low[0] = Math.min(low[0], p.y); }); each(tack, p => { if (p.y < low[0] + 0.05 && p.x > 0) { low[1] += p.x; low[2] += p.z; low[3]++; } });
+  const wn = re => { let b = null; hs.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }, sb = wn(/^Saddle/), hd = wn(/^Head/), at = b => b.getWorldPosition(new THREE.Vector3()); src.horse.boneTurn = sb.getWorldQuaternion(new THREE.Quaternion()).invert();
+  src.horse.seatBone = sb.name; src.horse.boneRest = at(sb); src.horse.seatRest = new THREE.Vector3(0, topAt[sk] + 0.1, sk / 20);   // (a hand above the leather: where a seated body's hips are)
+  STIRRUP.x = low[1] / low[3]; STIRRUP.y = low[0] + 0.03 - src.horse.seatRest.y; STIRRUP.z = low[2] / low[3] - src.horse.seatRest.z;
+  // the corners of the mouth, on the head's own bone (the reins)
+  src.horse.head = hd.name; src.horse.bit = [1, -1].map(sg => hd.worldToLocal(new THREE.Vector3(sg * 0.075, 1.67, 1.1)));
+  animals.seatInfo = { seat: src.horse.seatRest.toArray(), stirrup: { ...STIRRUP }, topAt };
   src.scene = scene;
 
   // flocks and bands on open grassy ground, well apart; one flock not far from the start
@@ -183,27 +174,29 @@ function spawn(kind, variant, x, z, yaw) {
   }
   const root = skClone(S.gltf.scene);
   const old = []; root.traverse(o => { if (o.isSkinnedMesh) old.push(o); });
-  let mesh = old[0];
-  if (S.geos) {   // swap the model's parts for the one merged, coloured mesh
-    mesh = new THREE.SkinnedMesh(S.geos[variant], S.mat);
-    mesh.position.copy(old[0].position); mesh.quaternion.copy(old[0].quaternion); mesh.scale.copy(old[0].scale);
-    old[0].parent.add(mesh); mesh.bind(old[0].skeleton, old[0].bindMatrix);
-    for (const o of old) o.parent.remove(o);
+  let mesh = old[0], tack = null;
+  if (S.geos) {   // the horse: its coat, and its saddle put away till it is asked for
+    for (const o of old) if (o.name === S.tack) tack = o; else mesh = o;
+    mesh.geometry = S.geos[variant] || S.geos.bay; mesh.material = horseSkin(S.mat, marksOf(variant, location.search.includes('test') ? nextId : Math.random() * 99)); tack.visible = false; tack.castShadow = true; tack.receiveShadow = true; tack.name = 'animals';
   }
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'animals';
-  const sc = K.S * (0.94 + Math.random() * 0.12); root.scale.setScalar(sc); root.rotation.order = 'YXZ';
+  const sc = K.S * (kind === 'horse' ? 0.97 + Math.random() * 0.06 : 0.94 + Math.random() * 0.12); root.scale.setScalar(sc); root.rotation.order = 'YXZ';
   const mixer = new THREE.AnimationMixer(root), acts = {};
   for (const c of S.gltf.animations) acts[c.name] = mixer.clipAction(c);
   const a = {
     id: nextId++, kind, K, root, mesh, mixer, acts, cur: null, curAct: null, sc, variant,
     pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: Math.random() * 6, tgt: null,
     idle: K.idles[0], flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + Math.random() * 20,
-    torso: kind === 'horse' ? root.getObjectByName(S.seatBone) : null, seat: new THREE.Vector3(), saddle: null, herd: null, called: 0,
+    torso: kind === 'horse' ? root.getObjectByName(S.seatBone) : null, seat: new THREE.Vector3(), saddle: null, tack, herd: null, called: 0,
   };
+  if (kind === 'horse') Object.assign(a, { layer: new HorseLayer(root), hop: 0, vy: 0, plan: null, once: null, roll: 0, rp: 0, prevYaw: yaw, tilt: new THREE.Quaternion(), sweat: 0 });
   play(a, K.idles[0]); a.curAct.time = Math.random() * 3;
   src.scene.add(root); animals.list.push(a);
   return a;
 }
+
+// (one animal, put down anywhere: the animation lab)
+export function addAnimal(kind, variant, x, z, yaw, tamed = false) { const a = spawn(kind, variant, x, z, yaw); a.tamed = tamed; a.home = { x, z, r: 0.5 }; if (kind === 'horse') addSaddle(a); return a; }
 
 function play(a, name, ts = 1) {
   const act = a.acts[name] || a.acts[a.K.idles[0]];
@@ -221,14 +214,14 @@ function move(a, dt) {
   if (a.speed < 0.01) return true;
   const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), nx = a.pos.x + sx * a.speed * dt, nz = a.pos.z + sz * a.speed * dt;
   const h0 = hAt(a.pos.x, a.pos.z), ahead = hAt(a.pos.x + sx * 1.2, a.pos.z + sz * 1.2), h1 = hAt(nx, nz);
-  const deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;
-  if (deep || steep || houseFloor(nx, nz, h1 + 1) != null || townSolid(nx, nz) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
+  const fly = a.hop > 0, deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;   // (in a jump: over what it was measured to clear)
+  if ((deep && !fly) || (steep && !fly) || houseFloor(nx, nz, h1 + 1) != null || (!fly && !a.plan && townSolid(nx, nz)) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
   a.blocked = Math.max(0, a.blocked - dt);
   // substeps (<= 0.15 m) so a galloping horse cannot pass through a wall in one frame
   const ox = a.pos.x, oz = a.pos.z, nSub = Math.max(1, Math.ceil(a.speed * dt / 0.15));
   for (let i = 1; i <= nSub; i++) {
     a.pos.x += (nx - ox) / nSub; a.pos.z += (nz - oz) / nSub;
-    treeColliders(a.pos, a.K.r); houseCollide(a.pos, a.K.r); townCollide(a.pos, a.K.r);
+    treeColliders(a.pos, a.K.r); if (a.kind === 'horse' && !fly) rockCollide(a.pos, a.K.r); houseCollide(a.pos, a.K.r); if (!fly) townCollide(a.pos, a.K.r);
   }
   a.pos.y = hAt(a.pos.x, a.pos.z);
   return true;
@@ -253,13 +246,15 @@ function wild(a, dt, player) {
   const scare = a.kind === 'yak' ? (dp < 2.5 || (dp < 6 && pace > 3.5)) : GRAZER(a.kind) ? (dp < 3 || (dp < 8 && pace > 3)) : (dp < 10 && pace > 3.6) || (dp < 1.6 && !a.calming);
   if (a.calming) {
     brake(a, dt); a.yaw += clamp(wrap(Math.atan2(player.pos.x - a.pos.x, player.pos.z - a.pos.z) - a.yaw), -dt * 0.6, dt * 0.6);
-    a.idle = 'Idle_Headlow';
+    a.idle = a.K.idles[0];
     if (pace > 3.6) { a.calming = false; a.calm = 0; a.flee = 4; snort(0.15, 0); return; }
     if (dp > 4.5) { a.calming = false; a.calm = 0; return; }
     a.calm += dt / 4;
     if (a.calm >= 1) tame(a);
     return;
   }
+  if (scare && a.flee <= 0 && a.kind === 'horse' && dp < 6 && !a.once && Math.random() < 0.5) rear(a);   // (taken by surprise: up first, then away)
+  if (a.once) { a.speed = 0; if (a.flee <= 0) a.flee = 4; return; }
   if (scare && a.flee <= 0) { a.flee = 3 + Math.random() * 3; if (GRAZER(a.kind) && Math.random() < 0.5) voice(a, 0.06, 0); if (a.kind === 'horse') snort(0.1, 0); }
   if (a.flee > 0) {
     a.flee -= dt;
@@ -477,7 +472,7 @@ function follow(a, dt, player, idx) {
   if (dd > 2.2) { a.state = 'walk'; steer(a, tx, tz, dd > 20 || (a.called > 0 && dd > 6) ? 8.5 : dd > 7 ? 3.4 : 1.4, dt); }
   else {
     brake(a, dt); a.timer -= dt;
-    if (a.state === 'walk' || a.timer <= 0) { a.state = Math.random() < 0.5 ? 'graze' : 'idle'; a.timer = 6 + Math.random() * 10; a.idle = a.K.idles[Math.random() * 3 | 0]; }
+    if (a.state === 'walk' || a.timer <= 0) { a.state = Math.random() < 0.5 ? 'graze' : 'idle'; a.timer = 6 + Math.random() * 10; a.idle = a.K.idles[Math.random() * a.K.idles.length | 0]; }
   }
 }
 function groundNear(player, dist, rel) {
@@ -515,33 +510,57 @@ export function callHorses(player) {
   }
 }
 
-/* ---------- the saddle: a red Indian blanket with a woven border, leather, stirrups ---------- */
-let saddleProto = null;
-function addSaddle(a) {
-  if (!saddleProto) {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
-    g.fillStyle = '#9a1c1a'; g.fillRect(0, 0, 128, 128);
-    for (const [w, col] of [[14, '#d8a020'], [6, '#1e6a3a'], [3, '#e8dcc0']]) { g.strokeStyle = col; g.lineWidth = w; g.strokeRect(10 + w / 2, 10 + w / 2, 108 - w, 108 - w); }
-    g.fillStyle = '#e8dcc0'; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { g.save(); g.translate(40 + i * 16, 40 + j * 16); g.rotate(Math.PI / 4); g.fillRect(-3, -3, 6, 6); g.restore(); }
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-    const blanket = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, side: THREE.DoubleSide }), leather = new THREE.MeshStandardMaterial({ color: '#4a2a16', roughness: 0.55 }), iron = new THREE.MeshStandardMaterial({ color: '#3a3836', roughness: 0.4, metalness: 0.9 });
-    const grp = new THREE.Group(), add = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = true; grp.add(o); };
-    // the blanket drapes over the back and down both sides
-    add(new THREE.BoxGeometry(0.4, 0.02, 0.8), blanket, 0, 0.01, 0);
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.02, 0.36, 0.8), blanket, s * 0.27, -0.14, 0, 0, 0, s * -0.35);
-    add(new THREE.BoxGeometry(0.34, 0.08, 0.5), leather, 0, 0.06, 0);
-    add(new THREE.CylinderGeometry(0.05, 0.07, 0.14, 10), leather, 0, 0.14, 0.24);
-    add(new THREE.BoxGeometry(0.3, 0.14, 0.05), leather, 0, 0.14, -0.24, -0.3);
-    for (const s of [-1, 1]) { add(new THREE.BoxGeometry(0.025, 0.55, 0.04), leather, s * 0.24, -0.2, 0.04, 0, 0, s * -0.2); add(new THREE.TorusGeometry(0.06, 0.012, 6, 14), iron, s * 0.3, -0.5, 0.04, 0, Math.PI / 2, 0); }
-    add(new THREE.BoxGeometry(0.62, 0.04, 0.06), leather, 0, -0.42, -0.02);   // girth under the belly
-    grp.traverse(o => { if (o.isMesh) o.name = 'animals'; });
-    saddleProto = grp;
+/* ---------- the saddle: the model's own ---------- */
+export const STIRRUP = { x: 0.32, y: -0.66, z: 0.05 };   // (from the seat; the rider's feet go in them: player.js. Measured from the saddle at loading)
+function addSaddle(a) { a.saddle = a.tack; a.tack.visible = true; }
+
+// The reins: two thin straps from the horse's mouth to the rider's hands (world places), or null to put them away
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _ry = new THREE.Vector3(0, 1, 0); let reinGeo = null, reinMat = null;
+export function setReins(a, hands) {
+  if (!hands) { if (a.reins) for (const m of a.reins) m.visible = false; return; }
+  if (!a.reins) {
+    reinGeo ||= new THREE.CylinderGeometry(0.007, 0.007, 1, 5); reinMat ||= new THREE.MeshStandardMaterial({ color: '#3a2214', roughness: 0.6 });
+    a.reins = [0, 1].map(() => { const m = new THREE.Mesh(reinGeo, reinMat); m.name = 'animals'; m.frustumCulled = false; src.scene.add(m); return m; });
+    a.headBone = a.root.getObjectByName(src.horse.head);
   }
-  a.saddle = saddleProto.clone(); src.scene.add(a.saddle);
+  if (!a.headBone) return;
+  a.root.updateMatrixWorld(true);
+  a.reins.forEach((m, i) => {
+    _ra.copy(src.horse.bit[i]).applyMatrix4(a.headBone.matrixWorld);
+    _rb.subVectors(hands[i], _ra); const l = _rb.length(); m.visible = a.root.visible && l < 3;
+    m.position.copy(_ra).addScaledVector(_rb, 0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(_ry, _rb.divideScalar(l));
+  });
 }
 
 /* ---------- drawing and sound ---------- */
 function voice(a, vol, pan) { if (a.kind === 'yak') grunt(vol * 1.4, pan); else bleat(vol, pan, a.kind === 'goat' ? 1.35 : 1); }
+// up on its hind legs, once
+export function rear(a) { a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip().duration / 1.15 }; a.speed = 0; snort(0.12, 0); }
+/* a jump: over a wall or a fence in its way, or for the joy of it. The whole arc is measured before it leaves the ground
+   (what stands under it, and where it comes down); it takes off where the arc fits, and will not jump what it cannot clear. */
+const HOP_G = 9.8;
+export function hopNow(a) {
+  if (a.hop > 0 || a.plan || a.once) return;
+  if (a.speed < 1) { rear(a); return; }
+  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), v = Math.max(a.speed, 4.6), y0 = a.pos.y, look = Math.max(5, v * 1.5), W = townVaultScan(a.pos.x, a.pos.z, y0, sx, sz, look, look);
+  const clear = (D, h) => {
+    const vy = Math.sqrt(2 * HOP_G * h), T = 2 * vy / HOP_G, L = v * T;
+    for (let s = 0; s <= D + L + 0.5; s += 0.2) { const t = clamp((s - D) / v, 0, T), y = y0 + vy * t - HOP_G * t * t / 2; if (townBlocked(a.pos.x + sx * s, a.pos.z + sz * s, y - 0.28, 0.45)) return 0; }
+    const ex = a.pos.x + sx * (D + L), ez = a.pos.z + sz * (D + L); return Math.abs(hAt(ex, ez) - y0) < 2.2 && waterAt(ex, ez) - hAt(ex, ez) < 0.6 ? vy : 0;
+  };
+  if (!W) { const vy = clear(0, 0.8); if (vy) a.plan = { D: 0, vy, v }; return; }
+  for (const h of [0.85, 1.1, 1.35, 1.6]) for (let D = Math.max(0, W.enter - 5); D < W.enter; D += 0.2) { const vy = clear(D, h); if (vy) { a.plan = { D, vy, v }; return; } }
+  a.speed *= 0.2; rear(a);   // (too high, or too near: it refuses)
+}
+function hopStep(a, dt) {
+  if (a.plan) { a.speed = lerp(a.speed, a.plan.v, 1 - Math.exp(-6 * dt)); a.plan.D -= a.speed * dt; if (a.plan.D <= 0) { a.speed = a.plan.v; a.vy = a.plan.vy; a.airY = a.pos.y; a.hop = 1e-3; a.plan = null; snort(0.05, 0); } }
+  if (a.hop > 0) { a.airY += a.vy * dt - HOP_G * dt * dt / 2; a.vy -= HOP_G * dt; }
+}
+function hopLand(a) {
+  if (!(a.hop > 0)) return;
+  a.hop = Math.max(1e-3, a.airY - a.pos.y); if (a.vy < 0 && a.airY <= a.pos.y) { a.hop = 0; a.vy = 0; const hard = mask(a.pos.x, a.pos.z, 7) > 65; for (let i = 0; i < 4; i++) setTimeout(() => hoof(0.12, hard, 0, 1), i * 60); }
+}
+const _look = new THREE.Vector3(), _bq = new THREE.Quaternion(), _e = new THREE.Euler(); let viewer = null;
 function animate(a, dt, upd) {
   const K = a.K;
   if (a.quad) {
@@ -560,8 +579,11 @@ function animate(a, dt, upd) {
     else if (a.speed > 0.12) play(a, K.walkClip, clamp(a.speed / K.walk, 0.5, 1.8));
     else play(a, a.state === 'sit' ? K.sit : a.state === 'lie' ? K.lie : a.state === 'wag' ? K.wag : a.idle, 1);
   }
+  else if (a.once) { play(a, a.once.name, 1.15); a.once.t += dt; if (a.once.t > a.once.T - 0.3) a.once = null; }
+  else if (a.hop > 0) { if (a.curAct) a.curAct.timeScale = 0.12; }   // (the jump is our own: the stride waits under it)
   // gait from speed (with a little hysteresis between walk and run)
-  else if (a.speed > (a.cur === K.runClip ? K.runAt * 0.85 : K.runAt)) play(a, K.runClip, clamp(a.speed / K.run, 0.65, 1.4));
+  else if (a.speed > (a.cur === K.runClip ? K.runAt * 0.85 : K.runAt)) play(a, K.runClip, clamp(a.speed / K.run, 0.7, 1.6));
+  else if (K.trotAt && a.speed > (a.cur === K.trotClip ? K.trotAt * 0.85 : K.trotAt)) play(a, K.trotClip, clamp(a.speed / K.trot, 0.7, 1.55));
   else if (a.speed > 0.12) play(a, a.kind === 'sheep' && a.state === 'graze' && a.speed < 0.4 ? K.graze : K.walkClip, clamp(a.speed / (a.kind === 'sheep' && a.speed < 0.4 ? 0.3 : K.walk), 0.5, 2.3));
   else play(a, a.state === 'graze' && a.kind === 'horse' && !a.calming ? K.graze : a.idle, 1);
   // lean with the ground
@@ -569,12 +591,29 @@ function animate(a, dt, upd) {
   a.pitch = lerp(a.pitch, -Math.atan2(hf - hb, 2 * K.L), 1 - Math.exp(-6 * dt));
   a.root.position.copy(a.pos); a.root.rotation.set(a.pitch, a.yaw, 0);
   a.acc += dt;
-  if (upd) { a.mixer.update(a.acc); a.acc = 0; }
+  if (a.layer) {
+    const L = a.layer, d = viewer ? Math.hypot(viewer.pos.x - a.pos.x, viewer.pos.z - a.pos.z) : 0, mine = a === animals.ridden;
+    if (a.proxy) { const up = a.pos.y - hAt(a.pos.x, a.pos.z); a.vy = a.hop > 0 ? lerp(a.vy, (up - a.hop) / Math.max(dt, 1e-3), 0.4) : 2; a.hop = up > 0.12 ? up : 0; }   // (a friend's: its jump is read from its height)
+    else a.root.position.y += a.hop;
+    a.roll = L.body(a, dt, wrap(a.yaw - a.prevYaw)); a.prevYaw = a.yaw; a.hopPitch = lerp(a.hopPitch || 0, a.hop > 0 ? clamp(-Math.atan2(a.vy, Math.max(a.speed, 3)) * 0.62, -0.42, 0.42) : 0, 1 - Math.exp(-11 * dt));
+    a.root.rotation.set(a.pitch + a.hopPitch, a.yaw, a.roll); a.root.position.y -= L.drop;
+    a.sweat = clamp(a.sweat + dt * (a.speed > 7 ? 1 / 35 : -1 / 90), 0, 1); a.mesh.material.userData.sweat.value = a.sweat;
+    if (upd) {
+      L.restore(); a.mixer.update(a.acc);
+      if (d < 45 || mine || a.proxy) {
+        const near = !mine && !a.proxy && viewer && d < 9 && a.speed < 1.5; if (near) { _look.copy(viewer.pos); _look.y += 1.5; if (d < 6 && a.state === 'graze' && a.timer < 60) { a.state = 'idle'; a.timer = 4; } }
+        L.apply(a, a.acc, near ? _look : null, a.speed < 0.1 && (a.state !== 'graze') && !a.calming && !a.once && !(a.hold > 0 && a.hold < 9));
+      }
+      a.acc = 0;
+    }
+  } else if (upd) { a.mixer.update(a.acc); a.acc = 0; }
   if (a.saddle) {
     a.root.updateMatrixWorld(true);
-    a.torso.getWorldPosition(a.seat); a.root.worldToLocal(a.seat).sub(src.horse.boneRest).add(src.horse.seatRest); a.root.localToWorld(a.seat);
-    a.saddle.position.copy(a.seat); a.saddle.rotation.set(a.pitch, a.yaw, 0, 'YXZ');
-    a.saddle.visible = a.root.visible;
+    // the seat goes and turns with the saddle; the rider's back gives with it only in part (rp), and leans to the pace
+    a.root.getWorldQuaternion(_bq); a.torso.getWorldQuaternion(a.tilt).multiply(src.horse.boneTurn);
+    a.torso.getWorldPosition(a.seat).add(_look.subVectors(src.horse.seatRest, src.horse.boneRest).multiplyScalar(a.sc).applyQuaternion(a.tilt));
+    _e.setFromQuaternion(a.tilt, 'YXZ'); const run = sm(5, 9, a.speed) * 0.16;
+    a.rp = lerp(a.rp, _e.x * (_e.x < 0 ? 0.35 : 0.6) + run + (a.hop > 0 ? 0.3 : 0) + (a.once ? 0.35 * sm(0, -0.5, _e.x) : 0) + clamp((a.layer?.acc || 0) * 0.022, -0.12, 0.1), 1 - Math.exp(-10 * dt));
   }
 }
 const _r = new THREE.Vector3(), _v = new THREE.Vector3();
@@ -583,7 +622,7 @@ const HOOF = { horse: { size: 1, walk: 0.29, gap: 70, near: 40, vol: 0.08 }, yak
   sheep: { size: 0.3, walk: 0.24, gap: 45, near: 14, vol: 0.03 }, goat: { size: 0.3, walk: 0.22, gap: 45, near: 16, vol: 0.035 } };
 function hooves(a, dt, dp, camera) {
   const H = HOOF[a.kind];
-  if (!H || a.speed < 0.3 || dp > H.near) return;
+  if (!H || a.hop > 0 || a.speed < 0.3 || dp > H.near) return;
   a.stepT -= dt * (a.curAct?.timeScale || 1);
   if (a.stepT > 0) return;
   const hard = mask(a.pos.x, a.pos.z, 7) > 65 || a.pos.y > 140, vol = (a === animals.ridden ? 0.07 : H.vol) * sm(H.near, 3, dp), pan = a === animals.ridden ? 0 : panOf(a.pos, camera);
@@ -595,23 +634,25 @@ function hooves(a, dt, dp, camera) {
 }
 
 /* ---------- riding (called from the player's update while mounted) ---------- */
-export function rideStep(dt, player, f, s, run, camYaw) {
-  const a = player.mount, mag = Math.min(1, Math.hypot(f, s));
+export function rideStep(dt, player, f, s, run, camYaw, jump = false) {
+  const a = player.mount; if (jump) hopNow(a);
+  const held = a.hop > 0 || a.plan || a.once; if (held) f = s = 0;   // (in a jump it goes where it was going)
+  const mag = Math.min(1, Math.hypot(f, s));
   let want = 0;
   if (mag > 0.01) {
     const dx = -Math.sin(camYaw) * f + Math.cos(camYaw) * s, dz = -Math.cos(camYaw) * f - Math.sin(camYaw) * s;
-    const dy = wrap(Math.atan2(dx, dz) - a.yaw), rate = 2.3 - Math.min(1.1, a.speed * 0.1);
+    const to = Math.atan2(dx, dz), dy = wrap(to + goRound(a.round ||= {}, { x: a.pos.x, y: a.pos.y, z: a.pos.z, r: 0.85, speed: a.speed, leap: run, rocks: false, far: 8 }, to, dt) - a.yaw), rate = 2.3 - Math.min(1.1, a.speed * 0.1);
     a.yaw += clamp(dy, -rate * dt, rate * dt);
     want = mag * (run ? 10.5 : 3.3) * Math.max(0.25, Math.cos(dy));
     const rise = hAt(a.pos.x + Math.sin(a.yaw) * 1.5, a.pos.z + Math.cos(a.yaw) * 1.5) - a.pos.y;
     if (rise > 0.6) want *= Math.max(0.25, 1 - (rise - 0.6));
   }
   if (waterAt(a.pos.x, a.pos.z) - a.pos.y > 0.4) want *= 0.5;
-  a.speed = lerp(a.speed, want, 1 - Math.exp(-(want > a.speed ? 1.5 : 2.6) * dt));
-  a.state = 'walk';
-  move(a, dt);
+  if (!held) a.speed = lerp(a.speed, want, 1 - Math.exp(-(want > a.speed ? 1.5 : 2.6) * dt)); else if (a.once) a.speed *= Math.exp(-8 * dt);
+  a.state = a.speed < 0.1 && mag < 0.01 ? 'idle' : 'walk'; if (a.hop > 0) a.blocked = 0;
+  hopStep(a, dt); const v0 = a.speed; if (!move(a, dt) && a.hop > 0) a.speed = Math.min(v0, 1); hopLand(a);
   animate(a, dt, true);
-  player.pos.copy(a.pos); player.yaw = a.yaw; player.speed = a.speed; player.dir.set(Math.sin(a.yaw), Math.cos(a.yaw));
+  player.pos.copy(a.pos); player.pos.y += a.hop; player.yaw = a.yaw; player.speed = a.speed; player.dir.set(Math.sin(a.yaw), Math.cos(a.yaw));
   player.vy = 0; player.ground = true; player.swimming = false;
 }
 function nearestHorse(player, r) {
@@ -627,22 +668,30 @@ function nearestDog(player, r) {
 // E: get off, get on, or begin calming a wild horse; false when there is no horse at hand
 export function animalInteract(player) {
   if (player.mount) {
+    if (player.mount.hop > 0 || player.mount.once) return true;
     if (Math.abs(player.mount.speed) > 1.5) { animals.onToast?.('Slow the horse to a walk to get off'); return true; }
     const a = player.mount, lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw);
     let x = a.pos.x + lx * 1.2, z = a.pos.z + lz * 1.2;
     if (waterAt(x, z) > hAt(x, z) + 0.3) { x = a.pos.x - lx * 1.2; z = a.pos.z - lz * 1.2; }
-    player.pos.set(x, hAt(x, z), z); player.speed = 0; player.mount = null; animals.ridden = null; a.speed = 0; a.state = 'idle'; a.timer = 5;
+    player.pos.set(x, hAt(x, z), z); player.speed = 0; player.mount = null; animals.ridden = null; setReins(a, null); a.speed = 0; a.state = 'idle'; a.timer = 5;
     return true;
   }
   const a = nearestHorse(player, 3);
   if (!a) {
     const d = nearestDog(player, 2.6); if (!d) return false;
+    { let hd = null; d.root.traverse(o => { if (!hd && o.isBone && /head/i.test(o.name)) hd = o; }); animals.onTouch?.(v => { if (hd) hd.getWorldPosition(v); else v.copy(d.pos).setY(d.pos.y + 0.5); v.y += 0.07; return v; }, { T: 1.9, low: 0.44 }); }
     if (d.tamed) { d.tamed = false; d.home = { x: d.pos.x, z: d.pos.z, r: 4 }; d.herd = null; d.state = 'sit'; d.timer = 30; animals.onToast?.('The dog will wait here'); }
     else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.06, 0); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
     return true;
   }
-  if (a.tamed) { player.mount = a; animals.ridden = a; a.speed = 0; snort(0.08, 0); return true; }
-  if (!a.calming) { a.calming = true; a.calm = 0; snort(0.07, 0); }
+  if (a.tamed) {   // to its side, facing the saddle, and up
+    const lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw), sd = (player.pos.x - a.pos.x) * lx + (player.pos.z - a.pos.z) * lz < 0 ? -1 : 1, off = a.K.r + 0.4;
+    a.state = 'idle'; a.timer = 6; a.speed = 0; a.hold = 4;
+    const up = () => { if (player.mount || Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) > 4) return; player.mount = a; animals.ridden = a; a.speed = 0; snort(0.08, 0); };
+    if (player.walkTo) player.walkTo(a.pos.x + lx * sd * off, a.pos.z + lz * sd * off, a.yaw - sd * Math.PI / 2, up); else up();
+    return true;
+  }
+  if (!a.calming) { a.calming = true; a.calm = 0; snort(0.07, 0); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
   return true;
 }
 
@@ -650,16 +699,17 @@ const _fr = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphe
 let frameN = 0;
 export function updateAnimals(dt, t, player, camera) {
   if (!animals.ready) return;
-  frameN++;
+  frameN++; viewer = player;
   _fr.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   let ti = 0, di = 0;
   for (const a of animals.list) {
     const dp = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
     if (a === player.mount) { hooves(a, dt, 0, camera); continue; }
     const far = dp > (a.quad ? 220 : 320) && !a.tamed;   // (the detailed models are drawn nearer)
-    a.root.visible = !far; if (a.saddle) a.saddle.visible = !far;
+    a.root.visible = !far;
     if (far) continue;
-    if (a.kind === 'dog') dogAI(a, dt, player, a.tamed ? di++ : 0, camera); else if (a.tamed) follow(a, dt, player, ti++); else wild(a, dt, player);
+    if (a.hold > 0) { a.hold -= dt; brake(a, dt); }   // (someone is on their way to it: it stands)
+    else if (a.kind === 'dog') dogAI(a, dt, player, a.tamed ? di++ : 0, camera); else if (a.tamed) follow(a, dt, player, ti++); else wild(a, dt, player);
     if (a.gone) { a.root.visible = false; continue; }
     // keep the wanderer from walking through them
     if (!player.mount && !player.carry && dp < a.K.r + 0.35 && dp > 1e-3) { const k = (a.K.r + 0.35) / dp; player.pos.x = a.pos.x + (player.pos.x - a.pos.x) * k; player.pos.z = a.pos.z + (player.pos.z - a.pos.z) * k; }
@@ -708,7 +758,7 @@ export function proxyHorse(variant) {
   return {
     a, seat: a.seat,
     update(dt, x, y, z, yaw, speed) { a.pos.set(x, y, z); a.yaw = yaw; a.speed = speed; animate(a, dt, true); },
-    dispose() { src.scene.remove(a.root); if (a.saddle) src.scene.remove(a.saddle); a.mixer.stopAllAction(); },
+    dispose() { if (a.reins) for (const m of a.reins) src.scene.remove(m); src.scene.remove(a.root); a.mixer.stopAllAction(); },
   };
 }
 // the second seat, on the horse's back behind the saddle
