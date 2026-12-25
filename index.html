@@ -56,6 +56,7 @@ kbd{display:inline-block;min-width:24px;padding:1px 7px;margin-right:4px;border:
 body.title #menu{z-index:25}
 #bMenu:focus-visible,#menu button:focus-visible,#menu input:focus-visible{outline:2px solid var(--petal);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){.slide,#lcap,#ltip,#title,#load{transition:none}}
+@media (max-height:860px){#title{padding-block:14px}#title h1{font-size:clamp(34px,8vh,64px);margin-block:0 4px}#title nav{gap:0}#title nav button{min-height:38px;font-size:17px}#title nav #go{min-height:44px;margin-bottom:6px}}
 @media (max-width:640px){#title{background:linear-gradient(180deg,rgba(6,10,9,.4),rgba(6,10,9,.8))}}
 /* your computer */
 #adv{font-size:14px}

@@ -733,3 +733,28 @@ Asked for: people like GTA V / Red Dead 2. This round is what the avatars we hav
   Over Box" is a parkour spin, 340 degrees; its "Jump" bends him double. To change one, edit its keys and run the retarget script.
 - **Fight moves stood knee-deep:** Mixamo's files come from characters of two sizes and all were measured by the first. Each by its own rest now.
 - A standing jump bends the knees first (0.11 s). A boulder is climbed along its side.
+
+### Phases 0 to 4: a base to build on, a living village, a first chapter (2026-12-25)
+- **`npm test`** is the one command: unit tests, contact and climb labs (man, woman), build; three at a time, about 6 s. In the browser: `team/tools/bench.js`
+  (six places), `team/tools/soak.js` (long session). F3 shows the performance overlay.
+- **The town is drawn as one material** from a texture array, and far things as one mesh each (`core/hlod.js`): Nainital on Medium from 1,060 to about
+  430 calls. Processor time a frame fell; the graphics chip's did not: its cost is lit pixels, so the next gain is there, not in fewer draws.
+- **The governor has two hands**, one for the graphics chip and one for the processor, and pulls only the one that is late.
+- **No Web Workers:** the main thread's time is mostly the renderer handing over draws (8 of 11 ms), which a worker cannot do without moving the whole
+  renderer into it.
+- **Saves (`core/save.js`):** a part registers `get` and `set`; two copies in turn in IndexedDB with a checksum, a third in localStorage as the page
+  goes. Raise `VERSION` and add to `MIGRATE` when a part's shape changes. Free game and story are separate slots.
+- **Player modes (`player/modes.js`):** the order in which mount, drive, sit... win, in one table. The animation itself is still in player.js.
+- **Sounds have a place:** pass `{ x, y, z }` where `pan` was a number. Loudness by distance stays with the caller; walls dull it.
+- **The day (`world/routine.js`):** each group has a number and is out while the share for its kind and hour is above it. Nobody appears or goes in view.
+- **Children are never hit** (they run); the story's people cannot be hit either.
+- **Story (`src/story`):** `run.js` knows nothing of the game, `chapter1.js` is only words and places, `index.js` joins them. A test walks every line and both
+  endings. Assumed, the user has not said: separate mode, made-up village name (Devgaon, standing where Sankri does), the player is the husband, one player.
+- **A lost graphics context:** the page is saved and built again. Restoring in place left the ground black (its colours were drawn on the card).
+
+### Long sessions: what to run before a release
+1. `npm test`. 2. `/?test&q=medium&norung`, `wlSoak(12)`: geometries, textures, programs, objects and page elements level off by about lap 7 (2026-12-25:
+685, 430, 123, 5445, 977), script memory falls back now and then. 3. In and out of the Old House ten times; the same numbers. 4. Save, close, return: same place,
+hour, purse, horse. 5. Hide the tab for ten minutes and return: no jump, no lowered quality. 6. `WEBGL_lose_context`: the page comes back where you stood. 7. Two
+browsers in one room for twenty minutes, one leaving and joining. 8. The story from start to end, closing the page once in each step.
+Run on 2026-12-25: 1, 2, 6, and 8 in part. Not yet: 3, 5, 7.
