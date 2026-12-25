@@ -56,7 +56,7 @@ import { GEARS } from './world/jeeps.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
-import { makeGovernor } from './core/governor.js';
+import { makeGovernor, makeTarget, even } from './core/governor.js';
 import { part, save, saveNow, load, apply, autosave, forget, slot } from './core/save.js';
 import { emit, on } from './core/events.js';
 import { can } from './player/modes.js';
@@ -210,7 +210,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { aim, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -287,7 +287,7 @@ const mark = TEST ? name => { const n = performance.now(); if (name) { const e =
    `capUser` times a second (Graphics, Frame rate limit), and far fewer when nothing needs them: behind the
    menu or the map, on the title screen, while the window is in the background, and on a bench (a still view). */
 // capUser: -1 Auto (60 on the charger, 30 on battery, never above the screen's own rate), 0 no limit, else fps
-let capUser = (() => { try { const v = localStorage.getItem('wl-cap'); return v == null ? -1 : +v; } catch (e) { return -1; } })(), lastDraw = 0;
+let capUser = (() => { if (new URLSearchParams(location.search).get('cap') > 0) return +new URLSearchParams(location.search).get('cap'); try { const v = localStorage.getItem('wl-cap'); return v == null ? -1 : +v; } catch (e) { return -1; } })(), lastDraw = 0;
 let onBattery = false, screenHz = 60;
 navigator.getBattery?.().then(b => { const f = () => { onBattery = !b.charging; }; f(); b.addEventListener('chargingchange', f); }).catch(() => { });
 // the screen's own rate, measured again every minute, on coming back to the tab and when the charger comes or goes
@@ -341,9 +341,8 @@ function frameCap() {
   if (isMenuOpen() || isBigMapOpen()) return 24;
   const u = userCap();
   if (view.on) return u ? Math.min(u, 30) : 30;
-  // (Part B: on Auto, with the governor already at its last step, a steady 30 rather than an unsteady 40-50)
-  if (capUser < 0 && (gov.gpu.k >= LADDER.length - 1 || gov.cpu.k >= CPU_LADDER.length - 1)) return Math.min(u, 30);
-  return u;
+  // (on Auto, a rate that holds rather than an unsteady one: core/governor.js, makeTarget)
+  return even(capUser < 0 && Q.autoRes ? Math.min(u, aim.fps) : u, screenHz);
 }
 export function setFrameCap(v) { capUser = v; try { localStorage.setItem('wl-cap', String(v)); } catch (e) { } }
 // morning mist (realism step 2): lies in the valleys at dawn, thins by late morning, comes back with rain
@@ -483,7 +482,7 @@ const LADDER = [
 // scene), then small details, full models and moving bodies kept nearer. Nobody is taken out of the world: those beyond
 // go on with their day unseen (people.js), and whoever matters to the story is always drawn.
 const CPU_LADDER = [{}, { shadow: 2 }, { shadow: 3, far: 0.8 }, { shadow: 4, far: 0.65, crowd: 0.75 }, { shadow: 5, far: 0.5, crowd: 0.5 }];
-const gov = makeGovernor({ gpuSteps: LADDER.length, cpuSteps: CPU_LADDER.length }), pend = { s: 0, t: 0 }, win = { t: 0, acc: 0, n: 0, cpu: 0 };
+const gov = makeGovernor({ gpuSteps: LADDER.length, cpuSteps: CPU_LADDER.length }), aim = makeTarget(gov), pend = { s: 0, t: 0 }, win = { t: 0, acc: 0, n: 0, cpu: 0 };
 let renderScale = Q.pr;
 function applyGov() {
   const L = LADDER[gov.gpu.k], C = CPU_LADDER[gov.cpu.k];
@@ -507,6 +506,7 @@ function adaptQuality(rdt, cpuMs) {
   win.acc += rdt; win.n++; win.t += rdt; win.cpu += cpuMs;
   if (win.t < 0.75) return;
   const m = { avg: win.acc / win.n, goal: frameGoal(), cpu: win.cpu / win.n / 1000, gpu: gpuT.ok ? gpuT.ms / 1000 : 0 }, was = [gov.gpu.k, gov.cpu.k]; win.t = win.acc = win.n = win.cpu = 0;
+  const rate = aim.fps; if (capUser < 0 && aim.step(clock.elapsedTime, m, userCap(), screenHz)) { perf.note(`${fmtTime(sky.tod)} aim ${rate}→${aim.fps} fps`); return; }
   if (gov.step(clock.elapsedTime, m)) { applyGov(); perf.note(`${fmtTime(sky.tod)} GPU ${was[0]}→${gov.gpu.k} CPU ${was[1]}→${gov.cpu.k} (${gov.why})`); }
 }
 
