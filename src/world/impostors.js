@@ -110,7 +110,7 @@ export function impostorMesh(baked, capacity, csm, { shadowOnly = false } = {}) 
   };
   let mat;
   if (shadowOnly) {
-    mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=vec4(2.0,2.0,2.0,1.0); }', fragmentShader: 'void main(){ discard; }', alphaTest: 0.45 });
+    mat = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position=vec4(2.0,2.0,2.0,1.0); }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.0); discard; }', alphaTest: 0.45 });
   } else {
     mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, alphaTest: 0.45 });
     csm?.setupMaterial(mat);

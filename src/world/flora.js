@@ -9,6 +9,7 @@ import { world, hAt, mask, waterAt } from './data.js';
 import { pathAt, gardenAt, fieldAt, land } from './landscape.js';
 import { HALF } from './layout.js';
 import { patchMaterial, matte } from './textures.js';
+import { gate, none } from '../core/shadowGate.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { bakeImpostors, impostorMesh, fillImpostors } from './impostors.js';
@@ -222,11 +223,20 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; flora.imp.renderOrder = 0.6; scene.add(flora.imp);
   // mid-distance trees cast their shadows as impostor cards instead of thousands of leaf cards
   flora.impShadow = impostorMesh(baked, total, csm, { shadowOnly: true }); flora.impShadow.name = 'trees-mid'; scene.add(flora.impShadow);
-  flora.far = []; flora.mid = [];
+  gate(flora.impShadow, csm, { view: none, near: m => m.userData.n });   // (a shadow only: drawn in the view it wrote nothing, and the driver refused it each frame)
+  // (far trees: only those near enough for the shadow maps to reach; the sharp map near you only at a low sun, when shadows are long)
+  gate(flora.imp, csm, { near: m => skyUniforms.sunDir.value.y > 0.3 ? 0 : m.userData.cast, wide: m => m.userData.cast }); flora.csm = csm;
+  flora.far = []; flora.farther = []; flora.mid = [];
   for (const v of flora.variants) {
     v.bark0 = new THREE.InstancedMesh(v.bg, v.mats.bark, MAX0); v.leaf0 = new THREE.InstancedMesh(v.lg, v.mats.leaf, MAX0);
     v.bark1 = new THREE.InstancedMesh(v.bg1, v.mats.bark, MAX1); v.leaf1 = new THREE.InstancedMesh(v.lg1, v.mats.leaf, MAX1);
     for (const m of [v.bark0, v.leaf0, v.bark1, v.leaf1]) { const near = m === v.bark0 || m === v.leaf0; m.name = near ? 'trees-near' : 'trees-mid'; m.count = 0; m.castShadow = near; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+    // near trees: every leaf in the sharp shadow map; in the wide ones, whose dots are 10 cm and more, a quarter of the
+    // leaves, larger (the shape the mid-distance trees have). It shares leaf0's places.
+    if (csm) {
+      const w = v.leafW = new THREE.InstancedMesh(v.lg1, v.mats.leaf, 1); w.instanceMatrix = v.leaf0.instanceMatrix; w.name = 'trees-near'; w.count = 0; w.castShadow = true; w.frustumCulled = false; scene.add(w);
+      gate(v.leaf0, csm, { wide: none }); gate(w, csm, { view: none, near: none, wide: m => m.userData.n });
+    }
   }
   // rocks
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/rocks/';
@@ -373,7 +383,7 @@ export function updateFlora(dt, camPos, force, camera) {
   if (floraT <= 0 || force) {
     floraT = 0.25;
     const a0 = LOD0 * LOD0, a1 = LOD1 * LOD1;
-    flora.far.length = 0; flora.mid.length = 0;
+    flora.far.length = 0; flora.farther.length = 0; flora.mid.length = 0; const reach = ((flora.csm?.maxFar || 0) + 60) ** 2;
     for (const v of flora.variants) {
       v.c0.length = 0; v.c1.length = 0;
       for (const t of v.list) {
@@ -381,9 +391,10 @@ export function updateFlora(dt, camPos, force, camera) {
         // (Part C, F6: a tree keeps its detail level until it is 8% past the line, so one at the boundary does not
         // switch back and forth as the camera sways)
         const b = t.b | 0, h0 = b === 0 ? a0 * 1.17 : a0, h1 = b <= 1 ? a1 * 1.17 : a1;
-        if (d < h0) { v.c0.push(t); t.b = 0; } else if (d < h1) { v.c1.push(t); flora.mid.push(t); t.b = 1; } else { flora.far.push(t); t.b = 2; }
+        if (d < h0) { v.c0.push(t); t.b = 0; } else if (d < h1) { v.c1.push(t); flora.mid.push(t); t.b = 1; } else { (d < reach ? flora.far : flora.farther).push(t); t.b = 2; }
       }
     }
+    flora.imp.userData.cast = flora.far.length; for (const t of flora.farther) flora.far.push(t);
     fillImpostors(flora.imp, flora.far); fillImpostors(flora.impShadow, flora.mid);
     const r2 = ROCK_FAR * ROCK_FAR;
     for (const r of flora.rocks) {
@@ -396,6 +407,7 @@ export function updateFlora(dt, camPos, force, camera) {
   _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const v of flora.variants) {
     fill(v.bark0, v.c0, 1); v.leaf0.count = v.bark0.count; if (v.leaf0.visible = v.bark0.count > 0) { v.leaf0.instanceMatrix.array.set(v.bark0.instanceMatrix.array.subarray(0, v.bark0.count * 16)); up(v.leaf0, v.leaf0.count); }
+    if (v.leafW) { v.leafW.count = v.bark0.count; v.leafW.visible = v.leaf0.visible; }
     fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; if (v.leaf1.visible = v.bark1.count > 0) { v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); up(v.leaf1, v.leaf1.count); }
   }
   for (const r of flora.rocks) {

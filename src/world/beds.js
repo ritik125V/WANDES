@@ -13,8 +13,12 @@ export async function plantBeds(scene, csm) {
   parts.forEach((o, i) => {
     const geo = plainGeo(o.geometry, o.matrixWorld); geo.computeBoundingBox(); const b = geo.boundingBox; geo.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     const mat = o.material; mat.side = THREE.DoubleSide; if (i === 0) csm?.setupMaterial(mat);
-    const mine = BEDS.filter(q => q[3] % parts.length === i), m = new THREE.InstancedMesh(geo, mat, Math.max(1, mine.length)); m.count = mine.length;
+    // (one draw for the beds of each 96 m, so those behind you or in another town are not drawn)
+    const near = new Map(); for (const q of BEDS) if (q[3] % parts.length === i) { const k = Math.floor(q[0] / 96) + ',' + Math.floor(q[2] / 96); if (!near.has(k)) near.set(k, []); near.get(k).push(q); }
+    for (const mine of near.values()) {
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, mine.length)); m.count = mine.length;
     mine.forEach(([x, y, z, n], k) => { o3.position.set(x, y, z); o3.rotation.y = n * 2.4; o3.scale.setScalar(1.35 + (n * 0.37 % 1) * 0.5); o3.updateMatrix(); m.setMatrixAt(k, o3.matrix); m.setColorAt(k, c.set(n % 3 ? '#ffd9a8' : '#fff0a8')); });
     m.name = 'beds'; m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m);
+    }
   });
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import './core/lights.js';   // (before CSM is made)
+import { depthOnly } from './core/shadowGate.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
@@ -97,6 +98,7 @@ renderer.setPixelRatio(Q.pr); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping;
 const gpuT = gpuTimer(renderer);   // GPU time per frame, for the stats readout and the budget check
 renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFShadowMap;   // (not PCFSoft: three swaps that for this at the first frame, and every shader made while loading is made again)
+depthOnly(renderer);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 16000);
 const clock = new THREE.Clock();

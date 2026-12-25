@@ -170,7 +170,7 @@ function makeLayer(scene, csm, atlas, spans, { R, inner, scale, dens, garden, ms
       .replace('#include <aomap_fragment>', 'reflectedLight.directSpecular *= 0.25; reflectedLight.indirectSpecular *= 0.5;\n#include <aomap_fragment>');
   });
   const m = new THREE.Mesh(g, mat);
-  m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1;
+  m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.renderOrder = 0.4;   // (after the solid things, before the ground they hide: terrain.js)
   m.layers.set(1); m.userData.R = R;
   m.name = garden ? 'cards-garden' : 'cards-meadow'; scene.add(m); layers.push(m);
   return m;
