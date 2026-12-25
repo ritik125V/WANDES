@@ -32,10 +32,10 @@ export const makeArms = () => ({ L: { s: {}, o: {}, e: {} }, R: { s: {}, o: {}, 
 export function swingArms(A, phase, vy, near, dt) {
   if (phase) A.on = 1.2; else if (A.on > 0) A.on -= dt; else return false;   // (a while after landing, till they hang still)
   const up = clamp(vy / 4.5, 0, 1), down = clamp(-vy / 5, 0, 1);
-  for (const [s, k] of [['L', 1], ['R', 0.82]]) {   // (never both alike)
+  for (const [s, k] of [['L', 1], ['R', 0.72]]) {   // (never both alike)
     const a = A[s]; let sh = 0, out = 0, el = 0;
     if (phase === 'load') { sh = 0.75 * k; out = 0.12; el = -0.25; }
-    else if (phase === 'air') { sh = -lerp(0.5, 1.35, up) * k + 0.25 * near * down; out = lerp(0.2, 0.75, down) * (1 - 0.45 * near) * (2 - k); el = -lerp(0.55, 0.95, up) * k; }
+    else if (phase === 'air') { sh = -lerp(0.12, 1.15, up) * k + 0.2 * near * down; out = lerp(0.3, 0.85, down) * (1 - 0.45 * near) * (2 - k); el = -lerp(0.7, 1.35, up) * k; }
     spring(a.s, sh, phase === 'load' ? 24 : phase ? 15 : 10, dt, phase ? 0.8 : 0.62); spring(a.o, out, 10, dt, 0.8); spring(a.e, el, phase ? 11 : 9, dt, 0.7);
   }
   return true;

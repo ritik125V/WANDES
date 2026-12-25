@@ -17,7 +17,7 @@ test('gaits: weights always add up to one, no jump anywhere in speed', () => {
 test('gaits: each full at its own speed, standing below 0.12', () => { for (const [n, v] of G) near(gaitBlend(v, G).w[n], 1, 1e-6); assert.equal(gaitBlend(0.1, G).idle, 1); assert.equal(gaitBlend(9, G).dom, 'Run'); assert.equal(gaitBlend(2, []).idle, 1); });
 test('jump arms: back, then up, then hanging again', () => {
   const A = makeArms(), dt = 1 / 60; for (let i = 0; i < 8; i++) swingArms(A, 'load', 0, 1, dt); assert.ok(A.L.s.x > 0.25, 'back ' + A.L.s.x);
-  let top = 0, vy = 5.6; for (let i = 0; i < 32; i++, vy -= 21 * dt) { swingArms(A, 'air', vy, 0, dt); top = Math.min(top, A.L.s.x); } assert.ok(top < -0.9, 'up ' + top);
+  let top = 0, vy = 5.6; for (let i = 0; i < 32; i++, vy -= 21 * dt) { swingArms(A, 'air', vy, 0, dt); top = Math.min(top, A.L.s.x); } assert.ok(top < -0.6, 'up ' + top);
   let k = 0; while (swingArms(A, null, 0, 1, dt) && ++k < 600); assert.ok(k < 600); for (const s of ['L', 'R']) for (const j of ['s', 'o', 'e']) near(A[s][j].x, 0, 0.03, s + j);
 });
 test('over a box: never lifted under it when outside, enough when inside, no jump on the way', () => {
