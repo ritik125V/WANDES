@@ -56,6 +56,7 @@ import { GEARS } from './world/jeeps.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
+import { letGoOnLeave, gone, sweep } from './core/letgo.js';
 import { makeGovernor, makeTarget, even } from './core/governor.js';
 import { part, save, saveNow, load, apply, autosave, forget, slot } from './core/save.js';
 import { emit, on } from './core/events.js';
@@ -124,6 +125,7 @@ let resumed = false, backTo = null, started = false, composer, introAng = 0, loa
 startLoading();
 async function boot() {
   try {
+    await sweep();   // (the page before this one, if it is still in memory)
     status('Loading the world', 0.02);
     await loadWorld(p => status('Loading the world', 0.02 + p * 0.25));
     status('Laying out gardens and trails', 0.27);
@@ -195,6 +197,7 @@ async function boot() {
     status('Preparing shaders', 0.98);
     camera.layers.enable(1);
     try { await compileScene(); } catch (e) { console.warn(e); }
+    await sweep(true);
     status('Ready', 1); loadMs = performance.now();
     $('go').disabled = false;
     requestAnimationFrame(frame);
@@ -311,6 +314,7 @@ document.addEventListener('visibilitychange', () => {
 // to give it back and carry on; if it does not come back within a few seconds, rebuild the page where we stood
 let ctxLostT = 0;
 canvas.addEventListener('webglcontextlost', e => {
+  if (gone) return;   // (given up by us, on the way out)
   e.preventDefault(); toast('The graphics stopped. Recovering…');
   clearTimeout(ctxLostT); ctxLostT = setTimeout(() => { saveResume(); location.reload(); }, 6000);
 }, false);
@@ -332,6 +336,7 @@ part('weather', { get: () => ({ to: weather.to, natural: weather.mode === 'natur
 part('health', { get: () => ({ hp: Math.round(vitals.hp), en: Math.round(vitals.en) }), set: v => { vitals.hp = Math.max(20, v.hp); vitals.en = v.en; } });
 const mayKeep = () => started && !story.ended && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
 addEventListener('pagehide', () => { if (mayKeep()) saveNow(); });
+letGoOnLeave(renderer, [scene]);   // (after the save: core/letgo.js)
 function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify({ ...getWhere(), story: story.on && !story.ended })); if (mayKeep()) saveNow(); } } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
@@ -365,6 +370,7 @@ function valleyFloor(rdt) {
   return Math.min(floorY, here);
 }
 function frame(now) {
+  if (gone) return;
   requestAnimationFrame(frame);
   const cap = frameCap();
   if (cap) {
