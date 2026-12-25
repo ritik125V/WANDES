@@ -32,8 +32,8 @@ export const SHOP_KINDS = {
     items: [['Daal bhaat', 90, 'eat'], ['Aloo ke gutke', 60, 'eat'], ['Rajma chawal', 100, 'eat'], ['Mandua roti with ghee', 40, 'eat'], ['Chai', 15, 'drink']],
   },
   kirana2: {
-    name: 'Rawat Kirana Store', sub: 'Atta \u00b7 Daal \u00b7 Chawal \u00b7 Trek supplies', board: ['#3a6a42', '#f4f0e4'], icon: '\ud83d\uded2', hello: 'Trek pe ja rahe ho? Sab milega.',
-    items: [['Glucose biscuits', 10, 'eat'], ['Dry fruit, 100 g', 120, 'bag'], ['Masala noodles', 15, 'bag'], ['Torch batteries', 40, 'bag'], ['Water bottle', 25, 'bag'], ['Chocolate bar', 20, 'eat']],
+    name: 'Rawat Kirana Store', sub: 'Atta \u00b7 Daal \u00b7 Chawal \u00b7 Lamp oil', board: ['#3a6a42', '#f4f0e4'], icon: '\ud83d\uded2', hello: 'Trek pe ja rahe ho? Sab milega.',
+    items: [['Glucose biscuits', 10, 'eat'], ['Dried apricots, 100 g', 120, 'bag'], ['Rock salt', 15, 'bag'], ['Lamp oil, a bottle', 40, 'bag'], ['Woollen socks', 25, 'bag'], ['Jaggery, a lump', 20, 'eat']],
   },
   // Meghtal's own (look: which shop's shelves and counter it is built like)
   momos: {
@@ -85,7 +85,7 @@ export const TASTE = {
   'Aloo ke gutke': 'Potatoes fried with jakhiya and red chilli. Simple and perfect.',
   'Rajma chawal': 'Small red hill rajma, slow-cooked, over steaming rice.',
   'Mandua roti with ghee': 'Dark millet roti with a melting dollop of ghee.',
-  'Chocolate bar': 'Half now, half saved for the summit.',
+  'Jaggery, a lump': 'Dark, smoky and sweet. Half now, half saved for the summit.',
   'Bun maska': 'A soft bun split and buttered, warmed on the tawa.',
   'Maggi, a plate': 'Maggi with onion and green chilli, eaten looking at the mountains.',
   'Rusk, two': 'Crunchy rusk, best dunked in chai.',

@@ -67,7 +67,7 @@ export function updateNightLights(night, jeep, p, toast, dt = 1 / 60) {
   _want.length = 0; _keepR.clear();
   for (let i = 0; i < Math.min(near.length, NEAR + 2); i++) { if (i < NEAR) _want.push(near[i][1]); _keepR.add(near[i][1]); }
   fill(realSlots, _want, _keepR, dt);
-  for (let i = 0; i < NEAR; i++) { const l = lights[i], s = realSlots[i]; if (s.L) { l.position.set(s.L[0], s.L[1] - 0.2, s.L[2]); l.intensity = 14 * n * s.w; } else l.intensity = 0; }
+  for (let i = 0; i < NEAR; i++) { const l = lights[i], s = realSlots[i]; if (s.L) { l.position.set(s.L[0], s.L[1] - 0.2, s.L[2]); l.intensity = 14 * n * s.w * (s.L[3] ?? 1); } else l.intensity = 0; }
   // the ground under the 16 nearest (kept while among the 19 nearest); a lamp that has a real light lights its
   // ground through that, so its ground term is what the real light does not yet give
   _want.length = 0; _keepG.clear();
@@ -78,9 +78,9 @@ export function updateNightLights(night, jeep, p, toast, dt = 1 / 60) {
     const s = groundSlots[i];
     if (!s.L) { UL[i].w = 0; continue; }
     let real = 0; for (const r of realSlots) if (r.L === s.L) real = r.w;
-    UL[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w * (1 - real));
+    UL[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w * (1 - real) * (s.L[3] ?? 1));
   }
-  for (let i = 0; i < 16; i++) { const s = groundSlots[i]; if (s.L) volLamps[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w); else volLamps[i].w = 0; }
+  for (let i = 0; i < 16; i++) { const s = groundSlots[i]; if (s.L) volLamps[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w * (s.L[3] < 1 ? s.L[3] * 0.1 : 1)); else volLamps[i].w = 0; }
   // headlights: on by themselves the first night you drive (and say so); H after that
   if (jeep && n > 0.5 && !autoDone) { autoDone = true; headOn = true; toast?.('Headlights on (H to switch them)'); }
   const lit = !!jeep && headOn; jeeps.headOn = headOn;

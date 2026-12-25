@@ -12,6 +12,8 @@ import { candleLit } from '../world/houses.js';
 import { patchMaterial } from '../world/textures.js';
 import { humanShade } from '../world/humanShade.js';
 import { smoothSkin } from '../core/smooth.js';
+import { buildLead } from './leads.js';
+import { LEADS } from './leadData.js';
 
 // [avatar id, name, bare (arms, legs or feet show: skin is looked for more widely)] — every adult in the game can lend an outfit; faces only from those without headwear
 export const OUTFITS = {
@@ -43,6 +45,8 @@ const HEX = /^#[0-9a-f]{6}$/i;
 // a look from anywhere (storage, a preset): every field valid, face and outfit of the same sex
 export function cleanLook(l) {
   const o = Object.assign({}, DEFAULT_LOOK, l || {});
+  // (a lead, made whole by scripts/leads: nothing of it is put together here)
+  if (o.lead && LEADS[o.lead]) o.g = LEADS[o.lead].g; else delete o.lead;
   if (!OUTFITS[o.g]) o.g = 'm';
   if (!OUTFITS[o.g].some(x => x[0] === o.outfit)) o.outfit = OUTFITS[o.g][0][0];
   if (!FACES[o.g].includes(o.face)) o.face = FACES[o.g][0];
@@ -53,7 +57,7 @@ export function cleanLook(l) {
   return o;
 }
 // which changes need a new body (the rest are colours, changed in place)
-export const SHAPE_KEYS = ['g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses'];
+export const SHAPE_KEYS = ['lead', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses'];
 
 /* ---------- reading the avatars once: which part of the outfit is what, the colours of skin and hair ---------- */
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -312,7 +316,7 @@ function parts(root) { const o = {}; root.traverse(m => { if (m.isSkinnedMesh) o
 
 /** Builds the body for a look. Returns { root, body (the outfit's: clips and hips), apply(look) for colours }. */
 export async function buildLook(look) {
-  const L = cleanLook(look);
+  const L = cleanLook(look); if (L.lead) return buildLead(L);
   const [ob, fb] = await Promise.all([loadBody(L.outfit), loadBody(L.face)]);
   const root = cloneBody(ob), own = parts(root);
   root.updateMatrixWorld(true);
@@ -382,6 +386,7 @@ export async function buildLook(look) {
 }
 // free what buildLook made for one wanderer (the avatars themselves stay loaded: the people use them)
 export function disposeLook(root) {
+  if (root.userData.lead) { root.userData.lead.free(); return; }
   root.traverse(o => {
     if (!o.isMesh) return;
     if (o.isSkinnedMesh) { o.geometry.dispose(); for (const m of [].concat(o.material)) m.dispose(); }

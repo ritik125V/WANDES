@@ -25,6 +25,8 @@ import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
 import { FOLK } from './world/folk.js';
 import { HERO } from './player/look.js';
+import { LEAD } from './player/leads.js';
+import { SWAY } from './player/sway.js';
 import { player, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
@@ -170,7 +172,7 @@ async function boot() {
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
-    FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2;
+    FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2; LEAD.fine = Q.ground >= 2; SWAY.full = Q.ground >= 1;
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);
@@ -398,6 +400,7 @@ function frame(now) {
   // wind: gusts on top of the weather's own strength, stronger on high ground
   const wind = (0.7 + getGust() * 0.8) * (0.55 + 0.9 * weather.l.wind) + sm(60, 250, player.pos.y) * 0.5;
   windU.uWind.value = wind; updateWind(t);
+  { const g = wind * (0.6 + 0.4 * Math.sin(t * 1.7) * Math.sin(t * 0.63 + 1)); SWAY.wind.set(1.9 * g, 0, 1.1 * g); }   // (coat tails and shawls)
   updateTerrain(dt, camera.position); mark('terrain');
   camera.updateMatrixWorld();
   updateFlora(dt, camera.position, false, camera); mark('flora');

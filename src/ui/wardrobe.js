@@ -2,6 +2,7 @@
 // turning on a stand beside the choices. Every change is worn at once and remembered.
 import * as THREE from 'three';
 import { $ } from './hud.js';
+import { LEADS } from '../player/leadData.js';
 import { OUTFITS, FACES, HATS, PALETTE, PRESETS, SHAPE_KEYS, cleanLook, buildLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, portraitUrl } from '../world/folk.js';
 
@@ -43,7 +44,7 @@ function makeStand(canvas) {
     const dt = Math.min(0.05, clock.getDelta());
     if (spin) yaw += dt * 0.35;
     if (fig) fig.rotation.y = yaw;
-    mixer?.update(dt); size(); renderer.render(scene, cam);
+    mixer?.update(dt); built?.update?.(dt); size(); renderer.render(scene, cam);
   }
   return {
     show(v) {
@@ -84,6 +85,7 @@ export function bindWardrobe({ character, setCharacter, setLook }) {
   function draw() {
     const g = look.g, openNow = [...opts.querySelectorAll('details')].map(d => d.open);
     opts.innerHTML =
+      section('Prototypes', `<div class="seg wwrap" role="group" aria-label="Prototype characters">${Object.entries(LEADS).map(([id, l]) => `<button data-lead="${id}" aria-pressed="${look.lead === id}">${l.name}</button>`).join('')}</div>`, !!look.lead) +
       section('Start from', `<div class="wpre">${PRESETS.map((p, i) => `<button data-pre="${i}"><img src="${portraitUrl(p.face)}" alt="" loading="lazy"><b>${p.name}</b></button>`).join('')}</div>`) +
       section('Face &amp; hair', `<div class="seg wsex" role="group" aria-label="Body"><button data-sex="m" aria-pressed="${g === 'm'}">Man</button><button data-sex="f" aria-pressed="${g === 'f'}">Woman</button></div>
         <div class="wfaces" role="radiogroup" aria-label="Face and hair">${FACES[g].map((id, i) => `<button role="radio" data-k="face" data-v="${id}" aria-checked="${look.face === id}" aria-label="Face ${i + 1}"><img src="${portraitUrl(id)}" alt="" loading="lazy"></button>`).join('')}</div>
@@ -103,7 +105,7 @@ export function bindWardrobe({ character, setCharacter, setLook }) {
     el.querySelector('.wgrid').classList.toggle('off', !custom);
   }
   const change = (patch, redraw = true) => {
-    look = cleanLook({ ...look, ...patch });
+    look = cleanLook({ ...look, lead: null, ...patch });   // (choosing anything else takes the lead's clothes off)
     stand.wear(look); setLook(look);
     if (redraw) draw();
   };
@@ -112,6 +114,7 @@ export function bindWardrobe({ character, setCharacter, setLook }) {
     if (b.dataset.kind) { b.classList.add('busy'); await setCharacter(b.dataset.kind); b.classList.remove('busy'); draw(); stand.show(shown && character.id === 'custom'); return; }
     if (b.dataset.act === 'turn') return stand.turn();
     if (b.dataset.act === 'random') return change(randomLook());
+    if (b.dataset.lead) return change({ lead: b.dataset.lead });
     if (b.dataset.pre != null) { const p = PRESETS[+b.dataset.pre]; return change({ ...p, top: null, legs: null, shoes: null, hair: null }); }
     if (b.dataset.sex) { if (b.dataset.sex === look.g) return; const s = b.dataset.sex; return change({ g: s, outfit: OUTFITS[s][0][0], face: FACES[s][0] }); }
     const k = b.dataset.k; if (!k) return;

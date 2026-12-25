@@ -158,6 +158,7 @@ export class Remote {
     this.handW = (this.handW || 0) + ((hp ? 1 : 0) - (this.handW || 0)) * 0.15;
     if (this.handW > 0.02) { if (hp) this.handSide = sideOf(this.pos.x, this.pos.z, this.yaw, hp.x, hp.z); handPose(this.arms, this.body, this.handSide || 'L', this.handW); }
     if (this.layer) this.touchThings(dt, J, H);
+    this.body.userData.lead?.seen(this.away ?? 5, dt);
     this.tag.position.copy(this.body.position).y += (swims ? 1.9 : J ? 1.6 : H ? 2.0 : sitting ? 1.55 : this.fall ? 0.7 : 2.05);
   }
   // the same contact as the wanderer's own body has (player/contact.js): no snapping between poses, hands on the wheel or

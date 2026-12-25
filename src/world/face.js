@@ -5,7 +5,7 @@ import { FACE } from './peopleData.js';
 const KEYS = Object.keys(FACE), I = Object.fromEntries(KEYS.map((k, i) => [k, i]));
 
 export function faceRig(root) {
-  const meshes = []; root.traverse(o => { if (o.isMesh && o.morphTargetInfluences?.length === KEYS.length) meshes.push(o); });
+  const meshes = []; root.traverse(o => { if (o.isMesh && o.morphTargetInfluences?.length >= KEYS.length) meshes.push(o); });
   return meshes.length ? { meshes, w: new Float32Array(KEYS.length), to: new Float32Array(KEYS.length), blinkT: Math.random() * 4, t: Math.random() * 50, twice: false, on: false } : null;
 }
 // want: { smile, brows, frown, squint, open (0..1), talk (0..1: speaking) }

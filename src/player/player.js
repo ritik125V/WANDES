@@ -1198,6 +1198,7 @@ export function updateCamera(dt, camera, clockT) {
     FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; FACE_WANT.talk = player.sayT > 0 ? 1 : 0; updateFace(face, dt, FACE_WANT);
   }
   if (model) model.visible = !cam.fpv;
+  if (model && !cam.fpv) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points
     tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;

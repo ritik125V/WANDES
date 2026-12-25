@@ -83,6 +83,15 @@ const SURFACE = {
       vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.5, fine.rg * 0.3, sk);
       normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
     #endif`,
+  // (a lead's own clothes: nothing here is skin but the places named; the picture says how rough each thing is)
+  lead: /* glsl */`
+    float sk = leadSkin(vMapUv);
+    roughnessFactor = mix(0.93, 0.58, sk);
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.3, fine.rg * 0.3, sk);
+      normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
+    #endif`,
+  gear: 'float sk = 0.0;',
   hair: 'normal *= faceDirection; float hs = strandOf(map, vMapUv); diffuseColor.rgb *= 0.6 * mix(0.35, 1.0, hs);',
 };
 // how much of the sun gets here: what the lights gave against what the open sun would give (this is how the extra terms
@@ -113,19 +122,21 @@ const SKIN = /* glsl */`
 
 const done = new WeakSet();
 // kind: 'body' (skin and cloth), 'head' (skin, eyes, mouth, hair painted on the scalp), 'hair' (the cards)
-export function humanShade(mat, kind) {
+// ('lead', with bare: boxes of the picture [u0, v0, u1, v1] where the skin is)
+export function humanShade(mat, kind, bare = []) {
   if (done.has(mat)) return mat;   // (not a userData mark: a clone copies userData but not the shader patch)
   done.add(mat);
-  patchMaterial(mat, 'human7-' + kind, s => {
+  patchMaterial(mat, 'human7-' + kind + bare.flat().join(), s => {
     s.uniforms.sunDir = skyUniforms.sunDir; s.uniforms.sunCol = skyUniforms.sunCol; s.uniforms.tHuman = { value: detailTex() };
     const light = kind === 'hair' ? HAIR('1.0') : kind === 'head' ? SKIN.replace('GLOSS', '(0.6 + 1.2 * oil + 2.0 * lips)') + `
         reflectedLight.directDiffuse += sunCol * vec3(0.55, 0.1, 0.045) * pow(max(dot(Vv, -Ls), 0.0), 3.0) * ear * sk;   // sun through the ears
         float scalp = isHair;
         if (scalp > 0.0) ${HAIR('scalp')}` : SKIN.replace('GLOSS', '0.7') + `
-        reflectedLight.indirectDiffuse += base * pow(1.0 - ndv, 3.0) * 0.45 * (1.0 - sk);`;
+        reflectedLight.indirectDiffuse += base * pow(1.0 - ndv, 3.0) * ${kind === 'gear' ? '0.25' : '0.45 * (1.0 - sk)'};`;
     // (strands thin out in the small mips: held up, so far hair does not go bald)
     if (kind === 'hair') s.fragmentShader = s.fragmentShader.replace('#include <alphahash_fragment>', '#ifdef USE_ALPHAHASH\n diffuseColor.a = clamp(diffuseColor.a * 1.35, 0.0, 1.0);\n#endif\n#include <alphahash_fragment>');
-    s.fragmentShader = GLSL + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE[kind])
+    const skinAt = kind === 'lead' ? `float leadSkin(vec2 p) { ${bare.map(b => `if (p.x > ${b[0].toFixed(4)} && p.y > ${b[1].toFixed(4)} && p.x < ${b[2].toFixed(4)} && p.y < ${b[3].toFixed(4)}) return 1.0;`).join(' ')} return 0.0; }\n` : '';
+    s.fragmentShader = GLSL + skinAt + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE[kind])
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n      {${LIT}${light}\n      }`);
   });
   return mat;

@@ -134,6 +134,7 @@ function tube(k, x, y, z, w = 1.2) { k.box('plain', '#e8e8e8', w + 0.06, 0.05, 0
 function fillShop(k, s, R) {
   const { B, sw } = s, kind = SHOP_KINDS[s.kind]?.look || s.kind, zf = s.D / 2, z0 = zf - s.SD, ys = [B + 0.35, B + 0.8, B + 1.25, B + 1.7, B + 2.1];
   const xL = -sw / 2 + 0.06, xR = sw / 2 - 0.06, zb = z0 + 0.2, cz = zf - 0.35, cx0 = -sw / 2 + 0.05, cx1 = sw / 2 - 0.8, cw = cx1 - cx0, ccx = (cx0 + cx1) / 2;
+  if (s.old) return oldGoods(k, s, R);
   if (kind === 'tapri') return tapriGoods(k, R);
   // back wall panel, the shelves along it, and a tube light above
   k.box('plain', s.village ? '#d8d0c0' : '#ece8de', sw - 0.02, 2.4, 0.02, 0, B + 1.2, z0 + 0.012);
@@ -223,6 +224,15 @@ function fillShop(k, s, R) {
     for (let i = 0; i < Math.min(3, Math.floor(cw / 0.55)); i++) { const x = cx0 + 0.3 + i * 0.55; k.box('glow', '#ffffff', 0.22, 0.14, 0.02, x, B + 0.3, cz + 0.301); k.cyl('metal', '#a8a8a8', 0.2, 0.22, 0.32, x, B + 0.81, cz, 14); k.cyl('metal', '#c0c0c0', 0.21, 0.21, 0.02, x, B + 0.98, cz, 14); }
     for (let n = 0; n < 8; n++) k.cyl('metal', '#d0d0d0', 0.15, 0.13, 0.012, cx1 - 0.2, B + 0.65 + n * 0.014, cz - 0.1, 16);   // the thalis
   }
+}
+// the shops of the old corner: shelves, hearth and sacks are built with the house (heritage.js); here, what is on the counter
+function oldGoods(k, s, R) {
+  const { B, sw } = s, cz = s.D / 2 - 0.35, x0 = -sw / 2 + 0.25, jar = (x, y, z, c) => { k.add('glass', new THREE.CylinderGeometry(0.075, 0.075, 0.2, 12), x, y + 0.1, z); k.cyl('plain', c, 0.064, 0.064, 0.13 + R() * 0.03, x, y + 0.08, z, 10); k.cyl('metal', '#8a7a58', 0.055, 0.06, 0.03, x, y + 0.215, z, 10); };
+  if (s.tapri) {
+    k.cyl('metal', '#5e5a52', 0.12, 0.14, 0.2, -0.6, 1.12, 0.15, 14); k.cyl('metal', '#5e5a52', 0.04, 0.03, 0.04, -0.6, 1.24, 0.15, 8); k.add('metal', new THREE.CylinderGeometry(0.012, 0.022, 0.18, 6), -0.46, 1.16, 0.15, 0, '#5e5a52', -1, 0, -0.9); k.add('metal', new THREE.TorusGeometry(0.1, 0.007, 4, 12, Math.PI), -0.6, 1.24, 0.15, 0, '#3a352c');
+    for (let i = 0; i < 3; i++) jar(-0.1 + i * 0.19, 0.98, 0.3, ['#b9905a', '#c8a878', '#8a5a34'][i]); for (let i = 0; i < 6; i++) k.add('glass', new THREE.CylinderGeometry(0.032, 0.026, 0.085, 10), 0.65 + (i % 3) * 0.09, 1.025, 0.1 + (i / 3 | 0) * 0.09);
+  } else if (s.kind === 'dhaba') for (let n = 0; n < 7; n++) k.cyl('metal', '#a08850', 0.15, 0.13, 0.012, sw / 2 - 1.05, B + 0.69 + n * 0.014, cz - 0.1, 16);
+  else for (let i = 0; i < 5; i++) jar(x0 + i * 0.21, B + 0.97, cz + 0.1, ['#b0552e', '#c9a24a', '#7d8a4a', '#8a4a30', '#d8c8a0'][i]);
 }
 function tapriGoods(k, R) {
   {
