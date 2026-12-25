@@ -767,3 +767,11 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Leaving a page frees it by hand** (`core/letgo.js`): the browser does it too late for the next page. Anything big and new should hang on the scene, to be found.
 - **Legs are kept out of what is vaulted** by a slow correction that is not carried over into the next frame (it fed on itself and snapped).
 - Profiles of test browsers go in `/tmp`, which is memory on this laptop: delete them after each run.
+
+### Phase 5: about 1970 (2026-12-26, `team/reports/PHASE-5.md`)
+- **The period and its rules:** `team/ART-DIRECTION.md`. Only the corner `OLD` in `world/heritage.js` follows them so far; the rest waits for approval.
+- **Levels of detail are index ranges in one mesh** (`core/lodmesh.js`, made by `scripts/people/lods.mjs`; run it again after replacing a person or an animal). Never put index lists in `userData`: cloning writes them out as text.
+- **Crowd runs of `gpubench.js` before 2026-12-26 are too high**: they drew every animal in the valley.
+- **Pictures are cut to the preset after loading** (`core/texcap.js`; `&fulltex` turns it off to compare). Code that reads a picture later finds the small one.
+- **A look with `lead`** is a finished body (`player/leads.js`); clothes and hair swing by `player/sway.js`. Rebuild with `node scripts/leads/hero.mjs` or `wife.mjs`.
+- **Sound beds** go in by `scripts/sound/make.mjs` and are named by place in `ambience.js`.

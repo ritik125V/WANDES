@@ -1,0 +1,63 @@
+# Assets added in Phase 5
+
+Everything added in this phase is CC0, MIT or made here. CC0 asks for nothing; MIT asks that
+its notice is kept. All of it is credited in the game (settings, Credits).
+Large originals are in `assets_src/` (not in git, not in the build). Older assets are listed in the game's own Credits.
+
+## Characters
+| Item | Source, author | Licence | Original | In the game |
+|---|---|---|---|---|
+| Protagonist: body Male_Adult_07, head Male_Adult_17 | Microsoft Rocketbox, https://github.com/microsoft/Microsoft-Rocketbox | MIT (keep the notice) | full avatars with TGA pictures | `people/leads/hero.glb` 2.31 MB |
+| Wife: body Female_Adult_11, head Female_Adult_07 | the same | MIT | the same | `people/leads/wife.glb` 2.25 MB |
+| Coat, waistcoat, dress, shawl, hair, beard, braid, boots' straps, satchel, holster, jewellery, embroidery | made here, `scripts/leads/` | own | - | in the two files |
+
+Heads and bodies are **not sculpted from nothing**: they are Rocketbox bases with other faces, repainted skin and new hair and clothes.
+
+## Cloth pictures (Poly Haven, CC0), 1K
+| Picture | Authors | Link |
+|---|---|---|
+| Caban | colormass, Rico Cilliers | https://polyhaven.com/a/caban |
+| Brown Leather | Rob Tuytel | https://polyhaven.com/a/brown_leather |
+| Poly Wool Herringbone | colormass, Rico Cilliers | https://polyhaven.com/a/poly_wool_herringbone |
+| Rough Linen | colormass, Rico Cilliers | https://polyhaven.com/a/rough_linen |
+| Floral Jacquard | colormass, Rico Cilliers | https://polyhaven.com/a/floral_jacquard |
+
+1.8 to 4.4 MB each as downloaded; only repainted into the leads' own pictures, never shipped by themselves. Others in `assets_src/p5/fabric` were tried and not used.
+
+## Recorded sound (Freesound, all CC0)
+| Id | Author | Page | Preview used |
+|---|---|---|---|
+| 370731 | Jadester64 | https://freesound.org/s/370731/ | 0.54 MB |
+| 466652 | ganiket | https://freesound.org/s/466652/ | 0.71 MB |
+| 562181 | Anzbot | https://freesound.org/s/562181/ | 0.73 MB |
+| 572463 | frnk_cnt | https://freesound.org/s/572463/ | 1.59 MB |
+| 677069 | xkeril | https://freesound.org/s/677069/ | 0.41 MB |
+| 682128 | HenKonen | https://freesound.org/s/682128/ | 0.12 MB |
+| 690224 | Nox_Sound | https://freesound.org/s/690224/ | 0.57 MB |
+| 698306 | Nox_Sound | https://freesound.org/s/698306/ | 1.04 MB |
+| 731234 | soundandmelodies | https://freesound.org/s/731234/ | 3.54 MB |
+| 750797 | simonjeffery13 | https://freesound.org/s/750797/ | 1.01 MB |
+| 757206 | HenKonen | https://freesound.org/s/757206/ | 1.93 MB |
+| 771981 | Sassaby | https://freesound.org/s/771981/ | 2.78 MB |
+| 818471 | soundandmelodies | https://freesound.org/s/818471/ | 3.65 MB |
+| 818473 | soundandmelodies | https://freesound.org/s/818473/ | 0.79 MB |
+| 843928 | nicotep | https://freesound.org/s/843928/ | 3.22 MB |
+| 850566 | Mariayolanda511 | https://freesound.org/s/850566/ | 0.12 MB |
+
+Together 22 MB, cut and mixed by `scripts/sound/make.mjs` to twelve AAC files, **2.26 MB** (`public/assets/audio/rec`); 0.32 MB is fetched at the start,
+the rest by place.
+
+**For the developer:** these are Freesound's public high-quality previews (MP3). The original WAV or FLAC files need a free account: sign in, open the page
+above, press Download, put the file in `assets_src/p5/sound/` with the id as its name, change the extension in `make.mjs` and run it. Nothing was bypassed.
+The gain would be small after AAC compression.
+
+## Weapons
+Revolver 57 KB, rifle 46 KB, shotgun 60 KB: own models, `scripts/weapons/make.mjs`. No maker's marks, no copied design.
+
+## Downloaded and not used
+MakeHuman `hair01_cc0` (228 MB) and `skirts01_cc0` (30 MB): hair and clothes were made here instead. Kenney sound packs: approved,
+never downloaded, not needed.
+
+## Older assets worth a decision before any commercial release
+The Hindi voices (Piper models trained on non-commercial data, CC BY-NC-SA lines) **may not be used commercially**. Mixamo motions may be used in a game but not
+passed on as files. The horse, dog and jeep are CC BY: their credit must stay.
