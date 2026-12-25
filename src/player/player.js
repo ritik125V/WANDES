@@ -17,7 +17,9 @@ import { loadClips, clipsFor, closeLoop, bend } from '../world/folk.js';
 import { faceRig, updateFace } from '../world/face.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 import { bodySources } from '../core/bodies.js';
-import { BodyLayer, swimPose, airPose } from './contact.js';
+import { BodyLayer, swimPose, airPose, armsPose } from './contact.js';
+import { spring, gaitBlend, makeArms, swingArms, clearOf } from './motion.js';
+import { moves, bindMoves, hasMove, playMove, stopMove, pauseMove, moveName, moveStep, moveOver } from './moves.js';
 import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
 import { goRound } from '../core/steer.js';
@@ -28,21 +30,7 @@ export const roundState = round;
 export const player = { carry: null, emote: null, hand: null, vault: null, pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null, goto: null, touch: null };
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
 export const hooks = { pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
-// A move: one motion-capture clip over everything else (a punch, taking a blow, blacking out, a vault).
-// from/ts/len: where in the clip to start, how fast, how long (in seconds of play); hold: stay on the last frame.
-const moveState = { name: null, t: 0, w: 0, hold: false };
-export const hasMove = name => !!acts['M_' + name];
-export function playMove(name, from = 0, ts = 1, len = null, hold = false, loop = false) {
-  const a = acts['M_' + name]; if (!a) return 0;
-  for (const k in acts) if (k.startsWith('M_') && k !== 'M_' + name) acts[k].stop();
-  a.reset(); a.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = !loop; a.play(); a.time = from; a.timeScale = ts;
-  if (layer && !layer.moving) { layer.carryOver(/punch|jab|cross|hook|hit|kick/i.test(name) ? 0.16 : 0.3, 0, true); moveState.w = 1; }   // (out of the pose the body is in, at the speed it is going: contact.js)
-  const l = len ?? (a.getClip().duration - from) / ts;
-  moveState.name = name; moveState.t = l; moveState.hold = hold; return l;
-}
-export function stopMove() { moveState.t = 0; moveState.hold = false; }
-export function pauseMove(name) { const a = acts['M_' + name]; if (a && moveState.name === name) a.paused = true; }   // (an emote held mid-way)
-export const moveName = () => (moveState.t > 0 || moveState.hold ? moveState.name : null);
+export { hasMove, playMove, stopMove, pauseMove, moveName };   // (moves.js)
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let layer = null, lastMode = 'foot';   // (contact.js: hands on things, feet that stay put, no snapping between poses)
 let roots = null;   // the travelling moves' paths (moves-root.json, for this body's build): { vault: { fps, z[], y[] }, ... }
@@ -158,7 +146,7 @@ function useModel(m) {
   model.rotation.order = 'YXZ'; face = faceRig(model); layer = rig === 'biped' ? new BodyLayer(model) : null; if (layer && !layer.ok) layer = null;
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   for (const c of m.anims) if (/^M_/.test(c.name)) { acts[c.name] = mixer.clipAction(c); acts[c.name].setEffectiveWeight(0); }
-  moveState.name = null; moveState.w = 0; moveState.t = 0; moveState.hold = false;
+  bindMoves(acts, layer);
   if (acts.Look) acts.Look.setLoop(THREE.LoopOnce, 1), acts.Look.clampWhenFinished = true, acts.Look.stop();
   if (acts.RunStop) acts.RunStop.setLoop(THREE.LoopOnce, 1), acts.RunStop.clampWhenFinished = true, acts.RunStop.stop();
   for (const n of ['WalkStart', 'WalkStop', 'TurnL', 'TurnR', 'TurnL180', 'TurnR180']) if (acts[n]) { acts[n].setLoop(THREE.LoopOnce, 1); acts[n].clampWhenFinished = true; acts[n].stop(); }
@@ -549,7 +537,7 @@ function vaulting(dt) {
 }
 let spaceT = -9, climbUntil = 0; const jumpFrom = { t: -9, y: 0 };   // (the last press of Space; where and when the last jump left the ground)
 // the clips move on; what was laid over them last frame is taken off first
-function tick(dt) { layer?.before(); mixer.update(dt); layer?.clipped(); }
+function tick(dt) { layer?.before(); mixer.update(dt); layer?.clipped(); moveOver(); }
 export function updatePlayer(dt, clockT) {
   stepPlayer(dt, clockT); stepMode(player, dt);
   if (layer && model) { if (contactOpts.on) contacts(dt); else { lastMode = modeNow(); layer.t = layer.T; layer.settle(); } }
@@ -560,6 +548,29 @@ export const bodyLayer = () => layer;
 const modeNow = () => mode.now;   // (modes.js; read once a frame, below)
 let lastHorse = null, lastJeep = null; const lifts = { L: 0, R: 0 };
 const _h = new THREE.Vector3(), _h2 = new THREE.Vector3(), _hq = new THREE.Quaternion();
+// The legs over a wall or a bench: the clip is made for one height and depth, and on the others a knee or a shin went through
+// (up to 18 cm). The thigh is swung up till it clears, then the foot is brought over with it.
+const _out = { up: 0, back: 0 }, _hipP = new THREE.Vector3(), _kneeP = new THREE.Vector3(), _footP = new THREE.Vector3();
+const CLEAR_RATE = 50, CLEAR_FAST = 16;   // (how soon it follows, 1/s; the most it turns a joint, rad/s)
+function clearLegs(V) {
+  const box = { enter: V.enter, exit: V.exitAt ?? V.enter + 0.6, top: V.top }, face = V.kind === 'climb', along = p => (p.x - V.x0) * V.dx + (p.z - V.z0) * V.dz;
+  for (const s of ['L', 'R']) {
+    const [th, ca, ft] = layer.leg[s], raw = [th.quaternion.clone(), ca.quaternion.clone()]; th.getWorldPosition(_hipP); ca.getWorldPosition(_kneeP); ft.getWorldPosition(_footP); const len = _hipP.distanceTo(_kneeP);
+    let a = 0; for (const k of face ? [] : [0.4, 0.7, 1]) { _h.lerpVectors(_hipP, _kneeP, k); clearOf(along(_h), _h.y, 0.09 - 0.02 * k, box, face, _out); a = Math.max(a, _out.up / (k * len)); }
+    for (const k of face ? [] : [0.35, 0.65]) { _h.lerpVectors(_kneeP, _footP, k); a = Math.max(a, 0.6 * clearOf(along(_h), _h.y, 0.06, box, face, _out).up / len); }
+    // (turned about his left-to-right line, as far as the height needs from where the thigh is now; never past the chest)
+    
+    if (a > 0.01) { const now = Math.asin(clamp((_kneeP.y - _hipP.y) / len, -1, 1)), to = Math.min(0.9, Math.asin(clamp((_kneeP.y - _hipP.y) / len + a, -1, 1))), turn = clamp(to - now, 0, 1.5 * a); if (turn > 0.005) { bend(th, model, 1, 0, 0, -turn); th.updateMatrixWorld(true); } }
+    // the shin follows the foot: enough for the sole, and for the middle of the shin
+    ft.getWorldPosition(_footP); ca.getWorldPosition(_kneeP); const f = clearOf(along(_footP), _footP.y, 0.1, box, face, _out), back = f.back; let up = f.up;
+    for (const k of [0.4, 0.7]) { _h.lerpVectors(_kneeP, _footP, k); up = Math.max(up, clearOf(along(_h), _h.y, 0.06, box, face, _out).up / k); }
+    if (up > 0.004 || back > 0.004) { _h.copy(_footP); _h.y += Math.min(up, 0.5); _h.x -= V.dx * back; _h.z -= V.dz * back; layer.step(s, _h.clone()); }
+    // (what was added comes and goes over a few frames, twice eased: the limb sets off gently, and a knee that had to turn the other way round does so unseen)
+    const E = V['c' + s] ||= [0, 1].map(() => [new THREE.Quaternion(), new THREE.Quaternion()]), e = 1 - Math.exp(-CLEAR_RATE * layer.dt);
+    [th, ca].forEach((b, n) => { const [q1, q2] = E[n]; _hq.copy(raw[n]).invert().multiply(b.quaternion); q1.slerp(_hq, e); q2.rotateTowards(q1, Math.min(q2.angleTo(q1) * e, CLEAR_FAST * layer.dt)); b.quaternion.copy(raw[n]).multiply(q2); layer.under.set(b, raw[n]); }); th.updateMatrixWorld(true);
+  }
+  model.updateMatrixWorld(true);
+}
 function contacts(dt) {
   const m = modeNow();
   if (m !== lastMode) { const c = changeTime(m) || (m === 'foot' && changeTime(lastMode)); if (c) { layer.carryOver(m === 'foot' ? c[0] * 0.85 : c[0], c[1]); layer.unlock();
@@ -579,13 +590,14 @@ function contacts(dt) {
   const tk = player.touch ? smooth(0, 0.35, T.t) * (1 - smooth(T.T - 0.4, T.T, T.t)) : 0;
   if (tk > 0 && T.low) { layer.crouch(T.low * tk); bend(body.spine, model, 1, 0, 0, 0.8 * tk); }
   const k = layer.blend(dt), settled = layer.moving ? smooth(0.45, 1, k) : 1; model.updateMatrixWorld(true);
+  if (m === 'vault' && player.vault.R && player.vault.t > 0) clearLegs(player.vault);
   // no foot under what it stands on: sitting down and getting up, the edge of a slab, the top of a wall gone over
-  if (m === 'sit' || (m === 'foot' && player.ground) || m === 'vault') for (const s of ['L', 'R']) {
+  if (m === 'sit' || (m === 'foot' && player.ground) || (m === 'vault' && player.vault.kind === 'climb')) for (const s of ['L', 'R']) {
     layer.leg[s][2].getWorldPosition(_h);
     if (m === 'foot') {   // (nor swung into a wall or a counter it is up against)
       const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw); let b = 0; while (b < 0.6 && townBlocked(_h.x + fx * (0.2 - b), _h.z + fz * (0.2 - b), player.pos.y, 0)) b += 0.02;
       if (b > 0 && b < 0.6) { _h.x -= fx * b; _h.z -= fz * b; layer.step(s, _h.clone()); layer.leg[s][2].getWorldPosition(_h); }
-      if (moveState.w >= 0.3) continue;
+      if (moves.w * moves.legs >= 0.3) continue;
     }
     const up = player.pos.y + (m === 'foot' ? 0.3 : m === 'sit' ? -0.1 : 0.5), tx = _h.x + Math.sin(player.yaw) * 0.17, tz = _h.z + Math.cos(player.yaw) * 0.17; let g = footGround(_h.x, _h.z, up);
     const g2 = footGround(tx, tz, up), kerb = g2 - g - (hAt(tx, tz) - hAt(_h.x, _h.z)); if (kerb > 0.03) g += kerb;   // (the toes already over a step)
@@ -676,7 +688,7 @@ function stepPlayer(dt, clockT) {
   if (player.carry) { input.consumeJump(); carried(dt); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
   acts.Sit?.setEffectiveWeight(0);   // (up off the bench)
-  if (player.busy) { if (mag > 0.3 && !player.busy.hold) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0); tick(dt); } return; } }
+  if (player.busy) { if (mag > 0.3 && !player.busy.hold) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0); tick(dt); } return; } }
   if (player.emote && mag > 0.3) { player.emote = null; stopMove(); }   // (walking off ends an emote)
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   // running has its kinds: it sets off as a jog, settles into a run, and held long enough opens into a sprint
@@ -771,7 +783,7 @@ function stepPlayer(dt, clockT) {
   } else if (climbUntil <= nowS) climbUntil = 0;
   // from standing or a walk the knees bend first, a tenth of a second (straight-legged off the ground looked like being lifted)
   let spring = pressed && !dbl && player.ground && !player.swimming;
-  if (spring && player.speed <= 2.4 && !(motion.load > 0)) { motion.load = 0.11; spring = false; }
+  if (spring && player.speed <= 2.4 && !(motion.load > 0)) { motion.load = 0.13; spring = false; }
   else if (motion.load > 0) { motion.load -= dt; spring = motion.load <= 0 && player.ground && !player.swimming; if (climbed || !player.ground) motion.load = 0; }
   if (climbed) { /* the climb has the body now */ }
   else if (spring) {
@@ -920,8 +932,8 @@ function animate(dt, surface, g) {
   // the hill underfoot, felt over a step or so: + up, - down; going down, the knees stay soft to brake
   motion.hill = lerp(motion.hill, player.ground && sp > 0.3 ? clamp(slope, -1, 1) : 0, sm(3));
   const brake = smooth(0.15, 0.6, -motion.hill) * smooth(0.3, 0.9, sp) * 0.12;
-  motion.loadW = lerp(motion.loadW || 0, motion.load > 0 ? 1.5 : 0, sm(motion.load > 0 ? 24 : 16));
-  const dip = Math.max(motion.loadW, Math.sin(Math.min(1, motion.dip) * Math.PI / 2), brake);   // eases out
+  // the knees' give: before a jump, at a landing, going down a hill. On a spring: the bend sets off gently, and is there in a tenth of a second
+  const dip = Math.max(0, spring(motion.give ||= {}, Math.max(motion.load > 0 ? 1.25 : 0, Math.sin(Math.min(1, motion.dip) * Math.PI / 2), brake), motion.load > 0 || motion.dip > 0.5 ? 27 : 17, dt));
   // up a step or down one: the feet are on it at once, the body follows over a few frames (it hopped 24 cm in one)
   const dyStep = player.pos.y - (motion.pyWas ?? player.pos.y), onFoot = player.ground && motion.gWas && !player.vault && !player.swimming; motion.pyWas = player.pos.y; motion.gWas = player.ground;
   if (onFoot && Math.abs(dyStep) > 0.05 + sp * dt * 1.4 && Math.abs(dyStep) < 0.6) motion.stepLag = (motion.stepLag || 0) + dyStep;
@@ -933,15 +945,7 @@ function animate(dt, surface, g) {
   motion.airV = player.ground ? lerp(motion.airV || 0, 0, sm(5)) : lerp(motion.airV || 0, player.vy, sm(14));
   const air = !player.ground && acts.Jump ? 1 : 0, swim = player.swimming && acts.Swim ? 1 : 0, k = 1 - Math.max(air, swim);
   // the gaits, each full at its own speed; between two, a blend
-  const G = ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint'].filter(n => acts[n] && gait[n]), pts = [[null, 0], ...G.map(n => [n, ANCHOR[n]])];
-  const wts = {}; let wIdle = 0;
-  if (sp <= 0.12) wIdle = 1;
-  else if (sp >= pts[pts.length - 1][1]) wts[pts[pts.length - 1][0]] = 1;
-  else for (let i = 0; i < pts.length - 1; i++) {
-    const [a, sa] = pts[i], [b, sb] = pts[i + 1]; if (sp < sa || sp > sb) continue;
-    const t = (sp - sa) / Math.max(1e-3, sb - sa); if (a) wts[a] = 1 - t; else wIdle = 1 - t; wts[b] = t; break;
-  }
-  let dom = null; for (const n of G) if ((wts[n] || 0) > (wts[dom] || 0)) dom = n;
+  const G = ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint'].filter(n => acts[n] && gait[n]), { w: wts, idle, dom } = gaitBlend(sp, G.map(n => [n, ANCHOR[n]])); let wIdle = idle;
   if (motion.airW > 0.01) { for (const n in wts) wts[n] *= 1 - motion.airW; wIdle = lerp(wIdle, 1, motion.airW); }   // (no walking on air)
   // standing still a while: look round, now and then
   motion.idleT = wIdle > 0.95 && player.ground && !player.busy ? motion.idleT + dt : 0;
@@ -965,22 +969,16 @@ function animate(dt, surface, g) {
   // a step taken once (setting off, stopping, stepping round): over the gaits while it lasts
   if (one.name) {
     if (one.on && !motion.turning && !step[one.name]) one.on = false;
-    if (one.on && (!player.ground || player.swimming || moveState.t > 0)) one.on = false;
+    if (one.on && (!player.ground || player.swimming || moves.t > 0 && moves.legs > 0.5)) one.on = false;
     const was = one.w; one.w = lerp(one.w, one.on ? 1 : 0, sm(one.on ? 16 : one.name === 'WalkStop' && sp < 0.2 ? 5 : 11));
     acts[one.name].setEffectiveWeight(one.w * k);
     if (step[one.name] && one.on) for (const [t, side] of step[one.name].hits) if (one.t >= t && one.t - dt * one.ts < t) { stepDown(surface, false, side, 0.7); motionDebug.steps++; }
     if (!one.on && one.w < 0.01) { acts[one.name].stop(); one.name = null; one.w = 0; }
   }
   if (one.last) { one.lastW = lerp(one.lastW, 0, sm(12)); acts[one.last].setEffectiveWeight(one.lastW * (1 - one.w) * k); if (one.lastW < 0.01) { acts[one.last].stop(); one.last = null; one.lastW = 0; } }
-  // a move over it all: in fast, out softly
-  if (moveState.name) {
-    moveState.t -= dt; const on = moveState.t > 0 || moveState.hold;
-    if (!on && layer && !layer.moving && moveState.w > 0.02) { if (moveState.name === 'jumpRun' && !player.vault && sp > 1) matchStride(); layer.carryOver(0.36, 0, true); moveState.w = 0; }   // (back to walking or standing: that plays on at once, the move's pose fades out of it)
-    moveState.w = lerp(moveState.w, on ? 1 : 0, sm(on ? 22 : 7));
-    acts['M_' + moveState.name]?.setEffectiveWeight(moveState.w);
-    if (!on && moveState.w < 0.01) { acts['M_' + moveState.name]?.stop(); moveState.name = null; moveState.w = 0; }
-  }
-  const keep = (1 - (acts.RunStop ? motion.stopW : 0)) * (1 - moveState.w) * (1 - one.w) * (1 - (one.last ? one.lastW : 0));
+  // a move over it all (moves.js); mw: how much of the legs it has
+  const mw = moveStep(dt, sp, n => { if (n === 'jumpRun' && !player.vault && sp > 1) matchStride(); });
+  const keep = (1 - (acts.RunStop ? motion.stopW : 0)) * (1 - mw) * (1 - one.w) * (1 - (one.last ? one.lastW : 0));
   // on a slope the steps are shorter and quicker (drawn in by the stride below; the standing pose once mixed in for it also
   // kept the feet from lifting: a shuffle);
   // up a steep one the body bends to it, and badly hurt, the walk limps
@@ -1013,16 +1011,18 @@ function animate(dt, surface, g) {
     if (acts.RunHurt && acts.Run && motion.hurtW > 0.01) acts.RunHurt.timeScale = acts.Run.timeScale * acts.RunHurt.getClip().duration / acts.Run.getClip().duration;
   }
   // a running leap: the stride slows to a drift through the air (the legs still reaching, not frozen)
-  if (player.leap && !player.ground && acts.Run && !moveState.name) { acts.Run.timeScale = 0.24; for (const n of G) if (n !== 'Run' && acts[n] && (wts[n] || 0) > 0.001) acts[n].timeScale = 0.24 * acts[n].getClip().duration / acts.Run.getClip().duration; }
-  acts.Jump?.setEffectiveWeight(air * (1 - moveState.w)); acts.Swim?.setEffectiveWeight(swim * (1 - moveState.w));
+  if (player.leap && !player.ground && acts.Run && !moves.name) { acts.Run.timeScale = 0.24; for (const n of G) if (n !== 'Run' && acts[n] && (wts[n] || 0) > 0.001) acts[n].timeScale = 0.24 * acts[n].getClip().duration / acts.Run.getClip().duration; }
+  acts.Jump?.setEffectiveWeight(air * (1 - mw)); acts.Swim?.setEffectiveWeight(swim * (1 - mw));
   if (acts.Swim && swim) acts.Swim.timeScale = 0.75;
   tick(dt);
   // laid over the clips: the tuck of a jump, the knees taking a landing, the lean, the head
   const peak = player.leap ? Math.sin(Math.min(1, player.leap.t / player.leap.air) * Math.PI) : 0;
-  jumpW = lerp(jumpW, !acts.Jump && !player.ground && !player.swimming ? (player.leap ? 0.3 * peak : moveState.w > 0.3 ? 0 : 0.6) : 0, sm(12));
+  jumpW = lerp(jumpW, !acts.Jump && !player.ground && !player.swimming ? (player.leap ? 0.3 * peak : mw > 0.3 ? 0 : 0.6) : 0, sm(12));
+  const near = 1 - smooth(0.25, 1.1, player.pos.y - g), upright = !player.vault && !swim && !player.leap && !moves.name;
+  if (layer && swingArms(motion.arms ||= makeArms(), !upright ? null : motion.load > 0 ? 'load' : motion.airW > 0.05 && !player.ground ? 'air' : null, motion.airV, near, dt)) armsPose(layer, motion.arms, 1 - mw);
   // (off the ground from standing, or stepped off an edge: the stride stops, the body is held for the landing)
-  if (layer && motion.airW > 0.01 && !player.vault) airPose(layer, motion.airW * (1 - moveState.w), motion.airV, 1 - smooth(0.25, 1.1, player.pos.y - g));
-  else if (jumpW > 0.02 && !player.vault) legPose(TUCK, jumpW * (1 - moveState.w));
+  if (layer && motion.airW > 0.01 && !player.vault) airPose(layer, motion.airW * (1 - mw), motion.airV, near);
+  else if (jumpW > 0.02 && !player.vault) legPose(TUCK, jumpW * (1 - mw));
   if (player.vault && !player.vault.clip && !player.vault.R) vaultPose(player.vault);
   if (dip > 0.01) legPose(DIP, dip);
   if (body.spine && Math.abs(motion.lean) > 0.002) bend(body.spine, model, 1, 0, 0, motion.lean);
@@ -1049,7 +1049,7 @@ function animate(dt, surface, g) {
     // (all the clips in the blend step together, so what they cover is the blend of their stride lengths)
     let len = 0, ws = 0; for (const n of [...G, 'WalkHill', 'WalkHurt']) { const w = acts[n] && gait[n]?.dur ? acts[n].getEffectiveWeight() : 0; if (w > 0.001) { len += w * gait[n].speed * gait[n].dur; ws += w; } }
     const made = (ws > 0 ? len / ws / gait[dom].dur : gait[dom].speed) * acts[dom].timeScale * (1 - short), want = player.ground && !swim && !player.vault && !motion.turning && sp > 0.4 ? clamp(sp / Math.max(made, 0.2), 0.8, 1.45) : 1;
-    motion.stride = lerp(motion.stride || 1, want, sm(8)); const e = (motion.stride - 1) * (1 - moveState.w) * (1 - one.w) * (one.last ? 1 - one.lastW : 1) * (1 - motion.stopW);
+    motion.stride = lerp(motion.stride || 1, want, sm(8)); const e = (motion.stride - 1) * (1 - mw) * (1 - one.w) * (one.last ? 1 - one.lastW : 1) * (1 - motion.stopW);
     if (Math.abs(e) > 0.01) {
       const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw), Q = {}; model.updateMatrixWorld(true);
       for (const s of ['L', 'R']) { const ft = layer.leg[s][2], p = ft.getWorldPosition(new THREE.Vector3()), z = (p.x - model.position.x) * fx + (p.z - model.position.z) * fz; const [ta, tb] = layer.leg[s], hip = ta.getWorldPosition(new THREE.Vector3()), kn = tb.getWorldPosition(new THREE.Vector3()), far = Math.max((hip.distanceTo(kn) + kn.distanceTo(p)) * 0.98, hip.distanceTo(p));
@@ -1061,13 +1061,13 @@ function animate(dt, surface, g) {
   } else motion.stride = 1;
   // the planted foot stays on its spot (measured from the clip: how low the ankle is)
   if (layer) {
-    const on = player.ground && !swim && !player.vault && moveState.w < 0.3 && !motion.turning; model.updateMatrixWorld(true);
+    const on = player.ground && !swim && !player.vault && mw < 0.3 && !motion.turning; model.updateMatrixWorld(true);
 const plant = {}, lows = motion.lows ||= { L: 0.125, R: 0.125 };
     // (how low an ankle goes differs from body to body and run to walk: each foot's own lowest of late is its ground)
     for (const s of ['L', 'R']) { layer.leg[s][2].getWorldPosition(_h); const y = _h.y - model.position.y; lows[s] = clamp(Math.min(lows[s] + dt * 0.03, y), 0.125, 0.165); plant[s] = 1 - clamp((y - lows[s]) / 0.08, 0, 1); }
     if (contactOpts.on && !window.__wlNoLock) layer.lock(dt, plant, on, lerp(0.12 + 0.15 * Math.min(1, Math.abs(motion.hill) * 2), 0.3, clamp((sp - 1.4) / 3.6, 0, 1)));
   }
-  footIK(dt, k * (1 - moveState.w) * (player.vault ? 0 : 1));
+  footIK(dt, k * (1 - mw) * (player.vault ? 0 : 1));
   // the feet: heard at each heel strike of the leading gait (left at its measured contact, right half a cycle on),
   // from the clip's own time, so it keeps step at any frame rate
   motion.feetQuiet -= dt;
@@ -1086,7 +1086,7 @@ function ride(dt, f, s, run) {
   model.rotation.set(faceOffset ? -a.rp : a.rp, player.yaw + faceOffset, (faceOffset ? -a.roll : a.roll) * 0.7, 'YXZ');
   model.position.copy(a.seat).add(_h.set(0, -RIDE.drop, 0).applyQuaternion(model.quaternion));   // (bent at the seat, not at the feet)
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt);
     legPose(RIDE);
   }
@@ -1104,7 +1104,7 @@ function driving(dt, f, s, run) {
   model.position.copy(SEAT).applyMatrix4(j.body.matrixWorld); model.position.y -= hipH - 0.12;
   model.quaternion.copy(j.body.getWorldQuaternion(_q1)).multiply(_q2.setFromAxisAngle(_up, faceOffset));
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt * 0.5);
     legPose(DRIVE); armsToWheel(j.steer); swayWith(j, dt);
   }
@@ -1155,14 +1155,14 @@ function seated(dt) {
     const fw = character.look.g === 'f' ? 0.05 : -0.06;   // (her thighs slope down more: nearer the front edge)
     model.position.set(s.x + Math.sin(s.yaw) * fw, s.y + (character.look.g === 'f' ? 0.115 : 0.09) - sitHip, s.z + Math.cos(s.yaw) * fw);
     for (const k of ['Idle', 'Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED]) acts[k]?.setEffectiveWeight(0);
-    if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
+    if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     acts.Sit.setEffectiveWeight(1); tick(dt);
     return;
   }
   // (a body without the clip: thighs forward and knees bent over the standing pose, hips on the seat)
   model.position.set(s.x - Math.sin(s.yaw) * 0.08, s.y + 0.06 - hipH, s.z - Math.cos(s.yaw) * 0.08);
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt * 0.6);
     legPose(SIT);
   }
@@ -1179,7 +1179,7 @@ function carried(dt) {
   if (c.kind === 'jeep') { model.position.copy(c.seat); model.position.y -= hipH - 0.12; model.quaternion.copy(c.quat).multiply(_q2.setFromAxisAngle(_up, faceOffset)); }
   else { model.position.copy(c.seat); model.position.y -= RIDE.drop; model.rotation.set(c.pitch || 0, c.yaw + faceOffset, 0, 'YXZ'); }
   if (mixer) {
-    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0);
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt * 0.5);
     legPose(c.kind === 'jeep' ? DRIVE : RIDE);
     const A = c.kind === 'jeep' ? PASSENGER_ARMS : HOLD_ON;   // (in the jeep, hands in the lap; on the horse, holding on to the rider)

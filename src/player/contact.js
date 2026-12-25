@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { turnWorld, solveLeg } from '../world/humanIK.js';
 import { bend } from '../world/folk.js';
+import { spring } from './motion.js';
 
 const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _e = new THREE.Vector3(), _q = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
@@ -48,7 +49,8 @@ export class BodyLayer {
     this.prev = this.bones.map(b => b.quaternion.clone()); this.gap = this.bones.map(() => ({ ax: new THREE.Vector3(1, 0, 0), x: 0, v: 0 })); this.hipPrev = new THREE.Vector3(); this.hipGap = { ax: new THREE.Vector3(), x: 0 };
     this.clean = this.bones.map(b => b.quaternion.clone());   // (last frame's pose before any gap was laid over it)
     this.gt = 1; this.gT = 0; this.gNew = false; this.dt = 1 / 60; this.stepWas = 0;
-    this.main = this.bones.map((b, i) => /Spine|Thigh|Calf|UpperArm|Forearm|Pelvis/.test(b.name) ? i : -1).filter(i => i >= 0); this.isArm = this.bones.map(b => /Arm|Forearm/.test(b.name));
+    this.main = this.bones.map((b, i) => /Spine|Thigh|Calf|UpperArm|Forearm|Pelvis/.test(b.name) ? i : -1).filter(i => i >= 0); this.isArm = this.bones.map(b => /Arm|Forearm/.test(b.name)); this.isLeg = this.bones.map(b => /Pelvis|Thigh|Calf|Foot|Toe|^Bip01$/.test(b.name)); this.gL = 1;
+    this.under = new Map();   // (bones with something laid over them that is not theirs to carry on: the pose without it)
     this.spine = find(/_Spine1$/) || find(/_Spine$/); this.head = find(/_Head$/);
     this.footLast = { L: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, R: { p: new THREE.Vector3(), q: new THREE.Quaternion() } }; this.footFrom = { L: { p: new THREE.Vector3(), q: new THREE.Quaternion() }, R: { p: new THREE.Vector3(), q: new THREE.Quaternion() } };
     this.t = 1; this.T = 0; this.arc = 0; this.path = null; this.has = false; this.n = n;
@@ -77,9 +79,9 @@ export class BodyLayer {
   clipped() { for (let i = 0; i < this.n; i++) this.raw[i].copy(this.bones[i].quaternion); if (this.hip) this.hipRaw.copy(this.hip.position); }
 
   /** begin easing out of the pose on screen now, over T seconds; arc: how high the body lifts on the way (m) */
-  carryOver(T, arc = 0, still = false) {   // (still: only the pose; the body goes on moving as it was)
+  carryOver(T, arc = 0, still = false, legs = 1) {   // (legs: how much longer the hips and legs take; still: only the pose; the body goes on moving as it was)
     if (!this.has) return;
-    if (still) { if (this.t < this.T) return; this.gT = T; this.gt = 0; this.gNew = true; return; }
+    if (still) { if (this.t < this.T) return; this.gT = T; this.gL = legs; this.gt = 0; this.gNew = true; return; }
     this.gt = this.gT; this.gNew = false; this.path = null;
     for (const s of ['L', 'R']) { this.footFrom[s].p.copy(this.footLast[s].p); this.footFrom[s].q.copy(this.footLast[s].q); }
     for (let i = 0; i < this.n; i++) this.from[i].copy(this.last[i]);
@@ -116,7 +118,7 @@ export class BodyLayer {
     // (nothing asked for it, but the pose would jump: the same treatment, whatever the cause)
     if (!this.gNew) {
       let step = 0; for (const i of this.main) { if (this.isArm[i] && (this.w.L > 0.05 || this.w.R > 0.05)) continue; const a = 2 * Math.acos(Math.min(1, Math.abs(this.bones[i].quaternion.dot(this.clean[i])))); step = Math.max(step, a * (this.isArm[i] ? 0.7 : 1)); }
-      if (step > Math.max(0.2, 12 * dt) && step > 2.5 * this.stepWas) { this.gT = 0.24; this.gt = 0; this.gNew = true; this.caught = (this.caught || 0) + 1; } this.stepWas = step;
+      if (step > Math.max(0.2, 12 * dt) && step > 2.5 * this.stepWas) { this.gT = 0.24; this.gL = 1; this.gt = 0; this.gNew = true; this.caught = (this.caught || 0) + 1; } this.stepWas = step;
     }
     for (let i = 0; i < this.n; i++) this.clean[i].copy(this.bones[i].quaternion);
     if (this.gNew) {
@@ -129,9 +131,9 @@ export class BodyLayer {
       }
       if (this.hip) { _a.subVectors(this.hipLast, this.hip.position); this.hipGap.x = _a.length(); if (this.hipGap.x > 1e-5) this.hipGap.ax.copy(_a).divideScalar(this.hipGap.x); }
     }
-    if (this.gt >= this.gT) return;
-    this.gt += dt; for (let i = 0; i < this.n; i++) { const g = this.gap[i]; if (g.x) this.bones[i].quaternion.premultiply(_q.setFromAxisAngle(g.ax, fade(g.x, g.v, this.gT, this.gt))); }
-    if (this.hip && this.hipGap.x > 1e-5) this.hip.position.addScaledVector(this.hipGap.ax, fade(this.hipGap.x, 0, this.gT, this.gt));
+    const slow = this.gT * this.gL; if (this.gt >= Math.max(this.gT, slow)) return;
+    this.gt += dt; for (let i = 0; i < this.n; i++) { const g = this.gap[i]; if (g.x) this.bones[i].quaternion.premultiply(_q.setFromAxisAngle(g.ax, fade(g.x, g.v, this.isLeg[i] ? slow : this.gT, this.gt))); }
+    if (this.hip && this.hipGap.x > 1e-5) this.hip.position.addScaledVector(this.hipGap.ax, fade(this.hipGap.x, 0, slow, this.gt));
     this.root.updateMatrixWorld(true);
   }
   /**
@@ -170,7 +172,7 @@ export class BodyLayer {
   }
   // the end of the frame: what is on screen, remembered (and the hips' height given back to the clip)
   settle() {
-    for (let i = 0; i < this.n; i++) { this.prev[i].copy(this.last[i]); this.last[i].copy(this.bones[i].quaternion); } this.dtLast = this.dt;
+    for (let i = 0; i < this.n; i++) { this.prev[i].copy(this.last[i]); this.last[i].copy(this.under.get(this.bones[i]) || this.bones[i].quaternion); } this.under.clear(); this.dtLast = this.dt;
     if (this.ok) for (const s of ['L', 'R']) { const ft = this.leg[s][2]; ft.updateWorldMatrix(true, false); ft.getWorldPosition(this.footLast[s].p); ft.getWorldQuaternion(this.footLast[s].q); }
     if (this.hip) this.hipLast.copy(this.hip.position);
     this.pLast.copy(this.root.position); this.qLast.copy(this.root.quaternion); this.has = true;
@@ -179,7 +181,7 @@ export class BodyLayer {
   /** a hand to a place in the world; want 0..1 is eased toward. Call every frame with want 0 to let go. */
   reach(s, target, want, dt, rate = 9) {
     if (!this.ok) return 0;
-    this.w[s] = lerp(this.w[s], target ? want : 0, 1 - Math.exp(-rate * dt)); const w = this.w[s];
+    const W = (this.ws ||= { L: {}, R: {} })[s]; W.x = this.w[s]; this.w[s] = clamp(spring(W, target ? want : 0, rate * 2, dt), 0, 1); const w = this.w[s];   // (sets off gently: motion.js)
     if (target) this.at[s].copy(target);
     if (w < 0.01) return 0;
     const [up, low, hand] = this.arm[s], q0 = up.quaternion.clone(), q1 = low.quaternion.clone();
@@ -261,10 +263,15 @@ export class BodyLayer {
 export function airPose(L, w, vy, near) {
   const root = L.root, up = clamp(vy / 4.5, -1, 1), rise = Math.max(0, up), reach = near * Math.max(0, -up);
   for (const [s, sg] of [['L', 1], ['R', -1]]) {
-    const [ua, la] = L.arm[s], [th, ca, ft] = L.leg[s], one = sg > 0 ? 1.15 : 0.8, tuck = lerp(0.62, 0.32, Math.max(rise, reach)) * one;
-    bend(ua, root, 1, 0, 0, -w * (0.12 + (sg > 0 ? 0.55 : 0.3) * rise)); bend(ua, root, 0, 0, 1, sg * w * (0.4 + 0.4 * Math.max(0, -up))); bend(la, root, 1, 0, 0, -w * (sg > 0 ? 1.15 : 0.9));   // (elbows bent, one arm higher: both straight out in front looked like a sleepwalker)
+    const [th, ca, ft] = L.leg[s], one = sg > 0 ? 1.15 : 0.8, tuck = lerp(0.62, 0.32, Math.max(rise, reach)) * one;
     bend(th, root, 1, 0, 0, -w * tuck); bend(ca, root, 1, 0, 0, w * tuck * 1.6); bend(ft, root, 1, 0, 0, w * lerp(0.5 * rise, -0.1, reach));
   }
+}
+
+/** the arms of a jump from standing, laid over the clip (A: swingArms in motion.js) */
+export function armsPose(L, A, w) {
+  if (w < 0.01) return;
+  for (const [s, sg] of [['L', 1], ['R', -1]]) { const [ua, la] = L.arm[s], a = A[s]; bend(ua, L.root, 1, 0, 0, w * a.s.x); bend(ua, L.root, 0, 0, 1, sg * w * Math.max(-0.1, a.o.x)); bend(la, L.root, 1, 0, 0, w * Math.min(0.15, a.e.x)); }
 }
 
 /* ---- swimming: a breaststroke, head up, the body long in the water; upright and treading when you stop ----
