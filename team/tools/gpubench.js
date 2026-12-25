@@ -35,7 +35,7 @@
   // the camera: wherever the game looks from, it ends here
   const cam = w.camera, look = cam.lookAt.bind(cam), at = { p: cam.position.clone(), l: cam.position.clone(), on: false };
   cam.lookAt = (...a) => { if (at.on) { cam.position.copy(at.p); look(at.l); } else look(...a); };
-  const nobody = root => { if (root && !root.userData.wlGone) { root.userData.wlGone = true; Object.defineProperty(root, 'visible', { get: () => !wlGpu.empty, set() { }, configurable: true }); } };
+  const nobody = root => { if (root && !root.userData.wlGone) { root.userData.wlGone = true; let was = root.visible; Object.defineProperty(root, 'visible', { get: () => !wlGpu.empty && was, set(v) { was = v; }, configurable: true });   /* (the game's own hiding by distance still counts: until Phase 5 this forced every animal in the valley on in crowd runs) */ } };
   const clear = () => { for (const m of w.people.list) nobody(m.body?.root); for (const a of w.animals.list) nobody(a.root); };
   const q = (a, p) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : NaN; };
   const PLACES = {   // [travel index, hour, weather, camera: back, up, ahead (how far it looks), turn (rad)]

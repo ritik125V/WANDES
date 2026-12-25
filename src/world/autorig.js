@@ -4,6 +4,7 @@
 // each leg), every vertex is bound to the bones near it, and gaits are made procedurally:
 // a four-beat walk, a trot on diagonal pairs and a canter or gallop, with the body rising and
 // rocking over them, the head nodding, and the neck reaching down to graze.
+import { shareLods } from '../core/lodmesh.js';
 import * as THREE from 'three';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -28,6 +29,7 @@ export function rigQuadruped(gltfScene, length) {
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   if (src.attributes.uv) g.setAttribute('uv', src.attributes.uv.clone());
   if (src.index) g.setIndex(src.index.clone());
+  shareLods(src, g);
   // feet on the ground at y = 0, centred, nose toward +z, scaled to its real length
   g.computeBoundingBox(); let bb = g.boundingBox;
   const longX = bb.max.x - bb.min.x > bb.max.z - bb.min.z;

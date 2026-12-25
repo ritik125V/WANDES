@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { LOAD } from '../core/viewdist.js';
+import { takeLods, ownLods, shareLods } from '../core/lodmesh.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, lerp, rng, sm } from '../core/math.js';
 import { hAt, waterAt, mask } from './data.js';
@@ -61,12 +63,13 @@ function coatOf(geo, C, rest) {
     const hair = m.getX(i), muz = m.getY(i), hoof = m.getZ(i), y = m.getW(i) * 2.3, leg = 1 - st(0.42, 0.82, y), belly = 1 - 0.18 * (1 - st(0.95, 1.3, y));
     for (let k = 0; k < 3; k++) { let c = C.body[k] * belly; c = lerp(c, C.leg[k], leg); c = lerp(c, C.muzzle[k], muz); c = lerp(c, C.hair[k], hair); c = lerp(c, C.hoof[k], hoof); col[i * 3 + k] = c / GRAIN; }
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aRest', rest); return g;
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aRest', rest); return shareLods(geo, g);
 }
 
 export async function buildAnimals(scene, places) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), base = import.meta.env.BASE_URL + 'assets/animals/';
   const [horse, dog, sheepW, sheepB, goat, yak] = await Promise.all(['Horse_Real.glb', 'Dog.glb', 'Sheep_Woolly.glb', 'Sheep_White.glb', 'Goat.glb', 'Yak.glb'].map(f => loader.loadAsync(base + f)));
+  for (const g of [horse, dog, sheepW, sheepB, goat, yak]) g.scene.traverse(o => { if (o.isMesh) takeLods(o); });
   // the still models get a skeleton and their weights here; wool and the yak's coat get a soft sheen
   const fur = (m, sheen) => { const p = new THREE.MeshPhysicalMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, metalnessMap: m.metalnessMap, aoMap: m.aoMap, roughness: 1, metalness: 0, sheen: 0.6, sheenRoughness: 0.9, sheenColor: new THREE.Color(sheen), envMapIntensity: 0.6 }); return p; };
   const rig = (g, kind, sheen) => { const r = rigQuadruped(g.scene, KIND[kind].len); r.mat = sheen ? fur(r.material, sheen) : r.material; r.mat.envMapIntensity = 0.7; return r; };
@@ -171,6 +174,7 @@ function spawn(kind, variant, x, z, yaw) {
       idle: 'idle', flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + Math.random() * 20,
       torso: null, seat: new THREE.Vector3(), saddle: null, herd: null, called: 0,
     };
+    a.lods = [ownLods(q.mesh)].filter(Boolean);
     src.scene.add(q.group); animals.list.push(a);
     return a;
   }
@@ -192,6 +196,7 @@ function spawn(kind, variant, x, z, yaw) {
     torso: kind === 'horse' ? root.getObjectByName(S.seatBone) : null, seat: new THREE.Vector3(), saddle: null, tack, herd: null, called: 0,
   };
   if (kind === 'horse') Object.assign(a, { layer: new HorseLayer(root), hop: 0, vy: 0, plan: null, once: null, roll: 0, rp: 0, prevYaw: yaw, tilt: new THREE.Quaternion(), sweat: 0 });
+  a.lods = [mesh, tack].filter(Boolean).map(ownLods).filter(Boolean);
   play(a, K.idles[0]); a.curAct.time = Math.random() * 3;
   src.scene.add(root); animals.list.push(a);
   return a;
@@ -709,6 +714,9 @@ export function animalInteract(player) {
 }
 
 const _fr = new THREE.Frustum(), _m = new THREE.Matrix4(), _sph = new THREE.Sphere();
+// how finely an animal is drawn from d metres (they were 20 to 40 thousand triangles at any distance, and again in every
+// shadow map: 5.5 ms of a frame in Nainital on Medium for eight of them); a band, so none flickers between two
+function lodAt(a, d) { if (!a.lods?.length) return; const n = a.lodN ?? 0, s = d * (d < a.lodD ? 1.12 : 1) / LOAD.far; a.lodD = d; const want = (s > 7 ? 1 : 0) + (s > 16 ? 1 : 0) + (s > 38 ? 1 : 0); a.lodN = Math.max(want, animals.fine ? 0 : 1); if (a.lodN !== n || a.lodN === undefined || !a.lodSet) { a.lodSet = true; for (const f of a.lods) f(a.lodN); } }
 let frameN = 0;
 export function updateAnimals(dt, t, player, camera) {
   if (!animals.ready) return;
@@ -717,7 +725,7 @@ export function updateAnimals(dt, t, player, camera) {
   let ti = 0, di = 0;
   for (const a of animals.list) {
     const dp = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
-    if (a === player.mount) { hooves(a, dt, 0, camera); continue; }
+    if (a === player.mount) { lodAt(a, 4); hooves(a, dt, 0, camera); continue; }
     const far = dp > (a.quad ? 220 : 320) && !a.tamed;   // (the detailed models are drawn nearer)
     a.root.visible = !far;
     if (far) continue;
@@ -729,7 +737,7 @@ export function updateAnimals(dt, t, player, camera) {
     _sph.center.copy(a.pos); _sph.radius = a.kind === 'horse' || a.kind === 'yak' ? 2.5 : 1.2;
     const seen = _fr.intersectsSphere(_sph), every = !seen && dp > 25 ? 8 : dp < 60 ? 1 : dp < 150 ? 2 : 4;
     animate(a, dt, (frameN + a.id) % every === 0);
-    a.mesh.castShadow = dp < (a.quad ? 30 : 50);
+    a.mesh.castShadow = dp < (a.quad ? 30 : 50); lodAt(a, Math.hypot(a.pos.x - camera.position.x, a.pos.y - camera.position.y, a.pos.z - camera.position.z));
     hooves(a, dt, dp, camera);
     // voices
     a.callT -= dt;

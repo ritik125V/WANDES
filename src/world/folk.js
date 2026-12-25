@@ -1,6 +1,7 @@
 // The people's bodies: Rocketbox avatars (public/assets/people/<id>.glb) and the clips they share
 // (clips.glb, one Bip01 skeleton for all), loaded once and copied for each person. Also the hiking
 // gear (a rucksack, a cap, a pole), put on the bones, and a bend for any limb about the body's own axes.
+import { takeLods, ownLods } from '../core/lodmesh.js';
 import * as THREE from 'three';
 import { humanShade, shadeKind } from './humanShade.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -70,6 +71,9 @@ export function loadBody(id) {
     const s = g.scene; let hip = 0.9;
     s.traverse(o => {
       if (o.name === 'Bip01') hip = o.position.y;
+      // (the shorter lists of triangles, for people far off, sit after the full one: kept aside, so that whoever takes this
+      // mesh, the wardrobe too, has the full one; cloneFolk uses them)
+      if (o.isMesh) takeLods(o);
       if (o.isMesh) { o.frustumCulled = false; const m = o.material; m.envMapIntensity = 0.7; if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } if (!m.userData.lit) { candleLit(m); m.userData.lit = true; } if (FOLK.softHair && shadeKind(m.name) === 'hair') { m.alphaHash = true; m.alphaTest = 0; } humanShade(m, shadeKind(m.name)); }
     });
     roundHair(s);
@@ -113,6 +117,17 @@ export function cloneBody(body, shadows = true) {
   o.traverse(m => { if (m.isMesh) { if (shadeKind(m.material.name) === 'hair') m.userData.noShadow = true; m.castShadow = shadows && !m.userData.noShadow; m.receiveShadow = true;   // (loose strands threw blocky shadows on the face; the head casts its own)
     m.frustumCulled = false; } });
   return o;
+}
+// one of the townspeople: as cloneBody, with levels of detail (setLod 0..2) and left out of every view, the sun's cascades
+// too, that they are not in (skinned meshes were drawn always: behind you, and in all the shadow maps)
+const BALL = new THREE.Vector3(0, 0.95, 0), _im = new THREE.Matrix4(), _sc = new THREE.Vector3();
+export function cloneFolk(body) {
+  const o = cloneBody(body, false), sets = []; o.updateMatrixWorld(true);
+  o.traverse(m => {
+    if (!m.isMesh) return; const set = ownLods(m); if (set) sets.push(set);
+    _im.copy(m.matrixWorld).invert(); m.boundingSphere = new THREE.Sphere(BALL.clone().applyMatrix4(_im), 1.7 * _sc.setFromMatrixScale(_im).x); m.frustumCulled = true;
+  });
+  return { root: o, setLod(n) { for (const set of sets) set(n); } };
 }
 export function findBone(root, re) { let b = null; root.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }
 

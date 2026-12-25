@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildLook, disposeLook, HERO } from '../player/look.js';
 import { loadClips, clipsFor } from '../world/folk.js';
 import { faceRig, updateFace } from '../world/face.js';
+import { carry, WEAPONS } from '../player/weapons.js';
 import { skyUniforms } from '../world/sky.js';
 
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
@@ -41,5 +42,5 @@ const LEADS = { Protagonist: { g: 'm', lead: 'hero' }, Wife: { g: 'f', lead: 'wi
 pick(Object.keys(LEADS), v => show(LEADS[v]).then(() => play(clip.value)));
 const clip = pick(['idle', 'walk', 'run', 'look', 'talk', 'sit', 'climb', 'vault', 'jump'], v => play(v)); pick(['full', 'bust', 'face'], v => look(v)); pick(['LOD 0', 'LOD 1', 'LOD 2'], v => setLod(+v.slice(4)));
 const wb = document.createElement('button'); wb.textContent = 'Wireframe'; wb.setAttribute('aria-pressed', 'false'); wb.onclick = () => { wire(!isWire); wb.setAttribute('aria-pressed', isWire); }; bar.append(wb);
-window.__st = { show, play, look, step, draw, stats, wire, setLod, hold, want, scene, camera, renderer, sun, rim, THREE, get cur() { return cur; } };
+window.__st = { carry, WEAPONS, show, play, look, step, draw, stats, wire, setLod, hold, want, scene, camera, renderer, sun, rim, THREE, get cur() { return cur; } };
 if (!q.has('bare')) show(LEADS[q.has('wife') ? 'Wife' : 'Protagonist']).then(() => { play('idle'); look('full'); }).catch(e => { $('info').textContent = 'Not built yet: ' + e.message; });

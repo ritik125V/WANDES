@@ -13,7 +13,7 @@ import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
 import { SHOP_KINDS } from './shopData.js';
-import { loadClips, loadBody, cloneBody, clipsFor, addGear } from './folk.js';
+import { loadClips, loadBody, cloneFolk, clipsFor, addGear } from './folk.js';
 import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
@@ -211,11 +211,11 @@ function acquire(m) {
   const b = bodies[m.id]; if (!b) return false;
   let inst = pool[m.id]?.pop();
   if (!inst) {
-    const root = cloneBody(b, false);
+    const own = cloneFolk(b), root = own.root;
     if (m.role === 'hiker') addGear(root, m.seed, { pole: true });
     if (m.role === 'porter') addLoad(root);
     const mixer = new THREE.AnimationMixer(root);
-    inst = { root, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5, face: faceRig(root) };
+    inst = { root, setLod: own.setLod, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5, face: faceRig(root) };
     const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
   }
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
@@ -358,6 +358,7 @@ export function updatePeople(dt, t, player, camera) {
     }
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
+    { const d = m.dist / LOAD.far, l = inst.lod || 0; inst.setLod(inst.lod = d > 34 + (l > 1 ? -3 : 0) ? 2 : d > 12 + (l > 0 ? -2 : 0) ? 1 : 0); }   // (fewer triangles further off; a band, so nobody flickers)
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
     if (m.dist < gd && !down) { gd = m.dist; gl = m; }   // (who your wanderer might glance at)
     // you cannot walk through people
