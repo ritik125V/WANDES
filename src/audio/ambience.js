@@ -1,5 +1,6 @@
 // Generated ambience: wind, river, lake, birds, insects, footsteps and soft music (Web Audio).
 import { clamp, sm, nz } from '../core/math.js';
+import { rec, bed, takeOne, startRecorded, recordedTick } from './recorded.js';
 import { world, nearestRiver, lakeDist } from '../world/data.js';
 
 export const A = { ctx: null, sound: true, music: true, vol: 0.9, musicVol: 0.7 };
@@ -45,6 +46,7 @@ export function initAudio() {
   A.rainLoG = gain(0); chain(loop(A.pink, 0.6), filt('lowpass', 420), A.rainLoG, master);
   A.musicG = gain(A.music ? 1.3 * A.musicVol : 0); A.musicG.connect(master); A.musicG.connect(rev);
   A.nextBird = 0; A.nextBubble = 0; A.nextCricket = 0; A.nextChord = ctx.currentTime + 2; A.nextBell = ctx.currentTime + 5; A.nextOwl = ctx.currentTime + 20;
+  startRecorded(A);
 }
 // where a sound comes from: a number is left..right (your own feet, a bird somewhere about); a point { x, y, z } is heard
 // from there, through a model of the head (HRTF), and duller behind a wall. How loud it is with distance is the caller's.
@@ -106,7 +108,10 @@ export function footstep(surface, run, side = null, k = 1, pan = null) {
   const ctx = A.ctx, t = ctx.currentTime + 0.005, v = 0.7 * k * (run ? 1.15 : 1) * (0.85 + Math.random() * 0.3);   // (softer: a step is heard, not clacked)
   stepSide = side ?? -stepSide;
   const p = out(pan ?? stepSide * 0.12, 0.05), toe = t + (run ? 0.05 : 0.09) + Math.random() * 0.02;
-  if (surface === 'water') {
+  // a recorded step where there is one (never the same take twice running), a little of the made one under it for weight
+  const kind = { gravel: 'gravel', rock: 'rock', snow: 'snow', grass: 'grass', earth: 'grass' }[surface] ?? (surface === 'water' || surface === 'wood' ? null : 'grass');
+  if (kind && takeOne('steps', kind, p, { gravel: 0.17, rock: 0.15, snow: 0.2, grass: 0.13 }[kind] * v, { rate: (run ? 1.06 : 0.96) + Math.random() * 0.1, len: run ? 0.26 : 0.42 })) knockTone(t, p, 95, 52, 0.03 * v, 0.05, 'sine');
+  else if (surface === 'water') {
     grain(t, p, A.pink, 'lowpass', 1400, 0.7, 0.09 * v, 0.01, 0.22);
     grain(t + 0.05, p, A.white, 'bandpass', 2600, 1.2, 0.025 * v, 0.02, 0.18);
     bubble(0.03); if (Math.random() < 0.6) setTimeout(() => bubble(0.02), 90);
@@ -184,7 +189,7 @@ let gust = 0;
 export const getGust = () => gust;
 export function audioTick(dt, info, ctx2) {
   if (!A.ctx || A.ctx.state !== 'running') return;
-  const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4 } = ctx2;
+  const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4, inside = 0, village = 0 } = ctx2;
   hear(camera);
   const wet = rain * (1 - snow), calm = 1 - 0.8 * wet;   // birds and insects shelter from the rain
   const ctx = A.ctx, now = ctx.currentTime, set = (p, v, tc = 0.3) => p.setTargetAtTime(v, now, tc);
@@ -203,10 +208,21 @@ export function audioTick(dt, info, ctx2) {
   set(A.lapG.gain, 0.32 / (1 + (dl / 14) ** 2) * (0.6 + 0.4 * Math.sin(now * 0.9) * Math.sin(now * 0.37)), 0.2);
   set(A.beeG.gain, info.flowers * info.day * 0.004 * (1 - alt) * calm, 0.8);
   if (now > A.nextBubble) { if (rv > 0.12) bubble(Math.min(0.05, rv * 0.06)); A.nextBubble = now + 0.05 + Math.random() * 0.5 / (rv + 0.05); }
+  const day = info.day, dawn = sm(4.8, 6, info.tod ?? 12) * (1 - sm(8, 10, info.tod ?? 12)), low = 1 - alt, open = 1 - Math.min(1, info.trees * 1.4), dry = 1 - 0.85 * wet;
   const birdRate = info.day * (0.25 + info.trees * 0.9 + info.flowers * 0.3) * (1 - alt * 0.85) * calm;
-  if (now > A.nextBird) { if (birdRate > 0.05) bird(0.6 + Math.random() * 0.4); A.nextBird = now + BIRD_GAP * (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
+  if (now > A.nextBird) { if (birdRate > 0.05 && !((rec.has('meadow') && open > 0.4) || rec.has('dawn') || rec.has('village'))) bird(0.6 + Math.random() * 0.4); A.nextBird = now + BIRD_GAP * (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
   if (night > 0.3 && wet < 0.3 && now > A.nextCricket) { cricket(0.012 * night * (1 - alt)); A.nextCricket = now + 0.15 + Math.random() * 0.6; }
   if (night > 0.6 && now > A.nextOwl) { if (info.trees > 0.2) owl(); A.nextOwl = now + 15 + Math.random() * 25; }
+  // the recordings: each as loud as the place has it, and the made sound of the same thing drawn down under it
+  bed('village', 0.42 * village * day * dry); bed('herders', 0.2 * village * day * dry * sm(0.25, 0.8, village)); bed('dawn', 0.34 * dawn * dry * (0.35 + 0.65 * low));
+  bed('meadow', 0.3 * day * (1 - dawn) * dry * open * low * (1 - village)); bed('pine', (0.1 + 0.5 * wind) * (0.5 + 0.7 * gust) * Math.min(1, info.trees * 1.5 + 0.35 * alt));
+  bed('roof', inside > 0.4 ? 0.7 * wet * inside : 0, { room: true });
+  const at = { x: nr.x, y: (nr.y ?? player.pos.y), z: nr.z }, fast = sm(0.35, 0.8, sp);
+  bed('stream', Math.min(0.5, rv * 0.42) * (1 - 0.7 * fast), { from: at }); bed('fallsNear', Math.min(0.55, rv * 0.2) * fast, { from: at }); bed('fallsBig', sp > 0.5 ? 0.3 * fast / (1 + (d / 60) ** 2) : 0, { from: at });
+  const under = (n, k = 0.15) => rec.on && rec.has(n) ? k : 1; if (rec.has('stream') || rec.has('fallsNear')) { set(A.riverG.gain, Math.min(0.65, rv * 0.35) * 0.2); set(A.rushG.gain, 0.03); }
+  if (rec.has('pine')) set(A.leafG.gain, 0, 0.6); if (rec.has('roof') && inside > 0.4) set(A.rainG.gain, 0.02 * wet, 0.8);
+  if (inside > 0.02) { set(A.windF.frequency, 200, 0.5); set(A.riverG.gain, Math.min(0.65, rv * 0.35) * under('stream') * (1 - 0.7 * inside)); }
+  recordedTick(now, inside);
   if (A.music) musicTick(now, 0.7 + 0.3 * info.day);
 }
 
@@ -316,6 +332,8 @@ export function clockStrike(n, vol) {
   }
 }
 // a slow creak: a rough, wavering tone (door hinge, floorboard)
+// a door opening (its hinges, the boards) or its latch falling to
+export function doorSound(shut, vol = 0.3, pan = 0) { if (!live()) return true; return takeOne('doors', shut ? 'latch' : 'open', out(pan, 0.25), vol); }
 export function creak(vol, len = 0.9, pan = 0) {
   if (!A.ctx || A.ctx.state !== 'running') return;
   const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), base = 160 + Math.random() * 120;
@@ -452,7 +470,7 @@ export function grunt(vol, pan = 0) {
 // a temple bell: bronze, a few inharmonic partials ringing down slowly
 export function templeBell(vol) {
   if (!live()) return;
-  const ctx = A.ctx, t = ctx.currentTime, o0 = out(0, 0.35);
+  const ctx = A.ctx, t = ctx.currentTime, o0 = out(0, 0.35); if (takeOne('bell', 'ring', o0, vol * 1.1, { rate: 0.98 + Math.random() * 0.03 })) return;
   for (const [f, a, d] of [[523, 1, 3.5], [1247, 0.5, 2.2], [1789, 0.35, 1.6], [2563, 0.2, 1.0], [262, 0.3, 4.5]]) {
     const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.004);
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * a * 0.25, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d);

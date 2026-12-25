@@ -232,7 +232,7 @@ export function netTick(dt) {
   lastTick = t;
   if (net.state === 'guest' && hostSeen && t - hostSeen > 15) { toast('Lost the connection to the room'); leaveRoom(true); return; }
   for (const r of net.remotes.values()) {
-    r.update(dt, t);
+    r.away = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); r.update(dt, t);
     if (net.state === 'host' && t - r.seen > 12) dropPeer(r.id, true, 'quiet');   // (gone quiet: a closed laptop)
   }
   sendT -= dt;

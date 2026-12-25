@@ -11,7 +11,7 @@ import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
 import { HALF, M as GRID } from '../world/layout.js';
 import { townCollide, townFloor, townVaultScan, townClimbScan, townSolid, townBlocked } from '../world/town.js';
 import { rideStep, STIRRUP, setReins } from '../world/animals.js';
-import { jeeps, driveStep, jeepCollide, leaveJeep, SEAT, wheelGrip, jeepFoot, jeepSide } from '../world/jeeps.js';
+import { jeeps, driveStep, jeepCollide, leaveJeep, SEAT, wheelGrip, jeepFoot, jeepPlanes, jeepSide } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, closeLoop, bend } from '../world/folk.js';
 import { faceRig, updateFace } from '../world/face.js';
@@ -1198,6 +1198,7 @@ export function updateCamera(dt, camera, clockT) {
     FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; FACE_WANT.talk = player.sayT > 0 ? 1 : 0; updateFace(face, dt, FACE_WANT);
   }
   if (model) model.visible = !cam.fpv;
+  if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
   if (model && !cam.fpv) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points

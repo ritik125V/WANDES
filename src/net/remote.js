@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
-import { jeeps, SEAT, wheelGrip, SEATS, poseJeep, jeepFoot } from '../world/jeeps.js';
+import { jeeps, SEAT, wheelGrip, SEATS, poseJeep, jeepFoot, jeepPlanes } from '../world/jeeps.js';
 import { proxyHorse, STIRRUP, setReins, rearSeat } from '../world/animals.js';
 import { clamp, lerp } from '../core/math.js';
 import { fightPose, fightBones, PUNCH_T, PUNCHES, handPose, sideOf } from '../world/fight.js';
@@ -158,6 +158,7 @@ export class Remote {
     this.handW = (this.handW || 0) + ((hp ? 1 : 0) - (this.handW || 0)) * 0.15;
     if (this.handW > 0.02) { if (hp) this.handSide = sideOf(this.pos.x, this.pos.z, this.yaw, hp.x, hp.z); handPose(this.arms, this.body, this.handSide || 'L', this.handW); }
     if (this.layer) this.touchThings(dt, J, H);
+    if (this.body.userData.lead) this.body.userData.lead.sway.planes = J ? jeepPlanes(J, this.seatN) : null;
     this.body.userData.lead?.seen(this.away ?? 5, dt);
     this.tag.position.copy(this.body.position).y += (swims ? 1.9 : J ? 1.6 : H ? 2.0 : sitting ? 1.55 : this.fall ? 0.7 : 2.05);
   }

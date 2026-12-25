@@ -127,6 +127,14 @@ export function jeepFoot(j, seat, side, out) {
   const S = SEATS[seat] || SEAT, sg = side === 'L' ? 1 : -1, front = seat < 2;
   out.set(S.x + sg * (seat === 0 ? 0.115 : 0.1), 0.6, S.z + (front ? 0.7 : 0.42)); return j.body.localToWorld(out);
 }
+// what a long coat or a skirt must stay inside of, in the seat: the floor, the open side and the seat's front edge
+const _p0 = new THREE.Vector3(), _n0 = new THREE.Vector3(), PL = [new THREE.Vector4(), new THREE.Vector4()];
+export function jeepPlanes(j, seat) {
+  const S = SEATS[seat] || SEAT, sg = Math.sign(S.x) || 1; j.body.updateMatrixWorld(true);
+  _n0.set(0, 1, 0).transformDirection(j.body.matrixWorld); _p0.set(S.x, 0.5, S.z + 0.4).applyMatrix4(j.body.matrixWorld); PL[0].set(_n0.x, _n0.y, _n0.z, _n0.dot(_p0));
+  _n0.set(-sg, 0, 0).transformDirection(j.body.matrixWorld); _p0.set(S.x + sg * 0.27, 0.5, S.z).applyMatrix4(j.body.matrixWorld); PL[1].set(_n0.x, _n0.y, _n0.z, _n0.dot(_p0));
+  return PL;
+}
 // which side of the jeep a place is on: + the left
 export const jeepSide = (j, p) => Math.sign((p.x - j.pos.x) * Math.cos(j.yaw) - (p.z - j.pos.z) * Math.sin(j.yaw)) || 1;
 export async function loadJeeps() { if (!template) await loadModel(); }

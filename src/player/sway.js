@@ -22,6 +22,7 @@ export class Sway {
       return { ...c, links, parent: bones[0].parent, q: new THREE.Quaternion(), o: V() };
     }).filter(Boolean);
     this.ring = this.chains.filter(c => c.ring); this.deep = Math.max(0, ...this.chains.map(c => c.links.length)); this.last = V(); this.fresh = true;
+    this.planes = null;   // (in a jeep: its floor and its side, as [normal, distance]; what hangs stays inside)
   }
   reset() { this.fresh = true; }
   /** after the body is posed: dt seconds; simple: no springs */
@@ -54,11 +55,12 @@ export class Sway {
   }
   // out of the bars (the end of the link, and its middle), at its own length from where it hangs
   solve(x, ox, oy, oz, L, bars, pad) {
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (this.planes ? 4 : 2); k++) {
       for (const b of bars) for (const m of AT) {
         const cx = ox + (x.x - ox) * m, cy = oy + (x.y - oy) * m, cz = oz + (x.z - oz) * m, dx = b.q.x - b.p.x, dy = b.q.y - b.p.y, dz = b.q.z - b.p.z, t = Math.min(1, Math.max(0, ((cx - b.p.x) * dx + (cy - b.p.y) * dy + (cz - b.p.z) * dz) / (dx * dx + dy * dy + dz * dz || 1)));
         const ex = cx - b.p.x - dx * t, ey = cy - b.p.y - dy * t, ez = cz - b.p.z - dz * t, d = Math.hypot(ex, ey, ez), r = b.r + pad; if (d < r && d > 1e-5) { const f = (r - d) / d / m; x.x += ex * f; x.y += ey * f; x.z += ez * f; }
       }
+      if (this.planes) for (const p of this.planes) { const d = x.x * p.x + x.y * p.y + x.z * p.z - p.w; if (d < pad) { const f = pad - d; x.x += p.x * f; x.y += p.y * f; x.z += p.z * f; } }
       const dx = x.x - ox, dy = x.y - oy, dz = x.z - oz, d = Math.hypot(dx, dy, dz) || 1; x.x = ox + dx / d * L; x.y = oy + dy / d * L; x.z = oz + dz / d * L;
     }
   }

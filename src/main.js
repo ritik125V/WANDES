@@ -27,6 +27,8 @@ import { FOLK } from './world/folk.js';
 import { HERO } from './player/look.js';
 import { LEAD } from './player/leads.js';
 import { SWAY } from './player/sway.js';
+import * as ambience from './audio/ambience.js';
+import { rec } from './audio/recorded.js';
 import { player, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
@@ -215,7 +217,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -447,12 +449,12 @@ function frame(now) {
   renderer.toneMappingExposure += (targetExp - renderer.toneMappingExposure) * Math.min(1, rdt * 1.5);   // real time, not the clamped step
   infoT -= dt;
   if (infoT < 0) {
-    infoT = 0.4; const z = zoneInfo(player.pos); info = { ...z, day: sky.day };
+    infoT = 0.4; const z = zoneInfo(player.pos); info = { ...z, day: sky.day, tod: sky.tod };
     if (started) showZone(z.name, sky.tod, trekInfo(player.pos)); if (z.name !== placeWas) { placeWas = z.name; emit('place', { name: z.name }); }
     drawMap(player.pos, player.yaw, cam.yaw);
   }
   hudTick(dt);
-  audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind });
+  audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind, inside: houses.inside, village: villageNear(player.pos) });
   { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
     if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
   mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
@@ -462,6 +464,8 @@ function frame(now) {
   if (perf.on) drawPerf(rdt, { goal: frameGoal() * 1000, info: perfInfo, scene, targets: [composer?.inputBuffer, composer?.outputBuffer] });
   if (TEST) window.__scale = renderScale;
 }
+// how far into a town or the village you are, for the ear: 1 among its houses, 0 beyond earshot
+function villageNear(p) { let d = 1e9; for (const c of [town.chowk, town.trailhead, town.flats]) if (c) d = Math.min(d, Math.hypot(c.x - p.x, c.z - p.z)); return 1 - Math.min(1, Math.max(0, (d - 35) / 110)); }
 // F3's own lines: the preset and what the governor is doing, the load of the scene, who and what is about
 function perfInfo() {
   const ri = renderer.info.render, m = renderer.info.memory, shown = town.cells.filter(c => (c.detail || c.group)?.visible).length;

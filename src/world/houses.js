@@ -22,7 +22,7 @@ import { hAt } from './data.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
-import { clockTick, clockStrike, creak, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
+import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 
 export const houses = { list: [], haunted: null, inside: 0, prompt: '' };
@@ -734,7 +734,7 @@ export function interact(player, direct = false) {
   }
   n.d.target = n.d.target > 0.5 ? 0 : 1; n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
   if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, Math.sign(toLocal(n.h, player.pos.x, player.pos.z)[1] - n.d.v) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
-  if (n.d.target) creak(0.1, 1.0, 0); else setTimeout(() => thud(0.25, 0), 450);
+  if (n.d.target) { if (!doorSound(false, 0.34)) creak(0.1, 1.0, 0); } else setTimeout(() => { if (!doorSound(true, 0.4)) thud(0.25, 0); }, 450);
   return true;
 }
 function nearestDoor(player) {
