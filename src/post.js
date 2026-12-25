@@ -92,6 +92,9 @@ export function buildPost(renderer, scene, camera, q, st = post) {
     const ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
     Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 1.2, intensity: 2.2, aoSamples: q.ao > 1 ? 16 : 8, denoiseSamples: 8, denoiseRadius: 10, halfRes: q.ao < 2, gammaCorrection: false, screenSpaceRadius: false });
     if (q.ao > 2) Object.assign(ao.configuration, { aoSamples: 24, denoiseSamples: 12, aoRadius: 3, intensity: 2.6 });
+    // (seeing anything see-through in the scene, it had it all drawn twice more each frame to keep the shade off smoke and
+    // clouds: PHASE-4.5.md)
+    ao.configuration.transparencyAware = false;
     composer.addPass(ao); st.ao = ao; st.aoI = ao.configuration.intensity;
   }
   // sun disc used as the light source for the sun shafts

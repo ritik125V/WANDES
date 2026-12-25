@@ -69,7 +69,8 @@ export function makeTarget(gov, rates = [60, 45, 30]) {
     const up = T.i > 0 ? 1 / L[T.i - 1] : 0;
     T.room = up && gov.least() < up * 0.78 && load < goal * 0.8 ? T.room + 1 : 0;
     const was = T.i;
-    if (T.late >= 5 && T.i < L.length - 1) { T.i++; if (now - T.upAt < 60) { T.block = now + T.back; T.back = Math.min(960, T.back * 2); } }
+    if (T.late >= 5 && T.i < L.length - 1) { T.i++; while (T.i < L.length - 1 && load * L[T.i] > 1) T.i++;   // (past the rates that are out of reach too)
+      if (now - T.upAt < 60) { T.block = now + T.back; T.back = Math.min(960, T.back * 2); } }
     else if (T.room >= 20 && now > T.block) { T.i--; T.upAt = now; }
     T.fps = L[T.i]; if (T.i === was) return false;
     T.late = T.room = 0; gov.fresh(now); return true;

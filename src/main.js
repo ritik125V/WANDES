@@ -213,7 +213,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { aim, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -488,7 +488,10 @@ const LADDER = [
 // scene), then small details, full models and moving bodies kept nearer. Nobody is taken out of the world: those beyond
 // go on with their day unseen (people.js), and whoever matters to the story is always drawn.
 const CPU_LADDER = [{}, { shadow: 2 }, { shadow: 3, far: 0.8 }, { shadow: 4, far: 0.65, crowd: 0.75 }, { shadow: 5, far: 0.5, crowd: 0.5 }];
-const gov = makeGovernor({ gpuSteps: LADDER.length, cpuSteps: CPU_LADDER.length }), aim = makeTarget(gov), pend = { s: 0, t: 0 }, win = { t: 0, acc: 0, n: 0, cpu: 0 };
+const gov = makeGovernor({ gpuSteps: LADDER.length, cpuSteps: CPU_LADDER.length }), aim = makeTarget(gov),
+  // no limit: as many frames as there are, but the picture is only cut for a rate this computer reaches (it was cut to the
+  // bone for the 143 of the screen, which it never got to)
+  free = makeTarget(gov, [240, 165, 120, 90, 60, 45, 30]), pend = { s: 0, t: 0 }, win = { t: 0, acc: 0, n: 0, cpu: 0 };
 let renderScale = Q.pr;
 function applyGov() {
   const L = LADDER[gov.gpu.k], C = CPU_LADDER[gov.cpu.k];
@@ -506,13 +509,14 @@ function applyPendingScale(rdt) {
   pend.t += rdt;
   if (turned || moved || pend.t > (pend.s < renderScale ? 1 : 4) || window.__wlNoRungDefer) { setRenderScale(pend.s); pend.s = 0; }
 }
-const frameGoal = () => 1 / Math.max(frameCap() || screenHz || 60, 30);   // (seconds a frame may take: 30 fps 33.3 ms, 60 16.7, 90 11.1, 120 8.3)
+const frameGoal = () => 1 / Math.max(frameCap() || Math.min(screenHz || 60, free.fps), 30);   // (seconds a frame may take: 30 fps 33.3 ms, 60 16.7, 90 11.1, 120 8.3)
 function adaptQuality(rdt, cpuMs) {
   if (params.has('fixedres') || params.has('norung') || !Q.autoRes) return;
   win.acc += rdt; win.n++; win.t += rdt; win.cpu += cpuMs;
   if (win.t < 0.75) return;
   const m = { avg: win.acc / win.n, goal: frameGoal(), cpu: win.cpu / win.n / 1000, gpu: gpuT.ok ? gpuT.ms / 1000 : 0 }, was = [gov.gpu.k, gov.cpu.k]; win.t = win.acc = win.n = win.cpu = 0;
-  const rate = aim.fps; if (capUser < 0 && aim.step(clock.elapsedTime, m, userCap(), screenHz)) { perf.note(`${fmtTime(sky.tod)} aim ${rate}→${aim.fps} fps`); return; }
+  const T = !frameCap() ? free : capUser < 0 ? aim : null, rate = T?.fps;
+  if (T?.step(clock.elapsedTime, m, T === free ? screenHz || 60 : userCap(), screenHz)) { perf.note(`${fmtTime(sky.tod)} aim ${rate}→${T.fps} fps`); return; }
   if (gov.step(clock.elapsedTime, m)) { applyGov(); perf.note(`${fmtTime(sky.tod)} GPU ${was[0]}→${gov.gpu.k} CPU ${was[1]}→${gov.cpu.k} (${gov.why})`); }
 }
 

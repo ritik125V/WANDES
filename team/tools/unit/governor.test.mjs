@@ -36,3 +36,7 @@ test('auto: no swinging, whatever the chip', () => { for (let f = 8; f <= 80; f 
 test('auto: back to 60 when the heavy place is left behind', () => { const r = auto(30, 0.8, 600, { later: [200, 9] }); assert.equal(r.T.fps, 60); assert.equal(r.g.gpu.k, 0); });
 test('auto: never above the battery limit', () => { const r = auto(5, 0.6, 200, { top: 30 }); assert.equal(r.T.fps, 30); });
 test('limits the screen can show evenly', () => { assert.ok(Math.abs(even(45, 143) - 47.67) < 0.1); assert.equal(even(60, 60), 60); assert.equal(even(60, 143), 60); assert.ok(Math.abs(even(30, 143) - 28.6) < 0.1); assert.equal(even(45, 60), 45); assert.equal(even(0, 60), 0); });
+test('no limit: the picture is cut only for a rate within reach, and frames stay free', () => {
+  const play = full => { const g = make(), T = makeTarget(g, [240, 165, 120, 90, 60, 45, 30]); for (let t = 0; t < 900; t += 0.75) { const gpu = full * (1 - 0.35 * g.gpu.k / 7) / 1000, m = { avg: Math.max(1 / 143, gpu), goal: 1 / Math.min(143, T.fps), cpu: 0.005, gpu }; if (!T.step(t, m, 143, 143)) g.step(t, m); } return [T.fps, g.gpu.k]; };
+  const slow = play(17); assert.equal(slow[0], 60); assert.ok(slow[1] <= 4, 'step ' + slow[1]); const fast = play(6); assert.ok(fast[0] >= 120); assert.equal(fast[1], 0);
+});
