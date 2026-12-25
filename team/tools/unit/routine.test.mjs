@@ -1,0 +1,5 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { shareOut, isOut, partOf, playing } from '../../../src/world/routine.js';
+test('a village differs at 7, 14 and 21', () => { const s = h => ['road', 'fixed', 'child'].map(k => shareOut(k, h)); const [a, b, c] = [7, 14, 21].map(s); assert.ok(c[0] < a[0] && a[0] < b[0] + 0.3); assert.ok(c[1] < a[1] && a[1] < b[1]); assert.equal(c[2], 0); assert.equal(new Set([7, 14, 21].map(partOf)).size, 3); });
+test('always between none and all, at any hour and in any rain', () => { for (const k of ['road', 'fixed', 'child', 'trek']) for (let h = -1; h <= 25; h += 0.25) for (const r of [0, 0.5, 1, 2]) { const v = shareOut(k, h, r); assert.ok(v >= 0 && v <= 1, `${k} ${h} ${r} ${v}`); } });
+test('nobody on the treks at night; children go in for rain; no games at night', () => { assert.ok(!isOut('trek', 0, 2, 0)); assert.ok(!isOut('child', 0, 16, 1)); assert.ok(isOut('child', 0.9, 16, 0)); assert.ok(!playing(21, 0) && playing(16, 0)); });

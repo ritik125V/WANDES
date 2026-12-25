@@ -197,7 +197,7 @@ export function updateChai(dt, t, player, camera) {
     const cook = s.state === 'making' ? 1 : 0.55;
     s.potSteam.userData.tick(t, (0.6 + 0.4 * cook) * (1 - 0.6 * sky.night));
     for (const m of s.glow) m.emissiveIntensity = 2.5 * sm(0.1, 0.6, sky.night + (1 - sky.day) * 0.4);
-    if (d < 22) { const v = Math.pow(1 - d / 22, 1.6) * (0.5 + 0.5 * cook); if (v > bedVol) { bedVol = v; camera.getWorldDirection(_f); bedPan = clamp(-(_f.z * (s.spot.x - p.x) - _f.x * (s.spot.z - p.z)) / Math.max(d, 1), -0.8, 0.8); } }
+    if (d < 22) { const v = Math.pow(1 - d / 22, 1.6) * (0.5 + 0.5 * cook); if (v > bedVol) { bedVol = v; bedPan = { x: s.spot.x, y: p.y + 1.1, z: s.spot.z }; } }
     const pan = bedPan;
     // greeting: a wave and a call when someone comes up the path
     if (s.state === 'idle') {

@@ -9,7 +9,7 @@ import { HALF, M, MCELL } from './layout.js';
 import { patchMaterial, vnoiseCPU } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
-import { vegU, vegDens, VEG_CELL } from './vegetation.js';
+import { vegU, GLSL_TRAIL, vegDens, VEG_CELL } from './vegetation.js';
 
 const P = { meshes: [], R: 0, cx: 1e9, cz: 1e9, fx: 0, fz: 1, mats: [] };
 const CELL = VEG_CELL;             // one meadow and one garden candidate per cell: the very grid the cards use
@@ -43,6 +43,7 @@ export async function buildPlants3D(scene, csm, radius, spans = null) {
     patchMaterial(mat, 'plant3d-' + vi, s => {
       Object.assign(s.uniforms, vegU, U3, windShared, { uHgt: { value: m.size[1] }, uTint: { value: tint }, sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
       s.vertexShader = `uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam; uniform float uR3; uniform float uHgt;
+${GLSL_TRAIL}
 ${GLSL_WIND}
         attribute float aSwap; attribute vec3 aTint; varying float vAO; varying vec3 vTint3;\n` + s.vertexShader
         // leaves lit like a canopy: normals lean up, so the back of a leaf is not black
@@ -61,6 +62,7 @@ ${GLSL_WIND}
           float push = (1.0 - smoothstep(0.2, 1.0, pd)) * step(abs(uPlayer.y - ip.y), 2.0);
           lean.xz += normalize(away + 1e-4) * push * bend * uHgt * 0.9;
           transformed.y *= 1.0 - push * bend * 0.4;
+          { float dn = pressed(ip.xz, uTime); transformed.y *= 1.0 - 0.62 * dn; lean.xz += vec2(cos(ip.x * 40.0), sin(ip.x * 40.0)) * dn * bend * uHgt * 0.45; }
           // lean is in world space: undo the instance turn and scale
           transformed += inverse(mat3(instanceMatrix)) * lean;
           vAO = mix(0.6, 1.0, smoothstep(0.0, 0.7, hf)); vTint3 = aTint;   // (about the cards' own shading at the foot)`);

@@ -8,7 +8,11 @@ import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { land } from './landscape.js';
 
-export const vegU = { uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() } };
+export const vegU = { uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() },
+  uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)) } };   // (where feet came down: x, z, when, how wide; world/ground.js)
+export const GLSL_TRAIL = `uniform vec4 uTrail[10];
+float pressed(vec2 p, float t){ float v = 0.0; for (int i = 0; i < 10; i++) { vec4 q = uTrail[i]; vec2 d = p - q.xy; float a = 1.0 - (t - q.z) / 14.0; if (a > 0.0) v = max(v, a * (1.0 - smoothstep(q.w * 0.4, q.w, length(d)))); } return v; }
+`;
 const layers = [], gardenLayers = [];
 
 /* atlas tiles (see tools/atlas.js): 0-3 grass, 4 dandelion, 5 celandine, 6 ursinia, 7 gazania, 8 periwinkle,
@@ -18,6 +22,7 @@ ${GLSL_HEIGHT}
 ${GLSL_NOISE}
 uniform sampler2D tMask; uniform sampler2D tMask2; uniform sampler2D tLand; uniform float uGarden;
 uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam;
+${GLSL_TRAIL}
 ${GLSL_WIND}
 uniform float uR; uniform float uInner; uniform float uDens; uniform float uScale; uniform float uSpanW[16]; uniform float uSpanH[16]; uniform float uGround[16];
 // Each card is one cell of a world grid (VEG_CELL, the same grid and the same hash as the 3D plants near you,
@@ -108,6 +113,7 @@ const VS_BODY = /* glsl */`
   vec2 away = wp - uPlayer.xz; float pd = length(away);
   local.xz += normalize(away + 1e-4) * (1.0 - smoothstep(0.2, 1.1, pd)) * bend * span * 0.9 * step(abs(uPlayer.y - heightAt(wp)), 2.0);
   local.y *= 1.0 - (1.0 - smoothstep(0.2, 1.1, pd)) * bend * 0.4;
+  { float dn = pressed(wp, uTime); local.y *= 1.0 - 0.62 * dn; local.xz += vec2(cos(aRnd.z * 40.0), sin(aRnd.z * 40.0)) * dn * bend * span * 0.45; }
   transformed = vec3(wp.x, heightAt(wp) - 0.02, wp.y) + local;
   float col = mod(tile, 4.0), row = floor(tile / 4.0);
   vTileUv = vec2((col + uv.x) / 4.0, 1.0 - (row + 1.0 - uv.y) / 4.0);

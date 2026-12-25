@@ -18,6 +18,7 @@ import { faceRig, updateFace } from '../world/face.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose } from './contact.js';
+import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
 import { goRound } from '../core/steer.js';
 import { placeCamera, cutArm } from '../core/camera.js';
@@ -755,7 +756,7 @@ function stepPlayer(dt, clockT) {
   const w = waterAt(player.pos.x, player.pos.z);
   player.swimming = w - g > 1.3;
   const floor = player.swimming ? w - 1.35 : g;
-  const surface = surfaceAt(player.pos.x, player.pos.z, hf != null && hf >= terrainG, w > g + 0.05, g);
+  const surface = surfaceAt(player.pos.x, player.pos.z, hf != null && hf >= terrainG, w > g + 0.05, g); motion.waterY = w;
   // Space: one press jumps; a second within 0.4 s (on the ground still, or early in that jump) climbs what is ahead
   const pressed = input.consumeJump(), nowS = performance.now() / 1000;
   const dbl = pressed && nowS - spaceT < 0.4; if (pressed) spaceT = dbl ? -9 : nowS;
@@ -804,7 +805,7 @@ function stepPlayer(dt, clockT) {
   // coming down: the knees take it, and it is heard
   if (wasAir && player.ground && !player.swimming) { hooks.land?.(-vyIn); player.leap = null; if (vyIn < -10.5 && hasMove('land') && moveName() !== 'land') { playMove('land', 0.12, 1.1, 1.3); player.landT = 1.1; } }   // (a hard landing: down on a knee and a hand, a moment, up)
   if (player.leap) player.leap.t += dt;
-  if (wasAir && player.ground && !player.swimming && vyIn < -2.5) { motion.dip = Math.min(1, -vyIn / 11); landing(surface, -vyIn); motion.feetQuiet = 0.25; }
+  if (wasAir && player.ground && !player.swimming && vyIn < -2.5) { motion.dip = Math.min(1, -vyIn / 11); landing(surface, -vyIn); for (const sd of [-1, 1]) told(surface, sd, Math.min(2, -vyIn / 4)); motion.feetQuiet = 0.25; }
   // the effort of it: running, climbing, the thin air above the tree line; heard as breath
   const climb = Math.max(0, (player.pos.y - motion.lastY) / Math.max(dt, 1e-3)); motion.lastY = player.pos.y;
   const work = (player.speed > 3.5 ? 0.05 : 0) + (player.speed > 0.5 ? Math.min(climb, 1.5) * 0.035 : 0) + (player.pos.y > 120 && player.speed > 0.5 ? 0.012 : 0);
@@ -816,6 +817,11 @@ function stepPlayer(dt, clockT) {
   }
   if (model) animate(dt, surface, g);
 }
+
+// a foot comes down: heard, and told to whoever answers to it (the ground: world/ground.js)
+const _sf = new THREE.Vector3();
+function told(surface, side, k) { const f = body?.feet?.[side < 0 ? 0 : 1]; if (f) f.getWorldPosition(_sf); else _sf.copy(player.pos); emit('step', { x: _sf.x + Math.sin(player.yaw) * 0.08, y: surface === 'water' ? motion.waterY : player.pos.y, z: _sf.z + Math.cos(player.yaw) * 0.08, yaw: player.yaw, side, surface, k }); }
+function stepDown(surface, run, side, k) { footstep(surface, run, side, k); told(surface, side, k); }
 
 /* ---- how the body moves: gaits blended by speed and kept in step, the clip's pace matched to the ground (no
    sliding feet), a lean into turns and up slopes, the knees taking a landing, the head turning to where you
@@ -962,7 +968,7 @@ function animate(dt, surface, g) {
     if (one.on && (!player.ground || player.swimming || moveState.t > 0)) one.on = false;
     const was = one.w; one.w = lerp(one.w, one.on ? 1 : 0, sm(one.on ? 16 : one.name === 'WalkStop' && sp < 0.2 ? 5 : 11));
     acts[one.name].setEffectiveWeight(one.w * k);
-    if (step[one.name] && one.on) for (const [t, side] of step[one.name].hits) if (one.t >= t && one.t - dt * one.ts < t) { footstep(surface, false, side, 0.7); motionDebug.steps++; }
+    if (step[one.name] && one.on) for (const [t, side] of step[one.name].hits) if (one.t >= t && one.t - dt * one.ts < t) { stepDown(surface, false, side, 0.7); motionDebug.steps++; }
     if (!one.on && one.w < 0.01) { acts[one.name].stop(); one.name = null; one.w = 0; }
   }
   if (one.last) { one.lastW = lerp(one.lastW, 0, sm(12)); acts[one.last].setEffectiveWeight(one.lastW * (1 - one.w) * k); if (one.lastW < 0.01) { acts[one.last].stop(); one.last = null; one.lastW = 0; } }
@@ -1069,7 +1075,7 @@ const plant = {}, lows = motion.lows ||= { L: 0.125, R: 0.125 };
   const d = acts[dom], ph = d.time / d.getClip().duration, c = gait[dom].contact, prev = motion.phase; motion.phase = ph;
   if (prev < 0 || motion.feetQuiet > 0) return;
   const crossed = x => { x = ((x % 1) + 1) % 1; return prev <= ph ? prev < x && x <= ph : x > prev || x <= ph; };
-  for (const [side, at] of [[-1, c], [1, c + 0.5]]) if (crossed(at)) { footstep(surface, sp > 3.5, side, clamp(0.5 + sp / 5, 0.5, 1.4)); motionDebug.steps++; }
+  for (const [side, at] of [[-1, c], [1, c + 0.5]]) if (crossed(at)) { stepDown(surface, sp > 3.5, side, clamp(0.5 + sp / 5, 0.5, 1.4)); motionDebug.steps++; }
 }
 
 function ride(dt, f, s, run) {

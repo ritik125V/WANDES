@@ -5,7 +5,7 @@ import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
 import { loadStrip, loadKtx2Array, doneKtx2 } from './world/textures.js';
 import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
 import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
-import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug } from './world/town.js';
+import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug, townInside } from './world/town.js';
 import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
 import { buildShops, updateShops, shopInteract, shops } from './world/shops.js';
 import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlayerBody, setPlayerGender, simPeople } from './world/people.js';
@@ -16,6 +16,9 @@ import { plantBeds } from './world/beds.js';
 import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
+import { shareOut } from './world/routine.js';
+import { buildGround, updateGround } from './world/ground.js';
+import { buildBirds, updateBirds, birds } from './world/birds.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
 import { FOLK } from './world/folk.js';
@@ -27,7 +30,7 @@ import { buildHouses, updateHouses, houseCamera, houses, interact } from './worl
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses } from './world/animals.js';
 import { bindMenu, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
-import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder } from './audio/ambience.js';
+import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder, templeBell } from './audio/ambience.js';
 import { loadSettings, toQuality, buildSettingsPanel, gpuName, gpuRaw, saveSettings, PRESETS, SOFTWARE_START } from './ui/settings.js';
 import { startLoading, showTitle, hideTitle } from './ui/title.js';
 import { buildAdvisor, kindOf } from './ui/advisor.js';
@@ -149,7 +152,9 @@ async function boot() {
     status('Planting grass and wildflowers', 0.8);
     await buildVegetation(scene, renderer, csm, Q, p => status('Planting grass and wildflowers', 0.8 + p * 0.08));
     await buildPlants3D(scene, csm, Q.plants3d, vegSpans);
-    buildFauna(scene);
+    buildFauna(scene); buildGround(scene); buildBirds(scene);
+    A.wall = soundWall;
+    on('hour', ({ h }) => { if (h === 7 || h === 19) for (const b of town.bells) { const d = Math.hypot(b.x - player.pos.x, b.z - player.pos.z); if (d < 260) for (let i = 0; i < 5; i++) setTimeout(() => templeBell(0.22 * (1 - d / 260)), i * 1500); } });   // (the temple, morning and evening)
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
@@ -199,7 +204,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -245,6 +250,12 @@ async function runBudget() {
   if (budgetBusy) return null; budgetBusy = true; budgetText = 'measuring each system...';
   try { const r = await measureBudget({ scene, renderer, post, timer: gpuT }); budgetText = formatBudget(r); return r; }
   finally { budgetBusy = false; }
+}
+// how much wall stands between the ears and a sound, 0..1 (audio/ambience.js): a few points along the line
+function soundWall(p) {
+  const c = camera.position, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz), n = Math.min(24, Math.floor(l / 0.6)); let hit = 0;
+  for (let i = 1; i < n; i++) { const k = i / n; if (townInside(c.x + dx * k, c.y + dy * k, c.z + dz * k, 0)) hit++; }
+  return Math.min(1, hit * 0.35);
 }
 let shownPrompt = '', shownWp = '', hourWas = -1, placeWas = '';
 // the clock runs unless paused in the menu: a whole day in one real hour (an hour of game time every 2.5 min)
@@ -369,7 +380,7 @@ function frame(now) {
   updateVegetation(dt, t, player.pos, camera, wind);
   updatePlants3D(camera);
   updateWater(dt, t, camera);
-  updateFauna(dt, t, player.pos, sky.day, camera); mark('vegWaterFauna');
+  updateFauna(dt, t, player.pos, sky.day, camera); updateGround(dt, t, camera, player.drive); updateBirds(dt, t, player); mark('vegWaterFauna');
   setStarsClear(Math.max(0, 1 - 1.4 * weather.l.over)); updateSky(dt, t, camera); updateFarRanges(camera, scene.fog.density, far.fogBase || 0.00062); mark('sky');
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);

@@ -746,8 +746,8 @@ function nearestDoor(player) {
 }
 
 const _v = new THREE.Vector3(), _r = new THREE.Vector3();
-// left-right placement of a sound at a world position, for the stereo panner
-function panOf(p, camera) { _r.setFromMatrixColumn(camera.matrixWorld, 0); _v.copy(p).sub(camera.position); _v.y = 0; const l = _v.length(); return l < 0.3 ? 0 : _v.dot(_r) / l; }
+// where a sound is, for the panner (audio/ambience.js, out)
+const panOf = p => ({ x: p.x, y: p.y, z: p.z });
 const worldOf = (h, u, y, v) => { const [x, z] = toWorld(h, u, v); return new THREE.Vector3(x, h.floor + y, z); };
 
 export function updateHouses(dt, t, player, camera, scene) {

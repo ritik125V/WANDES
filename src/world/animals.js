@@ -25,6 +25,7 @@ import { inView as facing } from '../core/facing.js';
 import { bodySources } from '../core/bodies.js';
 import { goRound } from '../core/steer.js';
 import { part } from '../core/save.js';
+import { emit } from '../core/events.js';
 
 export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false };
 // (bodies: a horse or a yak is two circles, chest and haunches, so you walk round it, not through it; not the one you ride)
@@ -625,7 +626,7 @@ function animate(a, dt, upd) {
   }
 }
 const _r = new THREE.Vector3(), _v = new THREE.Vector3();
-function panOf(p, camera) { _r.setFromMatrixColumn(camera.matrixWorld, 0); _v.copy(p).sub(camera.position); _v.y = 0; const l = _v.length(); return l < 0.5 ? 0 : clamp(_v.dot(_r) / l, -1, 1); }
+const panOf = p => ({ x: p.x, y: p.y + 0.8, z: p.z });
 const HOOF = { horse: { size: 1, walk: 0.29, gap: 70, near: 40, vol: 0.08 }, yak: { size: 0.55, walk: 0.34, gap: 60, near: 22, vol: 0.05 },
   sheep: { size: 0.3, walk: 0.24, gap: 45, near: 14, vol: 0.03 }, goat: { size: 0.3, walk: 0.22, gap: 45, near: 16, vol: 0.035 } };
 function hooves(a, dt, dp, camera) {
@@ -637,6 +638,7 @@ function hooves(a, dt, dp, camera) {
   const jit = 0.85 + Math.random() * 0.3;
   // run: a galloping three-beat roll; walk: one hoof at a time, slightly uneven like a real four-beat walk
   const running = a.K.proc ? a.speed > a.K.runAt : a.cur === a.K.runClip;   // code-rigged grazers have no clips: go by speed
+  if (dp < 30) emit('step', { x: a.pos.x, y: a.pos.y, z: a.pos.z, yaw: a.yaw, side: 1, surface: hard ? 'gravel' : 'grass', k: running ? 1.3 : 0.8, hoof: true });
   if (running) { for (let i = 0; i < 3; i++) setTimeout(() => hoof(vol * (1 - i * 0.15), hard, pan, H.size), i * H.gap * jit); a.stepT = (a.kind === 'horse' ? 0.5 : 0.36) * jit; }
   else { hoof(vol * 0.8, hard, pan, H.size); a.stepT = (a.K.proc ? H.walk * clamp(a.K.walk / Math.max(a.speed, 0.3), 0.6, 2) : H.walk) * jit; }
 }
