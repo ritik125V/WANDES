@@ -18,6 +18,7 @@ import { faceRig, updateFace } from '../world/face.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose } from './contact.js';
+import { mode, stepMode, changeTime } from './modes.js';
 import { goRound } from '../core/steer.js';
 import { placeCamera, cutArm } from '../core/camera.js';
 const round = { off: 0, side: 0, on: true, yaw: 0 };   // (going round what is in the way: steer.js)
@@ -549,20 +550,18 @@ let spaceT = -9, climbUntil = 0; const jumpFrom = { t: -9, y: 0 };   // (the las
 // the clips move on; what was laid over them last frame is taken off first
 function tick(dt) { layer?.before(); mixer.update(dt); layer?.clipped(); }
 export function updatePlayer(dt, clockT) {
-  stepPlayer(dt, clockT);
+  stepPlayer(dt, clockT); stepMode(player, dt);
   if (layer && model) { if (contactOpts.on) contacts(dt); else { lastMode = modeNow(); layer.t = layer.T; layer.settle(); } }
   if (layer && model && body.feet?.[0]) { motion.feetWas = motion.feetNow; motion.feetDt = dt; motion.feetNow = [0, 1].map(i => model.worldToLocal(body.feet[i].getWorldPosition(new THREE.Vector3()))); }   // (matchStride: how the feet were going)
 }
 export const contactOpts = { on: true };   // (the lab turns it off, to compare)
 export const bodyLayer = () => layer;
-const modeNow = () => player.vault ? 'vault' : player.knockedOut ? 'out' : player.mount ? 'mount' : player.drive ? 'drive' : player.carry ? 'carry' : player.sit ? 'sit' : player.busy ? 'busy' : player.swimming ? 'swim' : 'foot';
-// how long each change takes, and how high the body lifts on its way (a leg over the horse, over the jeep's side)
-const CHANGE = { sit: [1.35, 0], mount: [1.45, 0.32], drive: [1.9, 0], carry: [1.05, 0.24], swim: [0.6, 0], busy: [0.35, 0] };
+const modeNow = () => mode.now;   // (modes.js; read once a frame, below)
 let lastHorse = null, lastJeep = null; const lifts = { L: 0, R: 0 };
 const _h = new THREE.Vector3(), _h2 = new THREE.Vector3(), _hq = new THREE.Quaternion();
 function contacts(dt) {
   const m = modeNow();
-  if (m !== lastMode) { const c = CHANGE[m] || (m === 'foot' && CHANGE[lastMode]); if (c) { layer.carryOver(m === 'foot' ? c[0] * 0.85 : c[0], c[1]); layer.unlock();
+  if (m !== lastMode) { const c = changeTime(m) || (m === 'foot' && changeTime(lastMode)); if (c) { layer.carryOver(m === 'foot' ? c[0] * 0.85 : c[0], c[1]); layer.unlock();
       const from = lastMode;
       if (layer.moving && (m === 'sit' || (from === 'sit' && m === 'foot'))) layer.path = { kind: 'sit', back: m === 'foot', first: 'L', ground: p => footGround(p.x, p.z, player.pos.y - 0.1) + 0.1 };   // (the ground, not the seat the foot may be under)
       if (layer.moving && ((m === 'drive' && from === 'foot') || (from === 'drive' && m === 'foot'))) { const j = player.drive || lastJeep; if (j) layer.path = { kind: 'board', back: m === 'foot', first: jeepSide(j, m === 'foot' ? player.pos : layer.pFrom) > 0 ? 'R' : 'L', feet: (s, out) => jeepFoot(j, 0, s, out) }; } }

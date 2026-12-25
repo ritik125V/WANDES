@@ -52,6 +52,9 @@ import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBe
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
 import { makeGovernor } from './core/governor.js';
+import { part, save, saveNow, load, apply, autosave, forget, slot } from './core/save.js';
+import { emit, on } from './core/events.js';
+import { can } from './player/modes.js';
 import { perf, drawPerf, frameStats, resourceMemory } from './ui/perf.js';
 import { updateWind } from './world/wind.js';
 import { taa, taaMover, taaJitter, taaUnjitter, taaReset } from './taa.js';
@@ -168,11 +171,14 @@ async function boot() {
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
-    try {   // after a graphics reload, put the wanderer back where they were
-      const r = JSON.parse(sessionStorage.getItem('wl-resume')); sessionStorage.removeItem('wl-resume');
-      if (r) { resumed = true; teleport(r.x, r.z); player.yaw = r.yaw; cam.yaw = r.camYaw; setTime(r.tod); showTime(); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
-    } catch (e) { /* no saved place */ }
     bringHorses(player);
+    // back to where you left it: after a graphics reload straight into the game, else behind the title screen
+    try {
+      const back = sessionStorage.getItem('wl-resume'); sessionStorage.removeItem('wl-resume');
+      saved = TEST && !params.has('save') ? null : await load();
+      if (saved) { apply(saved); resumed = true; }
+      else if (back) { const q = JSON.parse(back); setWhere(q); resumed = true; }
+    } catch (e) { console.warn('no saved place', e); }
     if (params.has('nopost')) { renderer.toneMapping = THREE.AgXToneMapping; composer = { render: () => renderer.render(scene, camera), setSize: () => {} }; buildPost(renderer, scene, camera, Q); }
     else composer = buildPost(renderer, scene, camera, Q);
     updateTerrain(0, camera.position, true); updateFlora(0, camera.position, true); updateSky(0, 0, camera, true);
@@ -183,7 +189,8 @@ async function boot() {
     $('go').disabled = false;
     requestAnimationFrame(frame);
     if (!TEST) {
-      showTitle({ play: start, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
+      if (saved) { const z = zoneInfo(player.pos).name; $('go').textContent = 'Continue'; $('goSub').textContent = `${z ? z + ' \u00b7 ' : ''}${fmtTime(sky.tod)}`; $('goSub').hidden = false; $('fresh').hidden = false; }
+      showTitle({ play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
       // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
       // (once for this graphics setup; it stays under Settings, Your computer)
       Promise.resolve(advisor.ready).then(() => {
@@ -192,7 +199,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -239,7 +246,7 @@ async function runBudget() {
   try { const r = await measureBudget({ scene, renderer, post, timer: gpuT }); budgetText = formatBudget(r); return r; }
   finally { budgetBusy = false; }
 }
-let shownPrompt = '', shownWp = '';
+let shownPrompt = '', shownWp = '', hourWas = -1, placeWas = '';
 // the clock runs unless paused in the menu: a whole day in one real hour (an hour of game time every 2.5 min)
 const DAY_SECONDS = 3600;
 let timeFlow = (() => { try { return localStorage.getItem('wl-timeflow') !== '0'; } catch (e) { return true; } })(), infoT = 0, info = { trees: 0, flowers: 0, day: 1 };
@@ -267,7 +274,7 @@ navigator.getBattery?.().then(b => b.addEventListener('chargingchange', () => se
 // Part C, T4: a hidden tab gets no frames. Going away: the sound pauses. Coming back: the time away is not one huge
 // frame (no jump in the walk or the jeep, and the governor does not take it for a slow frame and drop the quality)
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { try { A.ctx?.suspend(); } catch (e) { } return; }
+  if (document.hidden) { if (mayKeep()) saveNow(); try { A.ctx?.suspend(); } catch (e) { } return; }
   clock.getDelta(); win.acc = win.n = win.t = win.cpu = 0; gov.rest(); lastDraw = 0;
   try { if (started && A.ctx) A.ctx.resume(); } catch (e) { }
   setTimeout(measureHz, 500);
@@ -280,7 +287,22 @@ canvas.addEventListener('webglcontextlost', e => {
   clearTimeout(ctxLostT); ctxLostT = setTimeout(() => { saveResume(); location.reload(); }, 6000);
 }, false);
 canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); shadowsAll = 3; win.acc = win.n = win.t = win.cpu = 0; toast('Graphics recovered'); }, false);
-function saveResume() { try { if (started) sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { } }
+/* what is remembered between visits (core/save.js); the purse and the animals see to themselves */
+let saved = null;
+function getWhere() { const p = player.sit ? player.sit : player.pos; return { x: +p.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +p.z.toFixed(2), yaw: +player.yaw.toFixed(3), camYaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(2), dist: +cam.dist.toFixed(1), fpv: player.sit ? false : cam.fpv, tod: +sky.tod.toFixed(3) }; }
+function setWhere(q) {
+  if (![q.x, q.z].every(Number.isFinite)) return;
+  teleport(q.x, q.z); if (q.y > player.pos.y && q.y < player.pos.y + 12) player.pos.y = q.y;   // (upstairs, on a wall: as high as you were)
+  player.yaw = q.yaw || 0; cam.yaw = q.camYaw || 0; if (q.pitch != null) { cam.pitch = q.pitch; cam.dist = q.dist; cam.fpv = !!q.fpv; }
+  if (Number.isFinite(q.tod)) { setTime(q.tod); showTime(); }
+  resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true);
+}
+part('where', { get: getWhere, set: setWhere });
+part('weather', { get: () => ({ to: weather.to, natural: weather.mode === 'natural' }), set: v => { if (v.natural && weather.mode === 'natural' && KINDS[v.to]) setWeather(v.to, 0); } });
+part('health', { get: () => ({ hp: Math.round(vitals.hp), en: Math.round(vitals.en) }), set: v => { vitals.hp = Math.max(20, v.hp); vitals.en = v.en; } });
+const mayKeep = () => started && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
+addEventListener('pagehide', () => { if (mayKeep()) saveNow(); });
+function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify(getWhere())); if (mayKeep()) saveNow(); } } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
   if (TEST && !params.has('cap')) return 0;
@@ -362,7 +384,7 @@ function frame(now) {
   updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive, GEARS);
   updateNightLights(sky.night, player.drive, player.pos, toast, rdt);
-  if (started) { combatTick(dt); emotesTick(); }
+  if (started) { combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
   const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
   const keyF = !!(player.carry || player.drive || player.mount || (pr && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
@@ -388,7 +410,7 @@ function frame(now) {
   infoT -= dt;
   if (infoT < 0) {
     infoT = 0.4; const z = zoneInfo(player.pos); info = { ...z, day: sky.day };
-    if (started) showZone(z.name, sky.tod, trekInfo(player.pos));
+    if (started) showZone(z.name, sky.tod, trekInfo(player.pos)); if (z.name !== placeWas) { placeWas = z.name; emit('place', { name: z.name }); }
     drawMap(player.pos, player.yaw, cam.yaw);
   }
   hudTick(dt);
@@ -557,7 +579,7 @@ const gfx = buildSettingsPanel({
     if (k === 'cap') setFrameCap(v);
   },
   onReload: () => {
-    try { sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { /* ignore */ }
+    saveResume();
     toast('Rebuilding the scene…'); setTimeout(() => location.reload(), 300);
   },
 });
@@ -566,7 +588,7 @@ const gfx = buildSettingsPanel({
 const advisor = buildAdvisor($('adv'), { gpu: gpuName(), tierMs: TIER?.ms, recommended: RECOMMENDED, current: GFX, label: () => Q.label, cap: () => capUser, capNow: () => userCap(), raw: gpuRaw() }, ({ preset, cap, res }) => {
   const st = { ...PRESETS[preset] }; if (res) st.res = res;
   saveSettings(st); setFrameCap(cap);
-  if (started) { try { sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { } }
+  saveResume();
   toast('Rebuilding the scene\u2026'); setTimeout(() => location.reload(), 300);
 });
 // on the title screen, a word when the game is drawn on the processor's own graphics
@@ -657,7 +679,7 @@ $('credits').innerHTML = CREDITS;
 // E (or a tap on the prompt): whatever is at hand, nearest kind first
 // F: into or out of a vehicle (the jeep, a seat in a friend's jeep, a horse, behind a friend on a horse)
 function useF() {
-  if (player.goto) return;   // (already on the way to it)
+  if (player.goto || !can(player, 'ride')) return;   // (already on the way to it)
   if (player.carry) { leaveCarry(); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
   if (player.sit || player.busy) return;
   if (jeepInteract(player) || seatsInteract()) return;

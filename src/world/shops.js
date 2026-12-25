@@ -12,6 +12,7 @@ import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
 import { keeperModel } from './chaiwala.js';
+import { part } from '../core/save.js';
 import { SHOP_KINDS, TASTE } from './shopData.js';
 import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
@@ -23,6 +24,7 @@ export const shops = { prompt: '', list: [], open: false, onToast: null };
 const purse = (() => { try { const p = JSON.parse(localStorage.getItem('wl-purse')); if (p && typeof p.money === 'number') return { money: Math.max(p.money, 300), bag: p.bag || [] }; } catch (e) { } return { money: 1500, bag: [] }; })();
 const savePurse = () => { try { localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
 export const getPurse = () => purse;
+part('purse', { get: () => ({ money: purse.money, bag: purse.bag }), set: v => { purse.money = v.money; purse.bag = v.bag || []; savePurse(); } });
 
 /* ---- goods: one atlas of made-up packaging, 8 x 8 cells ---- */
 const CELLS = 8, PX = 128;

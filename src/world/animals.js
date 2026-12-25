@@ -24,6 +24,7 @@ import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 import { inView as facing } from '../core/facing.js';
 import { bodySources } from '../core/bodies.js';
 import { goRound } from '../core/steer.js';
+import { part } from '../core/save.js';
 
 export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false };
 // (bodies: a horse or a yak is two circles, chest and haunches, so you walk round it, not through it; not the one you ride)
@@ -501,6 +502,11 @@ export function bringHorses(player) {
     const p = groundNear(player, 4.4 + i * 2, i % 2 ? -0.85 : 0.85); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.speed = 0; }
   });
 }
+// (your own animals: where they stood. The list is made the same way each time, so a place in it is enough to know one)
+part('animals', {
+  get: () => animals.list.map((a, i) => a.tamed ? [a === companion ? -1 : i, a.kind, +a.pos.x.toFixed(1), +a.pos.z.toFixed(1), +a.yaw.toFixed(2)] : null).filter(Boolean),
+  set: l => { for (const [i, kind, x, z, yaw] of l) { const a = i < 0 ? companion : animals.list[i]; if (!a || a.kind !== kind) continue; if (!a.tamed) { if (kind === 'horse') { const t = animals.onToast; animals.onToast = null; tame(a); animals.onToast = t; } else a.tamed = true; } a.pos.set(x, hAt(x, z), z); a.yaw = yaw; a.speed = 0; } },
+});
 export function callHorses(player) {
   const mine = animals.list.filter(a => a.tamed && a.kind === 'horse' && a !== player.mount);
   whistle();

@@ -46,6 +46,7 @@ h1{font:400 clamp(52px,9vw,100px)/1 Marcellus,serif;margin:0 0 14px;letter-spaci
 #title nav button{min-height:46px;padding:0 18px 0 16px;border:0;border-left:3px solid transparent;border-radius:0 12px 12px 0;background:transparent;color:var(--soft);font:600 clamp(17px,2vw,21px)/1 Manrope,sans-serif;letter-spacing:.02em;cursor:pointer;transition:color .2s,background .2s,border-color .2s,padding .2s;text-align:left}
 #title nav button:hover,#title nav button:focus-visible{color:var(--ink);background:linear-gradient(90deg,rgba(255,255,255,.14),transparent);border-left-color:var(--petal);padding-left:22px;outline:none}
 #title nav #go{color:#16211c;background:rgba(255,255,255,.92);border-radius:999px;border-left:0;padding:0 30px;min-height:52px;margin-bottom:10px}
+#title nav #goSub{margin:-4px 0 8px 18px;color:var(--soft);font-size:14px}
 #title nav #go:hover:not(:disabled),#title nav #go:focus-visible{background:#fff;padding:0 34px;outline:2px solid var(--petal);outline-offset:3px}
 #title nav #go:disabled{background:rgba(255,255,255,.18);color:var(--soft);cursor:progress}
 #tgpu{margin:20px 0 0;padding:10px 14px;max-width:30em;border:1px solid rgba(255,179,138,.45);border-radius:12px;background:rgba(40,20,10,.45);font-size:13px;color:#ffd9c2}
@@ -324,6 +325,8 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
       <p class="lead">The hills of Uttarakhand: a lake town, a trek through deodar forest to the snow, the roads between. Walk anywhere.</p>
       <nav aria-label="Main menu">
         <button id="go" data-act="play" disabled>Enter the valley</button>
+        <small id="goSub" hidden></small>
+        <button id="fresh" data-act="fresh" hidden>Start in the valley of flowers</button>
         <button data-act="together">Play together</button>
         <button data-act="character">Character</button>
         <button data-act="settings">Settings</button>
