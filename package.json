@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "assets": "node scripts/fetch-assets.mjs",
-    "bake": "node scripts/bake-terrain.mjs"
+    "bake": "node scripts/bake-terrain.mjs",
+    "test": "node team/tools/test.mjs",
+    "test:unit": "node --test 'team/tools/unit/*.test.mjs'"
   },
   "dependencies": {
     "@dgreenheck/ez-tree": "1.1.0",

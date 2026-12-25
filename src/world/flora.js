@@ -358,10 +358,12 @@ let floraT = 0;
 const _frus = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
 // Visible, or close enough to the view that its shadow can fall into it.
 function inView(x, y, z, r) { _sph.center.set(x, y, z); _sph.radius = r; return _frus.intersectsSphere(_sph); }
+// (only the part of the list in use is sent to the chip, not room for every tree there is)
+function up(mesh, n) { const m = mesh.instanceMatrix; m.clearUpdateRanges(); m.addUpdateRange(0, n * 16); m.needsUpdate = true; }
 function fill(mesh, list, h) {
   const a = mesh.instanceMatrix.array, max = mesh.instanceMatrix.count; let n = 0;
   for (const t of list) { if (n >= max) break; const hh = t.s * h; if (!inView(t.x, t.y + hh * 0.5, t.z, hh * 1.3 + 6)) continue; a.set(t.m, n * 16); n++; }
-  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; return n;
+  mesh.count = n; if (mesh.visible = n > 0) up(mesh, n); return n;
 }
 export function updateFlora(dt, camPos, force, camera) {
   windU.uTime.value += dt;
@@ -392,13 +394,13 @@ export function updateFlora(dt, camPos, force, camera) {
   if (!camera) return;
   _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const v of flora.variants) {
-    fill(v.bark0, v.c0, 1); v.leaf0.count = v.bark0.count; v.leaf0.instanceMatrix.array.set(v.bark0.instanceMatrix.array.subarray(0, v.bark0.count * 16)); v.leaf0.instanceMatrix.needsUpdate = true;
-    fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); v.leaf1.instanceMatrix.needsUpdate = true;
+    fill(v.bark0, v.c0, 1); v.leaf0.count = v.bark0.count; if (v.leaf0.visible = v.bark0.count > 0) { v.leaf0.instanceMatrix.array.set(v.bark0.instanceMatrix.array.subarray(0, v.bark0.count * 16)); up(v.leaf0, v.leaf0.count); }
+    fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; if (v.leaf1.visible = v.bark1.count > 0) { v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); up(v.leaf1, v.leaf1.count); }
   }
   for (const r of flora.rocks) {
     const a = r.mesh.instanceMatrix.array, a1 = r.mesh1.instanceMatrix.array; let n = 0, n1 = 0;
     for (const o of r.cand) { if (inView(o.x, o.y, o.z, o.s * 1.2 + 2)) { if (o.far) a1.set(o.m, n1++ * 16); else a.set(o.m, n++ * 16); } }
-    r.mesh.count = n; r.mesh.instanceMatrix.needsUpdate = true; r.mesh1.count = n1; r.mesh1.instanceMatrix.needsUpdate = true;
+    r.mesh.count = n; if (r.mesh.visible = n > 0) up(r.mesh, n); r.mesh1.count = n1; if (r.mesh1.visible = n1 > 0) up(r.mesh1, n1);
   }
 }
 // the bench view: full-detail and mid trees out further while the wanderer sits still

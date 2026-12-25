@@ -465,7 +465,8 @@ function tame(a) {
 }
 function follow(a, dt, player, idx) {
   if (a.called > 0) a.called -= dt;
-  const back = -3.2 - idx * 2.2, side = idx % 2 ? 2.2 : -2.2, s = Math.sin(player.yaw), c = Math.cos(player.yaw);
+  const back = -1.2 - idx * 2.2, side = idx % 2 ? 3.2 : -3.2,   // (at your side: straight behind, it stood in front of the camera)
+     s = Math.sin(player.yaw), c = Math.cos(player.yaw);
   const tx = player.pos.x + s * back + c * side, tz = player.pos.z + c * back - s * side;
   const dd = Math.hypot(tx - a.pos.x, tz - a.pos.z);
   if (dd > 170) { const p = groundNear(player, 60, Math.PI + (Math.random() - 0.5)); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.called = 8; } return; }
@@ -479,7 +480,7 @@ function groundNear(player, dist, rel) {
   for (let i = 0; i < 16; i++) {
     const ang = player.yaw + rel + (i ? (Math.random() - 0.5) * 2 : 0), d = dist * (i ? 0.6 + Math.random() * 0.6 : 1);
     const x = player.pos.x + Math.sin(ang) * d, z = player.pos.z + Math.cos(ang) * d;
-    if (waterAt(x, z) <= hAt(x, z) + 0.05 && houseFloor(x, z, hAt(x, z) + 1) == null) return [x, z];
+    if (waterAt(x, z) <= hAt(x, z) + 0.05 && houseFloor(x, z, hAt(x, z) + 1) == null && !townBlocked(x, z, hAt(x, z), 0.9)) return [x, z];
   }
   return null;
 }
@@ -490,13 +491,14 @@ export function bringHorses(player) {
   if (!animals.ready) return;
   if (player.mount) { player.mount.pos.copy(player.pos); return; }
   if (!companion) {
-    const p = groundNear(player, 3.5, Math.PI / 2) || [player.pos.x + 3, player.pos.z];
+    const p = groundNear(player, 4.4, 0.85) ||   // (ahead and to the side: in the picture, not between you and the camera)
+      [player.pos.x + 3, player.pos.z];
     companion = spawn('horse', 'bay', p[0], p[1], player.yaw); companion.tamed = true; addSaddle(companion);
     return;
   }
   animals.list.filter(a => a.tamed).forEach((a, i) => {   // (horses and dogs)
     if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) < 30) return;
-    const p = groundNear(player, 3.5 + i * 2, Math.PI / 2 + i * 0.8); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.speed = 0; }
+    const p = groundNear(player, 4.4 + i * 2, i % 2 ? -0.85 : 0.85); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.speed = 0; }
   });
 }
 export function callHorses(player) {

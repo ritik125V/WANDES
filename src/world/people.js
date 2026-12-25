@@ -19,7 +19,7 @@ import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '
 import { inView } from '../core/facing.js';
 import { humanRig, restore, plantFeet, seatFeet, lookToward } from './humanIK.js';
 import { faceRig, updateFace, restFace } from './face.js';
-import { VIEW } from '../core/viewdist.js';
+import { VIEW, LOAD } from '../core/viewdist.js';
 import { bodySources } from '../core/bodies.js';
 
 export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null, onAttack: null, fighting: 0 };
@@ -77,6 +77,9 @@ function group(kind, route, opts = {}) {
   const g = { kind, route, s: 0, dir: 1, speed0: 1.3, state: 'walk', t: 0, members: [], stops: [], lastStop: -1, ylat: 0, hold: 0, base: 0.3, ...opts };
   people.groups.push(g); return g;
 }
+
+// how many bodies at once: by the settings, fewer while the processor is short of time (never under four: whoever is near is real)
+const crowd = () => Math.max(4, Math.round(people.max * LOAD.crowd));
 
 /* ---------- build ---------- */
 // (bodies: the wanderer is pushed out of anyone standing, walking or sitting; not out of someone knocked down)
@@ -270,10 +273,10 @@ export function updatePeople(dt, t, player, camera) {
   pickGap -= dt;
   if (pickGap <= 0) {
     pickGap = 0.2;
-    want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, people.max);
+    want = people.list.filter(m => m.dist < 110 * VIEW.k).sort((a, b) => a.dist - b.dist).slice(0, crowd());
     const wantSet = new Set(want);
-    for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= people.max))) release(m);
-    for (const m of want) if (!m.body && people.live < people.max) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
+    for (const m of people.list) if (m.body && (!wantSet.has(m) && (m.dist > 125 * VIEW.k || people.live >= crowd()))) release(m);
+    for (const m of want) if (!m.body && people.live < crowd()) { if (avoid.has(m.id)) swapAway(m); acquire(m); }
   }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2, gl = null, gd = 5;

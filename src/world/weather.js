@@ -119,7 +119,7 @@ function showerMat(cap) {
         float dist = length(vV), face = abs(dot(normalize(vN), vV / dist));
         ${cap
           ? 'float n = vn(vW.xz * 0.012 + uT * 0.02) * 0.6 + vn(vW.xz * 0.04 - uT * 0.03) * 0.4; float soft = 1.0 - smoothstep(0.15, 0.95, length(vL.xz)); float a = uA * soft * soft * (0.75 + 0.25 * n) * 0.6; vec3 col = uCol * (0.62 + 0.18 * n);'
-          : 'float n = vn(vec2(vUv.x * 46.0, vUv.y * 5.0 + uT * 1.3)) * 0.6 + vn(vec2(vUv.x * 140.0, vUv.y * 16.0 + uT * 3.0)) * 0.4; float vert = smoothstep(0.0, 0.1, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y)); float a = uA * pow(face, 0.7) * vert * (0.35 + 0.65 * n) * 0.85; vec3 col = uCol * 0.6;'}
+          : 'float n = vn(vec2(vUv.x * 46.0, vUv.y * 5.0 + uT * 1.3)) * 0.6 + vn(vec2(vUv.x * 140.0, vUv.y * 16.0 + uT * 3.0)) * 0.4; float vert = smoothstep(0.0, 0.1, vUv.y) * (1.0 - smoothstep(0.5, 0.98, vUv.y)); float a = uA * pow(face, 2.6) * vert * (0.3 + 0.7 * n) * 0.5; vec3 col = uCol * 0.6;'}
         col *= 1.0 + uFlash * 4.0;
         float fogF = 1.0 - exp(-pow(uFogD * dist, 2.0));
         col = mix(col, uFogCol, fogF * 0.8); a *= 1.0 - fogF * 0.55;
@@ -129,7 +129,7 @@ function showerMat(cap) {
 }
 function makeShowerMeshes(scene) {
   for (let i = 0; i < MAX_SHOWERS; i++) {
-    const cg = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true); cg.translate(0, 0.5, 0);
+    const cg = new THREE.CylinderGeometry(1.15, 0.8, 1, 40, 1, true); cg.translate(0, 0.5, 0);
     const curtain = new THREE.Mesh(cg, showerMat(false)), cap = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 12), showerMat(true));
     for (const m of [curtain, cap]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 3; m.name = 'weather'; scene.add(m); }
     showerMats.push({ curtain, cap, used: false });

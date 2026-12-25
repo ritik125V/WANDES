@@ -63,7 +63,7 @@ let drawn = [], trunk = null, rock = null, horse, dog, jeep; const horseX = 62, 
 const CABIN = { kind: 'cabin', x: X.cabin, z: 16, yaw: Math.PI, floor: 0.55, lo: 0, seed: 3 };
 async function buildThings() {
   land.houses = [CABIN]; buildHouses(scene);
-  drawn = buildYard(scene, { parapet: { x: X.parapet, z: Z + 0.15 }, barrier: { x: X.barrier, z: Z + 0.15 }, wall: { x: X.wall, z: Z, h: WALL }, stall: { x: X.stall, z: Z + 2.5 }, park: { x: X.park, z: Z }, plank: { x: X.plank, z: Z }, slab: { x: X.slab, z: Z }, mall: MALL });
+  drawn = buildYard(scene, { parapet: { x: X.parapet, z: Z + 0.15 }, barrier: { x: X.barrier, z: Z + 0.15 }, wall: { x: X.wall, z: Z, h: WALL }, stall: { x: X.stall, z: Z + 2.5 }, park: { x: X.park, z: Z }, plank: { x: X.plank, z: Z }, slab: { x: X.slab, z: Z }, mall: MALL }, renderer);
   await Promise.all([loadChai().then(() => buildChai(scene)), plantBeds(scene), addScan(scene, 'dead_tree_trunk_02', 'trunk', X.trunk, Z + 0.4, 4.2).then(o => { trunk = o; }), addScan(scene, 'boulder_01', 'stone', X.boulder, Z + 1, 2.6).then(o => { rock = o; })]);
   for (const d of drawn) { d.i = d.m.clone().invert(); d.c = new V3().setFromMatrixPosition(d.m); d.r = Math.hypot(...d.h); }
 }

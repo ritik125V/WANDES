@@ -53,7 +53,8 @@ export const sky = {
   sunColor: new THREE.Color(), sunI: 1, ambColor: new THREE.Color(), horizon: new THREE.Color(), zenith: new THREE.Color(),
   envDirty: true, envT: 0, mesh: null, csm: null,
 };
-const SH = { time: { value: 0 }, sunDir: { value: sky.lightDir }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color() }, night: { value: 0 } };
+const SH = { time: { value: 0 }, sunDir: { value: sky.lightDir }, sunCol: { value: new THREE.Color() }, skyCol: { value: new THREE.Color() }, night: { value: 0 }, clear: { value: 1 } };
+export const setStarsClear = v => { SH.clear.value = v; };   // (0: under cloud, no stars; main.js, from the weather)
 export const skyUniforms = SH;
 
 let skyScene, pmrem, envRT, probeRT, probeCam, stars, moon, clouds, scene, renderer, hemi;
@@ -92,9 +93,9 @@ export function buildSky(_scene, _renderer, csm) {
   for (let i = 0; i < n; i++) { const a = R() * 6.283, v = Math.acos(R() * 0.97); p[i * 3] = Math.sin(v) * Math.cos(a) * 5000; p[i * 3 + 1] = Math.cos(v) * 5000; p[i * 3 + 2] = Math.sin(v) * Math.sin(a) * 5000; c[i] = R(); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(p, 3)); sg.setAttribute('aB', new THREE.BufferAttribute(c, 1));
   stars = new THREE.Points(sg, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { night: SH.night, time: SH.time },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { night: SH.night, time: SH.time, clear: SH.clear },
     vertexShader: 'attribute float aB; varying float vB; uniform float time; void main(){ vB=aB*(0.75+0.25*sin(time*(1.0+aB*3.0)+aB*50.0)); gl_PointSize=1.0+aB*1.8; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader: 'uniform float night; varying float vB; void main(){ float d=length(gl_PointCoord-0.5); gl_FragColor=vec4(vec3(0.9,0.95,1.0)*vB*night*smoothstep(0.5,0.0,d)*3.0,1.0); }',
+    fragmentShader: 'uniform float night, clear; varying float vB; void main(){ float d=length(gl_PointCoord-0.5); gl_FragColor=vec4(vec3(0.9,0.95,1.0)*vB*night*clear*smoothstep(0.5,0.0,d)*3.0,1.0); }',
   }));
   stars.name = 'sky'; stars.frustumCulled = false; scene.add(stars);
   moon = new THREE.Mesh(new THREE.CircleGeometry(70, 48), new THREE.ShaderMaterial({

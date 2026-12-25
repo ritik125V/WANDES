@@ -3,6 +3,7 @@
 // and a small menu (E) to buy from, in rupees. Food is eaten on the spot in first person, chai is sipped,
 // and everything else goes in the bag. The fronts themselves are built with the houses (town.js).
 import * as THREE from 'three';
+import { farCopy } from '../core/hlod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, sm, lerp, rng } from '../core/math.js';
@@ -14,7 +15,7 @@ import { keeperModel } from './chaiwala.js';
 import { SHOP_KINDS, TASTE } from './shopData.js';
 import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
-import { VIEW } from '../core/viewdist.js';
+import { VIEW, LOAD } from '../core/viewdist.js';
 
 export const shops = { prompt: '', list: [], open: false, onToast: null };
 
@@ -242,7 +243,10 @@ export function buildShops(scene) {
   const man = keeperModel(), R = rng(4242);
   for (const s of town.shops) {
     const root = new THREE.Group(); root.position.set(s.x, s.y, s.z); root.rotation.y = s.yaw; scene.add(root);
-    const k = new Kit(); fillShop(k, s, R); root.add(k.build());
+    const k = new Kit(); fillShop(k, s, R); const goods = k.build(); root.add(goods);
+    // (the shelves are inside, in the building's own shadow: only the open tapri's things throw one)
+    if (!s.tapri) goods.traverse(m => { m.castShadow = false; });
+    const far = farCopy(goods, { at: 28 * VIEW.k, shadowAt: 25 }); if (!s.tapri && far.far) far.far.castShadow = false;
     const zf = s.D / 2;
     // the shopkeeper behind the counter, facing out
     let keeper = null;
@@ -256,11 +260,12 @@ export function buildShops(scene) {
       let head = null; body.traverse(b => { if (b.isBone && /Head$/.test(b.name)) head = b; });
       root.updateMatrixWorld(true);
       const face = new THREE.Vector3(kx, s.B + 1.6, kz).applyMatrix4(root.matrixWorld);
-      keeper = { body, mixer, acts, cur: 'idle', head, face, look: 0, idleT: 5 + R() * 8 };
+      keeper = { skins: [], body, mixer, acts, cur: 'idle', head, face, look: 0, idleT: 5 + R() * 8 };
     }
     root.updateMatrixWorld(true);
     const front = new THREE.Vector3(s.tapri ? 0 : clamp(s.sw * 0.12, -0.5, 0.5), s.B + 1.05, s.tapri ? 0.45 : zf - 0.1).applyMatrix4(root.matrixWorld);
-    shops.list.push({ ...s, K: SHOP_KINDS[s.kind], root, keeper, front, greetT: -1e9, servedT: -1e9, byeSaid: true });
+    keeper?.body.traverse(m => { if (m.isMesh) keeper.skins.push(m); });
+    shops.list.push({ ...s, far, K: SHOP_KINDS[s.kind], root, keeper, front, greetT: -1e9, servedT: -1e9, byeSaid: true });
   }
   buildMenu();
 }
@@ -281,7 +286,9 @@ export function updateShops(dt, t, player, camera) {
   near = null; let nd = 1e9;
   for (const s of shops.list) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
-    s.root.visible = d < 110 * VIEW.k;
+    s.root.visible = d < 110 * VIEW.k * LOAD.far;
+    const e = camera.position; s.far.update(Math.hypot(s.x - e.x, s.z - e.z));
+    if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.k; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);
     // he turns his head to you; waves and calls out when you come close

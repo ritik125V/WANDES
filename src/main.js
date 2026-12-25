@@ -10,7 +10,7 @@ import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/cha
 import { buildShops, updateShops, shopInteract, shops } from './world/shops.js';
 import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlayerBody, setPlayerGender, simPeople } from './world/people.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
-import { buildSky, setTime, updateSky, sky } from './world/sky.js';
+import { buildSky, setTime, updateSky, setStarsClear, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost, floraInfo } from './world/flora.js';
 import { plantBeds } from './world/beds.js';
 import { buildWater, updateWater, setReflMul } from './world/water.js';
@@ -50,7 +50,9 @@ import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
 import { updateVolumetric, vol } from './world/volumetric.js';
-import { VIEW, VIEW_STEPS } from './core/viewdist.js';
+import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
+import { makeGovernor } from './core/governor.js';
+import { perf, drawPerf, frameStats, resourceMemory } from './ui/perf.js';
 import { updateWind } from './world/wind.js';
 import { taa, taaMover, taaJitter, taaUnjitter, taaReset } from './taa.js';
 const taaLast = new THREE.Vector3();   // (a jump of the camera, a teleport: the TAA history is dropped)
@@ -107,8 +109,7 @@ function scheduleShadows() {
 }
 const SHADOWS_ALL = params.has('shadowsall'); if (SHADOWS_ALL) shadowsAll = 1;
 
-let resumed = false, started = false, composer, frameTimes = [], introAng = 0;
-const longTimes = new Float32Array(600); let longI = 0;   // (the last ~10 s of frames: the 1% lows in F3)
+let resumed = false, started = false, composer, introAng = 0, loadMs = 0;
 
 startLoading();
 async function boot() {
@@ -149,7 +150,7 @@ async function boot() {
     buildWeather(scene, Q); weather.onThunder = thunder;
     buildHouses(scene);
     status('Building the hill town', 0.89);
-    buildTown(scene, Q.trees === 0); await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
+    buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
     vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
@@ -178,7 +179,7 @@ async function boot() {
     status('Preparing shaders', 0.98);
     camera.layers.enable(1);
     try { await compileScene(); } catch (e) { console.warn(e); }
-    status('Ready', 1);
+    status('Ready', 1); loadMs = performance.now();
     $('go').disabled = false;
     requestAnimationFrame(frame);
     if (!TEST) {
@@ -191,7 +192,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { start(); window.__wl = { gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -267,7 +268,7 @@ navigator.getBattery?.().then(b => b.addEventListener('chargingchange', () => se
 // frame (no jump in the walk or the jeep, and the governor does not take it for a slow frame and drop the quality)
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { try { A.ctx?.suspend(); } catch (e) { } return; }
-  clock.getDelta(); gov.acc = gov.n = gov.t = 0; gov.good = 0; gov.slow = 1; frameTimes.length = 0; lastDraw = 0;
+  clock.getDelta(); win.acc = win.n = win.t = win.cpu = 0; gov.rest(); lastDraw = 0;
   try { if (started && A.ctx) A.ctx.resume(); } catch (e) { }
   setTimeout(measureHz, 500);
 });
@@ -278,7 +279,7 @@ canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault(); toast('The graphics stopped. Recovering…');
   clearTimeout(ctxLostT); ctxLostT = setTimeout(() => { saveResume(); location.reload(); }, 6000);
 }, false);
-canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); shadowsAll = 3; gov.acc = gov.n = gov.t = 0; toast('Graphics recovered'); }, false);
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); shadowsAll = 3; win.acc = win.n = win.t = win.cpu = 0; toast('Graphics recovered'); }, false);
 function saveResume() { try { if (started) sessionStorage.setItem('wl-resume', JSON.stringify({ x: player.pos.x, z: player.pos.z, yaw: player.yaw, camYaw: cam.yaw, tod: sky.tod })); } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
@@ -289,7 +290,7 @@ function frameCap() {
   const u = userCap();
   if (view.on) return u ? Math.min(u, 30) : 30;
   // (Part B: on Auto, with the governor already at its last step, a steady 30 rather than an unsteady 40-50)
-  if (capUser < 0 && gov.k >= LADDER.length - 1) return Math.min(u, 30);
+  if (capUser < 0 && (gov.gpu.k >= LADDER.length - 1 || gov.cpu.k >= CPU_LADDER.length - 1)) return Math.min(u, 30);
   return u;
 }
 export function setFrameCap(v) { capUser = v; try { localStorage.setItem('wl-cap', String(v)); } catch (e) { } }
@@ -320,7 +321,7 @@ function frame(now) {
     if (now - lastDraw < iv - 1.5) return;          // (a little early is fine: screens do not tick exactly)
     lastDraw = now - lastDraw < iv * 2 ? lastDraw + iv : now;
   }
-  renderer.info.reset();
+  renderer.info.reset(); const cpu0 = performance.now();
   mark();
   const rdt = clock.getDelta(), dt = Math.min(rdt, 0.05), t = clock.elapsedTime;
   if (timeFlow && started) { setTime(sky.tod + rdt * 24 / DAY_SECONDS); showTime(); }
@@ -347,7 +348,7 @@ function frame(now) {
   updatePlants3D(camera);
   updateWater(dt, t, camera);
   updateFauna(dt, t, player.pos, sky.day, camera); mark('vegWaterFauna');
-  updateSky(dt, t, camera); updateFarRanges(camera, scene.fog.density, far.fogBase || 0.00062); mark('sky');
+  setStarsClear(Math.max(0, 1 - 1.4 * weather.l.over)); updateSky(dt, t, camera); updateFarRanges(camera, scene.fog.density, far.fogBase || 0.00062); mark('sky');
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
@@ -358,7 +359,7 @@ function frame(now) {
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); mark('animals');
-  updateJeeps(dt, player, sky.night);
+  updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive, GEARS);
   updateNightLights(sky.night, player.drive, player.pos, toast, rdt);
   if (started) { combatTick(dt); emotesTick(); }
@@ -396,23 +397,20 @@ function frame(now) {
     if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
   mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
-  frameTimes.push(rdt); if (frameTimes.length > 60) frameTimes.shift();
-  longTimes[longI++ % longTimes.length] = rdt;
-  if (started) view.on ? viewResolution(rdt) : (adaptResolution(rdt), applyPendingScale(rdt));
-  if ($('stats').classList.contains('on') || TEST) {
-    const fps = frameTimes.length / frameTimes.reduce((a, b) => a + b, 0), ri = renderer.info.render;
-    window.__scale = renderScale;
-    window.__fps = fps;
-    const mem = renderer.info.memory;
-    $('stats').textContent = `${fps.toFixed(0)} fps${frameCap() ? ' (limit ' + frameCap() + ')' : ''}  ${Q.label}  ${Math.round(renderScale * 100)}% res` + (gov.k ? `  saving: step ${gov.k} of ${LADDER.length - 1}` : '') +
-      (gpuT.ok ? `\nGPU ${gpuT.ms.toFixed(1)} ms / 16.6` : '') +
-      `\n1% low ${low1().toFixed(0)} fps  screen ${screenHz} Hz  ${onBattery ? 'on battery' : 'charger'}` + (rungLog.length ? `\nsteps: ${rungLog.join(', ')}` : '') +
-      `\n${(ri.triangles / 1e6).toFixed(2)}M tris  ${ri.calls} calls\n${mem.geometries} meshes  ${mem.textures} textures` +
-      (budgetText ? `\n\n${budgetText}` : '\n\nB: check each system against its budget');
-  }
+  const cpuMs = performance.now() - cpu0; perf.add(rdt, cpuMs, gpuT.ok ? gpuT.ms : 0);
+  if (started) view.on ? viewResolution(rdt) : (adaptQuality(rdt, cpuMs), applyPendingScale(rdt));
+  if (perf.on) drawPerf(rdt, { goal: frameGoal() * 1000, info: perfInfo, scene, targets: [composer?.inputBuffer, composer?.outputBuffer] });
+  if (TEST) window.__scale = renderScale;
 }
-// the slowest 1% of the last ~10 s of frames, as a frame rate
-function low1() { const n = Math.min(longI, longTimes.length); if (n < 20) return 0; const a = Array.from(longTimes.subarray(0, n)).sort((x, y) => y - x); return 1 / (a[Math.max(0, Math.floor(n * 0.01))] || 1 / 60); }
+// F3's own lines: the preset and what the governor is doing, the load of the scene, who and what is about
+function perfInfo() {
+  const ri = renderer.info.render, m = renderer.info.memory, shown = town.cells.filter(c => (c.detail || c.group)?.visible).length;
+  return `${Q.label}  ${Math.round(renderScale * 100)}% res  limit ${frameCap() || 'none'}  screen ${screenHz} Hz  ${onBattery ? 'on battery' : 'charger'}
+saving: GPU step ${gov.gpu.k}/${LADDER.length - 1}  CPU step ${gov.cpu.k}/${CPU_LADDER.length - 1}${gov.bound ? '  held by: ' + gov.bound : ''}
+${ri.calls} draw calls  ${(ri.triangles / 1e6).toFixed(2)}M triangles  ${m.geometries} meshes  ${m.textures} textures
+people ${people.live}/${people.list.length}  animals ${animals.list.filter(a => a.root.visible).length}/${animals.list.length}  town blocks ${shown}/${town.cells.length}
+loaded in ${(loadMs / 1000).toFixed(1)} s${budgetText ? `\n\n${budgetText}\n` : '   (B: cost of each system)'}`;
+}
 renderer.info.autoReset = false;   // the composer renders several passes: count the whole frame (reset at frame start)
 
 /* The quality governor: keeps each frame within its budget with as little work as it can. The budget is the
@@ -429,12 +427,17 @@ const LADDER = [
   { s: 0.72, god: 1, refl: 0, shadow: 3, ao: 1 },
   { s: 0.62, god: 1, refl: 0, shadow: 4, ao: 1 },
 ];
-const gov = { slow: 1, heatT: -1e9, pending: 0, pendT: 0, k: 0, t: 0, acc: 0, n: 0, good: 0, since: 0, upBlock: 0, lastUp: -1e9, applied: -1 };
-let renderScale = Q.pr; const rungLog = [];
-function applyRung(k) {
-  const L = LADDER[k]; if (k !== gov.k) { rungLog.push(`${fmtTime(sky.tod)} ${gov.k}→${k}`); if (rungLog.length > 4) rungLog.shift(); } gov.k = k;
-  post.cut.god = !!L.god; post.cut.ao = !!L.ao; setReflMul(L.refl ?? 1); shadowSlow = L.shadow || 1;
-  const sc = Math.max(Q.minPr, Q.pr * L.s); gov.pending = Math.abs(sc - renderScale) > 0.01 ? sc : 0; gov.pendT = 0;
+// and for the processor, whose time goes into preparing draws: the far shadows less often (each is a pass over the whole
+// scene), then small details, full models and moving bodies kept nearer. Nobody is taken out of the world: those beyond
+// go on with their day unseen (people.js), and whoever matters to the story is always drawn.
+const CPU_LADDER = [{}, { shadow: 2 }, { shadow: 3, far: 0.8 }, { shadow: 4, far: 0.65, crowd: 0.75 }, { shadow: 5, far: 0.5, crowd: 0.5 }];
+const gov = makeGovernor({ gpuSteps: LADDER.length, cpuSteps: CPU_LADDER.length }), pend = { s: 0, t: 0 }, win = { t: 0, acc: 0, n: 0, cpu: 0 };
+let renderScale = Q.pr;
+function applyGov() {
+  const L = LADDER[gov.gpu.k], C = CPU_LADDER[gov.cpu.k];
+  post.cut.god = !!L.god; post.cut.ao = !!L.ao; setReflMul(L.refl ?? 1); shadowSlow = Math.max(L.shadow || 1, C.shadow || 1);
+  LOAD.far = C.far || 1; LOAD.crowd = C.crowd || 1;
+  const sc = Math.max(Q.minPr, Q.pr * L.s); pend.s = Math.abs(sc - renderScale) > 0.01 ? sc : 0; pend.t = 0;
 }
 // Part C, F1: a change of sharpness on a still view is seen (the picture blurs, then sharpens), so it waits for the
 // camera to move or turn, when the eye cannot tell; a step down waits at most 1 s (the frames are late), a step up 4 s
@@ -442,34 +445,17 @@ const _pq = new THREE.Quaternion(), _pp = new THREE.Vector3();
 function applyPendingScale(rdt) {
   const turned = 1 - Math.abs(_pq.dot(camera.quaternion)) > 2e-6, moved = _pp.distanceToSquared(camera.position) > 0.0004;
   _pq.copy(camera.quaternion); _pp.copy(camera.position);
-  if (!gov.pending) return;
-  gov.pendT += rdt;
-  if (turned || moved || gov.pendT > (gov.pending < renderScale ? 1 : 4) || window.__wlNoRungDefer) { setRenderScale(gov.pending); gov.pending = 0; }
+  if (!pend.s) return;
+  pend.t += rdt;
+  if (turned || moved || pend.t > (pend.s < renderScale ? 1 : 4) || window.__wlNoRungDefer) { setRenderScale(pend.s); pend.s = 0; }
 }
-function adaptResolution(rdt) {
+const frameGoal = () => 1 / Math.max(frameCap() || screenHz || 60, 30);   // (seconds a frame may take: 30 fps 33.3 ms, 60 16.7, 90 11.1, 120 8.3)
+function adaptQuality(rdt, cpuMs) {
   if (params.has('fixedres') || params.has('norung') || !Q.autoRes) return;
-  const now = clock.elapsedTime;
-  gov.acc += rdt; gov.n++; gov.t += rdt;
-  if (gov.t < 0.75) return;
-  const avg = gov.acc / gov.n; gov.t = gov.acc = gov.n = 0;
-  const cap = frameCap(), goal = 1 / Math.max(cap || screenHz || 60, 30), gms = gpuT.ok ? gpuT.ms / 1000 : 0;
-  // over: the frames are late, or the chip is nearly always busy; room: on time with the chip under 55% busy
-  // Part C, T1: heat. As a laptop warms up its chip slows, a little at a time: frames creep late without ever
-  // crossing the "over" line below, and each climb back up fails. A slow average (about a minute) of how late the
-  // frames run catches that: steadily 6% late, it steps down once and stays down for three minutes
-  gov.slow += (Math.min(2, avg / goal) - gov.slow) * 0.0125;   // (one sample every 0.75 s: about a minute to settle)
-  const warm = gov.slow > 1.06 && now - gov.since > 20 && now - gov.heatT > 60;
-  if (warm && gov.k < LADDER.length - 1) { applyRung(gov.k + 1); gov.since = now; gov.heatT = now; gov.upBlock = Math.max(gov.upBlock, now + 180); gov.good = 0; gov.slow = 1; rungLog.push('(heat)'); return; }
-  const over = avg > goal * 1.18 || (gpuT.ok && gms > goal * 0.9);
-  const room = avg < goal * 1.06 && (gpuT.ok ? gms < goal * 0.55 : true);
-  if (over && gov.k < LADDER.length - 1 && now - gov.since > 1.5) {
-    if (now - gov.lastUp < 8) gov.upBlock = now + 60;   // (the last step up did not hold: stay down here a while)
-    const step = avg > goal * 1.8 ? 2 : 1;   // (far over: two steps at once)
-    applyRung(Math.min(LADDER.length - 1, gov.k + step)); gov.since = now; gov.good = 0;
-  } else if (room && gov.k > 0 && now > gov.upBlock) {
-    // without a timer on the chip, only the frame time can tell: climb more carefully
-    if (++gov.good >= (gpuT.ok ? 3 : 6) && now - gov.since > 4) { applyRung(gov.k - 1); gov.since = gov.lastUp = now; gov.good = 0; }
-  } else if (!room) gov.good = 0;
+  win.acc += rdt; win.n++; win.t += rdt; win.cpu += cpuMs;
+  if (win.t < 0.75) return;
+  const m = { avg: win.acc / win.n, goal: frameGoal(), cpu: win.cpu / win.n / 1000, gpu: gpuT.ok ? gpuT.ms / 1000 : 0 }, was = [gov.gpu.k, gov.cpu.k]; win.t = win.acc = win.n = win.cpu = 0;
+  if (gov.step(clock.elapsedTime, m)) { applyGov(); perf.note(`${fmtTime(sky.tod)} GPU ${was[0]}→${gov.gpu.k} CPU ${was[1]}→${gov.cpu.k} (${gov.why})`); }
 }
 
 /* the bench view: sitting still, the game renders at its best. Supersampled resolution (held
@@ -545,8 +531,8 @@ bindInput({
     if (code === 'KeyE') useE();
     if (code === 'KeyC') callHorses(player);
     if (code === 'KeyP') { openMenu(); return; }   // (the pause menu, as in GTA; Esc only frees the mouse)
-    if (code === 'F3') { $('stats').classList.toggle('on'); gfx.refresh(); }
-    if (code === 'KeyB' && $('stats').classList.contains('on')) runBudget();
+    if (code === 'F3') { perf.toggle(); gfx.refresh(); }
+    if (code === 'KeyB' && perf.on) runBudget();
     if (code === 'KeyG') openMenu('graphics');
     if (code === 'KeyR') { tryPunch(); return; }
     if (code === 'KeyX') { toggleEmotes(); return; }
@@ -562,11 +548,11 @@ function toggleFull() { try { if (document.fullscreenElement) document.exitFulls
 function setRenderScale(v) { renderScale = v; renderer.setPixelRatio(v); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); }
 const gfx = buildSettingsPanel({
   current: GFX, getCap: () => capUser,
-  getFps: () => $('stats').classList.contains('on'),
+  getFps: () => perf.on,
   onLive: (k, v) => {
-    if (k === 'fps') { $('stats').classList.toggle('on', v); renderDisplay?.(); }
-    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; applyRung(0); gov.pending = 0; setRenderScale(v); }
-    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { applyRung(0); gov.pending = 0; setRenderScale(Q.pr); } }
+    if (k === 'fps') { perf.toggle(v); renderDisplay?.(); }
+    if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; gov.reset(); applyGov(); pend.s = 0; setRenderScale(v); }
+    if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { gov.reset(); applyGov(); pend.s = 0; setRenderScale(Q.pr); } }
     if (k === 'rain') { Q.rain = v; setRainDetail(v); }
     if (k === 'cap') setFrameCap(v);
   },
@@ -618,12 +604,12 @@ const renderDisplay = buildRows($('mDisplay'), [
   { key: 'help', label: 'Control hints', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']], hint: 'The key reminder in the corner. Also with the H key.' },
   { key: 'map', label: 'Map', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']] },
   { key: 'fps', label: 'Frame rate counter', type: 'seg', opts: [[false, 'Hidden'], [true, 'Shown']], hint: 'Also with F3.' },
-], k => k === 'full' ? !!document.fullscreenElement : k === 'help' ? !$('help').classList.contains('hide') : k === 'map' ? !$('mapbox').hidden : $('stats').classList.contains('on'),
+], k => k === 'full' ? !!document.fullscreenElement : k === 'help' ? !$('help').classList.contains('hide') : k === 'map' ? !$('mapbox').hidden : perf.on,
 (k, v) => {
   if (k === 'full' && v !== !!document.fullscreenElement) toggleFull();
   if (k === 'help') $('help').classList.toggle('hide', !v);
   if (k === 'map') $('mapbox').hidden = !v;
-  if (k === 'fps') { $('stats').classList.toggle('on', v); gfx.refresh(); }
+  if (k === 'fps') { perf.toggle(v); gfx.refresh(); }
 });
 document.addEventListener('fullscreenchange', () => renderDisplay());
 $('mControls').innerHTML = `<dl>

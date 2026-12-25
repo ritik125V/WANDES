@@ -3,3 +3,7 @@
 // built and culled.
 export const VIEW = { k: 1, fog: 1 };
 export const VIEW_STEPS = [{ k: 0.7, fog: 1.15 }, { k: 1, fog: 1 }, { k: 1.5, fog: 0.75 }, { k: 2.2, fog: 0.55 }, { k: 2.8, fog: 0.45 }];   // (4: Cinematic)
+
+// the quality governor's hand on the processor's load (main.js, CPU_LADDER): how near small details, whole models and
+// bodies are drawn (far), and how many people (crowd). 1: as the settings say
+export const LOAD = { far: 1, crowd: 1 };

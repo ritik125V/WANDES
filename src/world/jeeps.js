@@ -3,6 +3,8 @@
 // Sankri. F (or E) to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
 // Space the handbrake, E the horn, F to get out. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
 import * as THREE from 'three';
+import { farCopy } from '../core/hlod.js';
+import { VIEW } from '../core/viewdist.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp, nz } from '../core/math.js';
@@ -363,8 +365,9 @@ export function stepOut(j, seat) {
   return local(j, order[0][0], order[0][1]);
 }
 // each frame: the lamps at dusk, and what E would do here
-export function updateJeeps(dt, player, night) {
+export function updateJeeps(dt, player, night, eye = player.pos) {
   for (const j of jeeps.list) {
+    (j.far ||= farCopy(j.root, { at: 55 * VIEW.k, name: 'jeeps' })).update(player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z));
     const on = player.drive === j && jeeps.headOn ? 1 : 0;   // (the headlights: H, see nightlights.js)
     for (const m of j.M.lamps) m.emissiveIntensity = on * 2.5;
   }

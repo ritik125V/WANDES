@@ -182,13 +182,14 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
     m.userData.cache[4] = m.geometry;
     terrain.group.add(m); terrain.chunks.push(m);
   }
-  // (Part B, draw calls: 4 x 4 far tiles drawn as one mesh while all of them are at the lowest detail: the 256 tiles
-  // were over 200 draws, in the view and again in each shadow cascade)
+  // (draw calls: far tiles drawn together, in the view and again in each shadow cascade. 4 x 4 of them once all are at
+  // the two lowest details, 2 x 2 once all are at the middle one or lower. Only 4 x 4 at the very lowest before: those
+  // start 1,150 m off, so in Nainital 235 of the 256 tiles' draws were left)
   terrain.supers = [];
-  for (let sz = 0; sz < NC; sz += 4) for (let sx = 0; sx < NC; sx += 4) {
-    const kids = terrain.chunks.filter(m => m.userData.cx >= sx && m.userData.cx < sx + 4 && m.userData.cz >= sz && m.userData.cz < sz + 4);
-    const m = new THREE.Mesh(mergeGeometries(kids.map(k => k.userData.cache[4])), mat);
-    m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData.kids = kids;
+  for (const [n, lod] of [[4, 3], [2, 2]]) for (let sz = 0; sz < NC; sz += n) for (let sx = 0; sx < NC; sx += n) {
+    const kids = terrain.chunks.filter(m => m.userData.cx >= sx && m.userData.cx < sx + n && m.userData.cz >= sz && m.userData.cz < sz + n);
+    const gs = kids.map(k => chunkGeo(k.userData.cx, k.userData.cz, lod)), m = new THREE.Mesh(mergeGeometries(gs), mat); gs.forEach(g => g.dispose());
+    m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData = { kids, lod };
     terrain.group.add(m); terrain.supers.push(m);
   }
   const far = new THREE.Mesh(farRingGeo(), farMat); far.receiveShadow = true; far.name = 'terrain'; scene.add(far);
@@ -260,8 +261,9 @@ export function updateTerrain(dt, camPos, force) {
     else if (!pending || u.dist < pending.userData.dist) pending = m;
   }
   if (pending) { const u = pending.userData; u.lod = u.want; pending.geometry = u.cache[u.lod] = chunkGeo(u.cx, u.cz, u.lod); }
-  for (const sm of terrain.supers || []) {
-    const one = sm.userData.kids.every(k => k.userData.lod === 4);
-    sm.visible = one; for (const k of sm.userData.kids) k.visible = !one;
+  for (const k of terrain.chunks) k.visible = true;
+  for (const sm of terrain.supers || []) {   // (the big ones first: a small one inside a big one stays hidden)
+    const u = sm.userData; sm.visible = u.kids[0].visible && u.kids.every(k => k.userData.want >= u.lod);
+    if (sm.visible) for (const k of u.kids) k.visible = false;
   }
 }

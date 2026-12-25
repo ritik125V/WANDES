@@ -12,6 +12,8 @@
 // Lamplight: the two lamps nearest the wanderer light only the houses' own materials and the
 // wanderer (a few lines added to those shaders), so the rest of the world pays nothing for it.
 import * as THREE from 'three';
+import { farCopy } from '../core/hlod.js';
+import { VIEW } from '../core/viewdist.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, sm, lerp, rng } from '../core/math.js';
 import { land } from './landscape.js';
@@ -651,6 +653,7 @@ export function buildHouses(scene) {
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
     scene.add(g); houses.list.push(h);
+    h.far = farCopy(g, { at: 90 * VIEW.k });   // (core/hlod.js: 41 to 90 draws each, at any distance)
     if (h.kind === 'haunted') houses.haunted = h;
   }
 }
@@ -752,6 +755,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   // cabin windows glow from dusk; the wood shines a little when wet
   houses.mats.glass.emissiveIntensity = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4) * 2.2;
   for (const k of ['log', 'plank', 'slate', 'stone', 'slateH', 'plankH', 'stoneH', 'logH']) houses.mats[k].roughness = 0.9 - 0.45 * weather.wet;
+  for (const h of houses.list) h.far.update(Math.hypot(h.x - camera.position.x, h.z - camera.position.z));
   // doors swing toward where they were told to go
   for (const h of houses.list) for (const d of h.doors) {
     if (d.wait > 0) { d.wait -= dt; continue; }

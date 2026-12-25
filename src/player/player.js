@@ -19,6 +19,7 @@ import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.j
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose } from './contact.js';
 import { goRound } from '../core/steer.js';
+import { placeCamera, cutArm } from '../core/camera.js';
 const round = { off: 0, side: 0, on: true, yaw: 0 };   // (going round what is in the way: steer.js)
 export const roundState = round;
 
@@ -1210,9 +1211,9 @@ export function updateCamera(dt, camera, clockT) {
   tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55;
   if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 1.3 : 1.2; }
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
-  const cp = Math.cos(cam.pitch), dist = cam.dist + (player.mount ? 1.8 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
-  camera.position.set(cam.tgt.x + Math.sin(cam.yaw) * cp * dist, cam.tgt.y + Math.sin(cam.pitch) * dist, cam.tgt.z + Math.cos(cam.yaw) * cp * dist);
-  const gh = hAt(camera.position.x, camera.position.z) + 0.4; if (camera.position.y < gh) camera.position.y = gh;
+  const dist = cam.dist + (player.mount ? 1.8 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
+  const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist, dt, !!player.drive || player.carry?.kind === 'jeep');
+  if (model && len < 0.75) model.visible = false;   // (pushed right up to the head by a wall: not a view of the inside of it)
   // look slightly over the shoulder for a more cinematic framing
   camera.lookAt(cam.tgt);
   shake(camera, dt);
@@ -1232,7 +1233,7 @@ export function teleport(x, z, lx, lz) {
   player.pos.set(x, hAt(x, z), z); player.vy = 0; player.speed = 0;
   if (player.mount) player.mount.pos.copy(player.pos);
   if (lx != null) { player.yaw = Math.atan2(lx - x, lz - z); cam.yaw = player.yaw + Math.PI; }
-  cam.tgt.copy(player.pos).y += 1.55;
+  cam.tgt.copy(player.pos).y += 1.55; cutArm();
   if (model) model.position.copy(player.pos);
 }
 export const look = (dx, dy, k, t) => { if (player.sit) k *= 0.7; cam.yaw -= dx * k; cam.pitch = clamp(cam.pitch + dy * k, cam.fpv ? -1.3 : -0.5, cam.fpv ? 1.35 : 1.25); cam.lastInput = t; };

@@ -10,7 +10,7 @@
 // draw calls; the small details of an area are drawn only near it.
 import { BEDS } from './beds.js';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
 import { hAt } from './data.js';
 import { land } from './landscape.js';
@@ -20,54 +20,11 @@ import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
 import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopData.js';
 import { inView } from '../core/facing.js';
-import { VIEW } from '../core/viewdist.js';
+import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
 
 export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
-
-/* ---------- textures painted at load ---------- */
-function canvasTex(w, h, paint, repeat = true) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  paint(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-const R0 = rng(31);
-function makeTextures() {
-  const T = {};
-  // lime plaster: mottled, with streaks where the rain runs down
-  T.plaster = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 900; i++) { const v = 200 + R0() * 55 | 0; g.fillStyle = `rgba(${v},${v},${v},0.35)`; g.fillRect(R0() * w, R0() * h, 2 + R0() * 6, 2 + R0() * 6); }
-    for (let i = 0; i < 14; i++) { const x = R0() * w; g.fillStyle = 'rgba(90,90,80,0.07)'; g.fillRect(x, 0, 3 + R0() * 8, h * (0.3 + R0() * 0.7)); }
-  });
-  // dry stone: rough blocks laid in courses
-  T.stone = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#5a5650'; g.fillRect(0, 0, w, h);
-    let y = 0; while (y < h) { const rh = 16 + R0() * 18; let x = -R0() * 30; while (x < w) { const rw = 22 + R0() * 40, v = 140 + R0() * 70 | 0; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.beginPath(); g.roundRect(x + 2, y + 2, rw - 4, rh - 4, 5); g.fill(); g.fillStyle = 'rgba(0,0,0,0.15)'; g.fillRect(x + 2, y + rh - 6, rw - 4, 4); x += rw; } y += rh; }
-  });
-  // corrugated sheet: ribs across, a little rust
-  T.tin = canvasTex(128, 128, (g, w, h) => {
-    for (let x = 0; x < w; x++) { const v = 170 + 70 * Math.sin(x / w * Math.PI * 16) | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, h); }
-    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,60,30,${R0() * 0.25})`; g.fillRect(R0() * w, R0() * h, 2 + R0() * 10, 2 + R0() * 18); }
-  });
-  // slate: thick grey slabs (the village roofs)
-  T.slate = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#3a3a3a'; g.fillRect(0, 0, w, h);
-    for (let r = 0; r < 8; r++) { let x = (r % 2) * -20; while (x < w) { const sw = 30 + R0() * 26, v = 120 + R0() * 60 | 0; g.fillStyle = `rgb(${v},${v},${v + 6})`; g.beginPath(); g.roundRect(x + 2, r * 32 + 2, sw - 4, 30, 4); g.fill(); x += sw; } }
-  });
-  T.wood = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#a8a8a8'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 50; i++) { g.strokeStyle = `rgba(50,40,30,${0.05 + R0() * 0.2})`; g.lineWidth = 0.5 + R0() * 2; g.beginPath(); const x = R0() * w; g.moveTo(x, 0); g.bezierCurveTo(x + 4, h * 0.3, x - 4, h * 0.7, x + R0() * 4, h); g.stroke(); }
-  });
-  T.grain = canvasTex(128, 128, (g, w, h) => {
-    g.fillStyle = '#d0d0d0'; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 1400; i++) { const v = 150 + R0() * 105 | 0; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(R0() * w, R0() * h, 1 + R0() * 2, 1 + R0() * 2); }
-  });
-  return T;
-}
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
 const AC = 4, AR = 32, CW = 512, CH = 128;
@@ -100,16 +57,14 @@ class VKit {
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     g.applyMatrix4(m);
-    // (Part B, draw calls: untextured materials share one draw, each part carrying its own roughness, metalness
-    // and glow: see MERGE)
+    // (one draw for everything solid: each part carries its own picture, roughness, metalness and glow: see MERGE)
     const mg = MERGE[mat], cc = mg?.col ? col(mg.col) : col(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     if (mg) {
-      const rm = new Float32Array(n * 2), em = new Float32Array(n * 3), e = mg.em ? col(mg.em) : null;
-      for (let i = 0; i < n; i++) { rm[i * 2] = mg.r; rm[i * 2 + 1] = mg.m; if (e) { em[i * 3] = e.r * mg.ek; em[i * 3 + 1] = e.g * mg.ek; em[i * 3 + 2] = e.b * mg.ek; } }
-      g.setAttribute('rm', new THREE.BufferAttribute(rm, 2)); g.setAttribute('em', new THREE.BufferAttribute(em, 3));
-      mat = mg.to;
+      const sf = new Uint8Array(n * 4), r = mg.r * 255 | 0, mt = mg.m * 255 | 0, ly = mg.pic ? PICS.indexOf(mg.pic) + 1 : 0, gl = mg.glow || 0;
+      for (let i = 0; i < n * 4; i += 4) { sf[i] = r; sf[i + 1] = mt; sf[i + 2] = ly; sf[i + 3] = gl; }
+      g.setAttribute('surf', new THREE.BufferAttribute(sf, 4)); mat = mg.to;
     }
     (this.parts[mat] ||= []).push(g);
   }
@@ -123,26 +78,61 @@ class VKit {
     return grp;
   }
 }
-const NO_SHADOW = new Set(['glass', 'glassLit', 'bulb', 'sign', 'wire', 'glow']);
-// untextured materials drawn together: into `to`, with roughness r, metalness m, a fixed colour (col, for those
-// without vertex colours) and an emissive colour em x ek, scaled at night by the glow material's uGlow
+const NO_SHADOW = new Set(['sign', 'paint']);
+/* Every solid material of the town drawn as one: the pictures (plaster, stone, tin...) are the layers of one texture
+   array, and each part says which it wears. Measured in Nainital on Medium before this: 345 draws a frame for the town,
+   one for each material in each block, and again in every shadow cascade. `to`: seen from outside only, or from both
+   sides. glow: 1 a lit window, 2 a lamp. */
+const PICS = ['plaster', 'stone', 'tin', 'slate', 'wood', 'concrete', 'vstone', 'lime', 'shutter', 'brick'];
+// The photographs carry their own shade: wood reflected 5% of the light and stone 11% before the part's own colour was even
+// laid on, so walls and benches out of the sun were black. Each is brought to about 40% (plain white and lime: more), so
+// the colour given with a part is the colour it has.
+const LIFT = [1, 1.25, 3.4, 2.6, 3.6, 6, 1.8, 4, 1.4, 2, 3];
+const pic = (name, r, m = 0, to = 'solid') => ({ to, pic: name, r, m });
 const MERGE = {
-  metal: { to: 'plain', r: 0.5, m: 0.6 }, brass: { to: 'plain', r: 0.35, m: 1 }, plastic: { to: 'plain', r: 0.45, m: 0 },
-  leaf: { to: 'plain', r: 0.8, m: 0 }, wire: { to: 'plain', r: 0.6, m: 0 },
-  boat: { to: 'plainD', r: 0.55, m: 0 }, cloth: { to: 'plainD', r: 1, m: 0 },
-  glass: { to: 'glow', r: 0.1, m: 0, col: '#1a1e22' }, glassLit: { to: 'glow', r: 0.15, m: 0, col: '#1a1e22', em: '#ffb868', ek: 4.5 },
-  bulb: { to: 'glow', r: 0.5, m: 0, col: '#e8e8e8', em: '#ffd8a0', ek: 8 },
+  plaster: pic('plaster', 0.94), stone: pic('stone', 0.92), stoneD: pic('stone', 0.92, 0, 'both'), tin: pic('tin', 0.55, 0.25), slate: pic('slate', 0.82), wood: pic('wood', 0.85),
+  concrete: pic('concrete', 0.92), vstone: pic('vstone', 0.95), lime: pic('lime', 0.96), shutter: pic('shutter', 0.5, 0.3), brick: pic('brick', 0.9),
+  metal: { to: 'solid', r: 0.5, m: 0.6 }, brass: { to: 'solid', r: 0.35, m: 1 }, plastic: { to: 'solid', r: 0.45, m: 0 },
+  leaf: { to: 'solid', r: 0.8, m: 0 }, wire: { to: 'solid', r: 0.6, m: 0 },
+  boat: { to: 'both', r: 0.55, m: 0 }, cloth: { to: 'both', r: 1, m: 0 },
+  glass: { to: 'solid', r: 0.1, m: 0, col: '#1a1e22' }, glassLit: { to: 'solid', r: 0.15, m: 0, col: '#1a1e22', glow: 1 },
+  bulb: { to: 'solid', r: 0.5, m: 0, col: '#e8e8e8', glow: 2 },
 };
-function perVertexRM(mat, key, glow) {
-  patchMaterial(mat, key, sh => {
-    if (glow) sh.uniforms.uGlow = glow;
-    sh.vertexShader = 'attribute vec2 rm; attribute vec3 em; varying vec2 vRM; varying vec3 vEm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm; vEm = em;');
-    sh.fragmentShader = (glow ? 'uniform float uGlow;\n' : '') + 'varying vec2 vRM; varying vec3 vEm;\n' + sh.fragmentShader
+function townMaterial(o, U, relief) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
+  patchMaterial(mat, 'town-one' + (relief ? 'n' : ''), sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'attribute vec4 surf; varying vec2 vTUv; varying vec2 vRM; flat varying vec2 vLG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTUv = uv; vRM = surf.xy / 255.0; vLG = surf.zw;');
+    sh.fragmentShader = `uniform float uGlow; uniform highp sampler2DArray tTown; uniform highp sampler2DArray tTownN; varying vec2 vTUv; varying vec2 vRM; flat varying vec2 vLG;
+` + sh.fragmentShader
+      .replace('#include <map_fragment>', `{ const float LIFT[11] = float[11](${LIFT.map(v => v.toFixed(2)).join()}); diffuseColor.rgb *= min(vec3(1.0), texture(tTown, vec3(vTUv, vLG.x)).rgb * LIFT[int(vLG.x + 0.5)]); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
-      .replace('#include <emissivemap_fragment>', glow ? '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEm * uGlow;' : '#include <emissivemap_fragment>');
+      .replace('#include <normal_fragment_maps>', relief ? `{
+        vec3 mapN = texture(tTownN, vec3(vTUv, vLG.x)).xyz * 2.0 - 1.0, q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+        vec2 st0 = dFdx(vTUv), st1 = dFdy(vTUv); vec3 q1p = cross(q1, normal), q0p = cross(normal, q0);
+        vec3 T = q1p * st0.x + q0p * st1.x, B = q1p * st0.y + q0p * st1.y; float det = max(dot(T, T), dot(B, B)), k = det == 0.0 ? 0.0 : inversesqrt(det) * faceDirection;
+        normal = normalize(T * k * mapN.x + B * k * mapN.y + normal * mapN.z); }` : '')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (vLG.y > 1.5 ? vec3(1.0, 0.686, 0.352) * 8.0 : vLG.y > 0.5 ? vec3(1.0, 0.479, 0.138) * 4.5 : vec3(0.0)) * uGlow;');
   });
   return mat;
+}
+// The array is filled on the graphics chip, a layer at a time (no copy of 40 MB kept in the page); layer 0 is plain
+// white and flat, for what has no picture. Again after a lost graphics context.
+async function fillPictures(renderer, U, relief) {
+  const TB = import.meta.env.BASE_URL + 'assets/town/', opt = { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' };
+  const flat = (s, c) => { const o = new OffscreenCanvas(s, s), g = o.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, s, s); return createImageBitmap(o); };
+  const one = async (arr, s, suffix, blank) => {
+    const get = async n => { const b = await (await fetch(TB + n + suffix)).blob(); return createImageBitmap(b, { ...opt, resizeWidth: s, resizeHeight: s, resizeQuality: 'high' }); };
+    const maps = await Promise.all([flat(s, blank), ...PICS.map(get)]);
+    renderer.initTexture(arr); arr.generateMipmaps = false;   // (made with room for its smaller copies first)
+    maps.forEach((im, i) => {
+      if (i === maps.length - 1) arr.generateMipmaps = true;   // (its smaller copies once, after the last layer)
+      const t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = false; t.colorSpace = arr.colorSpace;
+      renderer.copyTextureToTexture(t, arr, null, new THREE.Vector3(0, 0, i)); t.dispose(); im.close();
+    });
+  };
+  await Promise.all([one(U.tTown.value, U.tTown.value.image.width, '_a.jpg', '#ffffff'), relief && one(U.tTownN.value, U.tTownN.value.image.width, '_n.jpg', '#8080ff')]);
 }
 function boxUV(g, s) {
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
@@ -247,6 +237,18 @@ export function townCollide(p, r) {
     p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
   }
 }
+// is a ball of radius r at (x, y, z) inside something big enough to hide the view? (for the camera: not posts, rails or poles)
+let tiK = null, tiA = 0, tiB = 0;
+export function townInside(x, y, z, r) {
+  const a = Math.floor(x / CG), b = Math.floor(z / CG);
+  if (tiK === null || a !== tiA || b !== tiB) { tiA = a; tiB = b; tiK = COLL.get(a + ',' + b) || 0; }
+  if (tiK) for (const o of tiK) {
+    if (o.hw < 0.2 && o.hd < 0.2 || y < o.y0 - r) continue;
+    const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
+    if (Math.abs(u) < o.hw + r && Math.abs(v) < o.hd + r && y < topAt(o, v) + r) return true;
+  }
+  return false;
+}
 // Something to vault or climb over, straight ahead of feet at (x, y, z) going (dx, dz): looks along the way for the
 // first wall, rail or fence standing at body height. Returns { top, enter, exit } (top: its height; enter, exit:
 // how far ahead it starts and ends), or null if nothing is there within `far` metres.
@@ -326,6 +328,7 @@ function house(p, R, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35;
   const floors = village ? 2 : p.shop ? 2 + (R() < 0.5 ? 1 : 0) : 1 + (R() < 0.75 ? 1 : 0) + (R() < 0.25 ? 1 : 0);
   const wall = village ? (R() < 0.5 ? '#efebe2' : '#e2dccf') : WALLS[R() * WALLS.length | 0], fr = village ? '#5a3a22' : FRAMES[R() * FRAMES.length | 0];
+  let balcW = 0;   // (a balcony on the first floor: a shop's board hangs on it)
   const H = B + floors * FH, flat = !village && R() < 0.4, conc = '#d2cec6', grey = '#bdb8ae';
   const e = F.elements, gAt = (u, v) => hAt(e[12] + u * e[0] + v * e[8], e[14] + u * e[2] + v * e[10]);
   // the plinth: dressed stone down into the hillside
@@ -403,7 +406,7 @@ function house(p, R, village) {
     for (let k = 0; k < ns; k++) { const z = -D / 2 + (k + 0.5) * D / ns; if (R() < 0.7) win(W / 2 + 0.02, y, z, Math.PI / 2, undefined, undefined, grille); if (R() < 0.7) win(-W / 2 - 0.02, y, z, -Math.PI / 2, undefined, undefined, grille); }
     // a town balcony: a slab, an iron grille in panels, washing on a line
     if (!village && f > 0 && R() < 0.5) {
-      const bw = Math.min(W - 0.6, 3 + R() * 2), by = B + f * FH, gc = fr === '#f0eee8' ? '#2a2a2a' : fr;
+      const bw = Math.min(W - 0.6, 3 + R() * 2), by = B + f * FH, gc = fr === '#f0eee8' ? '#2a2a2a' : fr; if (f === 1) balcW = bw;
       box('concrete', conc, bw, 0.14, 1.0, 0, by, D / 2 + 0.5);
       box('metal', gc, bw, 0.05, 0.05, 0, by + 0.95, D / 2 + 0.97); box('metal', gc, bw, 0.04, 0.04, 0, by + 0.12, D / 2 + 0.97); box('metal', gc, bw, 0.03, 0.03, 0, by + 0.55, D / 2 + 0.97);
       for (let k = 0; k <= bw / 0.14; k++) box('metal', '#2a2a2a', 0.018, 0.82, 0.018, -bw / 2 + k * 0.14, by + 0.53, D / 2 + 0.97);
@@ -418,7 +421,7 @@ function house(p, R, village) {
   }
   // a village house: a carved wooden balcony along the front of the living floor (the chhajja)
   if (village && R() < 0.7) {
-    const by = B + FH, bw = W - 0.4;
+    const by = B + FH, bw = W - 0.4; balcW = bw;
     box('wood', '#5a3a22', bw, 0.12, 0.9, 0, by, D / 2 + 0.45, 0, 0, 0, 0.8);
     box('wood', '#4a3020', bw, 0.08, 0.08, 0, by + 0.9, D / 2 + 0.86);
     for (let k = 0; k <= bw / 0.18; k++) cyl('wood', '#6a4a2e', 0.03, 0.03, 0.78, -bw / 2 + k * 0.18, by + 0.5, D / 2 + 0.86, 6);
@@ -436,8 +439,10 @@ function house(p, R, village) {
     cyl('shutter', '#9a9c9a', 0.16, 0.16, sw, 0, B + 2.3, D / 2 - 0.05, 12, true, 0, Math.PI / 2);
     for (const sd of [-1, 1]) box('metal', '#6a6c6a', 0.06, 2.3, 0.08, sd * (sw / 2 - 0.03), B + 1.15, D / 2 - 0.02);
     // the board: a printed flex banner on a frame, a little faded
-    board(sign([K.name, K.sub], { bg, fg }), sw + 0.3, (sw + 0.3) / 4.2, 0, B + FH + 0.55, D / 2 + 0.1);
-    box('metal', '#3a3a3a', sw + 0.4, (sw + 0.3) / 4.2 + 0.1, 0.04, 0, B + FH + 0.55, D / 2 + 0.07);
+    // (a real shop's board: under a metre high however wide the front; the lettering in the middle of the painted panel)
+    // on the wall over the awning, or hung on the front of the balcony where there is one
+    { const bh = 0.86, hung = balcW > 0, bw = Math.min((hung ? balcW : sw) + 0.1, bh * 4.2), pw = hung ? balcW + 0.1 : sw + 0.34, y = B + FH + (hung ? 0.47 : 0.5), z = D / 2 + (hung ? 1.02 : 0.05);
+      box('metal', bg, pw, bh + 0.06, 0.05, 0, y, z, 0, 0, 0, 0.5, false); board(sign([K.name, K.sub], { bg, fg }), Math.min(bw, pw), bh, 0, y, z + 0.035); }
     if (!village) box('tin', TINS[R() * TINS.length | 0], sw + 0.4, 0.04, 1.1, 0, B + 2.62, D / 2 + 0.5, 0, 0.22);   // a tin awning
     else box('wood', '#5a3a22', sw + 0.4, 0.06, 1.0, 0, B + 2.62, D / 2 + 0.45, 0, 0.18);
     const e = F.elements;
@@ -907,6 +912,17 @@ function junction(p) {
   board(sign(['Nainital \u2192', 'Hill station'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 2.35, p.hd - 0.35);
   board(sign(['\u2190 Sankri', 'Trek start \u00b7 Kedarkantha'], { bg: '#1e6a3a', fg: '#ffffff' }), 1.4, 0.35, p.hw - 0.6, 1.9, p.hd - 0.35);
 }
+// a full jute sack standing on the ground: bulging, slumped to one side, its neck gathered and tied
+function sack(x, z, ry, k) {
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 18, 16, true), P = g.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    const h = P.getY(i) + 0.5, a = Math.atan2(P.getZ(i), P.getX(i));
+    const u = h / 0.88, r = h < 0.88 ? 0.09 + 0.2 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u - 0.4) / 0.6, 2.6)), 0.55) - (h < 0.04 ? 0.03 : 0) : 0.09 + (h - 0.88) * 0.45;
+    const f = r * (1 + 0.05 * Math.sin(a * 5 + h * 9) + 0.03 * Math.sin(a * 11 - h * 6));
+    P.setXYZ(i, Math.cos(a) * f * 1.12 + h * h * 0.07, h * 0.74, Math.sin(a) * f * 0.9);
+  }
+  g.scale(k, k, k); g.deleteAttribute('uv'); g.deleteAttribute('normal'); const w = mergeVertices(g, 1e-3); w.computeVertexNormals(); K.detail.add('cloth', w, L(x, 0, z, 0, ry), '#a08a5c');
+}
 function trailhead(p, trek) {
   frame(p.x, p.y, p.z, p.yaw);
   // the trek board: two posts and a painted map
@@ -914,15 +930,9 @@ function trailhead(p, trek) {
   for (const s of [-1, 1]) bbox('wood', '#4a3422', 0.14, 2.6, 0.14, -p.hw + 2 + s * 1.3, 1.3, -p.hd + 1);
   board(sign(['KEDARKANTHA TREK', `${len} km \u00b7 climb ${climb} m \u00b7 summit ${Math.round(ELEV + (trek ? trek.pts.at(-1)[2] : 0)).toLocaleString('en-US')} m`, 'Start here \u2191  Carry water \u00b7 Do not litter'], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 2.8, 1.0, -p.hw + 2, 1.95, -p.hd + 1.08);
   bbox('wood', '#5a3e26', 3.2, 0.12, 0.3, -p.hw + 2, 2.55, -p.hd + 1); for (const s of [-1, 1]) postL(-p.hw + 2 + s * 1.3, -p.hd + 1, 2.6, 0.08);
-  // a jeep, parked
-  const jx = p.hw - 2.2, jz = 0.3;
-  bbox('plastic', '#e8e8e0', 1.7, 0.75, 3.9, jx, 0.85, jz); bbox('plastic', '#e8e8e0', 1.6, 0.75, 2.2, jx, 1.6, jz - 0.5);
-  box('glass', '#ffffff', 1.5, 0.55, 0.04, jx, 1.62, jz + 0.62, 0, -0.25);
-  for (const [a, b] of [[-0.85, 1.25], [0.85, 1.25], [-0.85, -1.25], [0.85, -1.25]]) cyl('metal', '#1a1a1a', 0.36, 0.36, 0.25, jx + a, 0.36, jz + b, 12, true, 0, Math.PI / 2);
-  box('metal', '#2a2a2a', 1.7, 0.18, 0.12, jx, 0.6, jz + 1.98); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx - 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0); cyl('glassLit', '#ffffff', 0.09, 0.09, 0.05, jx + 0.55, 1.0, jz + 1.96, 10, true, Math.PI / 2, 0);
-  solidL(jx, jz, 0.9, 2.0, 0, p.y - 1, p.y + 2.1, true);
+  // (the parked jeep is a real one: jeeps.js)
   // the village name and some sacks of potatoes waiting for the jeep
-  for (let k = 0; k < 4; k++) box('cloth', '#b8a070', 0.55, 0.45, 0.4, -1 + k * 0.6, 0.22, p.hd - 1.0, k * 0.3);
+  for (let k = 0; k < 4; k++) sack(-1 + k * 0.6, p.hd - 1.0, k * 1.3, 0.92 + (k * 37 % 10) / 50);
   frame(p.x, p.y, p.z, p.yaw);
   board(sign(['SANKRI', 'Road ends \u00b7 Trek begins'], { bg: '#f2f0ea', fg: '#1a1a1a', border: '#1a1a1a' }), 1.6, 0.4, -p.hw + 0.8, 1.8, p.hd - 0.6);
   box('wood', '#4a3422', 0.1, 1.8, 0.1, -p.hw + 0.8, 0.9, p.hd - 0.65); postL(-p.hw + 0.8, p.hd - 0.65, 1.8);
@@ -1156,32 +1166,19 @@ export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4
 }
 
 /* ---------- build ---------- */
-function townMats(lite) {
-  const T = makeTextures();
+function townMats(lite, renderer) {
   // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
-  const TL = new THREE.TextureLoader(), TB = import.meta.env.BASE_URL + 'assets/town/';
-  const real = (name, normal = !lite) => {
-    const a = TL.load(TB + name + '_a.jpg'); a.colorSpace = THREE.SRGBColorSpace; a.wrapS = a.wrapT = THREE.RepeatWrapping; a.anisotropy = 8;
-    let n = null; if (normal) { n = TL.load(TB + name + '_n.jpg'); n.wrapS = n.wrapT = THREE.RepeatWrapping; }
-    return { map: a, normalMap: n, normalScale: new THREE.Vector2(1, 1) };
-  };
-  const std = o => new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, vertexColors: true, ...o });
+  const arr = (s, srgb, an) => { const t = new THREE.DataArrayTexture(null, s, s, PICS.length + 1); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = an; t.needsUpdate = true; return t; };
+  town.glow = { value: 0 };
+  const U = { uGlow: town.glow, tTown: { value: arr(lite ? 512 : 1024, true, lite ? 4 : 8) }, tTownN: { value: lite ? null : arr(512, false, 4) } };
+  town.ready = fillPictures(renderer, U, !lite).catch(e => console.warn('town pictures', e));
+  renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => fillPictures(renderer, U, !lite).catch(() => { }), 0));
   atlas.tex = new THREE.CanvasTexture(atlas.canvas); atlas.tex.colorSpace = THREE.SRGBColorSpace; atlas.tex.anisotropy = 8;
   const mats = {
-    plaster: std({ ...real('plaster'), roughness: 0.94 }), stone: std({ ...real('stone'), roughness: 0.92 }), stoneD: std({ ...real('stone'), side: THREE.DoubleSide, roughness: 0.92 }),
-    tin: std({ ...real('tin'), roughness: 0.55, metalness: 0.25 }), slate: std({ ...real('slate'), roughness: 0.82 }), wood: std({ ...real('wood'), roughness: 0.85 }),
-    concrete: std({ ...real('concrete'), roughness: 0.92 }), vstone: std({ ...real('vstone'), roughness: 0.95 }), lime: std({ ...real('lime'), roughness: 0.96 }),
-    shutter: std({ ...real('shutter'), roughness: 0.5, metalness: 0.3 }), brick: std({ ...real('brick'), roughness: 0.9 }),
-    paint: std({ roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), metal: std({ roughness: 0.5, metalness: 0.6 }), brass: std({ roughness: 0.35, metalness: 1 }),
-    plastic: std({ roughness: 0.45 }), boat: std({ roughness: 0.55, side: THREE.DoubleSide }), cloth: std({ roughness: 1, side: THREE.DoubleSide }), leaf: std({ roughness: 0.8 }), wire: std({ roughness: 0.6 }),
-    glass: std({ color: '#1a1e22', roughness: 0.1, vertexColors: false }),
-    glassLit: std({ color: '#1a1e22', roughness: 0.15, vertexColors: false, emissive: new THREE.Color('#ffb868'), emissiveIntensity: 0 }),
-    bulb: std({ color: '#e8e8e8', vertexColors: false, emissive: new THREE.Color('#ffd8a0'), emissiveIntensity: 0 }),
-    sign: std({ map: atlas.tex, roughness: 0.75, vertexColors: false, side: THREE.DoubleSide, transparent: false, alphaTest: 0.5 }),
+    solid: townMaterial({}, U, !lite), both: townMaterial({ side: THREE.DoubleSide }, U, !lite),
+    paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    sign: new THREE.MeshStandardMaterial({ map: atlas.tex, roughness: 0.75, side: THREE.DoubleSide, alphaTest: 0.5 }),
   };
-  town.glow = { value: 0 };
-  mats.plain = perVertexRM(std({}), 'town-plain'); mats.plainD = perVertexRM(std({ side: THREE.DoubleSide }), 'town-plainD');
-  mats.glow = perVertexRM(std({}), 'town-glow', town.glow);
   town.mats = mats;
   return mats;
 }
@@ -1198,9 +1195,9 @@ function buildAreas(mats) {
 }
 /* ---- the animation lab's yard (animations.html): the same builders, each piece put down on flat ground at (x, z).
    Nothing here is made for the lab: change a bench above and the lab's bench changes. Returns what was drawn, box by box. ---- */
-export function buildYard(scene, at) {
+export function buildYard(scene, at, renderer) {
   atlasInit(); areas.clear(); blocks.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0;
-  const mats = townMats(false), R = rng(5); DRAWN = [];
+  const mats = townMats(false, renderer), R = rng(5); DRAWN = [];
   // the road's edge, as roadside() makes it: parapet, steel barrier, the retaining wall
   const run = (o, bend) => { let prev = null; for (let i = 0; i < 4; i++) { const p = { i, x: o.x - 3 + i * 2, z: o.z, y: 0, nx: 0, nz: 1, g: 0, bend }; if (prev) railSeg(prev, p, 1); if (bend) railPost(p, Math.PI / 2, 1); prev = p; } };
   run(at.parapet, 0); run(at.barrier, 1);
@@ -1211,10 +1208,10 @@ export function buildYard(scene, at) {
   atlas.tex.needsUpdate = true; buildAreas(mats); scene.add(town.group);
   const out = DRAWN; DRAWN = null; return out;
 }
-export function buildTown(scene, lite = false) {
+export function buildTown(scene, lite, renderer) {
   const hl = land.hills; if (!hl) return;
   atlasInit(); areas.clear(); COLL.clear(); FLOORS.clear(); SOLIDS.length = 0; KEEP.length = 0;
-  const mats = townMats(lite);
+  const mats = townMats(lite, renderer);
   const R = rng(1717);
   // roads first (their furniture), then the town, the village, the places
   const chowkPad = hl.pads.find(p => p.kind === 'chowk'), thPad = hl.pads.find(p => p.kind === 'trailhead'), flatsPad = hl.pads.find(p => p.kind === 'flats');
@@ -1303,13 +1300,13 @@ export function updateTown(dt, t, player, camera) {
   const cx = camera.position.x, cz = camera.position.z;
   for (const c of town.cells) {
     // (distance to the block's nearest edge, near enough, so a big block next to you is never hidden)
-    const d = Math.max(0, Math.hypot(c.cx - cx, c.cz - cz) - c.r + AREA * 0.71), G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k;
+    const d = Math.max(0, Math.hypot(c.cx - cx, c.cz - cz) - c.r + AREA * 0.71), G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k * LOAD.far;
     if (c.group) c.group.visible = d < (c.group.visible ? G * 1.06 : G);
     if (c.detail) {
       c.detail.visible = d < (c.detail.visible ? D * 1.08 : D);
       // (small things cast shadows only near you: further off they are too small to see in the far cascades, but
       // each still cost a draw in every one of them)
-      const sh = d < 150; if (sh !== c.sh) { c.sh = sh; for (const m of c.detail.children) m.castShadow = sh && !m.userData.noShadow; }
+      const sh = d < 150 * LOAD.far; if (sh !== c.sh) { c.sh = sh; for (const m of c.detail.children) m.castShadow = sh && !m.userData.noShadow; }
     }
   }   // (Part C, F6: a band, so standing on the line does not flicker)
   for (const b of drifting) {
@@ -1318,7 +1315,7 @@ export function updateTown(dt, t, player, camera) {
     b.g.rotation.set(Math.sin(t * 1.1 + b.ph) * 0.03, b.a + (b.w > 0 ? Math.PI : 0), Math.sin(t * 0.9 + b.ph) * 0.05);
   }
   const glow = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4);
-  town.mats.glassLit.emissiveIntensity = glow * 4.5; town.mats.bulb.emissiveIntensity = glow * 8; town.glow.value = glow;
+  town.glow.value = glow;
   // what the wanderer can do here
   town.prompt = ''; town.near = null;
   const p = player.pos;

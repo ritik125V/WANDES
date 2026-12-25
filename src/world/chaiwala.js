@@ -2,6 +2,8 @@
 // behind the counter (Microsoft Rocketbox avatar, MIT) who calls out in Hindi when you come near,
 // makes the chai when you ask (E), hands you the glass, and you drink it, in first person.
 import * as THREE from 'three';
+import { farCopy } from '../core/hlod.js';
+import { VIEW } from '../core/viewdist.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -155,8 +157,9 @@ export function buildChai(scene) {
     const cup = chaiGlass(); cup.visible = false; scene.add(cup);
     const cupSteam = steam(10, 0.02); cup.add(cupSteam); cupSteam.position.y = 0.08;
     const toWorld = (x, y, z) => { root.updateMatrixWorld(); return new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld); };
+    const far = farCopy(root, { at: 40 * VIEW.k, shadowAt: 30, skip: [body, potSteam] });
     chai.stalls.push({
-      st, root, body, mixer, acts, cur: 'idle', head, hands, cup, cupSteam, potSteam, glow, label: st.label,
+      far,      st, root, body, mixer, acts, cur: 'idle', head, hands, cup, cupSteam, potSteam, glow, label: st.label,
       spot: toWorld(cx, 0, D / 2 + 0.75), counter: toWorld(cx + 0.25, top, cz + 0.15), front: toWorld(cx, top + 0.12, cz + 0.42), face: toWorld(cx - 0.1, 1.62, cz - 0.62),
       state: 'idle', t: 0, greetT: 0, idleT: 6 + Math.random() * 6, served: -1e9, byeSaid: true, look: 0,
     });
@@ -182,6 +185,7 @@ export function updateChai(dt, t, player, camera) {
   for (const s of chai.stalls) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
     s.root.visible = d < 160; s.cup.visible = s.cup.visible && d < 160;
+    if (s.root.visible) s.far.update(Math.hypot(s.spot.x - camera.position.x, s.spot.z - camera.position.z));
     if (d > 70) continue;
     s.mixer.update(dt);
     // the uncle turns his head to the wanderer when close
