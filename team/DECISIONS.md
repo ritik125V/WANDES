@@ -757,4 +757,13 @@ Asked for: people like GTA V / Red Dead 2. This round is what the avatars we hav
 685, 430, 123, 5445, 977), script memory falls back now and then. 3. In and out of the Old House ten times; the same numbers. 4. Save, close, return: same place,
 hour, purse, horse. 5. Hide the tab for ten minutes and return: no jump, no lowered quality. 6. `WEBGL_lose_context`: the page comes back where you stood. 7. Two
 browsers in one room for twenty minutes, one leaving and joining. 8. The story from start to end, closing the page once in each step.
-Run on 2026-12-25: 1, 2, 6, and 8 in part. Not yet: 3, 5, 7.
+Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes, on one computer.
+
+### Phase 4.5: graphics cost and stability (2026-12-26, `team/reports/PHASE-4.5.md`)
+- **Measure the chip alone:** `team/tools/gpubench.js`, no other tab drawing. A forgotten window made Medium look like 43 ms instead of 23, twice.
+- **n8ao: `transparencyAware` stays off.** By itself it turns on when anything in the scene is see-through, and draws the scene twice more each frame.
+- **Lamps that are out leave the shader** (`core/lights.js`); meshes are welded (`core/weld.js`); near things are drawn first.
+- **Auto picks 60, 45 or 30** (`makeTarget`); steps come back by forecast. No limit uses the same with higher rates and never holds frames back.
+- **Leaving a page frees it by hand** (`core/letgo.js`): the browser does it too late for the next page. Anything big and new should hang on the scene, to be found.
+- **Legs are kept out of what is vaulted** by a slow correction that is not carried over into the next frame (it fed on itself and snapped).
+- Profiles of test browsers go in `/tmp`, which is memory on this laptop: delete them after each run.
