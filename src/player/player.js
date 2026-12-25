@@ -358,9 +358,21 @@ function startMove(kind, v, y, lg, lx, lz, dx, dz) {
   player.vault = V; player.vy = 0;
   return true;
 }
+// How far the body itself must stand back: begun close to a wall, the clip's legs swing where the wall already is, and no lift
+// of the leg makes room for that. The deepest of the knees, ankles, toes and hips in the face as last drawn (the shortest way
+// out, back or up), followed at a stepping pace; let go of as they rise over the top.
+const BACK = { most: 0.34, out: 3.2, home: 1.1 };
+function standBack(V, dt) {
+  if (globalThis.LAB?.noBack || V.rock || V.kind !== 'climb' || !layer?.ok) return 0; let need = -1;
+  if (V.t < V.dur && !V.landed) for (const s of ['L', 'R']) for (const [b, r] of [[layer.leg[s][0], 0.1], [layer.leg[s][1], 0.055], [layer.leg[s][2], 0.05], [layer.toe[s], 0.03]]) {
+    if (!b) continue; _h.setFromMatrixPosition(b.matrixWorld); const d = (_h.x - V.x0) * V.dx + (_h.z - V.z0) * V.dz + r - V.enter, up = V.top - _h.y + r * 0.5, on = V.exitAt - (V.enter + d - r);
+    if (up > 0 && on > 0) need = Math.max(need, Math.min(d, up * 2));   // (near the top the leg is lifted over instead)
+  }
+  const was = V.back || 0, want = clamp(was + need, 0, BACK.most); V.back = was + clamp(want - was, -BACK.home * dt, BACK.out * dt); return V.back;
+}
 function moveAlong(dt) {
   const V = player.vault, R = V.R, M = V.M; V.t += dt;
-  const put = (d, y) => { if (V.most != null) d = Math.min(d, V.most); player.pos.x = V.x0 + V.dx * d; player.pos.z = V.z0 + V.dz * d; player.pos.y = y; };
+  const back = standBack(V, dt), put = (d, y) => { d -= back; if (V.most != null) d = Math.min(d, V.most); player.pos.x = V.x0 + V.dx * d; player.pos.z = V.z0 + V.dz * d; player.pos.y = y; };
   if (V.t < 0) {   // the run up to it: the run goes on, on the ground
     const q = V.t + V.runT, a = (V.runEnd - V.runSpeed) / Math.max(V.runT, 1e-3), up = Math.max(0, V.air + V.airV * q - 10.5 * q * q); V.up = up; V.upV = up > 0 ? V.airV - 21 * q : 0;
     put(V.runSpeed * q + a * q * q / 2, Math.max(V.y0, hAt(player.pos.x, player.pos.z)) + up); player.ground = up <= 0; player.speed = V.runSpeed + a * q; V.v = player.speed;
@@ -371,7 +383,7 @@ function moveAlong(dt) {
     const ct = V.t0 + V.t * V.ts, along = (t, ct) => V.along(at(R, R.z, ct)) - V.shift * (1 - t / V.dur) - (V.kind === 'climb' && V.top - V.y0 > 1.9 ? 0.2 * (1 - smooth(0.35, 0.75, ct)) : 0);   // (under an eave: out from it till the head is over the edge)
     // (the run's own speed carried into the clip's, not swapped for it: both the place and the speed run on)
     let d = along(V.t, ct); const T0 = 0.32, h0 = 0.03;
-    if (V.dGap === undefined) { const now = (player.pos.x - V.x0) * V.dx + (player.pos.z - V.z0) * V.dz, sp0 = V.v ?? V.runSpeed; V.dv = clamp(sp0 - (along(V.t + h0, ct + h0 * V.ts) - d) / h0, -2.5, V.kind === 'climb' ? 1 : 1.4); V.tG = V.t; V.dGap = now + sp0 * dt - d; }
+    if (V.dGap === undefined) { const now = (player.pos.x - V.x0) * V.dx + (player.pos.z - V.z0) * V.dz + back, sp0 = V.v ?? V.runSpeed; V.dv = clamp(sp0 - (along(V.t + h0, ct + h0 * V.ts) - d) / h0, -2.5, V.kind === 'climb' ? 1 : 1.4); V.tG = V.t; V.dGap = now + sp0 * dt - d; }
     { const q = (V.t - V.tG) / T0; if (q < 1) d += (V.dGap + (V.dv * T0 + 2 * V.dGap) * q) * (1 - q) * (1 - q); }
     const bl = V.blendTo > V.blendFrom ? smooth(V.blendFrom, V.blendTo, ct) : 0;
     let y = V.y0 + at(R, R.y, ct) * V.sy + (V.lg - V.y0) * bl;
@@ -468,7 +480,10 @@ function startVault(mag, surface, given = null) {
   // looked at, not just the first half metre (a parapet guards a drop that starts a little past it). And nobody climbs
   // onto a rail: anything thinner than ~35 cm is vaulted (up to 1.2 m) or not crossed at all
   const thin = v.exit - v.enter < 0.35;
-  const kind = h < VAULT.hop ? 'hop' : (h < VAULT.vault || (thin && h < 1.2)) ? 'vault' : 'climb';
+  // (up against it and hardly moving there is no run to vault from: over a thing wide enough to stand on, a clamber. A vault
+  // begun there put the feet up to 25 cm into the face)
+  const clamber = !thin && h > 0.75 && v.enter < 0.75 && player.speed < 1.8 && !globalThis.LAB?.noBack;
+  const kind = h < VAULT.hop ? 'hop' : !clamber && (h < VAULT.vault || (thin && h < 1.2)) ? 'vault' : 'climb';
   if (kind === 'climb' && thin) return false;
   // (T16 F3: up onto a terrace only where there is room to stand: a landing inside a house's wall pushed the climber
   // straight back off the edge)

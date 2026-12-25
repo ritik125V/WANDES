@@ -18,7 +18,7 @@ const srv = await createServer({ root: ROOT, base: 'http://localhost:5173/', log
   plugins: [{ name: 'lab', enforce: 'pre', resolveId(id, from) { if (id.startsWith('.') && from?.includes('/src/') && !real.test(id)) return STUB + id.split('/').pop(); }, load(id) { if (id.startsWith(STUB)) return [...(need[id.slice(STUB.length)] || [])].map(n => `export const ${n} = ${code[n] || '() => null'};`).join('\n'); } }] });
 const G = process.argv[2] || 'm';   // (m or f)
 const THREE = await srv.ssrLoadModule('three'), P = await srv.ssrLoadModule('/src/player/player.js');
-const L = globalThis.LAB = { grade: 0, f: 0, s: 0, run: false, steps: [], grip: (s, j = P.player.drive, v = new THREE.Vector3()) => { const a = (s === 'L' ? 0.3 : Math.PI - 0.3) - Math.max(-0.75, Math.min(0.75, j.steer * 3)); return j.body.localToWorld(v.set(0.278 + Math.cos(a) * 0.185, 1.138 + Math.sin(a) * 0.133, -0.11 + Math.sin(a) * 0.1286)); } };
+const L = globalThis.LAB = { noBack: !!process.env.NOBACK, grade: 0, f: 0, s: 0, run: false, steps: [], grip: (s, j = P.player.drive, v = new THREE.Vector3()) => { const a = (s === 'L' ? 0.3 : Math.PI - 0.3) - Math.max(-0.75, Math.min(0.75, j.steer * 3)); return j.body.localToWorld(v.set(0.278 + Math.cos(a) * 0.185, 1.138 + Math.sin(a) * 0.133, -0.11 + Math.sin(a) * 0.1286)); } };
 const doc = await new NodeIO().read(ROOT + `assets_src/rocketbox/clips/${G}_walk_neutral_01.glb`); let hip = 0.9;
 const mk = n => { const nm = n.getName().replace(/ /g, '_'), o = /^Bip01_/.test(nm) ? new THREE.Bone() : new THREE.Object3D(); o.name = nm; o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); if (nm === 'Bip01') hip = o.position.y; n.listChildren().forEach(c => o.add(mk(c))); return o; };
 L.look = () => { const root = new THREE.Group(); doc.getRoot().listScenes()[0].listChildren().forEach(c => root.add(mk(c))); return { root, body: { info: { g: G }, hip }, apply: null, look: {} }; };
@@ -53,4 +53,14 @@ for (const [h, depth, stand] of [[1.6, 0.3 + 0.3, true], [2.4, 3, true], [0.9, 0
     if (V && i % 6 === 0) { const y = n => { const q = wp(n); return (q.y - h).toFixed(2) + '@' + (q.z - 0.9).toFixed(2); }; console.log(V.kind, V.t.toFixed(2), 'body', (player.pos.y - h).toFixed(2), 'hands', y('L_Finger1'), y('R_Finger1'), 'feet', y('L_Foot'), y('R_Foot')); } }
   console.log('ended on', player.pos.y.toFixed(2), 'z', player.pos.z.toFixed(2)); prev = null;
 }
-await srv.close(); process.exit(0);
+// how far a knee, an ankle, a toe or the hips go into the face, below the top, from three distances (joint centres, cm); NOBACK=1: without the step back
+{ let worst = 0; const parts = ['L_Calf', 'R_Calf', 'L_Foot', 'R_Foot', 'L_Toe0', 'R_Toe0', 'Pelvis'].filter(n => { try { return !!wp(n); } catch { return false; } });
+  for (const [h, depth, stand] of [[0.9, 0.3, false], [1.0, 0.5, false], [1.3, 0.6, true], [1.6, 0.6, true], [2.0, 3, true], [2.4, 3, true]]) for (const gap of [0.9, 0.6, 0.4]) {
+    player.pos.set(0, 0, 0); player.yaw = 0; player.vy = 0; player.vault = null; L.wall = null; L.f = 0; for (let i = 0; i < 60; i++) P.updatePlayer(1 / 60, T += 1 / 60); player.speed = 0; player.pos.set(0, 0, 0);   // (still, and where it should be: the last climb's pace carried it into the next wall)
+    L.wall = { at: gap, top: h, depth, stand }; L.jump = true; for (let k = 0; k < 5; k++) P.updatePlayer(1 / 60, T += 1 / 60); L.jump = true;
+    let on = false, deep = 0, who = '', jump = 0, sum = 0, last = null, kind = '', hand = 9; for (let i = 0; i < 200; i++) { P.updatePlayer(1 / 60, T += 1 / 60); scene.updateMatrixWorld(true); const V = player.vault; if (V) { on = true; kind = V.kind; } if (on && !V) break; if (!V) continue;
+      for (const n of parts) { const q = wp(n), d = Math.min(q.z - gap, h - q.y, gap + depth - q.z); if (d > 0) {   /* (the shortest way out: back, up, or on) */ sum += d / 60; if (d > deep) { deep = d; who = n + '@' + V.t.toFixed(2); } } }
+      const now = J.map(wp); if (last) now.forEach((q, k) => { jump = Math.max(jump, q.distanceTo(last[k])); }); last = now; }
+    worst = Math.max(worst, deep); console.log('INTO', kind.padEnd(5), 'h', h, 'from', gap, 'deepest', (deep * 100).toFixed(1).padStart(5), 'cm', who.padEnd(12), 'cm.s', (sum * 100).toFixed(1), 'fastest joint', (jump * 60).toFixed(1), 'm/s');
+  }
+  console.log('WORST', (worst * 100).toFixed(1), 'cm'); await srv.close(); process.exit(worst > +(process.env.LIMIT || 0.22) ? 1 : 0); }
