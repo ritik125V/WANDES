@@ -59,7 +59,7 @@ Into the wall, deepest of knee, foot, toe and hips (24 climbs and 12 vaults in t
 |---|---|---|
 | Climbs, average / worst | 7.0 / 12.0 cm | **3.9 / 6.2** |
 | From right against a 1 m wall | 21-25 cm | **1-6** (a clamber instead of a vault) |
-| Other vaults, average / worst | about 11 / 21 | the same, for a twentieth of a second |
+| Other vaults, average / worst | about 12 / 21 | the same, for a twentieth of a second |
 
 ## What is still wrong
 - **Leads.** The faces are Rocketbox heads repainted: good at game distance, plain in a close-up. His hairline is a visible edge at the temple and his beard has saw teeth under the chin; hers has a torn edge at the forehead.
@@ -75,13 +75,14 @@ Into the wall, deepest of knee, foot, toe and hips (24 climbs and 12 vaults in t
 `npm test`: all passed (unit tests, contact and climb labs for both bodies, build). In the browser, no errors: both story endings from start to end through the new corner; save, reload, lost graphics context; Old House in and out ten times
 (textures and meshes level); six laps of the world (level from lap 4-6); two players in one room, both with leads, four checks, none lost; people by hour. The rest since the texture change: `npm test`, save, context, soak, governor; story and
 multiplayer ran on the build just before it.
-**Not tested:** first person with the leads, multiplayer between two networks, phones, other graphics cards, all presets for long, and saving with a lead worn.
+First person with both leads (one's own body is not drawn there; nothing stray in view) and a lead still worn after saving and loading: checked.
+**Not tested:** multiplayer between two networks, phones, other graphics cards and all presets for long.
 
 ## For you to try
-1. Wear each lead. Walk, stop, turn, sit, climb, swim, ride, drive. Watch coat, skirt, braid and satchel. 2. First person: look down. 3. Save, close, come back: is the lead still worn? 4. The corner at noon, at 20:00 and in rain; both shops; the stairs; walk along each wall.
+1. Wear each lead. Walk, stop, turn, sit, climb, swim, ride, drive. Watch coat, skirt, braid and satchel. 2. First person: look about. 3. Save, close, come back. 4. The corner at noon, at 20:00 and in rain; both shops; the stairs; walk along each wall.
 5. Listen: village at dawn and noon, forest, river walking away from it, a waterfall, rain in and out of a house, a door, steps on each ground. Listen for a minute in one place for repeats. 6. Lowest on the oldest laptop you have: F3, frames per second. 7. Space at low and high walls from near and far.
 
 ## Files and commits
 `git diff --stat a0ec007..HEAD`. New: `src/core/{lodmesh,texcap}.js`, `src/player/{leads,leadData,sway,weapons}.js`, `src/world/heritage.js`, `src/audio/recorded.js`, `src/lab/leads.js`, `leads.html`, `scripts/{leads,people,sound,weapons}/`, `public/assets/{audio/rec,weapons,people/leads}`.
 Changed: `main.js`, player, look, wardrobe, hud and perf in the interface, net (remote, multiplayer), and in the world animals, autorig, face, folk, groundBake, houses, humanShade, jeeps, nightlights, people, shopData, shops, town; `climb-lab.mjs`, `gpubench.js`.
-9c3879d leads and corner; 8899677 sound; cf5d91e levels of detail, guns; 6543fde climbing; fc07151 memory; then this report.
+9c3879d leads and corner; 8899677 sound; cf5d91e levels of detail, guns; 6543fde climbing; fc07151 memory; 6c63aa7 report, documents and credits; then a correction to this report.
