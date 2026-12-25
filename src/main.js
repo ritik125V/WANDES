@@ -116,7 +116,7 @@ function scheduleShadows() {
 }
 const SHADOWS_ALL = params.has('shadowsall'); if (SHADOWS_ALL) shadowsAll = 1;
 
-let resumed = false, started = false, composer, introAng = 0, loadMs = 0;
+let resumed = false, backTo = null, started = false, composer, introAng = 0, loadMs = 0;
 
 startLoading();
 async function boot() {
@@ -181,6 +181,7 @@ async function boot() {
     // back to where you left it: after a graphics reload straight into the game, else behind the title screen
     try {
       const back = sessionStorage.getItem('wl-resume'); sessionStorage.removeItem('wl-resume');
+      if (back) backTo = JSON.parse(back);
       saved = TEST && !params.has('save') ? null : await load();
       if (saved) { apply(saved); resumed = true; }
       else if (back) { const q = JSON.parse(back); setWhere(q); resumed = true; }
@@ -194,7 +195,8 @@ async function boot() {
     status('Ready', 1); loadMs = performance.now();
     $('go').disabled = false;
     requestAnimationFrame(frame);
-    if (!TEST) {
+    if (backTo?.story && !TEST) playStory();   // (the page was rebuilt in the middle of the story: straight back into it)
+    else if (!TEST) {
       if (saved) { const z = zoneInfo(player.pos).name; $('go').textContent = 'Continue'; $('goSub').textContent = `${z ? z + ' \u00b7 ' : ''}${fmtTime(sky.tod)}`; $('goSub').hidden = false; $('fresh').hidden = false; }
       showTitle({ story: playStory, play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
       // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
@@ -205,7 +207,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story')) playStory(); else start(); window.__wl = { story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -309,7 +311,9 @@ canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault(); toast('The graphics stopped. Recovering…');
   clearTimeout(ctxLostT); ctxLostT = setTimeout(() => { saveResume(); location.reload(); }, 6000);
 }, false);
-canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); shadowsAll = 3; win.acc = win.n = win.t = win.cpu = 0; toast('Graphics recovered'); }, false);
+// (given back: but what had been drawn on the card, the ground's own colours among it, is gone and the ground is black.
+// The page is built again where you stood, from the save)
+canvas.addEventListener('webglcontextrestored', () => { clearTimeout(ctxLostT); saveResume(); location.reload(); }, false);
 /* what is remembered between visits (core/save.js); the purse and the animals see to themselves */
 let saved = null;
 function getWhere() { const p = player.sit ? player.sit : player.pos; return { x: +p.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +p.z.toFixed(2), yaw: +player.yaw.toFixed(3), camYaw: +cam.yaw.toFixed(3), pitch: +cam.pitch.toFixed(2), dist: +cam.dist.toFixed(1), fpv: player.sit ? false : cam.fpv, tod: +sky.tod.toFixed(3) }; }
@@ -325,7 +329,7 @@ part('weather', { get: () => ({ to: weather.to, natural: weather.mode === 'natur
 part('health', { get: () => ({ hp: Math.round(vitals.hp), en: Math.round(vitals.en) }), set: v => { vitals.hp = Math.max(20, v.hp); vitals.en = v.en; } });
 const mayKeep = () => started && !story.ended && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
 addEventListener('pagehide', () => { if (mayKeep()) saveNow(); });
-function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify(getWhere())); if (mayKeep()) saveNow(); } } catch (e) { } }
+function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify({ ...getWhere(), story: story.on && !story.ended })); if (mayKeep()) saveNow(); } } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
   if (TEST && !params.has('cap')) return 0;

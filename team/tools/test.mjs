@@ -13,8 +13,9 @@ const run = (name, cmd, args) => new Promise(res => {
 let srv = null, ok = true;
 if (!await up()) { srv = spawn(join(ROOT, 'node_modules/.bin/vite'), ['--port', '5173', '--strictPort'], { cwd: ROOT, stdio: 'ignore' }); for (let i = 0; i < 40 && !await up(); i++) await new Promise(r => setTimeout(r, 500)); }
 try {
-  ok = await run('unit tests', process.execPath, ['--test', 'team/tools/unit/*.test.mjs']) && ok;
-  for (const g of ['m', 'f']) for (const lab of ['contact', 'climb']) ok = await run(`${lab} lab, ${g === 'm' ? 'man' : 'woman'}`, process.execPath, [`team/tools/${lab}-lab.mjs`, g]) && ok;
-  ok = await run('build', join(ROOT, 'node_modules/.bin/vite'), ['build', '--outDir', out, '--emptyOutDir']) && ok;
+  // (none needs another: three at a time)
+  const labs = ['m', 'f'].flatMap(g => ['contact', 'climb'].map(lab => () => run(`${lab} lab, ${g === 'm' ? 'man' : 'woman'}`, process.execPath, [`team/tools/${lab}-lab.mjs`, g])));
+  const all = [() => run('unit tests', process.execPath, ['--test', 'team/tools/unit/*.test.mjs']), ...labs, () => run('build', join(ROOT, 'node_modules/.bin/vite'), ['build', '--outDir', out, '--emptyOutDir'])];
+  await Promise.all([0, 1, 2].map(async () => { while (all.length) { const good = await all.shift()(); ok &&= good; } }));
 } finally { srv?.kill(); rmSync(out, { recursive: true, force: true }); }
 console.log(ok ? 'All passed' : 'Some checks failed'); process.exit(ok ? 0 : 1);
