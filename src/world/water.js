@@ -61,8 +61,10 @@ vec3 waterN(vec2 p, vec2 flow, float t){
       // strip before). Found from the surface's own slope, so every steep reach of the river has it.
       vec3 gN=normalize(cross(dFdx(vTW),dFdy(vTW))); float fall=smoothstep(0.12,0.42,1.0-abs(gN.y)), across=dot(vTW.xz,normalize(vec2(-vFlow.y,vFlow.x)+1e-4));
       float streak=wNoise(vec2(across*2.4,vTW.y*0.5+uTime*3.2))*0.55+wNoise(vec2(across*7.0,vTW.y*1.1+uTime*5.5))*0.45;
-      foam=mix(foam,smoothstep(0.34,0.74,streak),fall);
-      float torn=1.0-abs(vSide)-0.5*wNoise(vec2(vTW.y*0.35+sign(vSide)*9.0,uTime*0.4))-0.25*wNoise(vec2(vTW.y*1.7,vSide*3.0+uTime*2.0));   // (no straight edges: it narrows and widens over the rock)
+      // from far off the streaks are finer than a pixel and average to one white: broad slow ones there, and less of it
+      float off=smoothstep(45.0,170.0,length(vViewPosition)); streak=mix(streak,wNoise(vec2(across*0.55,vTW.y*0.09+uTime*0.5))*0.6+wNoise(vec2(across*1.3,vTW.y*0.22+uTime*1.1))*0.4,off);
+      foam=mix(foam,smoothstep(0.34,0.74,streak)*(1.0-0.3*off),fall);
+      float torn=1.0-abs(vSide)-0.5*wNoise(vec2(vTW.y*0.35+sign(vSide)*9.0,uTime*0.4))-0.25*wNoise(vec2(vTW.y*1.7,vSide*3.0+uTime*2.0))-off*(0.1+0.45*wNoise(vec2(vTW.y*0.07,sign(vSide)*4.0)));   // (no straight edges: it narrows and widens over the rock)
       foam*=0.75; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.78,0.82,0.82),foam);
       diffuseColor.a=mix(0.38,0.93,dep);
       diffuseColor.a=mix(max(diffuseColor.a,foam),0.12+0.8*foam,fall)*smoothstep(0.0,mix(0.12,0.3,fall),vDepth)*mix(1.0,smoothstep(0.0,0.22,torn),fall);

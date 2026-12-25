@@ -150,6 +150,12 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #talk footer{display:flex;align-items:center;gap:8px}#talk footer span{margin-left:auto;color:var(--soft);font-size:12px}
 #talk button{min-height:40px;display:flex;align-items:center;gap:7px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);cursor:pointer;font-size:14px}
 #talk button:hover,#talk button:focus-visible{background:rgba(255,255,255,.15);outline:none}
+#sgoal{position:absolute;left:18px;top:64px;padding:9px 14px;font-size:15px;max-width:min(340px,60vw);color:#ffe6a0}#sthink{position:absolute;left:50%;bottom:21vh;transform:translateX(-50%);width:min(680px,calc(100vw - 40px));text-align:center;font:400 20px/1.5 Marcellus,serif;color:#fff;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.8);pointer-events:none}
+#stalk{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);width:min(680px,calc(100vw - 28px));padding:16px 22px 14px;pointer-events:auto;font-size:18px}#stalk b{font:400 19px Marcellus,serif;color:#ffe6a0}#stalk p{margin:5px 0 10px;line-height:1.5}#stalk div{display:flex;gap:8px;justify-content:flex-end}#stalk .choices{flex-direction:column;margin-top:8px}
+#stalk button,#sletter button,#scard button{min-height:42px;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer;font:600 16px Manrope,sans-serif;text-align:left}#stalk button:hover,#stalk button:focus-visible,#scard button:focus-visible{background:rgba(255,255,255,.2);outline:2px solid var(--petal)}#stalk kbd,#sletter kbd{min-width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid currentColor;font:600 11px Manrope,sans-serif;opacity:.7}
+#sletter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-.6deg);width:min(520px,calc(100vw - 32px));max-height:86vh;overflow:auto;padding:30px 38px 22px;background:#efe6cf repeating-linear-gradient(transparent 0 29px,rgba(60,90,160,.22) 29px 30px);color:#23304f;box-shadow:0 18px 60px rgba(0,0,0,.6);pointer-events:auto}#sletter small{color:#6b6350}#sletter p{white-space:pre-line;font:400 19px/30px 'Segoe Print','Comic Neue',cursive;margin:14px 0}#sletter button{color:#23304f;border-color:#23304f55}
+#scard{position:fixed;inset:0;z-index:29;background:#000;color:#eee;display:grid;place-content:center;justify-items:center;gap:26px;opacity:0;transition:opacity .8s;padding:30px;text-align:center}#scard.on{opacity:1}#scard p,#scard h2{margin:0;font:400 clamp(22px,3vw,34px)/1.45 Marcellus,serif;max-width:24em}
+#sgoal[hidden],#sthink[hidden],#stalk[hidden],#sletter[hidden],#scard[hidden]{display:none}body.scene #mapbox,body.scene #prompt,body.scene #place,body.scene #wp,body.scene #sgoal{opacity:0;pointer-events:none}
 #talk kbd{width:auto;min-width:22px;padding:0 4px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 11px Manrope,sans-serif;color:var(--soft)}
 #shop header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
 #shop header b{display:block;font:400 22px/1.15 Marcellus,serif}#shop header small{color:var(--soft);font-size:12px}
@@ -327,6 +333,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
         <button id="go" data-act="play" disabled>Enter the valley</button>
         <small id="goSub" hidden></small>
         <button id="fresh" data-act="fresh" hidden>Start in the valley of flowers</button>
+        <button data-act="story">Story: One year</button>
         <button data-act="together">Play together</button>
         <button data-act="character">Character</button>
         <button data-act="settings">Settings</button>

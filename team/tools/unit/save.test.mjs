@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import * as S from '../../../src/core/save.js'; import { on, once, emit, listeners } from '../../../src/core/events.js';
 import { modeOf, stepMode, can } from '../../../src/player/modes.js';
+console.warn = () => { };   // (one part is broken on purpose)
 let purse = { money: 420, bag: ['Tea'] }, pos = { x: 1.5, z: -3 };
 S.part('purse', { get: () => purse, set: v => { purse = v; } }); S.part('pos', { get: () => pos, set: v => { pos = v; } });
 S.part('broken', { get: () => { throw new Error('no'); }, set: () => { } });

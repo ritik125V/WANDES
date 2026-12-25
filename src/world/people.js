@@ -352,6 +352,7 @@ export function updatePeople(dt, t, player, camera) {
         const turn2 = chat === 1 || !/^talk/.test(m.cur) || Math.sin(t * 0.45 + m.k * Math.PI) > 0 ? 1 : 0, near = m.dist < 5 && !F ? 1 : 0;
         FACE_WANT.talk = chat * turn2; FACE_WANT.smile = F || down ? 0 : people.talking === m ? 0.55 : m.waveT > 0 ? 0.8 : near * 0.35 * (m.lookW || 0) + (m.role === 'child' ? 0.3 : 0);
         FACE_WANT.frown = F && !down ? 0.9 : 0; FACE_WANT.squint = Math.min(0.7, weather.l.rain * 0.6 + weather.l.snow * 0.5); FACE_WANT.open = m.speed > 2.6 ? 0.25 : 0; FACE_WANT.blink = down ? 1 : 0;
+        FACE_WANT.brows = 0; if (m.cast) { FACE_WANT.smile = m.mood === 'smile' ? 0.6 : 0; FACE_WANT.frown = m.mood === 'hard' ? 0.8 : m.mood === 'sad' ? 0.25 : 0; FACE_WANT.brows = m.mood === 'sad' ? 0.6 : 0; FACE_WANT.squint = Math.max(FACE_WANT.squint, m.mood === 'sad' ? 0.3 : 0); }
         updateFace(inst.face, dt, FACE_WANT);
       } else restFace(inst.face);
     }

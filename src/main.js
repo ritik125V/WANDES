@@ -28,7 +28,7 @@ import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
-import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses } from './world/animals.js';
+import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway } from './world/animals.js';
 import { bindMenu, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
 import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder, templeBell } from './audio/ambience.js';
 import { loadSettings, toQuality, buildSettingsPanel, gpuName, gpuRaw, saveSettings, PRESETS, SOFTWARE_START } from './ui/settings.js';
@@ -47,7 +47,7 @@ import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
 import { toggleEmotes, takeHand, emotesTick, emoteUi, playEmote, emotesOpen } from './player/emotes.js';
 import { hitPerson } from './world/people.js';
 import { FIGHT } from './world/fight.js';
-import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS } from './ui/hud.js';
+import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS, rename } from './ui/hud.js';
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
@@ -58,6 +58,7 @@ import { makeGovernor } from './core/governor.js';
 import { part, save, saveNow, load, apply, autosave, forget, slot } from './core/save.js';
 import { emit, on } from './core/events.js';
 import { can } from './player/modes.js';
+import { story, startStory, storyTick, storyCamera, storyPrompt, storyInteract } from './story/index.js';
 import { perf, drawPerf, frameStats, resourceMemory } from './ui/perf.js';
 import { updateWind } from './world/wind.js';
 import { taa, taaMover, taaJitter, taaUnjitter, taaReset } from './taa.js';
@@ -162,7 +163,7 @@ async function boot() {
     status('Setting up the chai stalls', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
     vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
-    vitals.onBlackout = () => { const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
+    vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
     FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2;
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
@@ -172,7 +173,7 @@ async function boot() {
     bindTravel(i => { travel(i); closeMenu(); });
     bindPlayTogether($('mp'));
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
-    buildMap((x, z, name) => { teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
+    buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
@@ -195,7 +196,7 @@ async function boot() {
     requestAnimationFrame(frame);
     if (!TEST) {
       if (saved) { const z = zoneInfo(player.pos).name; $('go').textContent = 'Continue'; $('goSub').textContent = `${z ? z + ' \u00b7 ' : ''}${fmtTime(sky.tod)}`; $('goSub').hidden = false; $('fresh').hidden = false; }
-      showTitle({ play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
+      showTitle({ story: playStory, play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
       // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
       // (once for this graphics setup; it stays under Settings, Your computer)
       Promise.resolve(advisor.ready).then(() => {
@@ -204,7 +205,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { start(); window.__wl = { birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story')) playStory(); else start(); window.__wl = { story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -215,7 +216,8 @@ async function boot() {
 }
 
 export function refreshShadows() { shadowsAll = 2; }
-function travel(i) { const p = buildPlaces()[i]; if (!p) return; if (started) wantPostcard(clock.elapsedTime, 9, p.name); if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
+const noTravel = () => story.on && (toast('In the story you go on foot'), true);
+function travel(i) { if (noTravel()) return; const p = buildPlaces()[i]; if (!p) return; if (started) wantPostcard(clock.elapsedTime, 9, p.name); if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
 const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
 
 // the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
@@ -232,6 +234,16 @@ function compileScene() {
 async function wearLook(look) { await setLook(look); bodyChanged(); }
 setPlayerGender(character.look.g === 'f');
 hooks.say = t => toast(t, 1100);   // (a climb refused: a short note, gone in a moment)
+// the story: its own save, the same valley. (The husband is a man: for a woman's look his is borrowed, not kept.)
+async function playStory() {
+  if (started) return; slot.name = 'story'; const q = await load('story'); story.saved = null; if (q) apply(q, ['story']); const st = story.saved;
+  if (character.look.g === 'f') { const keep = ['wl-look', 'wl-char'].map(k => [k, localStorage.getItem(k)]); await setLook({ ...character.look, g: 'm' }); for (const [k, v] of keep) if (v != null) localStorage.setItem(k, v); }
+  weather.mode = 'fair';   // (held for the story, not kept: no shower drifting through a scene)
+  sendHorseAway(); rename.map = story.chapter.rename; start();
+  startStory({ player, cam, camera, scene, sky, setTime: h => { setTime(h); showTime(); }, setWeather, cut: () => taaReset(), menuOpen: isMenuOpen, keep: () => { if (mayKeep()) save(); },
+    teleport: (x, z, lx, lz) => { teleport(x, z, lx, lz); cam.yaw = player.yaw + Math.PI; cam.pitch = 0.2; resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); },
+    finished: () => forget('story'), leave: () => { started = false; location.reload(); } }, st);
+}
 function start() {
   if (started) return; started = true;
   closeMenu(); hideTitle();
@@ -311,7 +323,7 @@ function setWhere(q) {
 part('where', { get: getWhere, set: setWhere });
 part('weather', { get: () => ({ to: weather.to, natural: weather.mode === 'natural' }), set: v => { if (v.natural && weather.mode === 'natural' && KINDS[v.to]) setWeather(v.to, 0); } });
 part('health', { get: () => ({ hp: Math.round(vitals.hp), en: Math.round(vitals.en) }), set: v => { vitals.hp = Math.max(20, v.hp); vitals.en = v.en; } });
-const mayKeep = () => started && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
+const mayKeep = () => started && !story.ended && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
 addEventListener('pagehide', () => { if (mayKeep()) saveNow(); });
 function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify(getWhere())); if (mayKeep()) saveNow(); } } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
@@ -357,13 +369,13 @@ function frame(now) {
   renderer.info.reset(); const cpu0 = performance.now();
   mark();
   const rdt = clock.getDelta(), dt = Math.min(rdt, 0.05), t = clock.elapsedTime;
-  if (timeFlow && started) { setTime(sky.tod + rdt * 24 / DAY_SECONDS); showTime(); }
+  if ((timeFlow || story.on) && started) { setTime(sky.tod + rdt * 24 / DAY_SECONDS * (story.on ? 0.25 : 1)); showTime(); }
   // indoors the camera comes in close and level, so the room is seen and not just the floor
   if (houses.inside > 0.5) { cam.dist = Math.min(cam.dist, 3.4); cam.pitch = Math.min(cam.pitch, 0.22); }
   // friends first: a jeep a friend drives, the horse a friend rides, then the seats in them
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
-  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); }
+  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -399,7 +411,7 @@ function frame(now) {
   const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : houses.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
   const keyF = !!(player.carry || player.drive || player.mount || (pr && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
-  showPrompt(pr, keyF ? 'F' : 'E');
+  const sp = storyPrompt(); showPrompt(sp || pr, keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
   updatePost(camera, sky.sunDir, sky.day, rdt);
@@ -698,7 +710,7 @@ function useF() {
 }
 // E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)
 function useE() {
-  if (player.goto) return;
+  if (player.goto) return; if (storyInteract(player)) return;
   if (player.sit) { standUp(); return; } if (player.carry) { leaveCarry(); return; } if (player.busy) return; if (player.drive) return;
   const foot = !player.mount && !houses.prompt;
   if (foot && (shopInteract(player) || chaiInteract(player) || peopleInteract(player) || townInteract(player) || jeepInteract(player) || seatsInteract())) return;

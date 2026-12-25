@@ -492,6 +492,7 @@ let companion = null;
 export function bringHorses(player) {
   if (!animals.ready) return;
   if (player.mount) { player.mount.pos.copy(player.pos); return; }
+  if (animals.noCompanion) return;
   if (!companion) {
     const p = groundNear(player, 4.4, 0.85) ||   // (ahead and to the side: in the picture, not between you and the camera)
       [player.pos.x + 3, player.pos.z];
@@ -508,6 +509,8 @@ part('animals', {
   get: () => animals.list.map((a, i) => a.tamed ? [a === companion ? -1 : i, a.kind, +a.pos.x.toFixed(1), +a.pos.z.toFixed(1), +a.yaw.toFixed(2)] : null).filter(Boolean),
   set: l => { for (const [i, kind, x, z, yaw] of l) { const a = i < 0 ? companion : animals.list[i]; if (!a || a.kind !== kind) continue; if (!a.tamed) { if (kind === 'horse') { const t = animals.onToast; animals.onToast = null; tame(a); animals.onToast = t; } else a.tamed = true; } a.pos.set(x, hAt(x, z), z); a.yaw = yaw; a.speed = 0; } },
 });
+// (the story: the saddled bay stays out of it)
+export function sendHorseAway() { if (!companion) return; const i = animals.list.indexOf(companion); if (i >= 0) animals.list.splice(i, 1); companion.root?.removeFromParent(); companion = null; animals.noCompanion = true; }
 export function callHorses(player) {
   const mine = animals.list.filter(a => a.tamed && a.kind === 'horse' && a !== player.mount);
   whistle();

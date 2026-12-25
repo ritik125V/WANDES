@@ -676,7 +676,7 @@ function stepPlayer(dt, clockT) {
   if (player.carry) { input.consumeJump(); carried(dt); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
   acts.Sit?.setEffectiveWeight(0);   // (up off the bench)
-  if (player.busy) { if (mag > 0.3) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0); tick(dt); } return; } }
+  if (player.busy) { if (mag > 0.3 && !player.busy.hold) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moveState.name) acts['M_' + moveState.name]?.setEffectiveWeight(0); tick(dt); } return; } }
   if (player.emote && mag > 0.3) { player.emote = null; stopMove(); }   // (walking off ends an emote)
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   // running has its kinds: it sets off as a jog, settles into a run, and held long enough opens into a sprint
@@ -1195,7 +1195,7 @@ export function updateCamera(dt, camera, clockT) {
   // the wanderer's own face: blinks, out of breath after a climb, a smile for whoever they glance at
   if (face && model && !cam.fpv) {
     const E = motion.effort; FACE_WANT.open = E > 0.35 ? (0.12 + 0.12 * Math.sin(clockT * lerp(2.2, 6, E))) * E * 2 : 0; FACE_WANT.smile = motion.glanceT > 0 && motion.glanceAt && !player.limp ? 0.45 : 0.06;
-    FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; updateFace(face, dt, FACE_WANT);
+    FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; FACE_WANT.talk = player.sayT > 0 ? 1 : 0; updateFace(face, dt, FACE_WANT);
   }
   if (model) model.visible = !cam.fpv;
   if (cam.fpv) {
