@@ -1,33 +1,36 @@
-# Art direction: a Himalayan valley about 1970
+# Art direction: a mountain country about 1970
 
-A made-up region that looks like Uttarakhand (Garhwal and Kumaon). Not a Western: no saloon, no plank high street, no cowboy hat. What the reference games teach
-is restraint, wear and light, not their things. Rule of thumb: **if it was not carried up by mule, bus or an army lorry before 1970, it is not here.**
+A made-up country with its own towns, money and people (`src/world/names.js`). It is no real region: no real place names, no religion's buildings or signs. Not a Western
+either: no saloon, no plank high street, no cowboy hat. What the reference games teach is restraint, wear and light, not their things.
+About 1970 is the feeling, not a reconstruction. Rule of thumb: **if it was not carried up by mule, bus or an army lorry before 1970, it is not here.**
+Story and free roam stand in the same world: the same land, houses, people and weather. A chapter adds words and things to do, never another version of a place.
 
 | | Yes | No |
 |---|---|---|
-| Building | dry stone with timber bands (koti banal), lime and mud plaster, slate on heavy rafters, carved door frames, balconies, stairs of slabs | bare concrete frames, coloured glass, railings of square pipe, corrugated plastic. Tin sheet: rarely, rusted |
-| Street | earth, stone steps and gutters, few wooden poles, one bulb or a lantern | asphalt with paint, crash barriers, reflectors, steel lamp posts |
-| Shop | open front with wooden shutters, brass, tins, sacks, scales, jars, clay stove | roller shutters, printed vinyl, plastic crates and chairs, gas bottle, tube light, packet curtains |
-| Signs | hand-painted on board, in English (the whole game is), faded, two or three colours | computer lettering, phone numbers, web addresses |
-| Clothing, men | wool coat (local tweed), waistcoat, collarless or striped shirt, pahari cap, dark trousers or churidar, shawl, leather boots or canvas shoes | T-shirt, jeans with fades, fleece, trainers, nylon rucksack |
-| Clothing, women | long dress or ghagra with angra, wool shawl, headscarf, silver and brass, nose ring | tight modern cuts, bare fantasy dress |
-| Faces | weathered, ordinary, all ages; skin tones of the hills | salon hair, make-up that shows |
-| Furniture | charpai, low stool (pidha), chest, shelf in the wall, brass pots, kerosene stove, radio in a wooden case | plastic, chrome, flat-pack |
-| Transport | on foot, mule and horse, old jeep, a bus or lorry of the 1960s | anything with plastic bumpers; many cars |
-| Weapons | service revolver, bolt-action hunting rifle with a short telescope, side-by-side hammer gun; carried rarely and worn | anything tactical |
-| Light | low warm sun, wood smoke, kerosene and small bulbs (about 2000 to 2700 K), dark nights | white LED, neon, blue-orange film look |
+| Building | stone, lime over stone, timber frame, squared logs; slate or shingles; chimneys, balconies, shutters, slab steps | bare concrete, coloured glass, square-pipe railings, plastic. Tin: rarely, rusted |
+| Street | earth, gravel, worn stone, wooden fences, tarred poles with one wire, a lantern | asphalt with paint, crash barriers, reflectors, steel lamp posts |
+| Shop | open front with wooden shutters, brass, tins, sacks, scales, jars, a stove | roller shutters, printed vinyl, plastic crates and chairs, gas bottles, tube light |
+| Signs | painted by hand on board, in English, faded, two or three colours | computer lettering, phone numbers, web addresses |
+| Clothing, men | wool coat, waistcoat, collarless or striped shirt, braces, wool trousers or breeches, flat cap or felt hat, leather boots | T-shirt, jeans, fleece, trainers, nylon |
+| Clothing, women | long skirt or country dress, blouse, shawl, apron, headscarf or straw hat, boots | tight modern cuts, fantasy dress |
+| Habits | talking, leaning, looking out, carrying | a telephone at the ear, taking pictures of oneself |
+| Faces | weathered, ordinary, all ages and complexions | salon hair, make-up that shows |
+| Furniture | bench, stool, chest, dresser, iron stove, brass and enamel pots, a radio in a wooden case | plastic, chrome, flat-pack |
+| Transport | on foot, horse, an old jeep, rowing boats | anything with plastic bumpers; many cars |
+| Light | low warm sun, wood smoke, lamps and small bulbs (2000 to 2700 K), dark nights | white LED, neon, blue-orange film look |
 | Colour | stone grey, slate, soot, madder red, indigo, mustard, undyed wool; one strong colour at a time | clean primaries, pure white |
-| Wear | edges first, then where hands and feet go; soot over stoves, moss on the north side | even dirt over everything |
+| Wear | edges first, then where hands and feet go; soot over stoves, moss on the shaded side | even dirt over everything |
 
-## What still breaks the period (outside the corner at Sankri)
-Seen in the game now: painted asphalt roads and black-and-white kerbs; concrete houses with flat roofs in Nainital; AC boxes, geysers, water tanks and dishes; roller
-shutters, vinyl signs, tube lights; plastic chairs, crates and the gas bottle at tea stalls; the green tube railing and lamp posts at the viewpoint; hikers and townspeople
-in T-shirts, jeans, trainers and jackets, **including the shopkeeper inside the new corner**; the first wanderer's jacket and rucksack; sailing boats and pedalo colours on the
-lake; prices in today's rupees (tea at 1970 cost a fraction of one); the photo mode. The jeep's body (1940s) fits.
+## The parts
+- **Houses, shops, barns, huts, bridges:** `src/world/frontier.js`. A house rolls its own dice from where it stands: walls, roof, storeys, front, colours, age. `TOWNS` says what each town leans to:
+  Alderwick tall, limed and timber-framed; Hollowford stone and slate; Highmere logs and shingles. Everything goes into the town's one merged material: parts cost triangles, hardly any draws.
+- **The oldest houses** at Hollowford, with slates laid one by one and carved doors: `src/world/heritage.js`.
+- **The family's cottage:** `src/world/home.js`. A place only: nothing in it says who lives there. A chapter asks for one of `houses.home.spots` by name.
+- **Clothes:** `src/world/clothes.js`. A person's clothes are a plain record made by `outfitFor` (trade, age, sex, weather, place) and put on any body with `wear`. The three leads are left alone.
+- **Names:** `src/world/names.js`, ids on the left (never change them: they are in saves), what is shown on the right. A spoken line that changes must be recorded again; `npm test` says which.
 
-## The building set (`src/world/heritage.js`)
-`roof, slates, laces` (timber bands)`, win, door, arch, balcony, props, shopFront, oldHouse, oldTapri, trekBoard, painted, timber`. All go into the town's one merged
-material, so more houses add triangles but hardly any draws. To move the old corner or make it larger: `OLD = { x, z, r }`.
+## What still breaks the period
+See "What is still wrong" in `team/reports/PHASE-6B.md`.
 
 ## Guns: the foundation (`src/player/weapons.js`)
 `carry(root, 'revolver' | 'rifle' | 'shotgun', 'holster' | 'back' | 'hand')` hangs a gun on any body with the Bip01 skeleton, in its rest pose. Each file has the points `grip,

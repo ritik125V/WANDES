@@ -782,3 +782,16 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **`untouchable()`** (profiles.js) is the one place that says who cannot be fought. Children are no longer aimed at either.
 - **English only**, voices with a commercial licence. A line's file is named after its words, so an old recording cannot play under new ones.
 - **`drive.mjs --gpu-hidden`** draws on the graphics chip without a window. A window that another covers stops drawing on this desktop: runs side by side in windows froze.
+
+### Phase 6B: the whole world about 1970, and sound with a place (2026-12-26, `team/reports/PHASE-6B.md`)
+- **One world for both modes**, and the rules for it in `team/ART-DIRECTION.md`. The Himalayan names are only ids now (`world/names.js`): never rename an id, it is in saves.
+- **Houses are parts and dice** (`world/frontier.js`), seeded by where they stand, so everyone in a room sees the same village.
+- **Clothes are drawn by where a point lies on the resting body** (`world/clothes.js`), plus one skinned mesh for what hangs: at most one more draw a person, and about 5 ms once when somebody is dressed.
+- **The ears** are 70% of the way from the camera to the one you play, and turn with the camera. The browser's own listener never moves: directions are worked out in the ears' axes, and each
+  chain fades between two head models. Moving one of Chrome's while it sounds clicks, however it is moved.
+- **A sound is given a place and a kind**, never a volume by hand (`audio/acoustics.js` has the kinds). What is always there uses `place`, a sound made now `out`, a recording `hold`.
+- **A chain rests 0.3 s before it is used again**; without that 4 in 60 were silent.
+- **Thunder** is late by distance over 343 m/s, from the storm's own middle, which drifts with the wind.
+- **Voices: a comparison only.** No line of the game is to be made again before the user has chosen.
+- **Two browsers at once on this laptop can lose the graphics context** (both at the same moment). Speech models and browsers one after the other: memory ran out twice on 2026-12-26 and took the session down. Run a
+  speech model with `systemd-run --user --scope -p MemoryMax=10G -p MemorySwapMax=0`, so that only it is stopped.

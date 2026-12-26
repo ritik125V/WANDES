@@ -88,6 +88,8 @@ recording is no longer used, and `npm test` fails until it is recorded again.**
   script. Save each take over the file (mono MP3, peaks near -3 dB), then run `bake.py` once more to rewrite the lengths in `index.json`.
 - A line with no recording is silent; the words are on the screen and the mouth still moves.
 
+- To choose from: `team/voice-compare/index.html`, three models in nine moods. Nothing in the game uses them yet.
+
 Before using any other voice or service, check that its licence allows commercial use, and do not copy a real person's voice.
 
 ## Rules the code keeps

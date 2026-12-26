@@ -65,3 +65,20 @@ passed on as files. The horse, dog and jeep are CC BY: their credit must stay.
 ## Voices (prototypes)
 180 English lines, 3.9 MB (`public/assets/audio/voice`, `folk`, `chai`), made with Kokoro-82M (weights Apache-2.0) by `scripts/voice/bake.py`: blends of the model's
 own voices, nobody imitated. They replace the Piper Hindi voices. To be replaced by the final voices: `team/CHARACTERS.md`.
+
+## Phase 6B
+No new pictures, models or recordings: houses, cottage, clothes, bridges and barns are made in code from the pictures the game already had. Taken out: the avatar
+`Construction_Male_02` (a hard hat scanned onto its head), an unused outfit picture, and the modern things of the tea stall (plastic, a gas bottle). They are in git's history.
+
+### Voices compared (`team/voice-compare/`, not in the game)
+Weights, what they need and what a voice is made from, looked at one by one:
+
+| Model | Weights | The voice comes from | Note |
+|---|---|---|---|
+| Qwen3-TTS-12Hz-1.7B-VoiceDesign | Apache-2.0 | a description in words | nobody's recording |
+| Chatterbox-Turbo | MIT | a reference clip; here a Qwen voice described in words | puts an inaudible watermark in every file |
+| Kokoro-82M (in the game) | Apache-2.0 | blends of the model's own voices | |
+
+Tools installed beside them, used only on this computer and never shipped, include `soxr` (LGPL) and `pykakasi` (GPL, Japanese text, comes with Chatterbox). Speech files made with them are not
+bound by those licences. Left out for their terms: Fish S2 Pro, Higgs 3, XTTS-v2 (no commercial use), Orpheus (built on Llama, with its own terms).
+What the models were trained on is not fully published by their makers: a risk that no licence text removes.
