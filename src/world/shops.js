@@ -127,7 +127,7 @@ export function updateShops(dt, t, player, camera) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
     s.root.visible = d < 110 * VIEW.k * LOAD.far;
     const e = camera.position; s.far.update(Math.hypot(s.x - e.x, s.z - e.z));
-    if (s.keeper?.away) s.keeper.body.visible = false; if (s.keeper?.lent) continue;   // (keepers.js has him)
+    if (s.keeper?.away) s.keeper.body.visible = false; if (s.keeper?.lent || s.shut) continue;   // (keepers.js has him)
     if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.k; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);
@@ -175,7 +175,7 @@ function onKey(e) {
 let playerRef = null;
 export function shopInteract(player) {
   if (shops.open || order || !near || player.mount || player.sit) return false;
-  cur = near; playerRef = player; shops.open = true; render(); el.hidden = false;
+  cur = shops.at = near; playerRef = player; shops.open = true; render(); el.hidden = false;
   window.addEventListener('keydown', onKey, true);
   player.busy = { cancel: () => closeMenu() };
   if (cur.keeper) play(cur.keeper, 'talk', 0.3);
