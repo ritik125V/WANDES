@@ -7,7 +7,7 @@ const ROOT = new URL('../..', import.meta.url).pathname, STUB = '\0stub:';
 globalThis.self = globalThis; globalThis.window = globalThis; globalThis.ProgressEvent ||= class { constructor(t, o) { Object.assign(this, o); } };
 const Req = globalThis.Request, fe = globalThis.fetch, abs = u => typeof u === 'string' && u.startsWith('/') ? 'http://localhost:5173' + u : u;   // (node knows no page address)
 globalThis.Request = class extends Req { constructor(u, o) { super(abs(u), o); } }; globalThis.fetch = (u, o) => fe(abs(u), o);
-const real = /\/(math|folk|peopleData|player|contact|humanIK|modes|events|motion|moves)\.js$/, need = {};
+const real = /\/(math|folk|peopleData|player|contact|humanIK|modes|events|motion|moves|behaviour|cast|profiles|moods|gestures|face|leadData)\.js$/, need = {};
 for (const f of ['src/player/player.js', 'src/world/folk.js']) for (const m of readFileSync(ROOT + f, 'utf8').matchAll(/^import \{([^}]*)\} from '(\.[^']+)'/gm)) (need[m[2].split('/').pop()] ||= new Set()), m[1].split(',').forEach(n => need[m[2].split('/').pop()].add(n.trim().split(' as ')[0]));
 const code = {
   hAt: '(x, z) => (globalThis.LAB.grade || 0) * z', waterAt: '() => globalThis.LAB.water ?? -1e4', mIdx: '() => 0', world: '{ MASK: new Uint8Array(8) }', land: '{}', cleanLook: 'l => l || {}', PRESETS: '[]', SHAPE_KEYS: '[]', bodySources: '[]', HALF: '1000', M: '1001', SEAT: 'new (await import("three")).Vector3(0.278, 0.66, -0.45)', STIRRUP: '{ x: 0.32, y: -0.66, z: 0.05 }', setReins: '() => {}', jeeps: '{ list: [] }', jeepSide: '() => 1', jeepFoot: '(j, n, s, v) => j.body.localToWorld(v.set(0.278 + (s === "L" ? 0.115 : -0.115), 0.6, 0.25))', wheelGrip: '(j, s, v) => globalThis.LAB.grip(s, j, v)',
@@ -22,6 +22,7 @@ const L = globalThis.LAB = { grade: 0, f: 0, s: 0, run: false, steps: [], grip: 
 const doc = await new NodeIO().read(ROOT + `assets_src/rocketbox/clips/${G}_walk_neutral_01.glb`); let hip = 0.9;
 const mk = n => { const nm = n.getName().replace(/ /g, '_'), o = /^Bip01_/.test(nm) ? new THREE.Bone() : new THREE.Object3D(); o.name = nm; o.position.fromArray(n.getTranslation()); o.quaternion.fromArray(n.getRotation()); if (nm === 'Bip01') hip = o.position.y; n.listChildren().forEach(c => o.add(mk(c))); return o; };
 L.look = () => { const root = new THREE.Group(); doc.getRoot().listScenes()[0].listChildren().forEach(c => root.add(mk(c))); return { root, body: { info: { g: G }, hip }, apply: null, look: {} }; };
+if (process.env.ROLE) P.character.look = { role: process.env.ROLE };   // (husband: the same tests with his own way of moving laid over)
 const scene = new THREE.Scene(); await P.loadCharacter(scene);
 const model = scene.getObjectByName('character'), foot = ['L', 'R'].map(s => model.getObjectByName(`Bip01_${s}_Foot`)), { player, cam, motionDebug: D } = P;
 let T = 0; const v = new THREE.Vector3();

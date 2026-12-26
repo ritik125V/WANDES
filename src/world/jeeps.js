@@ -2,6 +2,7 @@
 // scripts/bake-jeep.mjs), the olive one parked on the Nainital road by the junction, a white one on the road into
 // Sankri. F (or E) to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
 // Space the handbrake, E the horn, F to get out. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
+import { slot } from '../core/save.js';
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
 import { VIEW } from '../core/viewdist.js';
@@ -183,7 +184,7 @@ export async function buildJeeps(scene) {
     makeJeep(scene, i, k, s);
   });
 }
-function save() { try { localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3) })))); } catch (e) { } }
+function save() { if (slot.name !== 'free') return; try {   /* (where the story leaves them is not where you did) */ localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3) })))); } catch (e) { } }
 
 /* ---------- on the ground ---------- */
 const local = (j, u, v) => { const c = Math.cos(j.yaw), s = Math.sin(j.yaw); return [j.pos.x + u * c + v * s, j.pos.z - u * s + v * c]; };

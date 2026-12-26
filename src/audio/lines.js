@@ -1,0 +1,44 @@
+// Everything the game says aloud that is not in a chapter of the story: the words, in English, and who may say them.
+// scripts/voice/bake.py reads this file (through lines.mjs) and records each once; the game asks for them by key.
+export const CROWD = {   // public/assets/audio/folk/<voice>_<key>.mp3
+  adult: {
+    goodday: 'Good day to you!', welcome: 'Welcome, friend.', hello: 'Hello there!', morning: 'Good morning!', evening: 'Good evening!',
+    upwego: 'Up we go!', almost: 'Almost down!', keepgoing: 'Keep going, it\u2019s worth it!',
+    oi: 'Hey! What was that for?', mad: 'Have you lost your mind?', stop: 'Stop right there!', hitme: 'You would hit me?', shame: 'Have some shame!',
+    comeon: 'Come on, then!', take: 'Take that!', more: 'Had enough?', running: 'Where are you running to?',
+    ah: 'Ah!', oof: 'Oof!', ow: 'Ow!', help: 'Help! Somebody, help!', goaway: 'Go on! And don\u2019t come back.', back: 'Oh, my back.',
+    watch: 'Hey! Watch where you\u2019re driving!', blind: 'Are you blind?',
+  },
+  child: { mama: 'Mama! Mama!', help: 'Help!', hello: 'Hello! Hello!', bye: 'Bye bye!', hi: 'Hi!', ah: 'Ah!' },
+};
+export const GREET_KEY = { 'Good day to you!': 'goodday', 'Welcome, friend.': 'welcome', 'Hello there!': 'hello', 'Hello!': 'hello', 'Good morning!': 'morning', 'Good evening!': 'evening', 'Up we go!': 'upwego', 'Almost down!': 'almost', 'Keep going, it\u2019s worth it!': 'keepgoing', 'Hello! Hello!': 'hello', 'Bye bye!': 'bye', 'Hi!': 'hi' };
+export const CHAI = {   // public/assets/audio/chai/<key>.mp3
+  greet1: 'Come, come. Sit down, have some tea.', greet2: 'Hot tea, friend? Fresh off the stove.', greet3: 'Cold today. A glass of tea will put that right.',
+  order: 'One ginger tea, coming up.', give: 'Here you are. Careful, it\u2019s hot.', after1: 'Good, isn\u2019t it?', after2: 'My wife\u2019s recipe. Don\u2019t tell her I said so.', bye: 'Go safely. Come again.',
+};
+// the short sounds of effort and pain, by profile (characters/profiles.js voice.effort, voice.pain)
+export const EFFORTS = {
+  husband: { hah: 'Hah.', heave: 'Hup!', grunt: 'Hmph.', ugh: 'Ugh!', agh: 'Argh!', grit: 'Nngh!' },
+  wife: { hah: 'Hah.', heave: 'Oh!', ah: 'Ah!', oh: 'Oh!' },
+  daughter: { hah: 'Hah!' },
+};
+// Sample lines for the voices themselves, across feelings (characters/family.js, the character studio): not the story's
+export const SAMPLES = {
+  husband: [['calm', 'Come. We\u2019ll take the long way round, by the water.'], ['warm', 'There you are. I was beginning to think the hill had kept you.'], ['sad', 'I should have come home sooner. I know that.'], ['hard', 'Step away from them. I won\u2019t say it twice.'], ['afraid', 'Stay behind me. Both of you.']],
+  wife: [['calm', 'The light is lovely this evening. Stay a little.'], ['happy', 'You remembered! Oh, you did remember.'], ['sad', 'I kept your place at the table. Every night.'], ['afraid', 'Did you hear that? Please, don\u2019t go out there.'], ['distressed', 'No. No, not again. Please.']],
+  daughter: [['happy', 'Papa! Look how high I can jump!'], ['warm', 'Mama made the sweet ones. I had two.'], ['calm', 'Why do the mountains go blue at night?'], ['sad', 'You said you would come.'], ['afraid', 'I don\u2019t like the dark, Papa.']],
+};
+/** what is said of a written line: (what is done) is not spoken, nor is a lone name of a time of day */
+export const spoken = text => (text || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+/** the name a line is recorded under: made from who says it and its words, so a changed line is never played with old words */
+export const lineKey = (voice, text) => { let h = 2166136261; const s = voice + '|' + spoken(text); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
+/** every line of a chapter that is spoken: [{ voice, mood, text }] */
+export function chapterLines(ch) {
+  const out = [], hero = Object.values(ch.people).find(p => p.player), add = (voice, text, mood = 'calm') => { if (voice && /[a-z]/i.test(spoken(text))) out.push({ voice, mood, text: spoken(text) }); };
+  for (const g of Object.values(ch.talks)) for (const n of Object.values(g)) {
+    const texts = typeof n.text === 'function' ? [...new Set(ch.flagsets.concat({ threat: true }).map(f => n.text(f)))] : [n.text]; for (const t of texts) add(ch.people[n.who].voice, t, n.mood);
+    for (const c of n.choices || []) add(hero.voice, c.text, c.mood);
+  }
+  for (const s of ch.steps) { for (const [k, v] of [...(s.enter || []), ...(s.leave || [])]) if (k === 'think') add(hero.voice, v, 'sad'); for (const [, v] of s.along || []) add(hero.voice, v, 'sad'); for (const [, , v] of Object.values(s.spots || {})) add(hero.voice, v, 'sad'); }
+  return out;
+}

@@ -13,8 +13,8 @@ import { townCollide, townFloor, townVaultScan, townClimbScan, townSolid, townBl
 import { rideStep, STIRRUP, setReins } from '../world/animals.js';
 import { jeeps, driveStep, jeepCollide, leaveJeep, SEAT, wheelGrip, jeepFoot, jeepPlanes, jeepSide } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
-import { loadClips, clipsFor, closeLoop, bend } from '../world/folk.js';
-import { faceRig, updateFace } from '../world/face.js';
+import { loadClips, clipsFor, closeLoop, bend, loadOwnClips, ownClips } from '../world/folk.js';
+import { faceRig, updateFace, faceEvery } from '../world/face.js';
 import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose, armsPose } from './contact.js';
@@ -24,6 +24,9 @@ import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
 import { goRound } from '../core/steer.js';
 import { placeCamera, cutArm } from '../core/camera.js';
+import { Behaviour } from '../characters/behaviour.js';
+import { CAST, roleOfLook } from '../characters/cast.js';
+import { PROFILES } from '../characters/profiles.js';
 const round = { off: 0, side: 0, on: true, yaw: 0 };   // (going round what is in the way: steer.js)
 export const roundState = round;
 
@@ -35,8 +38,13 @@ export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), l
 let layer = null, lastMode = 'foot';   // (contact.js: hands on things, feet that stay put, no snapping between poses)
 let roots = null;   // the travelling moves' paths (moves-root.json, for this body's build): { vault: { fps, z[], y[] }, ... }
 // (walking moves that must be silent while seated, riding or driving)
-const SETTLED = ['WalkStart', 'WalkStop', 'WalkHill', 'WalkHurt', 'TurnL', 'TurnR', 'TurnL180', 'TurnR180'];
-let face = null, gaitRoots = null, model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, sitHip = 0, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
+const SETTLED = ['WalkStyle', 'WalkStart', 'WalkStop', 'WalkHill', 'WalkHurt', 'TurnL', 'TurnR', 'TurnL180', 'TurnR180'];
+// whoever is played may have a way of moving of their own (characters/profiles.js): laid over the clips, and a few numbers of the
+// walk. None (a wanderer of one's own making): exactly as it was
+let be = null, ways = null; const BE = { speed: 0, ground: true, seated: false, busy: 0, talk: 0, still: false, effort: 0, noFeet: false, level: 0, watch: false, context: { rain: 0, cold: 0 } };
+export const behaviour = () => be;
+export const playerContext = BE.context;   // (the weather on him: main.js)
+let face = null, faceN = 0, faceT = 0, gaitRoots = null, model, mixer, acts = {}, faceOffset = Math.PI, legs = null, hipH = 0.94, sitHip = 0, rig = 'mixamo', jumpW = 0, sceneRef = null, gait = {}, body = {};
 // a seated pose for riding, laid over whatever the legs were doing: thigh forward and out, knee bent
 export const RIDE = { thigh: -1.35, spread: 0.42, knee: 1.55, drop: 0.98 };
 
@@ -56,8 +64,9 @@ export const playerBodies = () => [character.look.outfit, character.look.face];
 
 async function loadWanderer(look, onProgress) {
   const json = f => fetch(import.meta.env.BASE_URL + 'assets/people/' + f).then(r => r.ok ? r.json() : null).catch(() => null);
-  const [clips, b, rj, gj] = await Promise.all([loadClips(), buildLook(look), json('moves-root.json'), json('gaits.json')]); onProgress?.(1);
-  const c = clipsFor(clips, b.body);
+  const role = roleOfLook(look), who = role ? CAST[role] : null;
+  const [clips, b, rj, gj, own] = await Promise.all([loadClips(), buildLook(look), json('moves-root.json'), json('gaits.json'), who?.clips ? loadOwnClips(who.clips) : null]); onProgress?.(1);
+  const profile = who ? PROFILES[who.profile] : null, c = ownClips(clipsFor(clips, b.body), own, profile, b.body);
   const anims = [Object.assign(c.idle.clone(), { name: 'Idle' }), Object.assign(c.walk.clone(), { name: 'Walk' }), Object.assign((c.run || c.sprint).clone(), { name: 'Run' }),
     // (the sprint only once you are sprinting: played slowed down at an ordinary run's pace it looked mechanical)
     ...(c.sprint && c.run ? [Object.assign(c.sprint.clone(), { name: 'Sprint' })] : []),
@@ -66,12 +75,12 @@ async function loadWanderer(look, onProgress) {
     ...(c.jog ? [Object.assign(c.jog.clone(), { name: 'Jog' })] : []),   // (a jog between walk and run, when downloaded)
     ...(c.runStop ? [Object.assign(c.runStop.clone(), { name: 'RunStop' }), Object.assign(c.runHurt.clone(), { name: 'RunHurt' })] : []),
     // setting off, coming to a stop, stepping round on the spot, uphill, hurt
-    ...[['walkStart', 'WalkStart'], ['walkStop', 'WalkStop'], ['walkHill', 'WalkHill'], ['walkHurt', 'WalkHurt'], ['turnL90', 'TurnL'], ['turnR90', 'TurnR'], ['turnL180', 'TurnL180'], ['turnR180', 'TurnR180']]
+    ...[['walkStart', 'WalkStart'], ['walkStop', 'WalkStop'], ['walkHill', 'WalkHill'], ['walkHurt', 'WalkHurt'], ...(profile?.move.style ? [[profile.move.style[0], 'WalkStyle']] : []), ['turnL90', 'TurnL'], ['turnR90', 'TurnR'], ['turnL180', 'TurnL180'], ['turnR180', 'TurnR180']]
       .filter(([k]) => c[k]).map(([k, name]) => Object.assign(c[k].clone(), { name, yaw: c[k].yaw })),
     // the moves (motion capture: punches, being hit, falling, getting up), played one at a time over the rest
     ...['punchCross', 'punchHook', 'hitHead', 'hitBody', 'knockedOut', 'getUp', 'dodge', 'vault', 'climb', 'jump', 'jumpRun', 'land', 'fall', ...Object.keys(c).filter(k => /^em[A-Z]/.test(k))].filter(n => c[n]).map(n => Object.assign(c[n].clone(), { name: 'M_' + n })),
     ...(!c.emWave && c.wave ? [Object.assign(c.wave.clone(), { name: 'M_emWave' })] : [])];   // (a wave even before any Mixamo emotes)
-  return { gaitRoots: gj?.[b.body.info?.g || 'm'] || null, roots: rj?.[b.body.info?.g || 'm'] || null, root: b.root, anims, face: 0, rig: 'biped', swim: Object.assign(c.idle.clone(), { name: 'Swim' }), apply: b.apply, look: b.look };
+  return { profile, gaitRoots: gj?.[b.body.info?.g || 'm'] || null, roots: rj?.[b.body.info?.g || 'm'] || null, root: b.root, anims, face: 0, rig: 'biped', swim: Object.assign(c.idle.clone(), { name: 'Swim' }), apply: b.apply, look: b.look };
 }
 let current = null;   // what the body on screen was built from
 export async function loadCharacter(scene, onProgress) {
@@ -112,8 +121,8 @@ export async function setCharacter(id) {
   character.id = id; save(); await rebuild();
 }
 // a new look for your wanderer: colours change in place, anything else builds a new body
-export async function setLook(look) {
-  const prev = character.look; character.look = cleanLook(look); save();
+export async function setLook(look, keep = true) {   // (keep false: worn for now, the story's; what the wardrobe holds stays as it was)
+  const prev = character.look; character.look = cleanLook(look); if (keep) save();
   if (character.id !== 'custom') return;
   if (current?.apply && !building && SHAPE_KEYS.every(k => prev[k] === character.look[k]) && current.look && SHAPE_KEYS.every(k => current.look[k] === character.look[k])) { current.apply(character.look); current.look = character.look; return; }
   await rebuild();
@@ -141,9 +150,11 @@ function useModel(m) {
   if (legs) { model.updateMatrixWorld(true); const v = new THREE.Vector3(); legs.L[0].getWorldPosition(v); if (v.y > 0.5 && v.y < 1.3) hipH = v.y; }
   // the bones the motion is shaped with, and the gaits measured from the clips (before any of them plays)
   body = { arms: { L: [bone(/L_UpperArm$|^(mixamorig:?)?LeftArm$/), bone(/L_Forearm$|^(mixamorig:?)?LeftForeArm$/)], R: [bone(/R_UpperArm$|^(mixamorig:?)?RightArm$/), bone(/R_Forearm$|^(mixamorig:?)?RightForeArm$/)] }, feet: [bone(/L_Foot$|^(mixamorig:?)?LeftFoot$/), bone(/R_Foot$|^(mixamorig:?)?RightFoot$/)], spine: bone(/Spine1$|^(mixamorig:?)?Spine1$/), head: bone(/Head$/) };
-  gait = {}; for (const k of ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint', 'WalkHill', 'WalkHurt']) if (map[k]) gait[k] = measureGait(rig === 'biped' ? closeLoop(map[k]) : map[k]);
+  gait = {}; for (const k of ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint', 'WalkHill', 'WalkHurt', 'WalkStyle']) if (map[k]) gait[k] = measureGait(rig === 'biped' ? closeLoop(map[k]) : map[k]);
   step = {}; for (const k of ['WalkStart', 'WalkStop']) if (map[k] && gaitRoots?.[k[0].toLowerCase() + k.slice(1)] && body.feet[0] && body.feet[1]) step[k] = measureStep(map[k], gaitRoots[k[0].toLowerCase() + k.slice(1)].z);
   model.rotation.order = 'YXZ'; face = faceRig(model); layer = rig === 'biped' ? new BodyLayer(model) : null; if (layer && !layer.ok) layer = null;
+  ways = m.profile?.move || null; be = m.profile && layer ? new Behaviour(model, m.profile) : null; if (be && !be.ok) be = null;
+  ANCHOR.Walk = ways?.walk || WALK_SPEED; ANCHOR.Run = ways?.run || RUN_SPEED; ANCHOR.Sprint = ANCHOR.Run + 0.85;
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   for (const c of m.anims) if (/^M_/.test(c.name)) { acts[c.name] = mixer.clipAction(c); acts[c.name].setEffectiveWeight(0); }
   bindMoves(acts, layer);
@@ -215,7 +226,7 @@ function stepSpeed(dt, mag, run, target) {
   }
   if (!free || motion.turning) return null;
   if (mag > 0.5 && !run && motion.stillT > 0.2 && step.WalkStart && !player.limp) {
-    const W = step.WalkStart; takeStep('WalkStart', W.first, 1.6, W.dur - 0.06, clamp(target / WALK_SPEED, 0.5, 1)); return 0;
+    const W = step.WalkStart; takeStep('WalkStart', W.first, 1.6, W.dur - 0.06, clamp(target / ANCHOR.Walk, 0.5, 1)); return 0;
   }
   if (mag < 0.01 && player.speed > 0.75 && player.speed < 1.75 && step.WalkStop && acts.Walk && gait.Walk && !player.limp) {
     // coming to a stop: from the moment of the stop whose feet are nearest to where yours are, a step or less to go
@@ -703,14 +714,14 @@ function stepPlayer(dt, clockT) {
   if (player.carry) { input.consumeJump(); carried(dt); return; }
   if (player.sit) { if (mag > 0.3 || input.consumeJump()) standUp(); else { seated(dt); return; } }
   acts.Sit?.setEffectiveWeight(0);   // (up off the bench)
-  if (player.busy) { if (mag > 0.3 && !player.busy.hold) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0); tick(dt); } return; } }
+  if (player.busy) { if (mag > 0.3 && !player.busy.hold) player.busy.cancel(); else { player.speed = 0; if (model) { model.position.copy(player.pos); model.rotation.y = player.yaw + faceOffset; } if (mixer) { acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0); tick(dt); if (be) { BE.speed = 0; BE.ground = true; BE.busy = 0; BE.noFeet = false; BE.effort = motion.effort; BE.talk = player.sayT > 0 ? 1 : 0; BE.still = false; BE.watch = true; BE.seated = false; be.apply(dt, BE); } } return; } }
   if (player.emote && mag > 0.3) { player.emote = null; stopMove(); }   // (walking off ends an emote)
   const ground0 = hAt(player.pos.x, player.pos.z), depth0 = waterAt(player.pos.x, player.pos.z) - ground0;
   // running has its kinds: it sets off as a jog, settles into a run, and held long enough opens into a sprint
   // (a longer, faster stride and more lean); uphill it shortens to a grind, downhill it loosens a little
   motion.runT = run && mag > 0.5 && player.ground ? (motion.runT || 0) + dt : Math.max(0, (motion.runT || 0) - dt * 3);
   const sprint = smooth(2.2, 4.5, motion.runT); motion.sprint = sprint;
-  let target = mag * (run ? lerp(4.2, RUN_SPEED, smooth(0, 1.2, motion.runT)) + sprint * 0.9 : WALK_SPEED);
+  let target = mag * (run ? lerp(Math.min(4.2, ANCHOR.Run), ANCHOR.Run, smooth(0, 1.2, motion.runT)) + sprint * 0.9 : ANCHOR.Walk);
   if (mag > 0.5) {
     const ax = -Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * s, az = -Math.cos(cam.yaw) * f - Math.sin(cam.yaw) * s, al = Math.hypot(ax, az) || 1;
     const gr = (hAt(player.pos.x + ax / al * 1.5, player.pos.z + az / al * 1.5) - ground0) / 1.5;
@@ -748,7 +759,7 @@ function stepPlayer(dt, clockT) {
         motion.yawV = step1 * clamp(rest / Math.abs(left), 0, 2) / Math.max(dt, 1e-3); one.t += dt * one.ts;
       }
     }
-    const maxR = sp0 < 0.6 ? 7 : lerp(6, 3.0, clamp((sp0 - 1.4) / 3.6, 0, 1));
+    const maxR = (sp0 < 0.6 ? 7 : lerp(6, 3.0, clamp((sp0 - 1.4) / 3.6, 0, 1))) * (ways?.turn || 1);
     const wantV = clamp(d * 8, -maxR, maxR), dv = wantV - motion.yawV, accR = (sp0 > 3 ? 22 : 34) * dt;
     if (!motion.turning) motion.yawV += clamp(dv, -accR, accR);
     player.yaw += motion.yawV * dt;
@@ -761,7 +772,7 @@ function stepPlayer(dt, clockT) {
   }
   else { round.off = round.side = 0; motion.yawV *= Math.exp(-12 * dt); if (motion.turning) { motion.turning = 0; one.on = false; } }   // (no input: the turn settles)
   const stepped = stepSpeed(dt, mag, run, target);
-  player.speed = stepped != null ? lerp(player.speed, stepped, 1 - Math.exp(-25 * dt)) : target < player.speed && player.speed > 1.2 && player.ground ? Math.max(target, player.speed - (target > 1 ? 7 : lerp(4.2, 6.2, clamp((player.speed - 1.5) / 3.5, 0, 1))) * dt) : lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 7.5 : 5) * dt));   // (out of a run: braked over a few steps, about a second, not in one)
+  player.speed = stepped != null ? lerp(player.speed, stepped, 1 - Math.exp(-25 * dt)) : target < player.speed && player.speed > 1.2 && player.ground ? Math.max(target, player.speed - (ways?.brake || 1) * (target > 1 ? 7 : lerp(4.2, 6.2, clamp((player.speed - 1.5) / 3.5, 0, 1))) * dt) : lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 7.5 : 5) * dt));   // (out of a run: braked over a few steps, about a second, not in one)
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
   const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
   for (let i = 0; i < nSub; i++) {
@@ -838,7 +849,7 @@ function stepPlayer(dt, clockT) {
   const work = (player.speed > 3.5 ? 0.05 : 0) + (player.speed > 0.5 ? Math.min(climb, 1.5) * 0.035 : 0) + (player.pos.y > 120 && player.speed > 0.5 ? 0.012 : 0);
   motion.effort = clamp(motion.effort + (work > 0 ? work : -0.05) * dt, 0, 1);
   motion.breathT -= dt;
-  if (motion.breathT <= 0 && motion.effort > 0.12) { breath(motion.effort); motion.breathT = lerp(3.4, 1.05, motion.effort) * (0.9 + Math.random() * 0.2); }
+  if (motion.breathT <= 0 && motion.effort > 0.12) { breath(motion.effort, be?.p.voice.breath); motion.breathT = lerp(3.4, 1.05, motion.effort) / (be?.p.voice.breath ? Math.sqrt(be.p.voice.breath) : 1) * (0.9 + Math.random() * 0.2); }
   if (!Object.keys(gait).length) {   // no gaits measured (no feet to measure by): a step every so far
     if (player.ground && player.speed > 0.6) { player.stepAcc += player.speed * dt; if (player.stepAcc > (player.speed > 4 ? 1.3 : 0.7)) { player.stepAcc = 0; footstep(surface, player.speed > 4); } }
   }
@@ -967,6 +978,7 @@ function animate(dt, surface, g) {
   if (acts.Look) {
     if (motion.lookT <= 0 && motion.idleT > motion.nextLook) { motion.lookT = Math.min(acts.Look.getClip().duration, 6); acts.Look.reset().play(); motion.nextLook = motion.idleT + motion.lookT + 10 + Math.random() * 12; }
     if (motion.lookT > 0) { motion.lookT -= dt; if (wIdle < 0.9) motion.lookT = 0; }
+    if (be?.g?.G.hand || player.sayT > 0) motion.lookT = 0;   // (not in the middle of a gesture, nor of a sentence)
     motion.lookW = lerp(motion.lookW, motion.lookT > 0.6 ? 1 : 0, sm(2.5));
     acts.Look.setEffectiveWeight(motion.lookW * wIdle * k);
   }
@@ -1002,10 +1014,10 @@ function animate(dt, surface, g) {
   const hurtK = acts.WalkHurt ? motion.hurtW : 0, hillK = acts.WalkHill ? 0.6 * smooth(0.22, 0.6, motion.hill) * (1 - hurtK) : 0;
   for (const n of ['Walk', 'WalkSlow']) if (wts[n]) wts[n] *= 1 - short;
   wIdle += short;
-  const alt = { WalkHill: hillK, WalkHurt: hurtK };
+  const styleK = acts.WalkStyle ? ways.style[1] * (1 - hurtK - hillK) : 0, alt = { WalkHill: hillK, WalkHurt: hurtK, WalkStyle: styleK };   // (style: the character's own walk, mixed in)
   for (const n in alt) acts[n]?.setEffectiveWeight(walkW * (1 - short) * alt[n] * k * keep);
   acts.Idle?.setEffectiveWeight(wIdle * (1 - (acts.Look ? motion.lookW : 0)) * k * keep);
-  for (const n of G) acts[n].setEffectiveWeight((wts[n] || 0) * (/^Walk/.test(n) ? 1 - hurtK - hillK : 1) * k * keep);
+  for (const n of G) acts[n].setEffectiveWeight((wts[n] || 0) * (/^Walk/.test(n) ? 1 - hurtK - hillK - styleK : 1) * k * keep);
   // badly hurt: the run becomes a limping one
   if (acts.RunHurt && acts.Run) {
     const wr = (wts.Run || 0) * k * keep;
@@ -1018,8 +1030,8 @@ function animate(dt, surface, g) {
   }
   // the leading gait sets the pace: the ground goes by under the planted foot as fast as the body moves
   if (dom) {
-    const d = acts[dom], gd = gait[dom]; d.timeScale = clamp(Math.pow(ANCHOR[dom] / gd.speed, PACE) * Math.pow(Math.max(sp, 0.2) / ANCHOR[dom], 0.85) / (1 - (warps ? quick : short)), 0.5, 1.7);
-    for (const n of [...G, 'WalkHill', 'WalkHurt']) if (n !== dom && acts[n] && gait[n] && (wts[n] || alt[n] || 0) > 0.001) {   // the others in step with it, left heel with left heel
+    const d = acts[dom], gd = gait[dom]; d.timeScale = clamp(Math.pow(ANCHOR[dom] / gd.speed, PACE) * Math.pow(Math.max(sp, 0.2) / ANCHOR[dom], 0.85) / (1 - (warps ? quick : short)) * (warps && ways?.cadence || 1), 0.5, 1.7);
+    for (const n of [...G, 'WalkHill', 'WalkHurt', 'WalkStyle']) if (n !== dom && acts[n] && gait[n] && (wts[n] || alt[n] || 0) > 0.001) {   // the others in step with it, left heel with left heel
       const ph = ((d.time / d.getClip().duration - gd.contact + gait[n].contact) % 1 + 1) % 1;
       acts[n].time = ph * acts[n].getClip().duration; acts[n].timeScale = d.timeScale * acts[n].getClip().duration / d.getClip().duration;
     }
@@ -1055,6 +1067,8 @@ function animate(dt, surface, g) {
   motion.head = lerp(motion.head, headY, sm(3.5)); motion.nod = lerp(motion.nod, headP, sm(3));
   if (body.head && Math.abs(motion.nod) > 0.002) bend(body.head, model, 1, 0, 0, motion.nod);
   if (body.head && Math.abs(motion.head) > 0.002) bend(body.head, model, 0, 1, 0, motion.head);
+  // the character's own posture, breath, weight and gestures (characters/behaviour.js); a move has the body to itself
+  if (be) { BE.speed = sp; BE.ground = player.ground && !swim; BE.busy = player.touch || player.hand ? 1 : 0; BE.noFeet = motion.turning !== 0 || one.w > 0.3 || motion.stopW > 0.3; BE.effort = motion.effort; BE.talk = player.sayT > 0 ? 1 : 0; BE.still = motion.lookW > 0.3; BE.watch = Math.abs(motion.head) > 0.15; BE.seated = false; be.apply(dt, BE, swim || player.vault || player.emote ? 0 : 1 - mw); }
   hooks.pose?.(body, model);   // (a punch, a flinch, lying knocked out)
   if (swim && layer) swimPose(layer, motion.swim ||= {}, player.pos.y + 1.35, player.yaw, player.speed, dt, body.spine, body.head);
   else motion.swim = null;
@@ -1062,7 +1076,7 @@ function animate(dt, surface, g) {
   // dragged along behind the difference (which looked like walking against something)
   if (layer && dom && contactOpts.on) {
     // (all the clips in the blend step together, so what they cover is the blend of their stride lengths)
-    let len = 0, ws = 0; for (const n of [...G, 'WalkHill', 'WalkHurt']) { const w = acts[n] && gait[n]?.dur ? acts[n].getEffectiveWeight() : 0; if (w > 0.001) { len += w * gait[n].speed * gait[n].dur; ws += w; } }
+    let len = 0, ws = 0; for (const n of [...G, 'WalkHill', 'WalkHurt', 'WalkStyle']) { const w = acts[n] && gait[n]?.dur ? acts[n].getEffectiveWeight() : 0; if (w > 0.001) { len += w * gait[n].speed * gait[n].dur; ws += w; } }
     const made = (ws > 0 ? len / ws / gait[dom].dur : gait[dom].speed) * acts[dom].timeScale * (1 - short), want = player.ground && !swim && !player.vault && !motion.turning && sp > 0.4 ? clamp(sp / Math.max(made, 0.2), 0.8, 1.45) : 1;
     motion.stride = lerp(motion.stride || 1, want, sm(8)); const e = (motion.stride - 1) * (1 - mw) * (1 - one.w) * (one.last ? 1 - one.lastW : 1) * (1 - motion.stopW);
     if (Math.abs(e) > 0.01) {
@@ -1205,12 +1219,14 @@ function carried(dt) {
 }
 
 const _dir = new THREE.Vector3();
-const FACE_WANT = {};
+const FACE_WANT = {}, moodFace = {}, moodWas = {}, OWN = { open: 1, smile: 1, frown: 1, blink: 1, talk: 1, level: 1 };
 export function updateCamera(dt, camera, clockT) {
   // the wanderer's own face: blinks, out of breath after a climb, a smile for whoever they glance at
   if (face && model && !cam.fpv) {
     const E = motion.effort; FACE_WANT.open = E > 0.35 ? (0.12 + 0.12 * Math.sin(clockT * lerp(2.2, 6, E))) * E * 2 : 0; FACE_WANT.smile = motion.glanceT > 0 && motion.glanceAt && !player.limp ? 0.45 : 0.06;
-    FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; FACE_WANT.talk = player.sayT > 0 ? 1 : 0; updateFace(face, dt, FACE_WANT);
+    FACE_WANT.frown = player.limp ? 0.6 : E * 0.3; FACE_WANT.blink = player.knockedOut ? 1 : 0; FACE_WANT.talk = player.sayT > 0 ? 1 : 0; FACE_WANT.level = player.sayLevel;
+    for (const k in moodFace) delete moodFace[k]; if (be) Object.assign(moodFace, be.face(face.rich)); for (const k in moodWas) if (!(k in moodFace) && !(k in OWN)) delete FACE_WANT[k]; for (const k in moodFace) { moodWas[k] = 1; FACE_WANT[k] = Math.max(k in OWN ? FACE_WANT[k] || 0 : 0, moodFace[k]); }
+    faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
   if (model) model.visible = !cam.fpv;
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }

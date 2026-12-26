@@ -13,13 +13,14 @@ import { town, propSolid } from './town.js';
 import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
+import { CHAI } from '../audio/lines.js';
 import { stallSound, pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 
 export const chai = { prompt: '', stalls: [], ready: false };
 const BASE = import.meta.env.BASE_URL + 'assets/';
 const PROPS = ['small_lpg_tank', 'pot_enamel_01', 'metal_jug', 'plastic_monobloc_chair_01', 'plastic_crate_01', 'plastic_thermos', 'tea_set_01', 'food_ginger_01', 'wicker_basket_01', 'wooden_crate_01', 'Lantern_01', 'painted_wooden_bench', 'yellow_onion', 'metal_stool_01'];
-const LINES = ['greet1', 'greet2', 'greet3', 'order', 'give', 'after1', 'after2', 'bye'];
+const LINES = Object.keys(CHAI);
 let man = null, props = {};
 export const keeperModel = () => man;   // (the shops borrow him for their shopkeepers)
 
@@ -209,7 +210,7 @@ export function updateChai(dt, t, player, camera) {
     }
   }
   stallSound(bedVol, bedPan);
-  if (near && nd < 3.2 && !active && !player.mount && !player.sit) chai.prompt = 'Ask uncle for a chai';
+  if (near && nd < 3.2 && !active && !player.mount && !player.sit) chai.prompt = 'Ask for a glass of tea';
   if (active) runOrder(dt, t, player, camera);
 }
 // a glass a hand's length from the eye is inside the usual near plane: pull it in while the order runs
@@ -263,7 +264,7 @@ function runOrder(dt, t, player, camera) {
     s.cup.quaternion.copy(camera.quaternion); s.cup.rotateX(0.6 * lift);
     const sipAt = [1.6, 4.2, 6.8];
     if (s.sips < 3 && D > sipAt[s.sips]) { sipSound(0.9); s.sips++; s.cup.userData.level(1 - s.sips / 3.2); }
-    if (D > 8.4) { s.step = 7; clinkSound(0.7); s.cup.visible = false; say(s, Math.random() < 0.6 ? 'after1' : 'after2', 2, 0); town.onToast?.('Hot adrak chai from a steel kettle, three sips and the cold is gone.'); endOrder(player, false); return; }
+    if (D > 8.4) { s.step = 7; clinkSound(0.7); s.cup.visible = false; say(s, Math.random() < 0.6 ? 'after1' : 'after2', 2, 0); town.onToast?.('Hot ginger tea from a steel kettle, three sips and the cold is gone.'); endOrder(player, false); return; }
   }
   if (s.cup.visible) s.cupSteam.userData.tick(t, s.step >= 5 ? 0.7 : 1);
   // the glass and his hand are inches from the eye: keep the near view clear of the counter's clutter

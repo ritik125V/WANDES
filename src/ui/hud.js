@@ -156,7 +156,7 @@ function hillIcons(g, proj, k, labels) {
       g.fillStyle = '#fff4d8'; g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2 * k; g.beginPath(); g.roundRect(x - 3.5 * k, y - 2 * k, 7 * k, 6 * k, 1.5 * k); g.fill(); g.stroke();
       g.beginPath(); g.arc(x + 4 * k, y + 1 * k, 1.8 * k, -1.5, 1.5); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.moveTo(x - 1 * k, y - 3 * k); g.quadraticCurveTo(x - 2.5 * k, y - 5 * k, x - 1 * k, y - 7 * k); g.moveTo(x + 1.5 * k, y - 3 * k); g.quadraticCurveTo(x, y - 5 * k, x + 1.5 * k, y - 7 * k); g.stroke();
-      if (labels) lab(g, k, p.name || 'Maggi \u00b7 Chai', x, y + 13 * k, '#ffe0a0', 10);
+      if (labels) lab(g, k, p.name || 'Tea \u00b7 Noodles', x, y + 13 * k, '#ffe0a0', 10);
     } else if (p.kind === 'trailhead') {
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(x, y + 5 * k); g.lineTo(x, y - 8 * k); g.stroke();
       g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(x, y - 8 * k); g.lineTo(x + 8 * k, y - 5 * k); g.lineTo(x, y - 2 * k); g.closePath(); g.fill();
@@ -285,7 +285,7 @@ function namedSpots() {
   const out = places.map(p => ({ x: p.x, z: p.z, name: p.name })), hl = land.hills;
   if (hl) for (const p of hl.pads) {
     const t = hl.treks[p.trek];
-    if (p.kind === 'stall') out.push({ x: p.x, z: p.z, name: p.name || 'Chai stall' });
+    if (p.kind === 'stall') out.push({ x: p.x, z: p.z, name: p.name || 'Tea stall' });
     else if ((p.kind === 'summit' || p.kind === 'viewpoint') && t) out.push({ x: p.x, z: p.z, name: t.top });
     else if (p.kind === 'jetty') out.push({ x: p.x, z: p.z, name: 'Boating, Naini Lake' });
   }
@@ -416,8 +416,8 @@ export const CREDITS = `<h3>Credits</h3>
 <p>Your wanderer and the people about: the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT).</p>
 <p>Ways of walking: the <a href="https://ianxmason.github.io/100style/" target="_blank" rel="noopener">100STYLE</a> dataset (Mason, Starke and Komura, 2022), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, cut to single cycles and fitted to the Rocketbox skeleton.</p>
 <p>Fighting, falling, getting up, vaulting and emotes: motion capture from <a href="https://www.mixamo.com" target="_blank" rel="noopener">Adobe Mixamo</a>, fitted to the Rocketbox skeleton.</p>
-<p>The chai uncle: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT). His voice: generated with <a href="https://github.com/OHF-Voice/piper1-gpl" target="_blank" rel="noopener">Piper</a>, Hindi voice 'rohan' trained on the IIT Madras IndicTTS Hindi data (non-commercial use).</p>
-<p>The people's voices: generated with Piper, Hindi voices 'rohan' (as above), 'pratham' and 'priyamvada' (AI4Bharat data, CC BY-NC-SA 4.0); the lines are shared under CC BY-NC-SA 4.0, non-commercial use only.</p>
+<p>The tea seller: Male_Adult_05 and its motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT).</p>
+<p>All the voices (prototypes): made with <a href="https://huggingface.co/hexgrad/Kokoro-82M" target="_blank" rel="noopener">Kokoro-82M</a> (Apache-2.0), blended from its own stock voices; no real person is imitated.</p>
 <p>The people, the hikers and the characters you can play: 29 avatars and their motions from the <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a> avatar library (MIT), converted with FBX2glTF. Rucksacks, caps and poles are drawn in the game.</p>
 <p>Stall props: Poly Haven (CC0): small_lpg_tank, pot_enamel_01, metal_jug, plastic_monobloc_chair_01, plastic_crate_01, plastic_thermos, tea_set_01, food_ginger_01, wicker_basket_01, wooden_crate_01, Lantern_01, painted_wooden_bench, yellow_onion, metal_stool_01.</p>
 <p>Horse: "Title Midnight - Rigged &amp; Animated Western Horse" by <a href="https://sketchfab.com/3d-models/title-midnight-rigged-animated-western-horse-3802d005903c4a4d8d0d689367f77b15" target="_blank" rel="noopener">Hoodbooger420</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; coats recoloured, simplified.</p>

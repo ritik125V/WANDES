@@ -3,6 +3,8 @@
 // While it is open the walk is paused for input, and the mouse is released.
 import { $ } from './hud.js';
 
+/** tabs not to be had in this mode (the wardrobe, in the story) */
+export function hideTabs(names) { for (const b of menu().querySelectorAll('[role=tab]')) b.hidden = names.includes(b.dataset.tab); if (names.includes(current)) showTab('world'); }
 let current = 'travel', onChange = () => {}, lastFocus = null, openedAt = 0;
 const menu = () => $('menu');
 export const isMenuOpen = () => menu().classList.contains('open');
@@ -26,6 +28,7 @@ export function closeMenu() {
 export const toggleMenu = tab => (isMenuOpen() && (!tab || tab === current) ? closeMenu() : openMenu(tab));
 
 function showTab(name) {
+  if (menu().querySelector(`[data-tab="${name}"]`)?.hidden) return;
   current = name;
   for (const b of menu().querySelectorAll('[role=tab]')) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   for (const s of menu().querySelectorAll('[role=tabpanel]')) s.classList.toggle('on', s.dataset.pane === name);
@@ -42,7 +45,7 @@ export function bindMenu({ onOpenChange, onTabShown, onEscape }) {
     menu().querySelector(`[data-pane="${b.dataset.tab}"]`).setAttribute('aria-labelledby', b.id);
     b.onkeydown = e => {
       const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (d) { e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; showTab(n.dataset.tab); n.focus(); }
+      if (d) { e.preventDefault(); let j = i; do j = (j + d + tabs.length) % tabs.length; while (tabs[j].hidden); const n = tabs[j]; showTab(n.dataset.tab); n.focus(); }
     };
   });
   showTab(current);

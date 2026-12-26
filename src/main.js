@@ -10,7 +10,7 @@ import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js
 import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
 import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug, townInside } from './world/town.js';
 import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
-import { buildShops, updateShops, shopInteract, shops } from './world/shops.js';
+import { buildShops, updateShops, shopInteract, shops, newPurse, getPurse } from './world/shops.js';
 import { buildPeople, loadPeople, updatePeople, peopleInteract, people, setPlayerBody, setPlayerGender, simPeople } from './world/people.js';
 import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, setStarsClear, sky } from './world/sky.js';
@@ -30,13 +30,15 @@ import { LEAD } from './player/leads.js';
 import { SWAY } from './player/sway.js';
 import * as ambience from './audio/ambience.js';
 import { rec } from './audio/recorded.js';
-import { player, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
+import { storyLook } from './characters/cast.js';
+import { STATS as BESTATS } from './characters/behaviour.js';
+import { player, behaviour, playerContext, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
 import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway } from './world/animals.js';
-import { bindMenu, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
+import { bindMenu, hideTabs, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
 import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder, templeBell } from './audio/ambience.js';
 import { loadSettings, toQuality, buildSettingsPanel, gpuName, gpuRaw, saveSettings, PRESETS, SOFTWARE_START } from './ui/settings.js';
 import { startLoading, showTitle, hideTitle } from './ui/title.js';
@@ -175,7 +177,7 @@ async function boot() {
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     status('Waking the wanderer', 0.9);
-    FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2; LEAD.fine = animals.fine = Q.ground >= 2; SWAY.full = Q.ground >= 1;
+    FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2; BESTATS.near = Q.ground >= 1 ? 1 : 0.6; LEAD.fine = animals.fine = Q.ground >= 2; SWAY.full = Q.ground >= 1;
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);
@@ -218,7 +220,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { family: () => import('./characters/family.js'), behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -233,10 +235,10 @@ const noTravel = () => story.on && (toast('In the story you go on foot'), true);
 function travel(i) { if (noTravel()) return; const p = buildPlaces()[i]; if (!p) return; if (started) wantPostcard(clock.elapsedTime, 9, p.name); if (sitT) { clearTimeout(sitT); sitT = 0; $('fade').classList.remove('on'); } teleport(p.x, p.z, p.look[0], p.look[1]); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); }
 const fmtTime = t => String(Math.floor(t)).padStart(2, '0') + ':' + String(Math.floor((t % 1) * 60)).padStart(2, '0');
 
-// the wanderer's body changes: nobody about wears the same face or clothes, and the children say didi or bhaiya
+// the wanderer's body changes: nobody about wears the same face or clothes, and the children say sister or brother
 let wardrobe = null;
 const bodyChanged = () => { setPlayerBody(playerBodies()); setPlayerGender(character.look.g === 'f'); shareLook(); };
-async function pickCharacter(id) { await setCharacter(id); bodyChanged(); }
+async function pickCharacter(id) { if (locked()) return; await setCharacter(id); bodyChanged(); }
 // Shaders are made for where they draw: the game draws into the post-processing chain's buffer, not straight to the
 // screen, so that buffer must be the target while they are prepared, or every one of them is made again on first sight.
 // (Which version is decided at the call; only the waiting is later, so the target can go back at once.)
@@ -244,18 +246,21 @@ function compileScene() {
   const prev = renderer.getRenderTarget(); renderer.setRenderTarget(composer?.inputBuffer || null);
   try { return renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(prev); }
 }
-async function wearLook(look) { await setLook(look); bodyChanged(); }
+async function wearLook(look) { if (locked()) return; await setLook(look); bodyChanged(); }
+// the story has one man in it, and he is who he is: no wardrobe, no other bodies (characters/cast.js says which)
+const locked = () => story.on && (toast('In the story you are ' + story.chapter.people[Object.keys(story.chapter.people).find(k => story.chapter.people[k].player)].name), true);
 setPlayerGender(character.look.g === 'f');
 hooks.say = t => toast(t, 1100);   // (a climb refused: a short note, gone in a moment)
-// the story: its own save, the same valley. (The husband is a man: for a woman's look his is borrowed, not kept.)
+// the story: its own save, the same valley, and its own man: whatever the wardrobe holds is left as it is (nothing here is kept)
+let entering = false;
 async function playStory() {
-  if (started) return; slot.name = 'story'; const q = await load('story'); story.saved = null; if (q) apply(q, ['story']); const st = story.saved;
-  if (character.look.g === 'f') { const keep = ['wl-look', 'wl-char'].map(k => [k, localStorage.getItem(k)]); await setLook({ ...character.look, g: 'm' }); for (const [k, v] of keep) if (v != null) localStorage.setItem(k, v); }
+  if (started || entering) return; entering = true; slot.name = 'story'; const q = await load('story'); story.saved = null; newPurse(); vitals.hp = vitals.en = 100; if (q) apply(q, ['story', 'purse', 'health']); const st = story.saved;
+  try { await setLook(storyLook(), false); } catch (e) { console.warn('the protagonist', e); } bodyChanged(); hideTabs(['who']);
   weather.mode = 'fair';   // (held for the story, not kept: no shower drifting through a scene)
   sendHorseAway(); rename.map = story.chapter.rename; start();
   startStory({ player, cam, camera, scene, sky, setTime: h => { setTime(h); showTime(); }, setWeather, cut: () => taaReset(), menuOpen: isMenuOpen, keep: () => { if (mayKeep()) save(); },
     teleport: (x, z, lx, lz) => { teleport(x, z, lx, lz); cam.yaw = player.yaw + Math.PI; cam.pitch = 0.2; resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); },
-    finished: () => forget('story'), leave: () => { started = false; location.reload(); } }, st);
+    behaviour, finished: () => forget('story'), leave: () => { started = false; location.reload(); } }, st);
 }
 function start() {
   if (started) return; started = true;
@@ -393,6 +398,7 @@ function frame(now) {
   // friends first: a jeep a friend drives, the horse a friend rides, then the seats in them
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
+  playerContext.rain = houses.inside ? 0 : Math.max(weather.l.rain, weather.l.snow * 0.7); playerContext.cold = houses.inside ? 0 : weather.l.snow;
   if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (!cam.fpv) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
   else {
     introAng += dt * 0.035;
@@ -690,7 +696,7 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>X</kbd></dt><dd>Emotes: wave, bow, dance, propose and more. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
   <dt>Mouse</dt><dd>Click the view to look around with the mouse (the first click only captures it); drag also works. Wheel to zoom.</dd>
-  <dt><kbd>E</kbd></dt><dd>Talk to someone, buy, order chai, sit on a bench, open or close a door, pet a dog (it follows you). Only what is in front of you</dd>
+  <dt><kbd>E</kbd></dt><dd>Talk to someone, buy, order tea, sit on a bench, open or close a door, pet a dog (it follows you). Only what is in front of you</dd>
   <dt><kbd>F</kbd></dt><dd>Get in or out of the jeep (or a free seat beside a friend), get on or off a horse, ride behind a friend. <kbd>E</kbd> works for these on foot too</dd>
   <dt>In the jeep</dt><dd><kbd>W</kbd>/<kbd>S</kbd> drive and brake, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> for more, <kbd>Space</kbd> handbrake, <kbd>E</kbd> horn, <kbd>H</kbd> headlights, <kbd>F</kbd> get out</dd>
   <dt>On a horse</dt><dd><kbd>Space</kbd> jump (walls and fences too, at a trot or faster); standing still, it rears</dd>

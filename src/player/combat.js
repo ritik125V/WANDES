@@ -6,6 +6,9 @@
 import { clamp } from '../core/math.js';
 import { player, cam, character, hooks, playMove, stopMove, hasMove } from './player.js';
 import { people, hitPerson, jeepHits } from '../world/people.js';
+import { untouchable } from '../characters/profiles.js';
+import { speakEffort } from '../audio/voice.js';
+import { roleOfLook, CAST } from '../characters/cast.js';
 import { jeeps, jeepTouches } from '../world/jeeps.js';
 import { net, sendHit } from '../net/multiplayer.js';
 import { fightPose, PUNCH_T, STRIKE_T, PUNCHES } from '../world/fight.js';
@@ -22,7 +25,7 @@ const can = () => !(player.carry || player.drive || player.mount || player.sit |
 // everyone who could be punched: the people near (with a body) and friends in the room
 function targets() {
   const out = [];
-  for (const m of people.list) if (m.body && m.fight?.mode !== 'down') out.push({ x: m.pos.x, z: m.pos.z, y: m.pos.y, m });
+  for (const m of people.list) if (m.body && m.fight?.mode !== 'down' && !untouchable(m)) out.push({ x: m.pos.x, z: m.pos.z, y: m.pos.y, m });
   for (const r of net.remotes.values()) if (r.snaps.length && r.mode !== 'drive') out.push({ x: r.pos.x, z: r.pos.z, y: r.pos.y, r });
   return out;
 }
@@ -69,6 +72,7 @@ export function hurtPlayer(dmg, from, kind = 'fist') {
   if (punch.t < 0 && hasMove('hitHead') && !player.drive && !player.mount && !player.swimming) { const n = kind === 'car' || Math.random() < 0.55 ? 'hitHead' : 'hitBody'; playMove(n, 0, 1.4, 0.8); vitals.flinch = 0; }
 }
 function ouch() {
+  const role = roleOfLook(character.look); if (role && speakEffort(CAST[role].profile, 'pain')) return;   // (a character with a voice of their own)
   const v = character.look?.g === 'f' ? 'f1' : 'm1';
   if (!voices) { voices = true; loadVoices(['m1_aah', 'm1_uff', 'm1_hay', 'f1_aah', 'f1_uff', 'f1_hay'], import.meta.env.BASE_URL + 'assets/audio/folk/'); }
   sayLine(v + '_' + ['aah', 'uff', 'hay'][Math.random() * 3 | 0], 0.6);

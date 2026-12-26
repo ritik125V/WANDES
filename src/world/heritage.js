@@ -13,12 +13,12 @@ import { rng } from '../core/math.js';
 export const OLD = { x: -339, z: 208, r: 27 };   // (the corner: where the road is earth, the poles are wood and the lamps burn oil)
 export const oldAt = (x, z, more = 0) => Math.hypot(x - OLD.x, z - OLD.z) < OLD.r + more;
 export const isOld = p => p.town === 'Sankri' && oldAt(p.x, p.z, -8);
-const DEV = '"Noto Serif Devanagari", "Kohinoor Devanagari", "Nirmala UI", Mangal, Georgia, serif', SER = 'Georgia, "Times New Roman", serif';
+const SER = 'Georgia, "Times New Roman", serif';
 const WOOD = { dark: '#5b4331', mid: '#7a5c42', pale: '#97795a', grey: '#8d8272', door: '#4e6660' }, STONE = '#c4bcae', LIME = ['#e9e0cc', '#dccba6'];
 let T = null, R = Math.random;   // (the town's tools, and the dice of the house in hand)
 
 // a painted board: letters laid on by hand, the paint worn through to the wood
-function painted(top, sub, { bg = '#6d3a26', fg = '#ecdcae', font = DEV } = {}) {
+function painted(top, sub, { bg = '#6d3a26', fg = '#ecdcae', font = SER } = {}) {
   return T.sign([], { paint: (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.globalAlpha = 0.75; g.lineWidth = 3; g.strokeRect(9, 9, w - 18, h - 18); g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'middle';
     const line = (t, y, s, f, wt) => { do { g.font = `${wt} ${s}px ${f}`; s -= 2; } while (g.measureText(t).width > w - 50 && s > 12); g.fillStyle = 'rgba(25,14,8,.6)'; g.fillText(t, w / 2 + 3, y + 3); g.fillStyle = fg; g.fillText(t, w / 2, y); };
@@ -160,7 +160,7 @@ function shopFront(p, K, W, D, B, FH, SD, balc) {
   if (!balc) { T.put('slate', slates(sw + 0.9, 1.25, 0.34, B + 3.02, 1), T.L(0, 0, z - 0.05), '#a09d96'); T.box('wood', WOOD.mid, sw + 0.8, 0.05, 1.24, 0, B + 3.0 - 0.21, z + 0.54, 0, 0.34, 0, 0.8); for (let k = 0; k < 4; k++) { const x = -sw / 2 + k * sw / 3; beam(WOOD.dark, 0.09, 0.09, 1.1, x, B + 2.55, z + 0.45, 0, -0.62); } }
   // the board, hung on two hooks
   const by = balc ? B + FH + 0.52 : B + FH + 0.62, bz = balc ? z + 1.09 : z + 0.1, bw = Math.min(3.1, sw - 0.3), bh = bw / 4;
-  beam(WOOD.dark, bw + 0.12, bh + 0.1, 0.05, 0, by, bz); T.board(eat ? painted('पहाड़ी भोजनालय', 'Pahadi Dhaba · Meals and Tea', { bg: '#7a3322', fg: '#ecd9a4' }) : painted('रावत किराना भण्डार', 'Rawat General Store · Grain, Salt, Lamp Oil', { bg: '#2f4a4a', fg: '#e8d9ae' }), bw, bh, 0, by, bz + 0.03);
+  beam(WOOD.dark, bw + 0.12, bh + 0.1, 0.05, 0, by, bz); T.board(eat ? painted('HILL KITCHEN', 'Meals and Tea', { bg: '#7a3322', fg: '#ecd9a4' }) : painted('RAWAT & SONS', 'General Store · Grain, Salt, Lamp Oil', { bg: '#2f4a4a', fg: '#e8d9ae' }), bw, bh, 0, by, bz + 0.03);
   // inside: rough shelves on the back wall, a plank counter
   const floor = B + 0.04, c0 = -sw / 2 + 0.05, c1 = sw / 2 - 0.8, cw = c1 - c0, cx = (c0 + c1) / 2, cz = z - 0.35;
   T.box('plaster', '#a88f68', sw - 0.02, 2.4, 0.03, 0, B + 1.2, z0 + 0.02); for (const x of [-sw / 2 + 0.12, 0, sw / 2 - 0.12]) beam(WOOD.dark, 0.07, 2.1, 0.32, x, B + 1.05, z0 + 0.2);
@@ -229,7 +229,7 @@ export function oldTapri(tools, p) {
   T.bbox('plaster', '#97704e', 2.2, 0.9, 0.55, 0, 0.45, 0.2); beam(WOOD.pale, 2.32, 0.06, 0.68, 0, 0.95, 0.22); beam(WOOD.mid, 2.2, 1.0, 0.05, 0, 1.45, -0.95); for (const y of [1.3, 1.7]) beam(WOOD.mid, 2.1, 0.04, 0.3, 0, y, -0.8);
   for (const [x, z] of [[-1.15, 0.6], [1.15, 0.6], [-1.15, -1.0], [1.15, -1.0]]) T.cyl('wood', WOOD.grey, 0.06, 0.05, 2.5, x, 1.24, z, 7);
   for (const z of [0.6, -1]) beam(WOOD.dark, 2.7, 0.1, 0.1, 0, z > 0 ? 2.3 : 2.62, z); T.put('slate', slates(2.9, 2.5, 0.19, 2.86, 1), T.L(0, 0, -1.35), '#a09d96'); T.box('wood', WOOD.mid, 2.85, 0.04, 2.45, 0, 2.6, -0.15, 0, 0.19, 0, 0.8);
-  T.box('cloth', '#a4916a', 2.3, 0.42, 0.012, 0, 2.05, 0.68, 0, 0.06); T.board(painted('चाय', 'Tea · Buns · Pakora', { bg: '#7b5a2c', fg: '#f0e2b8' }), 1.2, 0.3, 0, 2.08, 0.715);
+  T.box('cloth', '#a4916a', 2.3, 0.42, 0.012, 0, 2.05, 0.68, 0, 0.06); T.board(painted('TEA', 'Buns · Fritters', { bg: '#7b5a2c', fg: '#f0e2b8' }), 1.2, 0.3, 0, 2.08, 0.715);
   for (let x = -0.9; x < 1; x += 0.32) props.tin(x, 1.32, -0.8); for (let x = -0.95; x < 1; x += 0.15) T.cyl('brass', jit('#a08048'), 0.035, 0.045, 0.1, x, 1.77, -0.8, 9); props.lantern(0.95, 1.9, 0.5, 0.5); props.gagar(1.0, 0, -0.45); props.wood(-1.45, 0, -0.35, 1.0, 5, Math.PI / 2);
   beam(WOOD.mid, 1.7, 0.06, 0.34, 0, 0.45, 1.75); for (const x of [-0.65, 0.65]) { T.cyl('wood', WOOD.dark, 0.05, 0.05, 0.44, x, 0.22, 1.65, 6); T.cyl('wood', WOOD.dark, 0.05, 0.05, 0.44, x, 0.22, 1.86, 6); }
 }

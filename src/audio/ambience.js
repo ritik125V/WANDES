@@ -51,7 +51,7 @@ export function initAudio() {
 // where a sound comes from: a number is left..right (your own feet, a bird somewhere about); a point { x, y, z } is heard
 // from there, through a model of the head (HRTF), and duller behind a wall. How loud it is with distance is the caller's.
 let placed = 0; const HRTF_MAX = 14;   // (each one is a pair of convolutions: past this many at once, plain left and right)
-function out(pan, revAmt) {
+export function out(pan, revAmt) {
   const ctx = A.ctx; let p, end;
   if (pan && typeof pan === 'object') {
     p = ctx.createBiquadFilter(); p.type = 'lowpass';
@@ -143,16 +143,16 @@ export function footstep(surface, run, side = null, k = 1, pan = null) {
   if (Math.random() < (run ? 0.9 : 0.55)) grain(t + 0.03 + Math.random() * 0.06, out(-stepSide * 0.2, 0), A.pink, 'bandpass', 2600 + Math.random() * 1500, 0.9, (run ? 0.011 : 0.006) * k, 0.04, run ? 0.12 : 0.18);
 }
 // breath, when the walk is hard (running, climbing, the thin air up high): effort 0..1. In, then out.
-export function breath(effort) {
+export function breath(effort, voice = 1) {   // (voice: a deeper chest < 1 < a lighter one)
   if (!A.ctx || !A.sound || effort < 0.05) return;
   const ctx = A.ctx, t = ctx.currentTime + 0.01, p = out(0, 0.04), e = Math.min(1, effort), inT = 0.22 + 0.2 * (1 - e), outT = 0.28 + 0.25 * (1 - e);
   // in: a rising hiss through the nose and mouth; out: lower, a soft 'hah' when it is hard
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = A.pink; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(1100, t); f.frequency.linearRampToValueAtTime(1700, t + inT);
+  s.buffer = A.pink; f.type = 'bandpass'; f.Q.value = 1.1; f.frequency.setValueAtTime(1100 * voice, t); f.frequency.linearRampToValueAtTime(1700 * voice, t + inT);
   s.connect(f); f.connect(g); g.connect(p); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.03 * e, t + inT * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + inT);
   s.start(t, Math.random() * 2, inT + 0.05);
   const t2 = t + inT + 0.04, s2 = ctx.createBufferSource(), f2 = ctx.createBiquadFilter(), g2 = ctx.createGain();
-  s2.buffer = A.pink; f2.type = 'bandpass'; f2.Q.value = 0.8 + 1.2 * e; f2.frequency.setValueAtTime(900 + 300 * e, t2); f2.frequency.linearRampToValueAtTime(600, t2 + outT);
+  s2.buffer = A.pink; f2.type = 'bandpass'; f2.Q.value = 0.8 + 1.2 * e; f2.frequency.setValueAtTime((900 + 300 * e) * voice, t2); f2.frequency.linearRampToValueAtTime(600 * voice, t2 + outT);
   s2.connect(f2); f2.connect(g2); g2.connect(p); g2.gain.setValueAtTime(0.0001, t2); g2.gain.linearRampToValueAtTime(0.04 * e, t2 + 0.05); g2.gain.exponentialRampToValueAtTime(0.0001, t2 + outT);
   s2.start(t2, Math.random() * 2, outT + 0.05);
 }

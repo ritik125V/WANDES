@@ -8,7 +8,7 @@ is restraint, wear and light, not their things. Rule of thumb: **if it was not c
 | Building | dry stone with timber bands (koti banal), lime and mud plaster, slate on heavy rafters, carved door frames, balconies, stairs of slabs | bare concrete frames, coloured glass, railings of square pipe, corrugated plastic. Tin sheet: rarely, rusted |
 | Street | earth, stone steps and gutters, few wooden poles, one bulb or a lantern | asphalt with paint, crash barriers, reflectors, steel lamp posts |
 | Shop | open front with wooden shutters, brass, tins, sacks, scales, jars, clay stove | roller shutters, printed vinyl, plastic crates and chairs, gas bottle, tube light, packet curtains |
-| Signs | hand-painted on board, Devanagari first, English second, faded, two or three colours | computer lettering, phone numbers, web addresses |
+| Signs | hand-painted on board, in English (the whole game is), faded, two or three colours | computer lettering, phone numbers, web addresses |
 | Clothing, men | wool coat (local tweed), waistcoat, collarless or striped shirt, pahari cap, dark trousers or churidar, shawl, leather boots or canvas shoes | T-shirt, jeans with fades, fleece, trainers, nylon rucksack |
 | Clothing, women | long dress or ghagra with angra, wool shawl, headscarf, silver and brass, nose ring | tight modern cuts, bare fantasy dress |
 | Faces | weathered, ordinary, all ages; skin tones of the hills | salon hair, make-up that shows |

@@ -59,5 +59,9 @@ MakeHuman `hair01_cc0` (228 MB) and `skirts01_cc0` (30 MB): hair and clothes wer
 never downloaded, not needed.
 
 ## Older assets worth a decision before any commercial release
-The Hindi voices (Piper models trained on non-commercial data, CC BY-NC-SA lines) **may not be used commercially**. Mixamo motions may be used in a game but not
+The Hindi voices, which could not be used commercially, are gone (below). Mixamo motions may be used in a game but not
 passed on as files. The horse, dog and jeep are CC BY: their credit must stay.
+
+## Voices (prototypes)
+180 English lines, 3.9 MB (`public/assets/audio/voice`, `folk`, `chai`), made with Kokoro-82M (weights Apache-2.0) by `scripts/voice/bake.py`: blends of the model's
+own voices, nobody imitated. They replace the Piper Hindi voices. To be replaced by the final voices: `team/CHARACTERS.md`.

@@ -775,3 +775,10 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Pictures are cut to the preset after loading** (`core/texcap.js`; `&fulltex` turns it off to compare). Code that reads a picture later finds the small one.
 - **A look with `lead`** is a finished body (`player/leads.js`); clothes and hair swing by `player/sway.js`. Rebuild with `node scripts/leads/hero.mjs` or `wife.mjs`.
 - **Sound beds** go in by `scripts/sound/make.mjs` and are named by place in `ambience.js`.
+
+### Characters (2026-12-26, `team/CHARACTERS.md`, `team/reports/CHARACTERS.md`)
+- **A character is data** (`src/characters`): profile, feelings, gestures, laid over the clips before feet and hands are solved. One controller, one skeleton.
+- **The story's man is fixed**; his look is worn with `setLook(look, false)` and never stored. The purse and the jeeps are kept only in free roam's own storage.
+- **`untouchable()`** (profiles.js) is the one place that says who cannot be fought. Children are no longer aimed at either.
+- **English only**, voices with a commercial licence. A line's file is named after its words, so an old recording cannot play under new ones.
+- **`drive.mjs --gpu-hidden`** draws on the graphics chip without a window. A window that another covers stops drawing on this desktop: runs side by side in windows froze.

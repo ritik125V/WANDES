@@ -57,7 +57,7 @@ export function cleanLook(l) {
   return o;
 }
 // which changes need a new body (the rest are colours, changed in place)
-export const SHAPE_KEYS = ['lead', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses'];
+export const SHAPE_KEYS = ['lead', 'role', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses'];
 
 /* ---------- reading the avatars once: which part of the outfit is what, the colours of skin and hair ---------- */
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];

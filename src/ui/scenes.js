@@ -161,7 +161,7 @@ export const TIPS = [
   'M opens the map. Click to set a marker and follow the purple route; J takes you straight there.',
   'Calm a wild horse by standing still beside it and pressing E. C whistles your horse back.',
   'Hot laptop? Settings, Your computer: put Chrome on the graphics card, and limit the frame rate.',
-  'At a tea tapri, uncle makes kadak chai. Ask him with E.',
+  'At a tea stall, the old man brews it strong. Ask him with E.',
   'Time flows: a whole day in one real hour. T jumps an hour ahead.',
   'X opens emotes: wave, bow, dance. Next to a friend, hold hands and walk together.',
   'The weather changes by itself, and the heights see more rain and snow than the valley.',

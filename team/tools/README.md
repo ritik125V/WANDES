@@ -36,5 +36,10 @@ Drives Chrome from a small steps file. See the top of `drive.mjs` and `perf-exam
 
 - Without `--gpu`: headless, software rendering (about 2 fps). Good for screenshots and logic checks.
 - With `--gpu`: a real Chrome window on the GPU. Use this for any FPS number.
+- With `--gpu-hidden`: the GPU without a window (Vulkan). Several can run at once, for pictures and logic; one at a time for numbers.
 
 Put your own steps files in this folder (for example `t2-roads.mjs`).
+
+## Characters
+
+`characters-record.mjs` makes the demonstration recordings, `characters-perf.mjs` measures the cost, `modes-check.mjs` checks that story and free roam stay apart, `story-play.mjs` plays the chapter to its end, `unit/characters.test.mjs` checks the data. Labs: `ROLE=husband node team/tools/contact-lab.mjs m` runs the movement tests with his manner laid over.

@@ -1,6 +1,6 @@
 // The shops of Nainital and Sankri, and the tea tapris: what is inside (shelves of packets, sacks of atta
 // and rice, sweets in a glass case, sweaters on a rail), a shopkeeper behind the counter who greets you,
-// and a small menu (E) to buy from, in rupees. Food is eaten on the spot in first person, chai is sipped,
+// and a small menu (E) to buy from, in rupees. Food is eaten on the spot in first person, tea is sipped,
 // and everything else goes in the bag. The fronts themselves are built with the houses (town.js).
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
@@ -13,7 +13,7 @@ import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
 import { keeperModel } from './chaiwala.js';
-import { part } from '../core/save.js';
+import { part, slot } from '../core/save.js';
 import { SHOP_KINDS, TASTE } from './shopData.js';
 import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
@@ -23,8 +23,10 @@ export const shops = { prompt: '', list: [], open: false, onToast: null };
 
 /* ---- the purse and the bag (kept between visits) ---- */
 const purse = (() => { try { const p = JSON.parse(localStorage.getItem('wl-purse')); if (p && typeof p.money === 'number') return { money: Math.max(p.money, 300), bag: p.bag || [] }; } catch (e) { } return { money: 1500, bag: [] }; })();
-const savePurse = () => { try { localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
+const savePurse = () => { if (slot.name !== 'free') return; try {   /* (the story's purse is its own, in its own save) */ localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
 export const getPurse = () => purse;
+/** a fresh purse, for a mode of its own (the story); the valley's stays where it is kept */
+export function newPurse() { purse.money = 1500; purse.bag = []; }
 part('purse', { get: () => ({ money: purse.money, bag: purse.bag }), set: v => { purse.money = v.money; purse.bag = v.bag || []; savePurse(); } });
 
 /* ---- goods: one atlas of made-up packaging, 8 x 8 cells ---- */
@@ -46,7 +48,7 @@ const atlas = (() => {
   const medC = ['#2a7ad8', '#d83a2a', '#3aa04a', '#e8a01e', '#8a3ac8', '#1aa0a0', '#e86aa0', '#5a5a5a'];
   for (let i = 0; i < 8; i++) cell(C.med + i, () => { x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, PX, PX); x.fillStyle = medC[i]; x.fillRect(0, 70, PX, 22); x.fillRect(0, 0, 18, PX); txt(['FEBRIL', 'COLDEX', 'ORAL-S', 'BALMEX', 'VITA C', 'DIGEX', 'LOZEN', 'CALMIN'][i], 40, 20, '#2a2a2a'); txt('10 tablets', 104, 11, '#5a5a5a', 600); });
   const swC = [['#c8281e', '#f2c21e'], ['#f2c21e', '#c8281e'], ['#1e6a3a', '#f2e6a0'], ['#e86aa0', '#ffffff']];
-  swC.forEach(([bg, fg], i) => cell(C.sweet + i, () => { x.fillStyle = bg; x.fillRect(0, 0, PX, PX); x.strokeStyle = fg; x.lineWidth = 4; x.strokeRect(8, 8, PX - 16, PX - 16); txt('MITHAI', 50, 22, fg, 900); txt('pure ghee', 82, 13, fg, 600); }));
+  swC.forEach(([bg, fg], i) => cell(C.sweet + i, () => { x.fillStyle = bg; x.fillRect(0, 0, PX, PX); x.strokeStyle = fg; x.lineWidth = 4; x.strokeRect(8, 8, PX - 16, PX - 16); txt('SWEETS', 50, 22, fg, 900); txt('pure ghee', 82, 13, fg, 600); }));
   ['#1e4a8a', '#c8281e', '#2a7a3a', '#e8b020'].forEach((bg, i) => cell(C.book + i, () => { x.fillStyle = bg; x.fillRect(0, 0, PX, PX); x.fillStyle = '#f4f0e4'; x.fillRect(16, 40, PX - 32, 34); txt('NOTEBOOK', 57, 14, '#1a1a1a'); }));
   cell(C.news, () => { x.fillStyle = '#ecebe4'; x.fillRect(0, 0, PX, PX); txt('PAHADI SAMACHAR', 14, 12, '#1a1a1a', 900); x.fillStyle = '#5a5a5a'; for (let k = 0; k < 14; k++) x.fillRect(8 + (k % 2) * 60, 30 + Math.floor(k / 2) * 13, 52, 5); x.fillStyle = '#8a8a8a'; x.fillRect(8, 30, 52, 40); });
   cell(C.cal, () => { x.fillStyle = '#f4f0e4'; x.fillRect(0, 0, PX, PX); const g = x.createLinearGradient(0, 8, 0, 70); g.addColorStop(0, '#5a8ad8'); g.addColorStop(1, '#cfe0f0'); x.fillStyle = g; x.fillRect(8, 8, PX - 16, 64); x.fillStyle = '#f8f8f8'; x.beginPath(); x.moveTo(8, 72); x.lineTo(40, 30); x.lineTo(62, 52); x.lineTo(86, 22); x.lineTo(120, 72); x.fill(); x.fillStyle = '#a8281e'; for (let k = 0; k < 28; k++) x.fillRect(12 + (k % 7) * 15, 80 + Math.floor(k / 7) * 11, 9, 6); });
@@ -54,7 +56,7 @@ const atlas = (() => {
   knC.forEach((bg, i) => cell(C.knit + i, () => { x.fillStyle = bg; x.fillRect(0, 0, PX, PX); x.strokeStyle = 'rgba(255,255,255,.25)'; x.lineWidth = 3; for (let k = 0; k < 16; k++) { x.beginPath(); x.moveTo(k * 8, 0); x.lineTo(k * 8 + 4, PX); x.stroke(); } x.fillStyle = 'rgba(255,255,255,.7)'; for (let k = 0; k < 8; k++) x.fillRect(k * 16 + 4, 46, 8, 8); }));
   const shC = [['#7a1a2a', '#e8b040'], ['#1e3a5a', '#e8d8a0'], ['#3a2a1a', '#c89a5a'], ['#5a2a6a', '#e8c070']];
   shC.forEach(([bg, fg], i) => cell(C.shawl + i, () => { x.fillStyle = bg; x.fillRect(0, 0, PX, PX); x.fillStyle = fg; for (let k = 0; k < 4; k++) x.fillRect(0, 10 + k * 30, PX, 4); for (let k = 0; k < 6; k++) { x.beginPath(); x.ellipse(12 + k * 22, 64, 6, 10, 0.5, 0, 7); x.fill(); } }));
-  cell(C.pco, () => { x.fillStyle = '#f2c21e'; x.fillRect(0, 0, PX, PX); txt('STD \u00b7 ISD', 44, 20, '#1a1a1a', 900); txt('PCO', 84, 30, '#a8281e', 900); });
+  cell(C.pco, () => { x.fillStyle = '#f2c21e'; x.fillRect(0, 0, PX, PX); txt('PUBLIC', 44, 22, '#1a1a1a', 900); txt('TELEPHONE', 84, 18, '#a8281e', 900); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 })();
 
@@ -209,7 +211,7 @@ function fillShop(k, s, R) {
     for (const y of ys) packets(k, R, xL + 0.04, xR - 0.04, y + 0.015, zb + 0.04, [C.book, C.book + 1, C.book + 2, C.book + 3], 0.28, 0.04);
     counter(false);
     for (let i = 0; i < 4; i++) for (let n = 0; n < 5; n++) k.box('goods', '#ffffff', 0.22, 0.012, 0.3, cx0 + 0.2 + i * 0.28, B + 0.99 + n * 0.013, cz, (n % 2) * 0.05, C.book + i);
-    k.box('plain', '#1a1a1a', 0.2, 0.08, 0.16, cx1 - 0.2, B + 1.02, cz); k.box('plain', '#2a2a2a', 0.05, 0.05, 0.18, cx1 - 0.2, B + 1.09, cz);   // the PCO phone
+    k.box('plain', '#1a1a1a', 0.2, 0.08, 0.16, cx1 - 0.2, B + 1.02, cz); k.box('plain', '#2a2a2a', 0.05, 0.05, 0.18, cx1 - 0.2, B + 1.09, cz);   // the public telephone
     k.box('goods', '#ffffff', 0.5, 0.3, 0.02, s.W / 2 - 0.45, B + 2.15, zf + 0.06, 0, C.pco);
     // the newspaper rack out in front
     const nx = -sw / 2 + 0.4;
@@ -311,7 +313,7 @@ export function updateShops(dt, t, player, camera) {
     if (order?.s === s) continue;
     kp.idleT -= dt;
     if (kp.idleT <= 0 && kp.cur === 'idle') { play(kp, 'idle2', 0.6, true); kp.idleT = 9 + Math.random() * 9; setTimeout(() => { if (kp.cur === 'idle2') play(kp, 'idle', 0.6); }, 4400); }
-    if (d < 7 && t - s.greetT > 90 && Math.abs(p.y - s.y) < 4) { s.greetT = t; play(kp, 'wave', 0.35, true); shops.onToast?.(`${s.kind === 'tapri' ? 'Chaiwala' : 'Shopkeeper'}: \u201c${s.K.hello}\u201d`); setTimeout(() => { if (kp.cur === 'wave') play(kp, 'idle', 0.5); }, 2600); }
+    if (d < 7 && t - s.greetT > 90 && Math.abs(p.y - s.y) < 4) { s.greetT = t; play(kp, 'wave', 0.35, true); shops.onToast?.(`${s.kind === 'tapri' ? 'Tea seller' : 'Shopkeeper'}: \u201c${s.K.hello}\u201d`); setTimeout(() => { if (kp.cur === 'wave') play(kp, 'idle', 0.5); }, 2600); }
     if (d < nd && inView(s.root.position.x, s.root.position.z)) { nd = d; near = s; }
   }
   if (near && (nd > 1.9 || Math.abs(p.y - near.y - near.B) > 1.4)) near = null;
@@ -384,7 +386,7 @@ function dish(name, kind) {
   const g = new THREE.Group(), add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); g.add(m); return m; };
   const n = name.toLowerCase(); let bites = [];
   if (kind === 'drink') {
-    const steel = /chai$/.test(n) && n.length < 6;   // the dhaba's chai comes in a steel glass
+    const steel = n === 'tea';   // the hill kitchen's tea comes in a steel glass
     add(new THREE.CylinderGeometry(0.034, 0.027, 0.09, 14, 1, true), steel ? steelMat : glassMat, 0, 0.045);
     const tea = add(new THREE.CylinderGeometry(0.031, 0.026, 1, 14), foodMat('#7a4a22'), 0, 0.04); tea.scale.y = 0.07;
     g.userData.level = l => { tea.scale.y = Math.max(0.002, 0.07 * l); tea.position.y = 0.006 + tea.scale.y / 2; tea.visible = l > 0.03; };
@@ -395,22 +397,22 @@ function dish(name, kind) {
   if (/jalebi/.test(n)) { plate(); for (let i = 0; i < 5; i++) bites.push(add(new THREE.TorusGeometry(0.03, 0.008, 5, 14), foodMat('#f29a1e'), -0.05 + (i % 3) * 0.05, 0.02, -0.03 + Math.floor(i / 3) * 0.06, Math.PI / 2)); }
   else if (/samosa/.test(n)) { plate(0.08, false); const m = add(new THREE.ConeGeometry(0.045, 0.07, 3), foodMat('#c88a3a'), 0, 0.04); bites.push(m); blob(0.015, '#3a8a2a', 0.05, 0.03); }
   else if (/jamun/.test(n)) { add(new THREE.CylinderGeometry(0.06, 0.045, 0.04, 16), steelMat, 0, 0.02); blob(0.025, '#5a2412', -0.02, 0, 1); blob(0.025, '#5a2412', 0.022, 0.005, 1); }
-  else if (/bhaat|chawal|rajma/.test(n)) { plate(0.14); blob(0.06, '#f4f2ea', -0.035, 0, 0.5); blob(0.045, /rajma/.test(n) ? '#7a2a1a' : '#e8b81e', 0.05, -0.02, 0.4); blob(0.02, '#a8401a', 0.05, 0.06, 0.5); }
-  else if (/gutke/.test(n)) { plate(); for (let i = 0; i < 7; i++) { const m = add(new THREE.BoxGeometry(0.03, 0.025, 0.03), foodMat('#d8a020'), -0.05 + (i % 4) * 0.03, 0.025, -0.02 + Math.floor(i / 4) * 0.04, 0, i); bites.push(m); } }
-  else if (/maggi/.test(n)) { plate(); blob(0.07, '#e8c040', 0, 0, 0.35); blob(0.012, '#3a8a2a', 0.03, 0.02); }
+  else if (/ rice$/.test(n)) { plate(0.14); blob(0.06, '#f4f2ea', -0.035, 0, 0.5); blob(0.045, /beans/.test(n) ? '#7a2a1a' : '#e8b81e', 0.05, -0.02, 0.4); blob(0.02, '#a8401a', 0.05, 0.06, 0.5); }
+  else if (/potatoes/.test(n)) { plate(); for (let i = 0; i < 7; i++) { const m = add(new THREE.BoxGeometry(0.03, 0.025, 0.03), foodMat('#d8a020'), -0.05 + (i % 4) * 0.03, 0.025, -0.02 + Math.floor(i / 4) * 0.04, 0, i); bites.push(m); } }
+  else if (/noodles, a/.test(n)) { plate(); blob(0.07, '#e8c040', 0, 0, 0.35); blob(0.012, '#3a8a2a', 0.03, 0.02); }
   else if (/omelette/.test(n)) { plate(); for (const y of [0.02, 0.05]) bites.push(add(new THREE.BoxGeometry(0.1, 0.02, 0.1), foodMat('#e8d0a0'), 0, y)); bites.push(add(new THREE.BoxGeometry(0.1, 0.012, 0.1), foodMat('#f2c83a'), 0, 0.035)); }
-  else if (/roti/.test(n)) { plate(); bites.push(add(new THREE.CylinderGeometry(0.07, 0.07, 0.008, 18), foodMat('#5a3a2a'), 0, 0.018)); blob(0.015, '#f2e28a', 0, 0, 0.5); }
-  else if (/bun maska|bun/.test(n)) { blob(0.045, '#b8722a', 0, 0, 0.65); }
+  else if (/millet/.test(n)) { plate(); bites.push(add(new THREE.CylinderGeometry(0.07, 0.07, 0.008, 18), foodMat('#5a3a2a'), 0, 0.018)); blob(0.015, '#f2e28a', 0, 0, 0.5); }
+  else if (/bun/.test(n)) { blob(0.045, '#b8722a', 0, 0, 0.65); }
   else if (/cream roll/.test(n)) { bites.push(add(new THREE.ConeGeometry(0.025, 0.11, 10), foodMat('#d8a050'), 0, 0.03, 0, 0, Math.PI / 2)); }
   else if (/cake/.test(n)) { bites.push(add(new THREE.BoxGeometry(0.07, 0.045, 0.04), foodMat('#4a2a1a'), 0, 0.02)); }
   else if (/fan/.test(n)) { const m = add(new THREE.CylinderGeometry(0.05, 0.05, 0.012, 16), foodMat('#e0b060'), 0, 0.01); m.scale.z = 0.6; bites.push(m); }
-  else if (/mithai/.test(n)) { plate(0.07, false); for (let i = 0; i < 3; i++) bites.push(add(new THREE.BoxGeometry(0.03, 0.025, 0.03), foodMat('#6a3a1a'), -0.03 + i * 0.03, 0.02)); }
+  else if (/fudge/.test(n)) { plate(0.07, false); for (let i = 0; i < 3; i++) bites.push(add(new THREE.BoxGeometry(0.03, 0.025, 0.03), foodMat('#6a3a1a'), -0.03 + i * 0.03, 0.02)); }
   else if (/singori/.test(n)) { bites.push(add(new THREE.ConeGeometry(0.025, 0.09, 6), leafMat, 0, 0.045)); }
-  else if (/biscuit|rusk|namkeen|toffee|lozenge|chocolate/.test(n)) {
-    const c = /chocolate/.test(n) ? '#5a2a8a' : /toffee/.test(n) ? '#d83a8a' : /namkeen/.test(n) ? '#e8301e' : /lozenge/.test(n) ? '#2a7ad8' : '#e86a10';
+  else if (/biscuit|rusk|savoury|toffee|lozenge|chocolate/.test(n)) {
+    const c = /chocolate/.test(n) ? '#5a2a8a' : /toffee/.test(n) ? '#d83a8a' : /savoury/.test(n) ? '#e8301e' : /lozenge/.test(n) ? '#2a7ad8' : '#e86a10';
     bites.push(add(new THREE.BoxGeometry(0.1, 0.14, 0.025), foodMat(c), 0, 0.07));
   } else blob(0.04, '#c8904a', 0, 0);
-  g.userData.bites = bites; g.userData.crisp = /biscuit|rusk|namkeen|samosa|fan|jalebi|roll|toast|omelette/.test(n) ? 1 : 0;
+  g.userData.bites = bites; g.userData.crisp = /biscuit|rusk|savoury|samosa|fan|jalebi|roll|toast|omelette/.test(n) ? 1 : 0;
   return g;
 }
 let saved = null, oldNear = 0.3;

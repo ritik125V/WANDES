@@ -18,10 +18,17 @@ import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { humanRig, restore, plantFeet, seatFeet, lookToward } from './humanIK.js';
-import { faceRig, updateFace, restFace } from './face.js';
+import { faceRig, updateFace, restFace, faceEvery } from './face.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { isOut, partOf, playing } from './routine.js';
 import { bodySources } from '../core/bodies.js';
+import { Behaviour, levelAt } from '../characters/behaviour.js';
+import { PROFILES, untouchable } from '../characters/profiles.js';
+import { CAST } from '../characters/cast.js';
+import { CROWD, GREET_KEY } from '../audio/lines.js';
+import { buildLead } from '../player/leads.js';
+import { LEAD_FACE } from '../player/leadData.js';
+import { loadOwnClips, ownClips } from './folk.js';
 
 export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null, onAttack: null, fighting: 0 };
 let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
@@ -199,11 +206,19 @@ export async function loadPeople(playerIds) {
   try { clips = await loadClips(); } catch (e) { console.warn('people: no clips', e); return; }
   const ids = [...new Set(people.list.map(m => m.id))].sort((a, b) => nearestOf(a) - nearestOf(b));
   for (const id of ids) {
-    try { bodies[id] = await loadBody(id); } catch (e) { console.warn('people: could not load', id, e); }
+    try { bodies[id] ||= await bodyOf(id); } catch (e) { console.warn('people: could not load', id, e); }
     await new Promise(r => setTimeout(r, 60));
   }
 }
 const nearestOf = id => Math.min(...people.list.filter(m => m.id === id).map(m => m.dist));
+
+// a body by its name: one of the valley's, or 'cast:<who>', someone in characters/cast.js: a copy of their own, with the clips they bring
+// (the same body may be walking about the town too, and must not start to walk like them)
+async function bodyOf(id) {
+  if (!id.startsWith('cast:')) return loadBody(id);
+  const C = CAST[id.slice(5)], brought = C.clips ? await loadOwnClips(C.clips) : null; if (!C.body.lead) return { ...await loadBody(C.body.avatar), brought };
+  const L = await buildLead({ lead: C.body.lead }); return { ...L.body, made: L.root, brought };
+}
 
 const _look = new THREE.Vector3();
 /* ---------- bodies ---------- */
@@ -211,13 +226,14 @@ function acquire(m) {
   const b = bodies[m.id]; if (!b) return false;
   let inst = pool[m.id]?.pop();
   if (!inst) {
-    const own = cloneFolk(b), root = own.root;
+    const own = b.made ? { root: b.made, setLod: () => { } } : cloneFolk(b), root = own.root;
     if (m.role === 'hiker') addGear(root, m.seed, { pole: true });
     if (m.role === 'porter') addLoad(root);
     const mixer = new THREE.AnimationMixer(root);
-    inst = { root, setLod: own.setLod, mixer, acts: {}, clips: clipsFor(clips, b), sitHip: 0.5, face: faceRig(root) };
+    inst = { root, setLod: own.setLod, mixer, acts: {}, clips: ownClips(clipsFor(clips, b), b.brought, PROFILES[m.profile], b), sitHip: 0.5, face: faceRig(root), lead: root.userData.lead || null };
     const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
   }
+  if (m.profile && inst.beP !== m.profile) { inst.be = new Behaviour(inst.root, m.profile); inst.beP = m.profile; if (!inst.be.ok) inst.be = null; }   // (their own way of being: characters/)
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
   sceneRef.add(inst.root); people.live++;
   play(m, m.clip, 0); return true;
@@ -244,6 +260,17 @@ function play(m, name, fade = 0.35, once = false) {
   m.cur = name;
 }
 
+// someone with a profile, this frame: what they feel, what is going on round them, and what their hands do about it
+const LIVE = { speed: 0, ground: true, seated: false, busy: 0, talk: 0, still: false, effort: 0, noFeet: false, level: 0, watch: false, context: { rain: 0, cold: 0 } };
+function live(m, inst, dt, walking, player) {
+  const b = inst.be, d = m.dist; b.feel(m.mood);
+  LIVE.speed = m.speed; LIVE.seated = m.clip === 'sit' && !walking; LIVE.talk = m.sayT > 0 ? 1 : 0; LIVE.level = levelAt(d) === 0 && !inView(m.pos.x, m.pos.z) ? 2 : levelAt(d); LIVE.watch = d < 7; LIVE.still = /^(talk|wave|phone)/.test(m.cur) && inst.clips[m.cur] !== inst.clips.idle; LIVE.noFeet = /^turn/.test(m.cur); LIVE.effort = m.speed > 2.6 ? 0.5 : 0;
+  LIVE.context.rain = Math.max(weather.l.rain, weather.l.snow * 0.7); LIVE.context.cold = weather.l.snow;
+  // things that happen near them: a blow struck, a fall, someone running up
+  if (d < 9) { if (m.punches != null && player.punchSeq !== m.punches) b.react('startle'); m.punches = player.punchSeq; const near = d < 2.6 && player.speed > 3.6; if (near && !m.rushed) b.react('startle', 0.6); m.rushed = near; }
+  b.apply(dt, LIVE, m.act ? 0 : 1);
+}
+
 // A move (Mixamo motion capture): one clip over whatever they were doing, from a moment in it, at a pace, for a time.
 // MOVES gives each: where to start, how fast, and (punches) when the fist lands, in seconds of the clip.
 export const MOVES = {
@@ -266,7 +293,7 @@ const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;
 /* ---------- each frame ---------- */
 const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
-const steps = [], FACE_WANT = {};
+const steps = [], FACE_WANT = {}, ONLY_RICH = Object.keys(LEAD_FACE);
 let pickGap = 0, want = [];
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
@@ -330,8 +357,9 @@ export function updatePeople(dt, t, player, camera) {
     m.mixT += dt;
     const every = F || m.dist < 25 ? 1 : !inView(m.pos.x, m.pos.z) ? 8 : m.dist < 50 ? 2 : m.dist < 100 ? 4 : 8;
     if (every === 1 || (frame + m.seed) % every === 0) {
-      inst.rig ||= humanRig(inst.root); restore(inst.rig);
-      inst.mixer.update(m.mixT); m.mixT = 0;
+      inst.rig ||= humanRig(inst.root); restore(inst.rig); if (m.profile) inst.be?.before();
+      const lived = m.mixT; inst.mixer.update(m.mixT); m.mixT = 0;
+      if (m.profile && inst.be) live(m, inst, lived, walking, player);
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
       // (human realism) near you: feet on the ground under each of them, and a look at you when you are close and in
       // front of them
@@ -352,12 +380,14 @@ export function updatePeople(dt, t, player, camera) {
         const turn2 = chat === 1 || !/^talk/.test(m.cur) || Math.sin(t * 0.45 + m.k * Math.PI) > 0 ? 1 : 0, near = m.dist < 5 && !F ? 1 : 0;
         FACE_WANT.talk = chat * turn2; FACE_WANT.smile = F || down ? 0 : people.talking === m ? 0.55 : m.waveT > 0 ? 0.8 : near * 0.35 * (m.lookW || 0) + (m.role === 'child' ? 0.3 : 0);
         FACE_WANT.frown = F && !down ? 0.9 : 0; FACE_WANT.squint = Math.min(0.7, weather.l.rain * 0.6 + weather.l.snow * 0.5); FACE_WANT.open = m.speed > 2.6 ? 0.25 : 0; FACE_WANT.blink = down ? 1 : 0;
-        FACE_WANT.brows = 0; if (m.cast) { FACE_WANT.smile = m.mood === 'smile' ? 0.6 : 0; FACE_WANT.frown = m.mood === 'hard' ? 0.8 : m.mood === 'sad' ? 0.25 : 0; FACE_WANT.brows = m.mood === 'sad' ? 0.6 : 0; FACE_WANT.squint = Math.max(FACE_WANT.squint, m.mood === 'sad' ? 0.3 : 0); }
-        updateFace(inst.face, dt, FACE_WANT);
+        FACE_WANT.brows = 0; FACE_WANT.level = m.sayLevel; for (const k of ONLY_RICH) FACE_WANT[k] = 0;
+        if (m.profile && inst.be) { FACE_WANT.smile = FACE_WANT.frown = 0; const own = inst.be.face(inst.face.rich); for (const k in own) FACE_WANT[k] = Math.max(FACE_WANT[k] || 0, own[k]); }
+        m.faceT = (m.faceT || 0) + dt; if ((frame + m.seed) % faceEvery(m.dist) === 0) { updateFace(inst.face, m.faceT, FACE_WANT); m.faceT = 0; }
       } else restFace(inst.face);
     }
     // their feet, heard when near
     if (walking && m.dist < 16) { m.stepAcc = (m.stepAcc || 0) + m.speed * dt; const stride = m.speed > 2.6 ? 1.5 : 0.72; if (m.stepAcc > stride) { m.stepAcc -= stride; steps.push(m); } }
+    if (inst.lead) inst.lead.seen(camera.position.distanceTo(m.pos), dt);
     { const d = m.dist / LOAD.far, l = inst.lod || 0; inst.setLod(inst.lod = d > 34 + (l > 1 ? -3 : 0) ? 2 : d > 12 + (l > 0 ? -2 : 0) ? 1 : 0); }   // (fewer triangles further off; a band, so nobody flickers)
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
     if (m.dist < gd && !down) { gd = m.dist; gl = m; }   // (who your wanderer might glance at)
@@ -369,7 +399,7 @@ export function updatePeople(dt, t, player, camera) {
     const facing = m.dist < 3.2 && player.speed < 0.6 && inView(m.pos.x, m.pos.z) && Math.abs(player.pos.y - m.pos.y) < 1.5;
     m.lookT = facing ? (m.lookT || 0) + dt : 0;
     if (m.lookT > 1.3 && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting && !m.cast) {
-      m.greetT = t; greetGap = 1.4; const line = greetLine(m, player); bubble(m, line); say(m, GREET_VOICE[line.replace(/ (didi|bhaiya)!$/, '')], 0.55, camera);
+      m.greetT = t; greetGap = 1.4; const line = greetLine(m, player); bubble(m, line); say(m, GREET_KEY[line], 0.55, camera);
       if (!walking && m.clip !== 'sit' && R() < 0.4) m.waveT = 2.2;
     }
   }
@@ -531,9 +561,7 @@ function placeFixed(m, dt, player) {
 }
 
 /* ---------- voices ---------- */
-const VOICE_KEYS = ['namaste', 'namaste2', 'ramram', 'jai', 'hello', 'morning', 'evening', 'upwego', 'almost', 'keepgoing', 'oye', 'pagal', 'ruk', 'maarega', 'chal', 'badtameez', 'le', 'aur', 'bhaag', 'aah', 'uff', 'hay', 'arre', 'bachao', 'jaa', 'kamar', 'dekh', 'andha'];
-const CHILD_KEYS = ['mummy', 'bachao', 'hello', 'bye', 'namaste2', 'hi', 'aah'];
-const GREET_VOICE = { 'Namaste ji': 'namaste', 'Namaste!': 'namaste2', 'Namaste': 'namaste2', 'Ram Ram ji': 'ramram', 'Ram Ram': 'ramram', 'Jai Bholenath!': 'jai', 'Jai Bholenath': 'jai', 'Hello!': 'hello', 'Hi!': 'hello', 'Hello there!': 'hello', 'Good morning!': 'morning', 'Good evening!': 'evening', 'Up we go!': 'upwego', 'Almost down!': 'almost', 'Keep going, it\u2019s worth it!': 'keepgoing', 'Hello! Hello!': 'hello', 'Bye bye!': 'bye', 'Hi': 'hi' };
+const VOICE_KEYS = Object.keys(CROWD.adult), CHILD_KEYS = Object.keys(CROWD.child);   // (the words: audio/lines.js)
 let voicesAsked = false;
 const voiceOf = m => m.role === 'child' ? 'c1' : m.info?.g === 'f' ? 'f1' : (m.seed % 2 ? 'm1' : 'm2');
 const panOf = m => ({ x: m.pos.x, y: m.pos.y + (m.clip === 'sit' ? 1.1 : 1.5), z: m.pos.z });
@@ -554,9 +582,10 @@ const FIGHT_R = 22;
 let lastCam = null;
 export function hitPerson(m, dmg, from, kind = 'fist') {
   if (!m.body || m.fight?.mode === 'down' || m.fight?.mode === 'rise') return false;
+  // the story's people, and whoever's profile keeps them out of it (the daughter): nothing lands, nothing is counted, no fight begins
+  if (m.role !== 'child' && untouchable(m) || m.cast || m.profile && untouchable(m)) { m.body.be?.react('startle'); return false; }
   // a child is never hit: they are gone before it lands
-  if (m.role === 'child') { if (!m.fight) { m.fight = { mode: 'flee', hp: 30, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, cx: from.x, cz: from.z, r: FIGHT_R, guard: 0, p: -1, side: 'R', cool: 1, flinch: 0, t: 0, lineT: 3, fall: 0 }; say(m, 'mummy', 0.7, lastCam); } return false; }
-  if (m.cast) return false;   // (nor the story's people)
+  if (m.role === 'child') { if (!m.fight) { m.fight = { mode: 'flee', hp: 30, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, cx: from.x, cz: from.z, r: FIGHT_R, guard: 0, p: -1, side: 'R', cool: 1, flinch: 0, t: 0, lineT: 3, fall: 0 }; say(m, 'mama', 0.7, lastCam); } return false; }
   const fresh = !m.fight, mc = hasMoves(m.body);
   // a fist seen coming, now and then, by someone already fighting: they sway out of it
   if (mc && kind === 'fist' && m.fight?.mode === 'chase' && !m.act && R() < 0.22) { move(m, 'dodge'); punchWhoosh(0.05, panOf(m, lastCam)); return 'dodge'; }
@@ -571,22 +600,22 @@ export function hitPerson(m, dmg, from, kind = 'fist') {
   if (F.hp <= 0) {
     F.mode = 'down'; F.downT = 9; F.fall = 0; F.p = -1; m.yaw = Math.atan2(from.x - m.pos.x, from.z - m.pos.z);   // (facing the blow: they fall away from it)
     if (mc) move(m, 'knockedOut');
-    setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), mc ? 900 : 280); say(m, 'aah', 0.8, lastCam); return true;
+    setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), mc ? 900 : 280); say(m, 'ah', 0.8, lastCam); return true;
   }
   if (mc) { F.p = -1; move(m, kind === 'car' || R() < 0.55 ? 'hitHead' : 'hitBody'); }
-  if (F.mode === 'flee') { say(m, m.role === 'child' ? 'mummy' : 'bachao', 0.9, lastCam); return true; }
+  if (F.mode === 'flee') { say(m, m.role === 'child' ? 'mama' : 'help', 0.9, lastCam); return true; }
   const runs = (fresh && R() < (m.info?.g === 'f' ? 0.35 : 0.15));
   if (F.mode !== 'chase') {
     F.mode = runs ? 'flee' : 'chase';
     if (runs && mc) { F.cower = move(m, 'terrified'); }   // (a moment frozen, hands up, before they run)
-    say(m, runs ? (m.role === 'child' ? 'mummy' : 'bachao') : pick(kind === 'car' ? ['andha', 'dekh', 'pagal'] : ['oye', 'pagal', 'ruk', 'maarega', 'badtameez']), 0.9, lastCam);
+    say(m, runs ? (m.role === 'child' ? 'mama' : 'help') : pick(kind === 'car' ? ['blind', 'watch', 'mad'] : ['oi', 'mad', 'stop', 'hitme', 'shame']), 0.9, lastCam);
     F.lineT = 4 + R() * 3;
     // their friends join in
-    if (!runs) for (const o of m.g.members) if (o !== m && o.body && !o.fight && o.role !== 'child' && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 10) {
+    if (!runs) for (const o of m.g.members) if (o !== m && o.body && !o.fight && !untouchable(o) && Math.hypot(o.pos.x - m.pos.x, o.pos.z - m.pos.z) < 10) {
       o.fight = { mode: 'chase', hp: 60, home: { x: o.pos.x, z: o.pos.z, yaw: o.yaw }, cx: F.cx, cz: F.cz, r: FIGHT_R, guard: 0, p: -1, side: 'L', cool: 1.2 + R(), flinch: 0, t: 0, lineT: 1 + R() * 2, fall: 0 };
       if (o.seat) { o.seatWas = o.seat; o.seat = null; }
     }
-  } else if (R() < 0.5) say(m, pick(['aah', 'uff', 'hay']), 0.75, lastCam);
+  } else if (R() < 0.5) say(m, pick(['ah', 'oof', 'ow']), 0.75, lastCam);
   return true;
 }
 // a step, unless it would go into a wall (then along it)
@@ -607,7 +636,7 @@ function fightStep(m, dt, player, camera) {
   if (F.mode === 'down') {
     F.downT -= dt;
     if (F.downT <= 0) {
-      F.hp = 60; F.fall = 0; say(m, 'kamar', 0.8, camera);
+      F.hp = 60; F.fall = 0; say(m, 'back', 0.8, camera);
       if (hasMoves(m.body)) { F.mode = 'rise'; F.riseT = move(m, 'getUp'); } else F.mode = 'return';
     }
     return;
@@ -616,8 +645,8 @@ function fightStep(m, dt, player, camera) {
   if (m.act && /^hit|dodge|terrified/.test(m.act.name)) { if (m.act.name === 'terrified') face(Math.atan2(dx, dz), 6); return; }   // (taking it, or swaying out of it)
   const inside = Math.hypot(player.pos.x - F.cx, player.pos.z - F.cz) < F.r && !player.knockedOut;
   if (F.mode === 'chase') {
-    if (!inside) { F.mode = 'return'; F.guard = 0; F.p = -1; if (R() < 0.6) say(m, 'jaa', 0.9, camera); return; }
-    if (F.lineT <= 0) { F.lineT = 4 + R() * 4; say(m, d > 4 ? 'bhaag' : pick(['le', 'aur', 'chal']), 0.8, camera); }
+    if (!inside) { F.mode = 'return'; F.guard = 0; F.p = -1; if (R() < 0.6) say(m, 'goaway', 0.9, camera); return; }
+    if (F.lineT <= 0) { F.lineT = 4 + R() * 4; say(m, d > 4 ? 'running' : pick(['take', 'more', 'comeon']), 0.8, camera); }
     if (d > 0.85 && F.p < 0) {   // after them: running if far, closing in if near
       const sp = d > 3 ? 4.3 : 1.8; toward(player.pos.x, player.pos.z, sp); m.speed = sp;
       F.guard += ((d < 3 ? 1 : 0) - F.guard) * (1 - Math.exp(-6 * dt));
@@ -640,7 +669,7 @@ function fightStep(m, dt, player, camera) {
     F.guard = 0;
     if (d > 20 || F.t > 9) { F.mode = 'return'; return; }
     const l = d || 1; toward(m.pos.x - dx / l * 3, m.pos.z - dz / l * 3, 4.4); m.speed = 4.4;
-    if (F.lineT <= 0) { F.lineT = 3 + R() * 3; say(m, m.role === 'child' ? 'mummy' : 'bachao', 0.8, camera); }
+    if (F.lineT <= 0) { F.lineT = 3 + R() * 3; say(m, m.role === 'child' ? 'mama' : 'help', 0.8, camera); }
   } else {   // back to where they were, and on with their day
     F.guard = Math.max(0, F.guard - dt * 2); F.p = -1;
     const l = toward(F.home.x, F.home.z, 1.4); m.speed = 1.4;
@@ -659,18 +688,18 @@ function greetLine(m, player) {
   const h = hour(), trek = m.role === 'hiker';
   const time = h < 11.5 ? 'Good morning!' : h > 17 ? 'Good evening!' : 'Hello!';
   const A = {
-    hiker: ['Namaste!', 'Hi!', time, 'Jai Bholenath!', m.g.dir > 0 ? 'Up we go!' : 'Almost down!', 'Hello there!'],
-    town: ['Namaste ji', time, 'Namaste!', 'Ram Ram'],
-    village: ['Ram Ram ji', 'Namaste', 'Jai Bholenath', 'Namaste ji'],
-    porter: ['Ram Ram', 'Namaste ji'],
-    child: ['Hello! Hello!', 'Bye bye!', 'Hi ' + (playerIsF() ? 'didi' : 'bhaiya') + '!', 'Namaste!'],
-  }[m.role] || ['Namaste'];
+    hiker: ['Hello there!', time, m.g.dir > 0 ? 'Up we go!' : 'Almost down!'],
+    town: ['Good day to you!', time, 'Hello there!'],
+    village: ['Welcome, friend.', time, 'Good day to you!'],
+    porter: ['Good day to you!', time],
+    child: ['Hello! Hello!', 'Bye bye!', 'Hi!'],
+  }[m.role] || [time];
   if (trek && player.speed > 0.5 && m.g.dir < 0) A.push('Keep going, it\u2019s worth it!');
   return pick(A);
 }
 let playerF = false;
 export const setPlayerGender = f => { playerF = f; };
-const playerIsF = () => playerF;
+const playerIsF = () => playerF;   // (the children say sister or brother)
 function bubble(m, text) {
   if (!bubbles) {
     const hud = document.getElementById('hud') || document.body;
@@ -702,45 +731,45 @@ function makeLines(m) {
   if (m.role === 'hiker') {
     const g = m.g, r = g.route, left = Math.max(0, r.len - g.s), up = climbLeft(r, g.s), top = r.top || 'the top';
     const first = g.members.length > 1 ? 'we' : 'I', our = g.members.length > 1 ? 'Our' : 'My';
-    if (g.state === 'summit') L.push(pick([`We made it! ${top}, finally.`, 'Look at those peaks! Worth every step, no?']), 'The snow peaks are clearest in the morning, before the clouds come up from the valleys.');
-    else if (g.dir > 0) L.push(pick([`Namaste! I'm ${m.name}, from ${m.from}. ${first === 'we' ? 'We are' : 'I am'} going up to ${top}.`, `Hi! ${m.name}, from ${m.from}. Heading up to ${top} too?`]),
+    if (g.state === 'summit') L.push(pick([`We made it! ${top}, finally.`, 'Look at those peaks! Worth every step.']), 'The snow peaks are clearest in the morning, before the clouds come up from the valleys.');
+    else if (g.dir > 0) L.push(pick([`Hello! I'm ${m.name}, from ${m.from}. ${first === 'we' ? 'We are' : 'I am'} going up to ${top}.`, `Hi! ${m.name}, from ${m.from}. Heading up to ${top} too?`]),
       left > 60 ? `From here it's about ${km(left)} to the top, and ${Math.round(up / 10) * 10} m more of climbing.` : 'The top is just there. Nearly done!',
       left < 400 ? 'The view from the top is unreal. Keep going.' : up > 300 ? 'The last part is steep. Go slow, small steps, and drink water.' : 'Steady pace. The mountain is not going anywhere.');
-    else L.push(pick([`Namaste! We've just come down from ${top}.`, `Hi! ${m.name}, from ${m.from}. Coming down from ${top}.`]),
+    else L.push(pick([`Hello! We've just come down from ${top}.`, `Hi! ${m.name}, from ${m.from}. Coming down from ${top}.`]),
       `If you're going up: about ${km(left)} more to the top from here, ${Math.round(up / 10) * 10} m of climb.`, 'Save some energy for the way down. It is harder on the knees than going up!');
-    if (g.state === 'stall' || r.stops?.some(s => s.kind === 'stall')) L.push('There is a chai stall on the way. Maggi and chai up here taste like the best thing in the world.');
+    if (g.state === 'stall' || r.stops?.some(s => s.kind === 'stall')) L.push('There is a tea stall on the way. Hot noodles and tea up here taste like the best thing in the world.');
     if (snow) L.push('There is snow higher up. Careful on the ridge, it gets slippery.');
     else if (wet) L.push('The stones get slippery in the rain. Take it easy.');
     else if (fog) L.push('The clouds are coming in. Stay on the trail, it is easy to lose in the fog.');
     if (h > 15.5 && g.dir > 0) L.push('It gets dark quickly in the hills. Don\u2019t stay up there too long.');
     if (R() < 0.6) L.push(pick([`A dog from Sankri walked with ${first === 'we' ? 'us' : 'me'} half the way, then just wandered off on its own!`, 'The village dogs know the trail better than the guides. One showed us the way for an hour.']));
-    L.push(pick(['Chalo, see you around! Enjoy the trek.', 'All the best! Take lots of photos.', `${our} legs say rest, but the peaks say go. Bye!`]));
+    L.push(pick(['Well, see you around! Enjoy the walk.', 'All the best! Take your time up there.', `${our} legs say rest, but the peaks say go. Bye!`]));
   } else if (m.role === 'child') {
-    const bd = playerIsF() ? 'didi' : 'bhaiya';
-    L.push(`Hello ${bd}! My name is ${m.name}.`, pick([`${bd}, one photo please!`, 'Are you going up the mountain? I went up with my papa once!', 'Toffee hai? ...No? Okay.']), 'Bye bye!');
+    const bd = playerIsF() ? 'sister' : 'brother';
+    L.push(`Hello, big ${bd}! My name is ${m.name}.`, pick(['Is that your bag? What is in it?', 'Are you going up the mountain? I went up with my papa once!', 'Do you have a toffee? ...No? All right.']), 'Bye bye!');
   } else if (m.role === 'porter') {
-    L.push('Ram Ram ji! This load is for the camp up the trail.', 'I go up and down two, three times a week. The mountain is my office!', 'Follow the stone steps past the village. And keep a stick, it helps on the snow.', 'Chalo, jaana hai. Ram Ram!');
+    L.push('Good day! This load is for the camp up the trail.', 'I go up and down two, three times a week. The mountain is my office!', 'Follow the stone steps past the village. And keep a stick, it helps on the snow.', 'Well, I must be going. Safe journey!');
   } else if (m.where === 'Sankri' || m.role === 'village') {
-    L.push(pick(['Ram Ram ji! Going up to Kedarkantha?', 'Namaste! Come for the trek?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
-    L.push(`Eat at ${SHOP_KINDS.dhaba.name} before you climb. Daal bhaat, ghee on top. It will carry you to the top.`);
+    L.push(pick(['Good day! Going up to Kedarkantha?', 'Welcome! Come for the climb?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
+    L.push(`Eat at ${SHOP_KINDS.dhaba.name} before you climb. Lentils and rice, butter on top. It will carry you to the top.`);
     L.push('Our dogs will walk up with you. They know the way better than anyone. Then one day, they just turn around and come home!');
     if (snow) L.push('With this snow, wear good shoes. And go slow above the meadows.'); else if (h > 16) L.push('It is late to start up now. Stay the night, go early in the morning.');
-    L.push('Jai Bholenath. Have a good trek!');
+    L.push('The mountain keep you. Have a good climb!');
   } else if (m.where === 'Meghtal' || m.where === 'Meghtal Road') {
-    L.push(pick(['Namaste! You drove all the way up? Welcome to Meghtal.', `Namaste ji, I'm ${m.name}. Up here we live above the clouds!`, 'Namaste! The road up is scary the first time, no? You get used to it.']));
-    L.push(pick([`${SHOP_KINDS.momos.name} on the Mall has the best momos in the hills. Ask for the red chutney.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the buransh juice at ${SHOP_KINDS.fruits.name}. Rhododendron, from the forest above the town.`]));
+    L.push(pick(['Hello! You drove all the way up? Welcome to Meghtal.', `Good day, I'm ${m.name}. Up here we live above the clouds!`, 'Hello! The road up is frightening the first time, isn\u2019t it? You get used to it.']));
+    L.push(pick([`${SHOP_KINDS.momos.name} on the Mall has the best momos in the hills. Ask for the red sauce.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the rhododendron juice at ${SHOP_KINDS.fruits.name}. The flowers come from the forest above the town.`]));
     L.push(pick(['In the morning the clouds sit on Megh Tal like a blanket. That is why it has the name.', 'Walk the whole Mall, from the gate to the Flats. Every lamp along the lake comes on at dusk.', 'Nainital? Down there, far below. Here it is quieter, and colder.']));
     if (snow) L.push('With snow the road down closes some days. Drive slowly on the bends.'); else if (h > 19 || h < 5) L.push('At night the road down is pitch dark. Keep your headlights on, and go slow on the bends.'); else if (fog) L.push('In this fog, stay on the inside of the road. The drop on the other side is very deep.');
-    L.push('Chalo, enjoy the hills!');
+    L.push('Well, enjoy the hills!');
   } else if (m.where === 'road') {
-    L.push(pick(['Namaste! Walking all the way? Good, good.', 'Namaste ji. Long walk, but the views are worth it.']), 'Keep to the edge of the road. The buses take the bends fast.',
-      pick(['Nainital is up that way. Sankri, and the trek, the other way.', 'The junction has the bus stop. Buses for Dehradun in the morning.']), 'Chalo, take care!');
+    L.push(pick(['Hello! Walking all the way? Good, good.', 'Good day. Long walk, but the views are worth it.']), 'Keep to the edge of the road. The buses take the bends fast.',
+      pick(['Nainital is up that way. Sankri, and the trek, the other way.', 'The junction has the bus stop. Buses for Dehradun in the morning.']), 'Take care, now!');
   } else {
-    L.push(pick(['Namaste! First time in Nainital?', `Namaste ji. I'm ${m.name}. Come for the hills?`]));
-    L.push(pick([`Try the jalebis at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the bal mithai is famous.`, `The chai at the tapri by the chowk is the best in town. Ask for it kadak.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
+    L.push(pick(['Hello! First time in Nainital?', `Good day. I'm ${m.name}. Come for the hills?`]));
+    L.push(pick([`Try the jalebis at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the fudge is famous.`, `The tea at the stall by the square is the best in town. Ask for it strong.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
     L.push(pick(['Take a boat out on the lake from the jetty. In the evening it is beautiful.', 'Walk up to Snow View in the morning. On a clear day you can see the whole Himalaya.']));
     if (wet) L.push('This rain will pass. Up here it always does.'); else if (h > 19 || h < 5) L.push('Late for a walk! Careful on the road in the dark.'); else if (!fog) L.push('Such a clear day today. Enjoy it!');
-    L.push('Achha, chalta hoon. Enjoy!');
+    L.push('Well, I must be off. Enjoy it!');
   }
   return L;
 }
@@ -764,11 +793,13 @@ function onKey(e) {
   e.preventDefault(); e.stopImmediatePropagation();
 }
 /* ---------- the story's people (src/story): placed by it, always given a body, and E goes to it ---------- */
-export function castPerson({ id, name, x, z, yaw = 0, rest = 'idle', role = 'village', label, onTalk }) {
-  const g = group('fixed', null, { where: 'story' }), info = PEOPLE.find(p => p.id === id);
-  const m = { id, info, role, where: 'story', name, label, from: '', g, k: 0, pos: new THREE.Vector3(x, hAt(x, z), z), yaw, tyaw: 0, speed: 0, clip: rest, rest, body: null, mixer: null, acts: null, cur: '', dist: 1e9, greetT: -1e9, mixT: 0, shadow: null, seed: people.list.length * 97, cast: true, onTalk, fx: { x, z, yaw } };
+// who: one of characters/cast.js ('wife', 'daughter'): their body, their manner and their voice; else id, and a profile if any
+export function castPerson({ who, id, profile, name, x, z, yaw = 0, rest = 'idle', role = 'village', label, onTalk }) {
+  const C = CAST[who]; if (C) { id = 'cast:' + who; profile = C.profile; if (PROFILES[profile].child) role = 'child'; }
+  const g = group('fixed', null, { where: 'story' }), info = PEOPLE.find(p => p.id === (C ? C.body.avatar : id)) || { id, g: PROFILES[profile]?.g || 'm', role };
+  const m = { id, info, role, where: 'story', name, label, from: '', g, k: 0, pos: new THREE.Vector3(x, hAt(x, z), z), yaw, tyaw: 0, speed: 0, clip: rest, rest, body: null, mixer: null, acts: null, cur: '', dist: 1e9, greetT: -1e9, mixT: 0, shadow: null, seed: people.list.length * 97, cast: true, onTalk, fx: { x, z, yaw }, who: C ? who : null, profile: PROFILES[profile] ? profile : null };
   m.gait = null; g.members.push(m); people.list.push(m);
-  if (!bodies[id] && clips) loadBody(id).then(b => { bodies[id] = b; }).catch(e => console.warn('cast', id, e));
+  if (!bodies[id] && clips) bodyOf(id).then(b => { bodies[id] = b; }).catch(e => console.warn('cast', id, e));
   return m;
 }
 export function uncast(m) { release(m); people.list.splice(people.list.indexOf(m), 1); people.groups.splice(people.groups.indexOf(m.g), 1); if (people.near === m) people.near = null; }

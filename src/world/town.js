@@ -4,7 +4,7 @@
 // houses in pastel colours with tin roofs, flat concrete tops and black water tanks, shops with
 // shutters and painted boards, a stone temple and a square that looks out over the lake;
 // Sankri, the stone-and-slate road-head village where the trek starts; and along the treks,
-// tin-roofed stalls selling Maggi and chai, up to a summit shrine and a viewpoint.
+// tin-roofed stalls selling noodles and tea, up to a summit shrine and a viewpoint.
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills).
 // Geometry is merged per material and per area, with vertex colours, so the whole of it is a few
 // draw calls; the small details of an area are drawn only near it.
@@ -530,7 +530,7 @@ function stall(p, label, idx) {
   bbox('cloth', '#2a5ab8', 0.03, hb, D, -W / 2, hb / 2, 0);
   box('wood', '#7a5a3a', W * 0.55, 0.95, 0.6, -W * 0.2, 0.48, D / 2 - 0.4);                 // the counter
   box('wood', '#5a3e26', W * 0.55 + 0.06, 0.04, 0.68, -W * 0.2, 0.93, D / 2 - 0.4);           // its worn top
-  board(sign([label, 'Chai \u00b7 Maggi \u00b7 Bun-omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
+  board(sign([label, 'Tea \u00b7 Noodles \u00b7 Omelette'], { bg: '#f2c21e', fg: '#8a1a0a' }), 2.0, 0.5, W * 0.15, hf - 0.2, D / 2 + 0.08);
   // (the stove, the pot, the glasses, the props and the uncle come from chaiwala.js)
   solidL(0, -D / 2 + 0.1, W / 2 + 0.1, 0.15, 0, p.y - 1, p.y + hb, false, undefined, false); solidL(-W * 0.2, D / 2 - 0.4, W * 0.28, 0.34, 0, p.y - 1, p.y + 0.95);
   solidL(-W / 2, 0, 0.04, D / 2, 0, p.y - 1, p.y + hb, true, undefined, false); for (const x of [-W / 2, W / 2]) postL(x, D / 2, hf);   // (the side tarp, the front posts)
@@ -908,11 +908,11 @@ function tapri(p, u, v, ry) {
   for (const [x, z] of [[-1.15, 0.5], [1.15, 0.5], [-1.15, -1.0], [1.15, -1.0]]) cyl('wood', '#a8905a', 0.045, 0.04, 2.45, x, 1.22, z, 6);
   bbox('cloth', '#2a5a9a', 2.8, 0.03, 2.2, 0, 2.42, -0.2, 0, 0.12);                       // the blue tarp
   box('cloth', '#2a5a9a', 2.8, 0.35, 0.02, 0, 2.3, 0.88, 0, 0.05);
-  board(sign(['CHAI', 'Bun \u00b7 Maggi \u00b7 Omelette'], { bg: '#f2f0ea', fg: '#a8281e' }), 1.3, 0.38, 0, 2.05, 0.53);
+  board(sign(['TEA', 'Buns \u00b7 Noodles \u00b7 Omelette'], { bg: '#f2f0ea', fg: '#a8281e' }), 1.3, 0.38, 0, 2.05, 0.53);
   // the bench in front, for sitting with the glass
   bbox('wood', '#6a4a2e', 1.6, 0.06, 0.36, 0, 0.45, 1.75); for (const x of [-0.7, 0.7]) bbox('wood', '#5a3e26', 0.06, 0.45, 0.32, x, 0.22, 1.75);
   }
-  seatHere(0, 0.5, 1.75, yaw + Math.PI, 'the tapri'); seatSolid(0, 1.75, 0.8, 0.18, 0.48);
+  seatHere(0, 0.5, 1.75, yaw + Math.PI, 'the tea stall'); seatSolid(0, 1.75, 0.8, 0.18, 0.48);
   solidL(0, -0.25, 1.2, 0.8, 0, p.y - 1, p.y + 2.4);
   const e = F.elements;
   town.shops.push({ kind: 'tapri', name: SHOP_KINDS.tapri.name, x: wx, y: p.y, z: wz, yaw, W: 2.2, D: 1.1, B: 0, SD: 0, sw: 2.2, tapri: true, old,
@@ -1223,7 +1223,7 @@ export function buildYard(scene, at, renderer) {
   const run = (o, bend) => { let prev = null; for (let i = 0; i < 4; i++) { const p = { i, x: o.x - 3 + i * 2, z: o.z, y: 0, nx: 0, nz: 1, g: 0, bend }; if (prev) railSeg(prev, p, 1); if (bend) railPost(p, Math.PI / 2, 1); prev = p; } };
   run(at.parapet, 0); run(at.barrier, 1);
   stoneWall([-4, -2, 0, 2, 4].map(d => [at.wall.x + d, at.wall.z, -0.3, at.wall.h, 0, 1]));
-  stall({ x: at.stall.x, y: 0, z: at.stall.z, yaw: Math.PI, hw: 2.9, hd: 2.2 }, 'Tiffin Top chai', 0);
+  stall({ x: at.stall.x, y: 0, z: at.stall.z, yaw: Math.PI, hw: 2.9, hd: 2.2 }, 'Tiffin Top Tea', 0);
   bench({ ...at.park, y: 0, yaw: 0, where: 'town' }, R); bench({ ...at.plank, y: 0, yaw: 0, where: 'trek', high: false }, R); bench({ ...at.slab, y: 0, yaw: 0, where: 'trek', high: true }, R);
   chowk({ ...at.mall, y: 0, yaw: 0, hw: 11, hd: 7 }, R);
   atlas.tex.needsUpdate = true; buildAreas(mats); scene.add(town.group);
@@ -1290,7 +1290,7 @@ export function buildTown(scene, lite, renderer) {
     board(sign(['SNOW VIEW TRAIL \u2191', `${(t2.len / 1000).toFixed(1)} km \u00b7 climb ${t2.climb} m \u00b7 views of the lake and the snows`], { bg: '#2a4a2a', fg: '#f6f0d8', border: '#d8c890' }), 1.8, 0.45, 0, 1.6, 0.06);
   }
   if (thPad) trailhead(thPad, hl.treks[0]);
-  hl.pads.filter(p => p.kind === 'stall').forEach((p, i) => stall(p, p.name || 'Maggi Point', i));
+  hl.pads.filter(p => p.kind === 'stall').forEach((p, i) => stall(p, p.name || 'Noodle Point', i));
   for (const t of hl.treks) trekside(t);
   town.stalls.forEach((st, i) => { if (/camp/i.test(st.label)) campsite(st, R); });
   for (const p of hl.pads) if (p.kind === 'jetty') jetty(p, R);
@@ -1343,7 +1343,7 @@ export function updateTown(dt, t, player, camera) {
   for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6 && inView(b.x, b.z)) { town.prompt = 'Ring the temple bell'; town.near = b; }
   if (!player.sit && !player.mount && !player.carry && !player.drive) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2 && inView(s.x, s.z)) { town.prompt = 'Sit and take in the view'; town.near = s; }
 }
-const FOOD = ['A plate of hot Maggi and a glass of kadak chai. Just right up here.', 'Maggi with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
+const FOOD = ['A plate of hot noodles and a glass of strong tea. Just right up here.', 'Noodles with onion and green chilli, eaten looking at the mountains.', 'Ginger chai in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
 export function townInteract(player) {
   const p0 = player.pos;
   const n = town.near; if (!n) return false;

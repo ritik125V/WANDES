@@ -10,6 +10,8 @@ import { castPerson, uncast, castClip, people } from '../world/people.js';
 import { setTarget, clearTarget } from '../ui/nav.js';
 import { emit } from '../core/events.js';
 import { part, slot } from '../core/save.js';
+import { speak, preload, voiceReady, lineLength } from '../audio/voice.js';
+import { spoken } from '../audio/lines.js';
 import chapter from './chapter1.js';
 
 export const story = { on: false, talking: false, quest: null, chapter, ended: false };
@@ -38,7 +40,7 @@ function setCast(want = {}) {
   for (const [k, [where, rest]] of Object.entries(want)) {
     let [x, z] = places[where]; if (k === 'kaka' && where === 'high') [x, z] = free(x + 1.6, z + 1.2);
     const P = chapter.people[k], from = places[Q.step.spawn] || places.homeOut, yaw = Math.atan2(from[0] - x, from[1] - z);
-    const m = cast[k] ||= castPerson({ id: P.body, name: P.name, x, z, yaw, rest }); if (Math.hypot(m.fx.x - x, m.fx.z - z) > 1) m.placed = false; m.fx.x = x; m.fx.z = z; m.fx.yaw = yaw; m.rest = rest; m.home = rest;
+    const m = cast[k] ||= castPerson({ who: P.role, id: P.body, profile: P.profile, name: P.name, x, z, yaw, rest }); if (Math.hypot(m.fx.x - x, m.fx.z - z) > 1) m.placed = false; m.fx.x = x; m.fx.z = z; m.fx.yaw = yaw; m.rest = rest; m.home = rest;
     m.onTalk = Q.step.talk?.[k] ? () => startTalk(k) : null;
   }
 }
@@ -101,7 +103,18 @@ const DO = {
 };
 function hold(on) { if (on) { G.player.goto = null; G.player.busy = HOLD; } else if (G.player.busy === HOLD) G.player.busy = null; document.body.classList.toggle('scene', on); }
 const HOLD = { hold: true, cancel() { } };
-function say(text) { el.think.textContent = text; el.think.hidden = false; shown = reading(text) + 1; }
+function say(text, aloud = true) { el.think.textContent = text; el.think.hidden = false; shown = reading(text) + 1; if (aloud) { const v = utter('player', text); if (v.T) shown = Math.max(shown, v.T + 1); } }
+
+/* ---- voices: one line at a time ---- */
+let voice = null; const heroId = Object.keys(chapter.people).find(k => chapter.people[k].player);
+function hush() { voice?.stop(); voice = null; }
+// who: someone in the cast (heard from where they stand), or 'player': his own thoughts, close by
+function utter(who, text) {
+  hush(); const id = who === 'player' ? heroId : who, m = cast[id], at = m ? { x: m.pos.x, y: m.pos.y + 1.55, z: m.pos.z } : null; if (!spoken(text)) return { T: 0, level: () => -1 };
+  voice = speak(chapter.people[id].voice, text, { at, vol: who === 'player' ? 0.7 : 0.95 }); return voice;
+}
+// the next things that can be said, read in while this one is
+function ahead() { const L = [], add = (who, n) => n && L.push([chapter.people[who].voice, typeof n === 'function' ? n(talk.flags) : n]), n = talk?.node; if (!n) return; for (const c of n.choices || []) add(heroId, c.text); for (const id of [n.next, ...(n.choices || []).map(c => c.next)]) { const k = typeof id === 'function' ? id(talk.flags) : id, q = talk.nodes[k]; if (q) add(q.who, q.text); } preload(L); }
 
 /* ---- a conversation ---- */
 let nodeT = 0, savedView = null;
@@ -109,23 +122,32 @@ function startTalk(who) {
   if (talk || line && !line.done) return; const g = chapter.talks[Q.step.talk[who]]; talk = new Talk(g, 'start', Q.state.flags); talk.who = who; story.talking = true; savedView = G.cam.fpv; G.cam.fpv = false; savedFov = G.camera.fov;
   const p = G.player, m = cast[who]; p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z); m.fx.yaw = p.yaw + Math.PI; hold(true); el.talk.hidden = false; el.think.hidden = true; node();
 }
+let answer = 0;   // (a choice being said: seconds left)
 function node() {
-  const n = talk.node; if (!n) return endTalk(); nodeT = 0; G.cut(); const m = cast[talk.who], text = typeof n.text === 'function' ? n.text(talk.flags) : n.text, mine = !!chapter.people[n.who].player;
-  if (m) { m.mood = n.mood || (mine ? m.mood : null); m.sayT = mine ? 0 : reading(text) * 0.8; if (!mine && text.length > 50 && m.body) castClip(m, m.k++ % 2 ? 'talk' : 'talk2', reading(text) * 0.9); }
-  G.player.sayT = mine && text ? reading(text) * 0.7 : 0;
+  const n = talk.node; if (!n) return endTalk(); nodeT = 0; answer = 0; G.cut(); const m = cast[talk.who], text = typeof n.text === 'function' ? n.text(talk.flags) : n.text, mine = !!chapter.people[n.who].player;
+  if (m) { m.mood = n.mood || (mine ? m.mood : null); m.sayT = 0; if (!mine && text.length > 50 && m.body && !m.body.be) castClip(m, m.k++ % 2 ? 'talk' : 'talk2', reading(text) * 0.9); }
+  const v = utter(n.who, text), T = v.T || (spoken(text) ? reading(text) * 0.75 : 0); if (m && !mine) m.sayT = T; G.player.sayT = mine ? T : 0; ahead();
+  // what they feel, and what the hands do with it: the speaker's gesture a moment in, the listener left still
+  const he = G.behaviour?.(); if (mine) he?.feel(n.mood); if (T > 1.4) (mine ? he : m?.body?.be)?.gestureFor(n.mood || 'calm');
   el.talk.innerHTML = '<b></b><p></p><div></div>'; el.talk.children[0].textContent = chapter.people[n.who].name; el.talk.children[1].textContent = text; el.talk.children[1].hidden = !text;
   const row = el.talk.children[2]; (n.choices || [{ text: '' }]).forEach((c, i) => { const b = document.createElement('button'), k = document.createElement('kbd'); k.textContent = n.choices ? i + 1 : 'E'; b.append(k, n.choices ? c.text : talk.node.next ? 'Next' : 'Close'); b.onclick = () => pick(n.choices ? i : -1); row.append(b); });
   row.className = n.choices ? 'choices' : ''; if (n.choices) document.exitPointerLock?.();
   emit('talk:line', { who: n.who, id: talk.id });
 }
-function pick(i) { if (!talk || nodeT < 0.25) return; const n = talk.node; if (n.choices && !n.choices[i]) return; talk.next(i); node(); }
+function pick(i) {
+  if (!talk || nodeT < 0.25) return; if (answer > 0) { answer = 0; node(); return; } const n = talk.node; if (n.choices && !n.choices[i]) return; const c = n.choices?.[i]; talk.next(i);
+  // a choice is said before it is answered (a key passes over it)
+  const T = c && lineLength(chapter.people[heroId].voice, c.text); if (!T) return node();
+  nodeT = 0; answer = T + 0.25; utter(heroId, c.text); G.player.sayT = T; if (cast[talk.who]) cast[talk.who].sayT = 0; el.talk.children[0].textContent = chapter.people[heroId].name; el.talk.children[1].textContent = spoken(c.text); el.talk.children[1].hidden = false; el.talk.children[2].innerHTML = ''; saying = true;
+}
+let saying = false;
 function endTalk() {
-  const who = talk.who, m = cast[who]; talk = null; story.talking = false; el.talk.hidden = true; hold(false); G.cam.fpv = savedView; if (savedFov) { G.camera.fov = savedFov; G.camera.updateProjectionMatrix(); savedFov = 0; } G.cut(); if (m) { m.sayT = 0; m.rest = m.home; } G.player.sayT = 0;
+  hush(); G.behaviour?.()?.feel('calm'); const who = talk.who, m = cast[who]; talk = null; story.talking = false; el.talk.hidden = true; hold(false); G.cam.fpv = savedView; if (savedFov) { G.camera.fov = savedFov; G.camera.updateProjectionMatrix(); savedFov = 0; } G.cut(); if (m) { m.sayT = 0; m.sayLevel = -1; m.rest = m.home; } G.player.sayT = 0;
   emit('talk:end', { who }); told('talk', who);
 }
 function onKey(e) {
   if (!story.on || G.menuOpen()) return; const go = ['KeyE', 'Enter', 'Space'].includes(e.code), num = /^(Digit|Numpad)([1-4])$/.exec(e.code);
-  if (talk) { if (e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return; if (num) pick(num[2] - 1); else if (go && !e.repeat && !talk.node.choices) pick(-1); else if (e.code === 'Escape') return; }
+  if (talk) { if (e.target.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space')) return; if (num && !(answer > 0)) pick(num[2] - 1); else if (go && !e.repeat && (answer > 0 || !talk.node?.choices)) pick(-1); else if (e.code === 'Escape') return; }
   else if (!el.letter.hidden) { if (go && !e.repeat) next = true; }
   else if (shot || !el.card.hidden) { if (story.ended) return; if (go && !e.repeat) skip = true; else if (e.code === 'Escape') return; }
   else return;
@@ -135,7 +157,7 @@ function onKey(e) {
 /* ---- called by the game ---- */
 export function startStory(game, state) {
   G = game; places = findPlaces(); Q = story.quest = new Quest(chapter.steps, state && { step: state.step, got: state.got || [], flags: state.flags || {} }); if (/^end/.test(Q.state.step)) Q = story.quest = new Quest(chapter.steps);
-  G.scene.add(glow); story.on = true; slot.name = 'story'; people.quiet = false;
+  voiceReady(); G.scene.add(glow); story.on = true; slot.name = 'story'; people.quiet = false;
   el = { goal: $('div', 'sgoal', 'glass'), think: $('div', 'sthink'), talk: $('div', 'stalk', 'glass'), letter: $('div', 'sletter'), card: $('div', 'scard', '', document.body) };
   el.talk.setAttribute('role', 'dialog'); el.talk.setAttribute('aria-live', 'polite'); el.think.setAttribute('aria-live', 'polite');
   addEventListener('keydown', onKey, true); emit('quest:start', { id: chapter.id }); enter(true);
@@ -153,6 +175,9 @@ export function storyTick(dt) {
   // the day moves on while you walk: quickly, but not at a jump
   if (glide != null) { const h = Math.min(glide, G.sky.tod + dt * 0.45); G.setTime(h); if (h >= glide) glide = null; }
   if (G.player.sayT > 0) G.player.sayT -= dt;
+  if (answer > 0) { answer -= dt; if (answer <= 0 && talk) node(); }
+  // the mouth of whoever is speaking goes with the sound of it
+  { const l = voice && !voice.over ? voice.level() : -1, mine = saying && answer > 0 || talk?.node && chapter.people[talk.node.who].player, m = talk && cast[talk.who]; G.player.sayLevel = talk && mine ? l : -1; if (m) m.sayLevel = mine ? -1 : l; if (answer <= 0) saying = false; }
   if (shown > 0 && !talk) { shown -= dt; if (shown <= 0) el.think.hidden = true; }
   for (const p of props) { if (p.mark) { p.mark.rotation.y = t; p.mark.position.y = hAt(p.x, p.z) + 1.2 + Math.sin(t * 1.6) * 0.06; } if (p.obj?.userData.flame) p.obj.userData.flame.scale.set(1, 1 + 0.18 * Math.sin(t * 11) * Math.sin(t * 7.3), 1); }
   if (lantern) glow.intensity = 7 * (1 + 0.05 * Math.sin(t * 9) * Math.sin(t * 5.3));
@@ -165,7 +190,7 @@ const blocked = (a, b) => { for (let i = 1; i < 10; i++) { const k = i / 10; if 
 export function storyCamera(dt, camera) {
   if (!story.on) return false; const p = G.player.pos;
   if (talk) {
-    const m = cast[talk.who]; if (!m) return false; const mine = !!chapter.people[talk.node.who].player, S = mine ? p : m.pos, L = mine ? m.pos : p, dx = L.x - S.x, dz = L.z - S.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+    const m = cast[talk.who]; if (!m) return false; const mine = answer > 0 || !talk.node || !!chapter.people[talk.node.who].player, S = mine ? p : m.pos, L = mine ? m.pos : p, dx = L.x - S.x, dz = L.z - S.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
     _l.set(S.x, S.y + 1.6, S.z);
     for (const [side, back] of [[0.62, l + 0.55], [-0.62, l + 0.55], [0.5, l * 0.6], [-0.5, l * 0.6]]) { const s = mine ? -side : side; _p.set(S.x + ux * back + uz * s, S.y + 1.66, S.z + uz * back - ux * s); if (!blocked(_l, _p)) break; }
     _p.y = Math.max(_p.y, hAt(_p.x, _p.z) + 0.4); _l.x += (L.x - S.x) * 0.06; _l.z += (L.z - S.z) * 0.06; _l.y -= 0.06;

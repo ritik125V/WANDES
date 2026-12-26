@@ -112,6 +112,24 @@ export function clipsFor(clips, body) {
   }
   fitted.set(key, out); return out;
 }
+// a character's own clips in place of the everyday ones: from a file of theirs (assets/people/anim, cast.js `clips`), or others of
+// the game's (profile.clips). What they do not bring stays as it is
+const own = new Map();
+export function loadOwnClips({ file, map }) {
+  if (!own.has(file)) own.set(file, loader.loadAsync(BASE + (file.includes('/') ? file : 'anim/' + file)).then(g => g.animations).catch(e => { console.warn('own clips', file, e); return []; }));
+  return own.get(file).then(list => { const o = {}; for (const [k, n] of Object.entries(map)) { const c = list.find(a => a.name === n); if (c) o[k] = c; else console.warn(`own clips: ${file} has no "${n}" (for ${k})`); } return o; });
+}
+export function ownClips(c, brought, profile, body) {
+  const swap = profile?.clips; if (!brought && !swap) return c; const o = { ...c };
+  for (const k in swap || {}) if (c[swap[k]]) o[k] = c[swap[k]];
+  for (const k in brought || {}) {
+    let clip = brought[k].clone(); const t = clip.tracks.find(t => /^Bip01\.position$/.test(t.name)), r = body.hip / (t?.values[1] || body.hip); if (/turn[LR]\d/.test(k)) unturn(clip);
+    // (a clip made on a taller or shorter body, standing: its hips brought to this one's)
+    if (t && /^(idle|walk|run|look|talk)/.test(k) && Math.abs(r - 1) > 0.04 && Math.abs(r - 1) < 0.5) { t.values = t.values.slice(); for (let i = 0; i < t.values.length; i++) t.values[i] *= r; }
+    o[k] = /walk|run|sprint|jog/i.test(k) && !/start|stop|jump/i.test(k) ? closeLoop(clip) : clip;
+  }
+  return o;
+}
 export function cloneBody(body, shadows = true) {
   const o = SkeletonUtils.clone(body.scene);
   o.traverse(m => { if (m.isMesh) { if (shadeKind(m.material.name) === 'hair') m.userData.noShadow = true; m.castShadow = shadows && !m.userData.noShadow; m.receiveShadow = true;   // (loose strands threw blocky shadows on the face; the head casts its own)
