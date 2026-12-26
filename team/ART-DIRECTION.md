@@ -32,8 +32,7 @@ Story and free roam stand in the same world: the same land, houses, people and w
 ## What still breaks the period
 See "What is still wrong" in `team/reports/PHASE-6B.md`.
 
-## Guns: the foundation (`src/player/weapons.js`)
-`carry(root, 'revolver' | 'rifle' | 'shotgun', 'holster' | 'back' | 'hand')` hangs a gun on any body with the Bip01 skeleton, in its rest pose. Each file has the points `grip,
-support, muzzle, sight, stow`. Only the studio uses it: nothing aims or fires. Animations a later phase needs: draw and holster (one hand), unsling and sling, ready and aim
-(upper body over the walk, both hands by IK to grip and support), aim up and down 60 degrees, fire with recoil, reload (break-top; bolt; break-barrel), the same on a horse for the
-revolver. While climbing, swimming and riding a long gun stays on the back.
+## Guns
+- **Models:** `scripts/weapons/make.mjs`. What moves is a node at its own hinge (`<id>_part_barrel`...). Metal, rubbing and grain are drawn by `src/player/weapons.js`: no pictures.
+- **Held:** `src/player/armed.js` places the gun, then brings the hands to it; the same for you and for friends. **Used:** `src/player/guns.js`. **What a bullet meets:** `src/world/ballistics.js`.
+- Old working guns, few of them, never new ones. Not in the hands while climbing, swimming, riding or talking. Nobody dies of one; children and the story's people are never aimed at (`barred`).

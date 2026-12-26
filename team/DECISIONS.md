@@ -795,3 +795,10 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Voices: a comparison only.** No line of the game is to be made again before the user has chosen.
 - **Two browsers at once on this laptop can lose the graphics context** (both at the same moment). Speech models and browsers one after the other: memory ran out twice on 2026-12-26 and took the session down. Run a
   speech model with `systemd-run --user --scope -p MemoryMax=10G -p MemorySwapMax=0`, so that only it is stopped.
+
+### Sound that can be followed, and guns (2026-12-26)
+- **No background recording may have a creature in it**: it would be heard from everywhere. Creatures call through `world/calls.js` (who has a voice at what hour, and whose turn it is).
+- **A storm has a middle** (`weather.heart`): ask `localWeather(x, z)` what it is like somewhere, never `weather.g`.
+- **While aiming** `player.aimYaw` holds the body, `player.legYaw` turns the legs under it, and `player.backward` runs the walk in reverse.
+- **`gunsAfter` has the last word on the camera and its lens** while a gun is up; it gives both back.
+- Checks: `guns-check.mjs`, `guns-net.mjs` (two browsers), `audio-check.mjs`.
