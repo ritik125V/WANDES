@@ -14,11 +14,13 @@ export const OLD = { x: -339, z: 208, r: 27 };   // (the corner: where the road 
 export const oldAt = (x, z, more = 0) => Math.hypot(x - OLD.x, z - OLD.z) < OLD.r + more;
 export const isOld = p => p.town === 'Sankri' && oldAt(p.x, p.z, -8);
 const SER = 'Georgia, "Times New Roman", serif';
-const WOOD = { dark: '#5b4331', mid: '#7a5c42', pale: '#97795a', grey: '#8d8272', door: '#4e6660' }, STONE = '#c4bcae', LIME = ['#e9e0cc', '#dccba6'];
+export const WOOD = { dark: '#5b4331', mid: '#7a5c42', pale: '#97795a', grey: '#8d8272', door: '#4e6660' }, STONE = '#c4bcae', LIME = ['#e9e0cc', '#dccba6'];
 let T = null, R = Math.random;   // (the town's tools, and the dice of the house in hand)
+/** (frontier.js builds with these parts too: its tools and its dice) */
+export const borrow = (tools, dice) => { T = tools; R = dice; };
 
 // a painted board: letters laid on by hand, the paint worn through to the wood
-function painted(top, sub, { bg = '#6d3a26', fg = '#ecdcae', font = SER } = {}) {
+export function painted(top, sub, { bg = '#6d3a26', fg = '#ecdcae', font = SER } = {}) {
   return T.sign([], { paint: (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.globalAlpha = 0.75; g.lineWidth = 3; g.strokeRect(9, 9, w - 18, h - 18); g.globalAlpha = 1; g.textAlign = 'center'; g.textBaseline = 'middle';
     const line = (t, y, s, f, wt) => { do { g.font = `${wt} ${s}px ${f}`; s -= 2; } while (g.measureText(t).width > w - 50 && s > 12); g.fillStyle = 'rgba(25,14,8,.6)'; g.fillText(t, w / 2 + 3, y + 3); g.fillStyle = fg; g.fillText(t, w / 2, y); };
@@ -27,7 +29,7 @@ function painted(top, sub, { bg = '#6d3a26', fg = '#ecdcae', font = SER } = {}) 
     for (let k = 1; k < 4; k++) { g.fillStyle = 'rgba(20,12,8,.5)'; g.fillRect(0, k * h / 4, w, 1.5); }
   } });
 }
-const jit = (c, k = 0.12) => '#' + new THREE.Color(c).multiplyScalar(1 - k / 2 + R() * k).getHexString();
+export const jit = (c, k = 0.12) => '#' + new THREE.Color(c).multiplyScalar(1 - k / 2 + R() * k).getHexString();
 const lathe = (mat, c, pts, x, y, z, seg = 14) => T.put(mat, new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(p[0], p[1])), seg), T.L(x, y, z), c);
 // timber: the grain runs along the piece, and each is cut from another part of the plank
 function timber(w, h, d) {
@@ -35,7 +37,7 @@ function timber(w, h, d) {
   for (let i = 0; i < p.count; i++) { const q = [p.getX(i), p.getY(i), p.getZ(i)], nn = [n.getX(i), n.getY(i), n.getZ(i)].findIndex(v => Math.abs(v) > 0.5), other = nn === ax ? (ax + 1) % 3 : 3 - ax - nn, along = nn === ax ? (ax + 2) % 3 : ax; uv.setXY(i, o + q[other] * wide, v0 + q[along] * 0.5); }
   return g;
 }
-const beam = (c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) => T.put('wood', timber(w, h, d), T.L(x, y, z, rx, ry, rz), c);
+export const beam = (c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) => T.put('wood', timber(w, h, d), T.L(x, y, z, rx, ry, rz), c);
 
 /* ---- the roof ---- */
 // one slope covered in slates: u across, s up the slope; each a tilted tile with a front edge, no two alike
@@ -150,8 +152,27 @@ export const props = {
 };
 
 /* ---- the shop ---- */
-function shopFront(p, K, W, D, B, FH, SD, balc) {
-  const sw = W - 0.8, z = D / 2, eat = p.shop === 'dhaba', z0 = z - SD;
+// a sign's colour as it is after some summers
+const dull = c => { const k = new THREE.Color(c), h = {}; k.getHSL(h); return '#' + k.setHSL(h.h, Math.min(h.s, 0.42), Math.min(h.l, 0.3)).getHexString(); };
+// what stands on the shelves of each trade, one thing at a time from (x, y, d): returns how wide it was. Four shelves, the lowest first
+const bolt = (x, y, d, cs, h = 0.1) => { T.box('cloth', jit(cs[R() * cs.length | 0], 0.2), 0.32, h + R() * 0.1, 0.26, x, y + h / 2 + 0.03, d, R() * 0.1); return 0.38; };
+const bottle = (x, y, d, c, k = 1) => { lathe('bottle', c, [[0, 0], [0.035, 0], [0.036, 0.1], [0.014, 0.14], [0.014, 0.17], [0.019, 0.175], [0, 0.175]].map(p => [p[0] * k, p[1] * k]), x, y, d, 8); return 0.1 * k; };
+const loaf = (x, y, d) => { T.put('leaf', new THREE.SphereGeometry(0.1, 8, 6).scale(1.15, 0.6, 0.8), T.L(x, y + 0.055, d, 0, R()), jit('#b07a42', 0.25)); return 0.25; };
+const book = (x, y, d) => { const w = 0.03 + R() * 0.03, h = 0.2 + R() * 0.09; T.box('cloth', jit(['#6a2f28', '#2f4452', '#4a5638', '#7a6238', '#3a3230'][R() * 5 | 0], 0.2), w, h, 0.17, x, y + h / 2, d, 0, 0, R() < 0.1 ? 0.18 : 0); return w - 0.055; };
+const candle = (x, y, d) => { const h = 0.1 + R() * 0.12; T.cyl('leaf', ['#e6dcc0', '#d8c69a', '#a8573f', '#c9b9a0'][R() * 4 | 0], 0.025, 0.025, h, x, y + h / 2, d, 8); return 0.07; };
+const fruit = (x, y, d) => { T.box('wood', jit(WOOD.pale), 0.42, 0.12, 0.32, x, y + 0.06, d, 0, 0, 0, 1.4); const c = ['#a8362a', '#7f9a3a', '#c98a3a', '#6b3150'][R() * 4 | 0]; for (let i = 0; i < 9; i++) T.put('leaf', new THREE.IcosahedronGeometry(0.052, 1), T.L(x - 0.13 + (i % 3) * 0.13, y + 0.15, d - 0.09 + (i / 3 | 0) * 0.09), jit(c, 0.25)); return 0.47; };
+const TRADE = {
+  chemist: [(x, y, d) => { T.box('wood', jit(WOOD.pale), 0.26, 0.24, 0.26, x, y + 0.12, d); T.cyl('brass', '#8f7238', 0.015, 0.015, 0.02, x, y + 0.12, d + 0.14, 6, true, Math.PI / 2); return 0.28; }, (x, y, d) => bottle(x, y, d, '#5a3a1e', 1.35), (x, y, d) => bottle(x, y, d, ['#3a5a48', '#5a3a1e', '#2f4a66'][R() * 3 | 0], 1.2), (x, y, d) => { props.pot(x, y, d, 0.42, '#d8cdb4'); return 0.2; }],
+  woollens: [(x, y, d) => bolt(x, y, d, ['#6a2f28', '#3c4d5a', '#8a7a5a', '#4f5a3e']), (x, y, d) => bolt(x, y, d, ['#c9b78e', '#7a5c42', '#5a3a48']), (x, y, d) => bolt(x, y, d, ['#a89a78', '#6b6a62', '#7a3b32']), (x, y, d) => { T.put('cloth', new THREE.SphereGeometry(0.1, 10, 6, 0, 6.3, 0, 1.6), T.L(x, y, d), jit(['#5a4638', '#6a6a60', '#6a2f28'][R() * 3 | 0])); return 0.24; }],
+  bakery: [(x, y, d) => { props.basket(x, y, d, 0.8); return 0.42; }, loaf, loaf, (x, y, d) => { props.tin(x, y, d, '#a88a52'); return 0.28; }],
+  mithai: [(x, y, d) => { props.tin(x, y, d, ['#8a4a34', '#a88a52'][R() * 2 | 0]); return 0.28; }, (x, y, d) => { T.cyl('brass', jit('#9c7a42'), 0.17, 0.15, 0.02, x, y + 0.01, d, 14); for (let i = 0; i < 8; i++) T.put('leaf', new THREE.IcosahedronGeometry(0.035, 0), T.L(x + Math.cos(i * 0.8) * 0.09, y + 0.05, d + Math.sin(i * 0.8) * 0.09), jit('#c98a3a', 0.4)); return 0.4; }, (x, y, d) => bottle(x, y, d, ['#a8573f', '#c9a24a', '#7d8a4a'][R() * 3 | 0], 1.5), (x, y, d) => { T.box('cloth', jit('#b8925a', 0.3), 0.2, 0.1, 0.16, x, y + 0.05, d); return 0.24; }],
+  books: [book, book, book, (x, y, d) => { T.box('cloth', jit('#cdbf9c', 0.12), 0.24, 0.05 + R() * 0.12, 0.2, x, y + 0.06, d); return 0.3; }],
+  candles: [candle, candle, candle, (x, y, d) => { props.pot(x, y, d, 0.4, '#b98a5a'); return 0.2; }],
+  curio: [(x, y, d) => { props.pot(x, y, d, 0.6); return 0.3; }, (x, y, d) => { T.cyl('brass', jit('#9c7a42'), 0.06, 0.03, 0.12, x, y + 0.06, d, 10); return 0.17; }, (x, y, d) => { T.box('wood', jit(WOOD.mid), 0.14, 0.09, 0.05, x, y + 0.13, d); for (const e of [-1, 1]) T.box('wood', WOOD.dark, 0.02, 0.09, 0.04, x + e * 0.05, y + 0.045, d); T.box('wood', jit(WOOD.mid), 0.04, 0.09, 0.04, x + 0.08, y + 0.2, d, 0, 0, -0.4); return 0.24; }, (x, y, d) => { props.gagar(x, y, d); return 0.36; }],
+  fruits: [fruit, fruit, (x, y, d) => bottle(x, y, d, ['#8a3a2a', '#c98a3a', '#7a4a6a'][R() * 3 | 0], 1.4), (x, y, d) => { props.basket(x, y, d, 0.6); return 0.34; }],
+};
+export function shopFront(p, K, W, D, B, FH, SD, balc) {
+  const sw = W - 0.8, z = D / 2, eat = (p.look || p.shop) === 'dhaba', z0 = z - SD, kind = p.look || p.shop;
   beam(WOOD.dark, sw + 0.5, 0.24, 0.3, 0, B + 2.5, z - 0.08); for (const e of [-1, 1]) beam(WOOD.dark, 0.2, 2.4, 0.26, e * (sw / 2 + 0.02), B + 1.2, z - 0.06);
   for (let k = 0; k < sw / 0.16; k++) T.put('wood', new THREE.SphereGeometry(0.04, 6, 4), T.L(-sw / 2 + 0.08 + k * 0.16, B + 2.5, z + 0.08), WOOD.pale);
   // the plank shutters that close it at night, lifted out and stood at the sides
@@ -160,7 +181,7 @@ function shopFront(p, K, W, D, B, FH, SD, balc) {
   if (!balc) { T.put('slate', slates(sw + 0.9, 1.25, 0.34, B + 3.02, 1), T.L(0, 0, z - 0.05), '#a09d96'); T.box('wood', WOOD.mid, sw + 0.8, 0.05, 1.24, 0, B + 3.0 - 0.21, z + 0.54, 0, 0.34, 0, 0.8); for (let k = 0; k < 4; k++) { const x = -sw / 2 + k * sw / 3; beam(WOOD.dark, 0.09, 0.09, 1.1, x, B + 2.55, z + 0.45, 0, -0.62); } }
   // the board, hung on two hooks
   const by = balc ? B + FH + 0.52 : B + FH + 0.62, bz = balc ? z + 1.09 : z + 0.1, bw = Math.min(3.1, sw - 0.3), bh = bw / 4;
-  beam(WOOD.dark, bw + 0.12, bh + 0.1, 0.05, 0, by, bz); T.board(eat ? painted('HILL KITCHEN', 'Meals and Tea', { bg: '#7a3322', fg: '#ecd9a4' }) : painted('RAWAT & SONS', 'General Store · Grain, Salt, Lamp Oil', { bg: '#2f4a4a', fg: '#e8d9ae' }), bw, bh, 0, by, bz + 0.03);
+  beam(WOOD.dark, bw + 0.12, bh + 0.1, 0.05, 0, by, bz); T.board(painted(K.name.toUpperCase(), K.sub, { bg: dull(K.board[0]), fg: K.board[1] === '#ffffff' ? '#ecdcae' : K.board[1] }), bw, bh, 0, by, bz + 0.03);
   // inside: rough shelves on the back wall, a plank counter
   const floor = B + 0.04, c0 = -sw / 2 + 0.05, c1 = sw / 2 - 0.8, cw = c1 - c0, cx = (c0 + c1) / 2, cz = z - 0.35;
   T.box('plaster', '#a88f68', sw - 0.02, 2.4, 0.03, 0, B + 1.2, z0 + 0.02); for (const x of [-sw / 2 + 0.12, 0, sw / 2 - 0.12]) beam(WOOD.dark, 0.07, 2.1, 0.32, x, B + 1.05, z0 + 0.2);
@@ -174,10 +195,12 @@ function shopFront(p, K, W, D, B, FH, SD, balc) {
     on(ys[2], (x, y, d) => { const n = 3 + R() * 5 | 0; for (let i = 0; i < n; i++) T.cyl('brass', jit('#9c7a42'), 0.11, 0.125, 0.016, x, y + 0.01 + i * 0.018, d, 14); return 0.3; }); on(ys[3], (x, y, d) => { T.cyl('brass', jit('#a08048'), 0.035, 0.045, 0.11, x, y + 0.055, d, 10); return 0.13; });
     T.sack(c1 + 0.42, z0 + 0.75, 0.4, 0.95, floor); T.sack(c1 + 0.38, z0 + 1.35, 2, 0.9, floor, '#9a8a66');
   } else {
+    const trade = TRADE[p.shop] || TRADE[kind];
     beam(WOOD.mid, cw, 0.9, 0.05, cx, B + 0.47, cz + 0.27); for (let k = 0; k < cw / 0.8; k++) beam(WOOD.dark, 0.08, 0.9, 0.06, c0 + 0.05 + k * 0.8, B + 0.47, cz + 0.29); beam(WOOD.pale, cw + 0.06, 0.05, 0.62, cx, B + 0.945, cz);
-    on(ys[0], (x, y, d) => { props.tin(x, y, d, ['#8a7a52', '#6d7a5a', '#9a5a3a'][R() * 3 | 0]); return 0.3; }); on(ys[1], (x, y, d) => { props.pot(x, y, d, 0.62, '#c9b48c'); return 0.31; });
-    on(ys[2], (x, y, d) => { T.box('cloth', jit(['#8a4a34', '#c8b07a', '#4d5e4a', '#6a3a3a'][R() * 4 | 0], 0.2), 0.3, 0.09 + R() * 0.12, 0.26, x, y + 0.08, d, R() * 0.1); return 0.36; }); on(ys[3], (x, y, d) => { T.box('cloth', jit(['#c6a25a', '#a9432f', '#d8cba6'][R() * 3 | 0], 0.15), 0.11, 0.15, 0.08, x, y + 0.075, d, R() * 0.2); return 0.13; });
-    for (let i = 0; i < 4; i++) { T.sack(sw / 2 - 0.34, z0 + 0.62 + i * 0.46, i * 1.7, 0.82, floor, ['#a08a5c', '#93805a', '#ab9566', '#9a8456'][i]); }
+    if (trade) ys.forEach((y, i) => on(y, trade[i]));
+    else { on(ys[0], (x, y, d) => { props.tin(x, y, d, ['#8a7a52', '#6d7a5a', '#9a5a3a'][R() * 3 | 0]); return 0.3; }); on(ys[1], (x, y, d) => { props.pot(x, y, d, 0.62, '#c9b48c'); return 0.31; });
+    on(ys[2], (x, y, d) => { T.box('cloth', jit(['#8a4a34', '#c8b07a', '#4d5e4a', '#6a3a3a'][R() * 4 | 0], 0.2), 0.3, 0.09 + R() * 0.12, 0.26, x, y + 0.08, d, R() * 0.1); return 0.36; }); on(ys[3], (x, y, d) => { T.box('cloth', jit(['#c6a25a', '#a9432f', '#d8cba6'][R() * 3 | 0], 0.15), 0.11, 0.15, 0.08, x, y + 0.075, d, R() * 0.2); return 0.13; }); }
+    if (!trade || kind === 'bakery' || p.shop === 'fruits') for (let i = 0; i < 4; i++) { T.sack(sw / 2 - 0.34, z0 + 0.62 + i * 0.46, i * 1.7, 0.82, floor, ['#a08a5c', '#93805a', '#ab9566', '#9a8456'][i]); }
     // the beam scale: a brass arm, two pans on cords
     const x = c1 - 0.55, y = B + 1.75; T.cyl('brass', '#8f6f38', 0.012, 0.012, 0.62, x, y, cz + 0.05, 6, true, 0, Math.PI / 2 + 0.07); T.box('metal', '#4a4434', 0.012, 0.5, 0.012, x, y + 0.25, cz + 0.05); for (const e of [-1, 1]) { T.cyl('brass', '#a07c40', 0.13, 0.09, 0.03, x + e * 0.3, y - 0.52 - e * 0.02, cz + 0.05, 16); for (const q of [0, 2.1, 4.2]) T.box('metal', '#8a7a5a', 0.005, 0.52, 0.005, x + e * 0.3 + Math.sin(q) * 0.05, y - 0.26 - e * 0.02, cz + 0.05 + Math.cos(q) * 0.05, 0, Math.cos(q) * -0.2, Math.sin(q) * 0.2); }
   }

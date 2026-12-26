@@ -876,7 +876,7 @@ function surfaceAt(x, z, onWood, wet, g) {
   const k = mIdx(x, z), Mk = world.MASK;
   if (Mk[k * 8 + 3] > 100) return 'snow';
   const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2);
-  if ((land.road && land.road[r] > 120) || (land.paved && land.paved[r] > 120)) return 'rock';   // tarmac and paving: a firm step
+  if ((land.road && land.road[r] > 120) || (land.paved && land.paved[r] > 120)) return 'gravel';   // earth roads and yards: small stones under the boot
   if (land.path && land.path[k] > 120) return 'gravel';
   return (Mk[k * 8 + 7] > 65 || g > 140) ? 'rock' : 'grass';
 }

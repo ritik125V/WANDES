@@ -10,7 +10,6 @@
 //   flower (2 m): rgb = wildflower colour seen from afar, a = how much of it
 // Every filtered channel holds a plain amount or colour: packing two values into one channel
 // breaks when the GPU blends neighbouring pixels.
-import { OLD } from './heritage.js';
 import * as THREE from 'three';
 import { world } from './data.js';
 import { land } from './landscape.js';
@@ -25,8 +24,7 @@ export const TILE = [3.2, 4.0, 10.0, 6.0, 7.0, 2.6];
 // Needs uHalf and uN declared before it.
 export const GLSL_GROUND_MACRO = /* glsl */`
 uniform sampler2DArray tAlb; uniform sampler2DArray tNrh;
-uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tLand; uniform sampler2D tField; uniform vec3 uOld;
-uniform float uM; uniform float uTile[6]; uniform float uAlbSize;
+uniform sampler2D tMaskA; uniform sampler2D tMaskB; uniform sampler2D tLand; uniform sampler2D tField; uniform float uM; uniform float uTile[6]; uniform float uAlbSize;
 // a layer's colour averaged over about a metre: two scales mixed by a macro mask to hide tiling
 vec3 macroAlb(int L, vec2 p, float mac){
   vec2 uv=p/uTile[L], uv2=uv*0.29+vec2(0.37,0.11);
@@ -70,15 +68,12 @@ Ground groundMacro(vec3 P, vec3 Nw){
   HARD(wScree, 3, macroAlb(3,P.xz,mac)*vec3(0.95,0.97,1.0), macroRough(3))
   HARD(wPeb, 5, macroAlb(5,P.xz,mac), macroRough(5))
   HARD(wRock, 2, macroAlb(2,P.xz,mac)*vec3(1.08,1.06,1.06), macroRough(2))
-  // the hill roads: worn grey tarmac, dusty at its broken edges; terraces and squares of packed
+  // the roads: packed earth and small stone, two worn wheel tracks' worth of dust, ragged edges; squares and terraces of
   // earth and stone flags
   float wRoad=smoothstep(0.25,0.5,lnd.b), wEdge=wRoad*(1.0-smoothstep(0.32,0.5,lnd.b+(n1-0.5)*0.12));
   float wPave=smoothstep(0.25,0.6,lnd.a+(n1-0.5)*0.2)*(1.0-wRoad);
-  vec3 tarmac=vec3(0.062,0.064,0.068)*(0.9+0.2*n1)*mix(1.0,1.08,mac);   // fresh-ish blacktop, patched in places
-  tarmac=mix(tarmac,vec3(0.3,0.27,0.22)*(0.8+0.4*n2),wEdge*0.6);
-  // the old corner of the village (heritage.js): the road there is packed earth and stone, its edge ragged
-  float wOld=1.0-smoothstep(uOld.z-5.0,uOld.z+3.0,distance(P.xz,uOld.xy)+(n1-0.5)*9.0);
-  vec3 earth=mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.36,0.27,0.18)*(0.7+0.6*fbm2(P.xz*0.5)),0.62);
+  float wrn=fbm2(P.xz*0.5); vec3 earth=mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.36,0.27,0.18)*(0.7+0.6*wrn),0.62);
+  earth=mix(earth,vec3(0.42,0.36,0.28)*(0.85+0.3*n1),smoothstep(0.45,0.7,vnoise(P.xz*0.09+4.0))*0.35); earth=mix(earth,vec3(0.17,0.2,0.07)*(0.7+0.6*n1),wEdge*0.55);   // (dry and pale here, darker there; grass coming in at the edge)
   HARD(wPave, 5, mix(macroAlb(5,P.xz,mac)*vec3(0.92,0.9,0.86),vec3(0.42,0.38,0.33)*(0.75+0.5*n1),0.45), 0.92)
   HARD(wSnow, 4, macroAlb(4,P.xz,mac)*1.05, macroRough(4)*0.8)
   // trodden paths, after everything else so they show across rock and through snow: packed
@@ -86,9 +81,8 @@ Ground groundMacro(vec3 P, vec3 Nw){
   vec3 trailCol=mix(macroAlb(5,P.xz,mac)*vec3(1.0,0.86,0.68),vec3(0.46,0.34,0.21)*(0.8+0.4*n1),0.62);
   trailCol=mix(trailCol,vec3(0.5,0.46,0.42)*(0.85+0.3*n1),wSnow);
   HARD(wTrail*(1.0-wRoad), 5, trailCol, 0.95)
-  // the tarmac last: footpaths and treks that run along or across a road never cover it
-  HARD(wRoad*wOld, 5, earth, 0.95)
-  HARD(wRoad*(1.0-wOld), 6, tarmac, 0.82)   // (6: tarmac, a fine low-contrast detail; see terrain.js)
+  // the road last: footpaths that run along or across it never cover it
+  HARD(wRoad, 5, earth, 0.95)
   alb*=mix(0.82,1.12,n2);
   // wet banks and river bed
   float wet=max(mA.b*0.8,mB.g);
@@ -125,7 +119,7 @@ export function macroUniforms(tex) {
   return {
     tNoise: { value: noiseTex }, tAlb: { value: tex.alb }, tNrh: { value: tex.nrh },
     tNorm: { value: world.normalTex }, tMaskA: { value: world.maskTex }, tMaskB: { value: world.maskTex2 }, tLand: { value: land.tex }, tField: { value: land.fieldTex },
-    tHeight: { value: world.heightTex }, uOld: { value: new THREE.Vector3(OLD.x, OLD.z, OLD.r) },
+    tHeight: { value: world.heightTex },
     uHalf: { value: HALF }, uN: { value: N }, uM: { value: M }, uTile: { value: TILE }, uAlbSize: { value: tex.alb.image.width },
   };
 }

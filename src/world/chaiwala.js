@@ -1,6 +1,6 @@
-// The chai stalls on the treks, done for real: photo-scanned props (Poly Haven, CC0), and an uncle
-// behind the counter (Microsoft Rocketbox avatar, MIT) who calls out in Hindi when you come near,
-// makes the chai when you ask (E), hands you the glass, and you drink it, in first person.
+// The tea huts on the mountain paths: photo-scanned props (Poly Haven, CC0), a clay hearth with a wood fire, and an old
+// man behind the counter (Microsoft Rocketbox avatar, MIT) who calls out when you come near, makes the tea when you ask
+// (E), hands you the glass, and you drink it, in first person.
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
 import { VIEW } from '../core/viewdist.js';
@@ -19,7 +19,7 @@ import { inView } from '../core/facing.js';
 
 export const chai = { prompt: '', stalls: [], ready: false };
 const BASE = import.meta.env.BASE_URL + 'assets/';
-const PROPS = ['small_lpg_tank', 'pot_enamel_01', 'metal_jug', 'plastic_monobloc_chair_01', 'plastic_crate_01', 'plastic_thermos', 'tea_set_01', 'food_ginger_01', 'wicker_basket_01', 'wooden_crate_01', 'Lantern_01', 'painted_wooden_bench', 'yellow_onion', 'metal_stool_01'];
+const PROPS = ['pot_enamel_01', 'metal_jug', 'tea_set_01', 'food_ginger_01', 'wicker_basket_01', 'wooden_crate_01', 'Lantern_01', 'painted_wooden_bench', 'yellow_onion', 'metal_stool_01'];
 const LINES = Object.keys(CHAI);
 let man = null, props = {};
 export const keeperModel = () => man;   // (the shops borrow him for their shopkeepers)
@@ -31,25 +31,21 @@ export async function loadChai(onProgress) {
   await Promise.all(all.map(([k, f]) => L.loadAsync(BASE + f).then(g => { if (k === 'man') man = g; else props[k] = g.scene; onProgress?.(++n / all.length); }).catch(e => console.warn('chai: could not load', f, e))));
 }
 
-/* ---- small built pieces: the stove, the glass of chai, the steam, the packet strips ---- */
+/* ---- small built pieces: the stove, the glass of chai, the steam ---- */
 const steel = new THREE.MeshStandardMaterial({ color: '#8a8c90', metalness: 0.85, roughness: 0.35 });
 const black = new THREE.MeshStandardMaterial({ color: '#1c1c1e', metalness: 0.6, roughness: 0.55 });
 const teaMat = new THREE.MeshStandardMaterial({ color: '#6e3f1c', roughness: 0.2 });
 const glassMat = new THREE.MeshStandardMaterial({ color: '#dfe8e8', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.5 });
 const rimMat = new THREE.MeshStandardMaterial({ color: '#e8f0ee', roughness: 0.05, transparent: true, opacity: 0.5, depthWrite: false });
-function stove() {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.32), black); body.position.y = 0.045; g.add(body);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.34), steel); top.position.y = 0.095; g.add(top);
-  const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 18), black); burner.position.y = 0.115; g.add(burner);
-  for (let k = 0; k < 3; k++) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.015, 0.02), black); s.position.y = 0.135; s.rotation.y = k * Math.PI / 3; g.add(s); }
-  for (const x of [-0.17, 0.17]) { const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.02, 10), steel); knob.rotation.x = Math.PI / 2; knob.position.set(x, 0.05, 0.17); g.add(knob); }
-  // the blue flame under the pot
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.035, 18, 1, true), new THREE.MeshBasicMaterial({ color: '#4a7aff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  flame.position.y = 0.14; g.add(flame);
+const clay = new THREE.MeshStandardMaterial({ color: '#8d6a4c', roughness: 0.95 }), ember = new THREE.MeshStandardMaterial({ color: '#2a0d04', emissive: '#ff5a18', emissiveIntensity: 1.6, roughness: 1 }), log = new THREE.MeshStandardMaterial({ color: '#5a4634', roughness: 0.95 });
+function stove() {   // a low hearth of clay: embers in its mouth, an iron grate the pot stands on
+  const g = new THREE.Group(), add = (geo, m, x, y, z, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(0, ry, rz); g.add(o); return o; };
+  add(new THREE.BoxGeometry(0.46, 0.03, 0.36), clay, 0, 0.015, 0); for (const x of [-0.18, 0.18]) add(new THREE.BoxGeometry(0.1, 0.12, 0.34), clay, x, 0.075, 0); add(new THREE.BoxGeometry(0.3, 0.12, 0.08), clay, 0, 0.075, -0.13);
+  add(new THREE.BoxGeometry(0.24, 0.025, 0.2), ember, 0, 0.04, 0.02); for (const [x, a] of [[-0.05, 0.3], [0.04, -0.25], [0.0, 0.05]]) { const o = add(new THREE.CylinderGeometry(0.016, 0.02, 0.3, 6), log, x, 0.065, 0.1, a); o.rotation.x = Math.PI / 2; }
+  for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(0.3, 0.008, 0.012), black, 0, 0.138, -0.08 + k * 0.055);
   return g;
 }
-// a cutting-chai glass: thick fluted glass, milky tea inside; `level` 0..1
+// a small tea glass: thick, milky tea inside; `level` 0..1
 function chaiGlass() {
   const g = new THREE.Group(), pts = [];
   for (let i = 0; i <= 8; i++) { const t = i / 8; pts.push(new THREE.Vector2(0.026 + 0.009 * t, t * 0.085)); }
@@ -74,23 +70,6 @@ function steam(n, spread) {
   };
   return pts;
 }
-// strips of snack sachets, the way they hang at every hill stall (made-up names, no brands)
-const PACKS = [['MASALA', '#e8301e', '#ffd21e'], ['NAMKEEN', '#f2c21e', '#a8180e'], ['CHIPS', '#2a7ad8', '#ffffff'], ['NOODLES', '#ffcf1e', '#c8180e'], ['BISCUIT', '#e86a10', '#ffffff'], ['PEANUTS', '#3aa04a', '#fff3c0'], ['MATHRI', '#8a3ac8', '#ffffff'], ['CANDY', '#ff4a8a', '#ffffff']];
-const packTex = (() => {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const x = c.getContext('2d');
-  x.clearRect(0, 0, 512, 1024);
-  for (let col = 0; col < 4; col++) for (let row = 0; row < 6; row++) {
-    const [name, bg, fg] = PACKS[(col * 3 + row) % PACKS.length], px = col * 128 + 8, py = row * 170 + 6, w = 112, h = 158;
-    const gr = x.createLinearGradient(px, 0, px + w, 0); gr.addColorStop(0, bg); gr.addColorStop(0.45, '#ffffff55'); gr.addColorStop(0.5, bg); gr.addColorStop(1, bg);
-    x.fillStyle = bg; x.fillRect(px, py, w, h); x.fillStyle = gr; x.globalAlpha = 0.35; x.fillRect(px, py, w, h); x.globalAlpha = 1;
-    x.fillStyle = '#00000022'; for (let k = 0; k < 6; k++) x.fillRect(px, py + k * 3, w, 1);                 // the crimped top
-    x.save(); x.translate(px + w / 2, py + h / 2); x.rotate(-0.12); x.fillStyle = fg; x.font = '900 22px Manrope, sans-serif'; x.textAlign = 'center'; x.fillText(name, 0, -6);
-    x.font = '700 13px Manrope, sans-serif'; x.fillText('Rs 10', 0, 18); x.beginPath(); x.arc(0, 46, 18, 0, 7); x.fillStyle = '#ffffffaa'; x.fill(); x.restore();
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-})();
-const packMat = new THREE.MeshStandardMaterial({ map: packTex, roughness: 0.35, metalness: 0.15, side: THREE.DoubleSide, alphaTest: 0.5 });
-
 /* ---- setting out a stall ---- */
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0), _box = new THREE.Box3();
 // a copy of a prop, scaled so its largest side is `size` m, its base on y = 0
@@ -121,32 +100,25 @@ export function buildChai(scene) {
     root.updateMatrixWorld(true); const potTop = _box.setFromObject(pot).max.y - st.y;        // steam escaping round the lid
     const potSteam = steam(18, 0.05); potSteam.position.set(sx, potTop, cz); root.add(potSteam);
     put(prop('metal_jug', 0.22), cx - 0.25, top, cz + 0.12, 2.1);
-    put(prop('plastic_thermos', 0.3), cx + 0.55, top, cz + 0.05, 0.3);
     put(prop('food_ginger_01', 0.1), cx - 0.42, top, cz + 0.2, 1.0);
     const basket = put(prop('wicker_basket_01', 0.34), cx + 0.95, top, cz, 0.2);
     for (let k = 0; k < 5; k++) put(prop('yellow_onion', 0.075), cx + 0.88 + (k % 3) * 0.07, top + 0.06, cz - 0.04 + (k >> 1) * 0.06, k);
     for (let k = 0; k < 4; k++) { const g = chaiGlass(); g.userData.level(0); put(g, cx + 0.15 + (k % 2) * 0.08, top, cz + 0.12 + (k >> 1) * 0.07); }
-    // the gas cylinder by the counter, a hose to the stove
-    put(prop('small_lpg_tank', 0.62), cx - W * 0.275 - 0.3, 0, cz - 0.2);
-    const hose = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(cx - W * 0.275 - 0.3, 0.62, cz - 0.2), new THREE.Vector3(cx - W * 0.275 - 0.15, 0.85, cz - 0.1), new THREE.Vector3(sx - 0.2, top + 0.05, cz)]), 12, 0.011, 6), new THREE.MeshStandardMaterial({ color: '#c8281e', roughness: 0.6 }));
-    root.add(hose);
-    // behind: crates of bottles and a wooden crate as a shelf, the lantern hanging at the front
-    put(prop('plastic_crate_01', 0.48), W / 2 - 0.45, 0, -D / 2 + 0.45, 0.1); put(prop('plastic_crate_01', 0.48), W / 2 - 0.45, 0.26, -D / 2 + 0.45, 0.25);
+    // behind: crates, one of them a shelf; the lantern hanging at the front
+    put(prop('wooden_crate_01', 0.6), W / 2 - 0.5, 0, -D / 2 + 0.5, 0.15); put(prop('wicker_basket_01', 0.42), W / 2 - 0.5, 0.3, -D / 2 + 0.5, 0.5);
     put(prop('wooden_crate_01', 0.8), cx - 0.2, 0, -D / 2 + 0.4, 0);
     put(prop('tea_set_01', 0.42), cx - 0.2, 0.36, -D / 2 + 0.4, 0.5);
     const lantern = put(prop('Lantern_01', 0.3), cx + 0.6, 1.62, D / 2 - 0.05);
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.55, 4), black); rope.position.set(cx + 0.6, 2.18, D / 2 - 0.05); root.add(rope);
     const glow = []; lantern.traverse(m => { if (m.isMesh && /glass/i.test(m.material.name + m.name)) { m.material = m.material.clone(); m.material.emissive = new THREE.Color('#ffb060'); glow.push(m.material); } });
-    // the packet strips hanging from the front beam
-    for (let k = 0; k < 3; k++) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1.0), packMat); pl.material = packMat; const geo = pl.geometry, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.5 + (k % 2) * 0.5); put(pl, W / 2 - 0.4 - k * 0.55, 1.85, D / 2 + 0.03, (k - 1) * 0.06); }
-    // for the customers: a bench, two plastic chairs, a stool at the counter; each as solid as it is big
+    // for the customers: two benches and stools; each as solid as it is big
     const set = (o, x, z, ry, k = 1, post = true) => {
       o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); put(o, x, 0, z, ry, true); root.updateMatrixWorld(true);
       const c = b.getCenter(new THREE.Vector3()).applyMatrix4(o.matrixWorld); propSolid(c.x, c.z, st.yaw + ry, (b.max.x - b.min.x) / 2 * k, (b.max.z - b.min.z) / 2 * k, c.y - (b.max.y + b.min.y) / 2, c.y + (b.max.y - b.min.y) / 2, post);
     };
     set(prop('painted_wooden_bench', 1.2), W * 0.22, D / 2 + 1.5, Math.PI, 1, false);
-    set(prop('plastic_monobloc_chair_01', 0.86), -W * 0.32, D / 2 + 1.7, Math.PI + 0.4, 0.85);
-    set(prop('plastic_monobloc_chair_01', 0.86), W * 0.02, D / 2 + 2.3, Math.PI - 0.5, 0.85);
+    set(prop('painted_wooden_bench', 1.1), -W * 0.32, D / 2 + 1.7, Math.PI + 0.4, 1, false);
+    set(prop('wooden_crate_01', 0.55), W * 0.02, D / 2 + 2.3, Math.PI - 0.5, 0.9);
     set(prop('metal_stool_01', 0.68), cx + 0.5, D / 2 + 0.35, 0, 0.8);
     // the uncle, behind the counter, facing out
     const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
