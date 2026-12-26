@@ -1,6 +1,6 @@
 // Drives the game in Google Chrome over the DevTools protocol (no extra packages; Node 22+).
 //   node team/tools/drive.mjs <steps.mjs> [--url http://localhost:5173/?test] [--out team/reports/shots]
-//                             [--size 1280x800] [--gpu | --gpu-hidden]
+//                             [--size 1280x800] [--gpu | --gpu-hidden] [--calm]   (--calm: 60 frames a second at most, for checks that measure no speed: a laptop stays cooler)
 // steps.mjs default-exports: async ({ ev, shot, sleep, log, frames }) => { ... }
 //   ev(expr)        evaluate JavaScript in the page (awaits promises), returns the value (must be JSON-able)
 //   shot(name)      save a screenshot to <out>/<name>.png
@@ -23,7 +23,7 @@ mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'wl-chrome-')), port = 9300 + Math.floor(Math.random() * 600);
 const flags = [`--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, `--window-size=${W},${H}`];
 if (!gpu) flags.push('--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
-else flags.push('--disable-frame-rate-limit', '--disable-gpu-vsync', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling');   // (several windows at once: one behind another keeps drawing)
+else flags.push(...(args.includes('--calm') ? [] : ['--disable-frame-rate-limit', '--disable-gpu-vsync']), '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling');   // (several windows at once: one behind another keeps drawing)
 if (hid) flags.push('--headless=new', '--use-angle=' + (process.env.ANGLE || 'vulkan'), '--ignore-gpu-blocklist', '--enable-gpu');
 const bin = process.env.CHROME || 'google-chrome';
 const chrome = spawn(bin, [...flags, 'about:blank'], { stdio: 'ignore' });

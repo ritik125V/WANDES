@@ -43,3 +43,11 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 ## Characters
 
 `characters-record.mjs` makes the demonstration recordings, `characters-perf.mjs` measures the cost, `modes-check.mjs` checks that story and free roam stay apart, `story-play.mjs` plays the chapter to its end, `unit/characters.test.mjs` checks the data. Labs: `ROLE=husband node team/tools/contact-lab.mjs m` runs the movement tests with his manner laid over.
+
+## The world and its sound
+
+- `world-bench.mjs`: villages, woods, the cottage, a crowd and a storm on one preset, with the time spent on sound. Alone on the machine.
+- `home-check.mjs`: every room and the garden of the cottage can be walked into with the doors open, none with them shut.
+- `audio-check.mjs`: loudness by distance, direction, walls, thunder's delay, measured from what the game plays.
+- `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).
+- `../voice-compare/index.html`: the voices to choose from, side by side. Made by `scripts/voice/compare.py`.
