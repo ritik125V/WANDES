@@ -1,6 +1,8 @@
-// Painted scenes for the loading screen: Uttarakhand hill country in layered ridges, haze and silhouettes,
+// Painted scenes for the loading screen: the hill country in layered ridges, haze and silhouettes,
 // drawn as SVG so they cost nothing to download. Each is seeded, so a scene looks the same every time.
 // Once the game has been played, real postcards (frames caught at good moments, see postcards.js) join them.
+
+import { place, named } from '../world/names.js';
 
 const W = 1600, H = 900;
 function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -62,7 +64,7 @@ function range(R, n, top, bottom, far, near, haze, snow) {
 const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${DEFS}${body}<rect width="${W}" height="${H}" filter="url(#grain)"/></svg>`;
 
 export const SCENES = [
-  { title: 'Naini Lake', sub: 'Nainital, 1,938 m · dusk', make: () => {
+  { title: place('Naini Lake'), sub: place('Nainital') + ', 1,938 m · dusk', make: () => {
     const R = rng(11);
     let s = `<defs>${sky('s', [[0, '#2a2f5a'], [0.45, '#c8687a'], [0.7, '#f3a25e'], [1, '#f7c98a']])}${sky('snow', [[0, '#fff3ea'], [0.25, '#f3c6c0'], [0.4, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/><circle cx="1130" cy="455" r="46" fill="#ffe0a8" opacity=".95" filter="url(#glow)"/>`;
@@ -78,7 +80,7 @@ export const SCENES = [
     s += `<path d="M0 900L0 760Q200 740 330 790T620 900Z" fill="#141620"/>` + deodar(90, 800, 300, '#141620') + deodar(210, 830, 220, '#141620');
     return svg(s);
   } },
-  { title: 'Kedarkantha', sub: 'the summit trail, 3,800 m · first light', make: () => {
+  { title: place('Kedarkantha'), sub: 'the summit trail, 3,800 m · first light', make: () => {
     const R = rng(23);
     let s = `<defs>${sky('s', [[0, '#7fa6d8'], [0.5, '#e8c2cf'], [0.85, '#ffe2c4']])}${sky('snow', [[0, '#ffffff'], [0.3, '#ffe8e8'], [0.55, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/>`;
@@ -91,7 +93,7 @@ export const SCENES = [
     s += flags(R, 300, 650, 560, 600);
     return svg(s);
   } },
-  { title: 'The Sankri road', sub: 'Har Ki Dun valley, 1,920 m · afternoon', make: () => {
+  { title: named('The {Sankri} road'), sub: 'the lower valley, 1,920 m · afternoon', make: () => {
     const R = rng(37);
     let s = `<defs>${sky('s', [[0, '#5f95cf'], [0.6, '#b7d3e8'], [1, '#e6eef0']])}${sky('snow', [[0, '#ffffff'], [0.3, '#eef2f8'], [0.5, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/>`;
@@ -109,7 +111,7 @@ export const SCENES = [
     for (let k = 0; k < 5; k++) s += deodar(40 + k * 70 + R() * 20, 900, 260 + R() * 120, '#22301f');
     return svg(s);
   } },
-  { title: 'Valley of Flowers', sub: 'Bhyundar, 3,600 m · after the rain', make: () => {
+  { title: 'Valley of Flowers', sub: 'the high meadows, 3,600 m · after the rain', make: () => {
     const R = rng(51);
     let s = `<defs>${sky('s', [[0, '#8fa9b8'], [0.55, '#d5dfdc'], [1, '#eef0e6']])}${sky('snow', [[0, '#ffffff'], [0.35, '#f1f4f4'], [0.55, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/>`;
@@ -122,7 +124,7 @@ export const SCENES = [
     for (let k = 0; k < 900; k++) { const x = R() * W, y = 660 + Math.pow(R(), 0.8) * 240, r = 1 + (y - 640) / 260 * 3.6 * R(); s += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="${C[k % C.length]}" opacity=".9"/>`; }
     return svg(s);
   } },
-  { title: 'The Mall', sub: 'Nainital · lamps lit', make: () => {
+  { title: place('The Mall'), sub: place('Nainital') + ' · lamps lit', make: () => {
     const R = rng(67);
     let s = `<defs>${sky('s', [[0, '#131a33'], [0.55, '#3a3c66'], [1, '#7b5d78']])}${sky('snow', [[0, '#cfd6ee'], [0.3, '#8f97b8'], [0.5, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/>`;
@@ -140,7 +142,7 @@ export const SCENES = [
     s += flags(R, 0, 620, 520, 650, 22);
     return svg(s);
   } },
-  { title: 'Monsoon on the ridge', sub: 'the hill road to Sankri · rain coming in', make: () => {
+  { title: 'Rain on the ridge', sub: 'the hill road to ' + place('Sankri') + ' · rain coming in', make: () => {
     const R = rng(79);
     let s = `<defs>${sky('s', [[0, '#4d5660'], [0.6, '#8a949a'], [1, '#b7bdbd']])}${sky('snow', [[0, '#d9dee2'], [0.3, '#aeb6bc'], [0.5, 'rgba(0,0,0,0)']])}</defs>`;
     s += `<rect width="${W}" height="${H}" fill="url(#s)"/>`;

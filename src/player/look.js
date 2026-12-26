@@ -5,6 +5,7 @@
 //
 // look = { g, outfit, face, top, legs, shoes, hair, hat, hatCol, pack, scarf, glasses }
 //   colours are '#rrggbb', or null for the outfit's own; pack and scarf null for none.
+import { person } from '../world/names.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadBody, cloneBody, findBone } from '../world/folk.js';
@@ -37,9 +38,9 @@ export const PALETTE = {
 export const DEFAULT_LOOK = { g: 'm', outfit: 'Male_Adult_17', face: 'Male_Adult_10', top: '#2f5d4a', legs: null, shoes: null, hair: null, hat: 'topi', hatCol: '#5d6b56', pack: '#b8452f', scarf: null, glasses: false };
 // the six hikers of before, as starting points
 export const PRESETS = [
-  { name: 'Kabir', g: 'm', outfit: 'Male_Adult_04', face: 'Male_Adult_04' }, { name: 'Aarav', g: 'm', outfit: 'Male_Adult_17', face: 'Male_Adult_17' },
-  { name: 'Rohan', g: 'm', outfit: 'Male_Adult_10', face: 'Male_Adult_10' }, { name: 'Meera', g: 'f', outfit: 'Female_Adult_04', face: 'Female_Adult_04' },
-  { name: 'Isha', g: 'f', outfit: 'Female_Adult_12', face: 'Female_Adult_12' }, { name: 'Ananya', g: 'f', outfit: 'Female_Adult_07', face: 'Female_Adult_07' },
+  { name: person('Male_Adult_04'), g: 'm', outfit: 'Male_Adult_04', face: 'Male_Adult_04' }, { name: person('Male_Adult_17'), g: 'm', outfit: 'Male_Adult_17', face: 'Male_Adult_17' },
+  { name: person('Male_Adult_10'), g: 'm', outfit: 'Male_Adult_10', face: 'Male_Adult_10' }, { name: person('Female_Adult_04'), g: 'f', outfit: 'Female_Adult_04', face: 'Female_Adult_04' },
+  { name: person('Female_Adult_12'), g: 'f', outfit: 'Female_Adult_12', face: 'Female_Adult_12' }, { name: person('Female_Adult_07'), g: 'f', outfit: 'Female_Adult_07', face: 'Female_Adult_07' },
 ];
 const HEX = /^#[0-9a-f]{6}$/i;
 // a look from anywhere (storage, a preset): every field valid, face and outfit of the same sex

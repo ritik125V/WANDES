@@ -29,6 +29,7 @@ import { CROWD, GREET_KEY } from '../audio/lines.js';
 import { buildLead } from '../player/leads.js';
 import { LEAD_FACE } from '../player/leadData.js';
 import { loadOwnClips, ownClips } from './folk.js';
+import { CROWD_NAMES, TOWNS_FAR, place } from './names.js';
 
 export const people = { list: [], groups: [], prompt: '', talking: null, ready: false, live: 0, max: 10, onToast: null, onAttack: null, fighting: 0 };
 let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
@@ -56,9 +57,7 @@ class Route {
 }
 
 /* ---------- who they are ---------- */
-const NAMES = { m: ['Rakesh', 'Mohan', 'Deepak', 'Sunil', 'Vikram', 'Arjun', 'Naveen', 'Harish', 'Pankaj', 'Gopal', 'Kunal', 'Manoj'], f: ['Sunita', 'Kavita', 'Pooja', 'Neha', 'Priya', 'Asha', 'Rekha', 'Geeta', 'Shalini', 'Divya', 'Ritu', 'Anjali'],
-  cm: ['Bittu', 'Chintu', 'Golu', 'Monu'], cf: ['Guddi', 'Pinky', 'Munni', 'Chhavi'] };
-const CITIES = ['Delhi', 'Dehradun', 'Pune', 'Bengaluru', 'Kolkata', 'Mumbai', 'Lucknow', 'Jaipur', 'Chandigarh', 'Hyderabad'];
+const NAMES = CROWD_NAMES, CITIES = TOWNS_FAR;
 let avoid = new Set();   // the player's own face and outfit: nobody else wears them
 const usedIds = new Map();
 function chooseId(role, not = []) {
@@ -729,7 +728,7 @@ function makeLines(m) {
   const h = hour(), w = weather.to, wet = weather.l.rain > 0.2 || /rain|storm/.test(w), snow = weather.l.snow > 0.2 || /snow/.test(w), fog = weather.l.fog > 0.3 || /fog|mist/.test(w);
   const L = [];
   if (m.role === 'hiker') {
-    const g = m.g, r = g.route, left = Math.max(0, r.len - g.s), up = climbLeft(r, g.s), top = r.top || 'the top';
+    const g = m.g, r = g.route, left = Math.max(0, r.len - g.s), up = climbLeft(r, g.s), top = place(r.top) || 'the top';
     const first = g.members.length > 1 ? 'we' : 'I', our = g.members.length > 1 ? 'Our' : 'My';
     if (g.state === 'summit') L.push(pick([`We made it! ${top}, finally.`, 'Look at those peaks! Worth every step.']), 'The snow peaks are clearest in the morning, before the clouds come up from the valleys.');
     else if (g.dir > 0) L.push(pick([`Hello! I'm ${m.name}, from ${m.from}. ${first === 'we' ? 'We are' : 'I am'} going up to ${top}.`, `Hi! ${m.name}, from ${m.from}. Heading up to ${top} too?`]),
@@ -742,7 +741,7 @@ function makeLines(m) {
     else if (wet) L.push('The stones get slippery in the rain. Take it easy.');
     else if (fog) L.push('The clouds are coming in. Stay on the trail, it is easy to lose in the fog.');
     if (h > 15.5 && g.dir > 0) L.push('It gets dark quickly in the hills. Don\u2019t stay up there too long.');
-    if (R() < 0.6) L.push(pick([`A dog from Sankri walked with ${first === 'we' ? 'us' : 'me'} half the way, then just wandered off on its own!`, 'The village dogs know the trail better than the guides. One showed us the way for an hour.']));
+    if (R() < 0.6) L.push(pick([`A dog from ${place('Sankri')} walked with ${first === 'we' ? 'us' : 'me'} half the way, then just wandered off on its own!`, 'The village dogs know the trail better than the guides. One showed us the way for an hour.']));
     L.push(pick(['Well, see you around! Enjoy the walk.', 'All the best! Take your time up there.', `${our} legs say rest, but the peaks say go. Bye!`]));
   } else if (m.role === 'child') {
     const bd = playerIsF() ? 'sister' : 'brother';
@@ -750,24 +749,24 @@ function makeLines(m) {
   } else if (m.role === 'porter') {
     L.push('Good day! This load is for the camp up the trail.', 'I go up and down two, three times a week. The mountain is my office!', 'Follow the stone steps past the village. And keep a stick, it helps on the snow.', 'Well, I must be going. Safe journey!');
   } else if (m.where === 'Sankri' || m.role === 'village') {
-    L.push(pick(['Good day! Going up to Kedarkantha?', 'Welcome! Come for the climb?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
+    L.push(pick([`Good day! Going up ${place('Kedarkantha')}?`, 'Welcome! Come for the climb?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
     L.push(`Eat at ${SHOP_KINDS.dhaba.name} before you climb. Lentils and rice, butter on top. It will carry you to the top.`);
     L.push('Our dogs will walk up with you. They know the way better than anyone. Then one day, they just turn around and come home!');
     if (snow) L.push('With this snow, wear good shoes. And go slow above the meadows.'); else if (h > 16) L.push('It is late to start up now. Stay the night, go early in the morning.');
     L.push('The mountain keep you. Have a good climb!');
   } else if (m.where === 'Meghtal' || m.where === 'Meghtal Road') {
-    L.push(pick(['Hello! You drove all the way up? Welcome to Meghtal.', `Good day, I'm ${m.name}. Up here we live above the clouds!`, 'Hello! The road up is frightening the first time, isn\u2019t it? You get used to it.']));
-    L.push(pick([`${SHOP_KINDS.momos.name} on the Mall has the best momos in the hills. Ask for the red sauce.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the rhododendron juice at ${SHOP_KINDS.fruits.name}. The flowers come from the forest above the town.`]));
-    L.push(pick(['In the morning the clouds sit on Megh Tal like a blanket. That is why it has the name.', 'Walk the whole Mall, from the gate to the Flats. Every lamp along the lake comes on at dusk.', 'Nainital? Down there, far below. Here it is quieter, and colder.']));
+    L.push(pick([`Hello! You came all the way up? Welcome to ${place('Meghtal')}.`, `Good day, I'm ${m.name}. Up here we live above the clouds!`, 'Hello! The road up is frightening the first time, isn\u2019t it? You get used to it.']));
+    L.push(pick([`${SHOP_KINDS.momos.name} on ${place('The Mall')} has the best dumplings in the hills. Ask for the red sauce.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the rhododendron juice at ${SHOP_KINDS.fruits.name}. The flowers come from the forest above the town.`]));
+    L.push(pick([`In the morning the clouds sit on ${place('Megh Tal')} like a blanket. That is why it has the name.`, `Walk the whole of ${place('The Mall')}, from the gate to ${place('The Flats')}. Every lamp along the lake is lit at dusk.`, `${place('Nainital')}? Down there, far below. Here it is quieter, and colder.`]));
     if (snow) L.push('With snow the road down closes some days. Drive slowly on the bends.'); else if (h > 19 || h < 5) L.push('At night the road down is pitch dark. Keep your headlights on, and go slow on the bends.'); else if (fog) L.push('In this fog, stay on the inside of the road. The drop on the other side is very deep.');
     L.push('Well, enjoy the hills!');
   } else if (m.where === 'road') {
     L.push(pick(['Hello! Walking all the way? Good, good.', 'Good day. Long walk, but the views are worth it.']), 'Keep to the edge of the road. The buses take the bends fast.',
-      pick(['Nainital is up that way. Sankri, and the trek, the other way.', 'The junction has the bus stop. Buses for Dehradun in the morning.']), 'Take care, now!');
+      pick([`${place('Nainital')} is up that way. ${place('Sankri')}, and the mountain, the other way.`, `The junction has the bus shelter. The bus for ${place('city')} goes in the morning.`]), 'Take care, now!');
   } else {
-    L.push(pick(['Hello! First time in Nainital?', `Good day. I'm ${m.name}. Come for the hills?`]));
-    L.push(pick([`Try the jalebis at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the fudge is famous.`, `The tea at the stall by the square is the best in town. Ask for it strong.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
-    L.push(pick(['Take a boat out on the lake from the jetty. In the evening it is beautiful.', 'Walk up to Snow View in the morning. On a clear day you can see the whole Himalaya.']));
+    L.push(pick([`Hello! First time in ${place('Nainital')}?`, `Good day. I'm ${m.name}. Come for the hills?`]));
+    L.push(pick([`Try the honey fritters at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the fudge is famous.`, `The tea at the stall by the square is the best in town. Ask for it strong.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
+    L.push(pick(['Take a boat out on the lake from the jetty. In the evening it is beautiful.', 'Walk up to Snow View in the morning. On a clear day you can see the whole range.']));
     if (wet) L.push('This rain will pass. Up here it always does.'); else if (h > 19 || h < 5) L.push('Late for a walk! Careful on the road in the dark.'); else if (!fog) L.push('Such a clear day today. Enjoy it!');
     L.push('Well, I must be off. Enjoy it!');
   }
@@ -780,7 +779,7 @@ function buildPanel() {
   panel.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'bye') endTalk(); else nextLine(); });
 }
 function renderTalk() {
-  const m = people.talking, sub = m.role === 'hiker' ? `Hiker from ${m.from} \u00b7 ${m.g.dir > 0 && m.g.state !== 'summit' ? 'going up' : 'coming down'}` : m.role === 'porter' ? 'Porter \u00b7 Sankri' : m.role === 'child' ? (m.where === 'Sankri' ? 'Sankri' : 'Nainital') : m.where === 'road' ? 'On the road' : m.where;
+  const m = people.talking, sub = m.role === 'hiker' ? `Hiker from ${m.from} \u00b7 ${m.g.dir > 0 && m.g.state !== 'summit' ? 'going up' : 'coming down'}` : m.role === 'porter' ? 'Porter \u00b7 ' + place('Sankri') : m.role === 'child' ? place(m.where === 'Sankri' ? 'Sankri' : 'Nainital') : m.where === 'road' ? 'On the road' : place(m.where);
   const last = li >= lines.length - 1;
   panel.innerHTML = `<header><b>${m.name}</b><small>${sub}</small></header><p>${lines[li]}</p><footer><button data-a="next"><kbd>E</kbd> ${last ? 'Bye' : 'Next'}</button>${last ? '' : '<button data-a="bye"><kbd>Esc</kbd> Bye</button>'}<span>${li + 1}/${lines.length}</span></footer>`;
 }

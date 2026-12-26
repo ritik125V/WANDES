@@ -4,13 +4,13 @@
 // role: 'hiker' (gear goes on), 'town', 'village', 'porter', 'child'. player: offered in the character chooser.
 export const PEOPLE = [
   // hikers, in jackets and hoodies (a backpack, a cap and a pole are added in the game)
-  { id: 'Male_Adult_04', group: 'Adults', g: 'm', role: 'hiker', player: 'Kabir' },
-  { id: 'Male_Adult_17', group: 'Adults', g: 'm', role: 'hiker', player: 'Aarav' },
-  { id: 'Male_Adult_10', group: 'Adults', g: 'm', role: 'hiker', player: 'Rohan' },
+  { id: 'Male_Adult_04', group: 'Adults', g: 'm', role: 'hiker', player: true },
+  { id: 'Male_Adult_17', group: 'Adults', g: 'm', role: 'hiker', player: true },
+  { id: 'Male_Adult_10', group: 'Adults', g: 'm', role: 'hiker', player: true },
   { id: 'Male_Adult_20', group: 'Adults', g: 'm', role: 'hiker' },
-  { id: 'Female_Adult_04', group: 'Adults', g: 'f', role: 'hiker', player: 'Meera' },
-  { id: 'Female_Adult_12', group: 'Adults', g: 'f', role: 'hiker', player: 'Isha' },
-  { id: 'Female_Adult_07', group: 'Adults', g: 'f', role: 'hiker', player: 'Ananya' },
+  { id: 'Female_Adult_04', group: 'Adults', g: 'f', role: 'hiker', player: true },
+  { id: 'Female_Adult_12', group: 'Adults', g: 'f', role: 'hiker', player: true },
+  { id: 'Female_Adult_07', group: 'Adults', g: 'f', role: 'hiker', player: true },
   // the towns and the village
   { id: 'Male_Adult_03', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_07', group: 'Adults', g: 'm', role: 'town' },

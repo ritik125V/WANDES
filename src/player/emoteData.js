@@ -3,7 +3,7 @@
 export const EMOTES = [
   { id: 'emWave', label: 'Wave', icon: '👋' },
   { id: 'emBow', label: 'Bow', icon: '🙇' },
-  { id: 'emNamaste', label: 'Pray', icon: '🙏', hold: true, holdAt: 2.6 },
+  { id: 'emNamaste', label: 'Give thanks', icon: '🙏', hold: true, holdAt: 2.6 },
   { id: 'emClap', label: 'Clap', icon: '👏' },
   { id: 'emCheer', label: 'Cheer', icon: '🙌' },
   { id: 'emLaugh', label: 'Laugh', icon: '😂' },

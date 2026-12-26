@@ -11,6 +11,7 @@ import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
 import { net } from '../net/multiplayer.js';
+import { place, named } from '../world/names.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -35,10 +36,10 @@ export function buildPlaces() {
   const g = land.gardens;
   places = [
     g[0] ? gardenSpot(g[0], '#e48cc2') : { name: 'Valley of Flowers', col: '#e48cc2', x: -20, z: 60, look: [-260, -340] },
-    { name: 'Kosi River', col: '#7fc6d8', x: r.x[ri] - tz / tl * 13, z: r.z[ri] + tx / tl * 13, look: [r.x[ri], r.z[ri]] },
-    { name: 'Naini Lake', col: '#4f9fc9', x: LAKE.x - LAKE.r - 6, z: LAKE.z - 28, look: [LAKE.x, LAKE.z] },
-    { name: 'Deodar Forest', col: '#4d7a3a', x: fx, z: fz, look: [VAL.x, VAL.z] },
-    { name: 'Naina Peak', col: '#f4f7fb', x: s.x, z: s.z, look: [LAKE.x, LAKE.z] },
+    { name: place('Kosi River'), col: '#7fc6d8', x: r.x[ri] - tz / tl * 13, z: r.z[ri] + tx / tl * 13, look: [r.x[ri], r.z[ri]] },
+    { name: place('Naini Lake'), col: '#4f9fc9', x: LAKE.x - LAKE.r - 6, z: LAKE.z - 28, look: [LAKE.x, LAKE.z] },
+    { name: place('Deodar Forest'), col: '#4d7a3a', x: fx, z: fz, look: [VAL.x, VAL.z] },
+    { name: place('Naina Peak'), col: '#f4f7fb', x: s.x, z: s.z, look: [LAKE.x, LAKE.z] },
     // the two largest small gardens get travel spots too (keys 6 and 7)
     ...g.slice(1).sort((a, b) => b.r - a.r).slice(0, 2).map((o, i) => gardenSpot(o, ['#f0b44c', '#b9a0f0'][i])),
   ];
@@ -57,19 +58,19 @@ export function bindTravel(travel) {
 // the character chooser: a portrait for each wanderer, the current one ticked
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
-  let name = 'Bugyal Meadows';
+  let name = place('Bugyal Meadows');
   const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
   const inTown = n => hl && hl.plots.some(q => q.town === n && Math.hypot(q.x - p.x, q.z - p.z) < 30);
-  if (dS < 45) name = 'Naina Peak';
-  else if (near('summit', 40)) name = 'Kedarkantha Summit'; else if (near('viewpoint', 35)) name = 'Snow View Point';
-  else if (near('chowk', 30)) name = 'The Mall, Nainital'; else if (inTown('Nainital')) name = 'Nainital';
-  else if (near('flats', 26)) name = 'The Flats, Meghtal'; else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = 'Meghtal';
-  else if (hillLakeD(p.x, p.z) < HILL.r + 4) name = 'Megh Tal';
-  else if (inTown('Sankri') || near('trailhead', 30)) name = 'Sankri'; else if (near('jetty', 18)) name = 'Boat House, Naini Lake'; else if (near('stall', 18)) name = hl.pads.find(q => q.kind === 'stall' && Math.hypot(q.x - p.x, q.z - p.z) < 18).name || 'Maggi Point';
-  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x > 100 && p.z < -150 ? 'The Meghtal Road' : 'The Hill Road';
-  else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = 'Kedarkantha';
-  else if (p.y > 150) name = 'Himalayan Ridge'; else if (lakeDist(p.x, p.z) < 22) name = 'Naini Lake';
-  else if (mask(p.x, p.z, 6) < 16) name = 'Kosi River'; else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = 'Deodar Forest'; else if (p.y > 80) name = 'Dayara Bugyal';
+  if (dS < 45) name = place('Naina Peak');
+  else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
+  else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
+  else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
+  else if (hillLakeD(p.x, p.z) < HILL.r + 4) name = place('Megh Tal');
+  else if (inTown('Sankri') || near('trailhead', 30)) name = place('Sankri'); else if (near('jetty', 18)) name = named('Boat House, {Naini Lake}'); else if (near('stall', 18)) name = hl.pads.find(q => q.kind === 'stall' && Math.hypot(q.x - p.x, q.z - p.z) < 18).name || 'Maggi Point', name = place(name);
+  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x > 100 && p.z < -150 ? named('The {Meghtal} Road') : 'The Hill Road';
+  else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = place('Kedarkantha');
+  else if (p.y > 150) name = place('Himalayan Ridge'); else if (lakeDist(p.x, p.z) < 22) name = place('Naini Lake');
+  else if (mask(p.x, p.z, 6) < 16) name = place('Kosi River'); else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = place('Deodar Forest'); else if (p.y > 80) name = place('Dayara Bugyal');
   return { name, trees: clamp(trees / 25, 0, 1), flowers: gardenAt(p.x, p.z) };
 }
 const nearestGarden = p => land.gardens.reduce((a, b) => Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a);
@@ -156,14 +157,14 @@ function hillIcons(g, proj, k, labels) {
       g.fillStyle = '#fff4d8'; g.strokeStyle = '#4a2a10'; g.lineWidth = 1.2 * k; g.beginPath(); g.roundRect(x - 3.5 * k, y - 2 * k, 7 * k, 6 * k, 1.5 * k); g.fill(); g.stroke();
       g.beginPath(); g.arc(x + 4 * k, y + 1 * k, 1.8 * k, -1.5, 1.5); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.moveTo(x - 1 * k, y - 3 * k); g.quadraticCurveTo(x - 2.5 * k, y - 5 * k, x - 1 * k, y - 7 * k); g.moveTo(x + 1.5 * k, y - 3 * k); g.quadraticCurveTo(x, y - 5 * k, x + 1.5 * k, y - 7 * k); g.stroke();
-      if (labels) lab(g, k, p.name || 'Tea \u00b7 Noodles', x, y + 13 * k, '#ffe0a0', 10);
+      if (labels) lab(g, k, place(p.name) || 'Tea', x, y + 13 * k, '#ffe0a0', 10);
     } else if (p.kind === 'trailhead') {
       g.strokeStyle = '#1a1a1a'; g.lineWidth = 1.5 * k; g.beginPath(); g.moveTo(x, y + 5 * k); g.lineTo(x, y - 8 * k); g.stroke();
       g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(x, y - 8 * k); g.lineTo(x + 8 * k, y - 5 * k); g.lineTo(x, y - 2 * k); g.closePath(); g.fill();
-      if (labels) { const t = hl.treks[0]; lab(g, k, 'Trek start', x, y + 16 * k, '#ffb080'); if (t) lab(g, k, `${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km \u00b7 \u2191${t.climb} m`, x, y + 28 * k, '#ffb080', 10); }
+      if (labels) { const t = hl.treks[0]; lab(g, k, 'Trek start', x, y + 16 * k, '#ffb080'); if (t) lab(g, k, `${place(t.name)} \u00b7 ${(t.len / 1000).toFixed(1)} km \u00b7 \u2191${t.climb} m`, x, y + 28 * k, '#ffb080', 10); }
     } else if (p.kind === 'summit' || p.kind === 'viewpoint') {
       g.fillStyle = p.kind === 'summit' ? '#ffffff' : '#ffd080'; g.strokeStyle = '#2a1a10'; g.lineWidth = 1.3 * k; g.beginPath(); g.moveTo(x, y - 6 * k); g.lineTo(x + 6 * k, y + 4 * k); g.lineTo(x - 6 * k, y + 4 * k); g.closePath(); g.fill(); g.stroke();
-      if (labels) { const t = hl.treks[p.trek]; lab(g, k, t ? t.top : '', x, y - 10 * k, '#ffffff', 13); if (t && p.kind === 'viewpoint') lab(g, k, `${t.name} \u00b7 ${(t.len / 1000).toFixed(1)} km`, x, y + 16 * k, '#ffd080', 10); }
+      if (labels) { const t = hl.treks[p.trek]; lab(g, k, t ? place(t.top) : '', x, y - 10 * k, '#ffffff', 13); if (t && p.kind === 'viewpoint') lab(g, k, `${place(t.name)} \u00b7 ${(t.len / 1000).toFixed(1)} km`, x, y + 16 * k, '#ffd080', 10); }
     } else if (p.kind === 'jetty') {
       g.fillStyle = '#ffffff'; g.strokeStyle = '#1a3a5a'; g.lineWidth = 1.2 * k; g.beginPath(); g.moveTo(x - 5 * k, y); g.quadraticCurveTo(x, y + 5 * k, x + 5 * k, y); g.closePath(); g.fill(); g.stroke();
       g.beginPath(); g.moveTo(x, y - 1 * k); g.lineTo(x, y - 8 * k); g.lineTo(x + 4 * k, y - 2 * k); g.closePath(); g.fill(); g.stroke();
@@ -285,9 +286,9 @@ function namedSpots() {
   const out = places.map(p => ({ x: p.x, z: p.z, name: p.name })), hl = land.hills;
   if (hl) for (const p of hl.pads) {
     const t = hl.treks[p.trek];
-    if (p.kind === 'stall') out.push({ x: p.x, z: p.z, name: p.name || 'Tea stall' });
-    else if ((p.kind === 'summit' || p.kind === 'viewpoint') && t) out.push({ x: p.x, z: p.z, name: t.top });
-    else if (p.kind === 'jetty') out.push({ x: p.x, z: p.z, name: 'Boating, Naini Lake' });
+    if (p.kind === 'stall') out.push({ x: p.x, z: p.z, name: place(p.name) || 'Tea stall' });
+    else if ((p.kind === 'summit' || p.kind === 'viewpoint') && t) out.push({ x: p.x, z: p.z, name: place(t.top) });
+    else if (p.kind === 'jetty') out.push({ x: p.x, z: p.z, name: named('Boating, {Naini Lake}') });
   }
   return out;
 }
