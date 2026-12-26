@@ -89,6 +89,8 @@ export function treeColliders(p, pr) {
     for (const [tx, tz, r] of l) { const dx = p.x - tx, dz = p.z - tz, d = Math.hypot(dx, dz), m = r + pr; if (d < m && d > 1e-3) { p.x = tx + dx / d * m; p.z = tz + dz / d * m; } }
   }
 }
+/** the top of some tree between r0 and r1 metres off, for a bird to sit in; null where there is none */
+export function perch(p, r0, r1) { for (let k = 0; k < 14; k++) { const a = Math.random() * 6.283, r = r0 + Math.random() * (r1 - r0), l = colliders.get(Math.floor((p.x + Math.cos(a) * r) / 10) + ',' + Math.floor((p.z + Math.sin(a) * r) / 10)); if (!l?.length) continue; const [x, z] = l[Math.random() * l.length | 0]; return { x, y: hAt(x, z) + 7 + Math.random() * 5, z }; } return null; }
 export function treesNear(x, z) { let n = 0; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const l = colliders.get((Math.floor(x / 10) + a) + ',' + (Math.floor(z / 10) + b)); if (l) n += l.length; } return n; }
 
 const WIND = /* glsl */`

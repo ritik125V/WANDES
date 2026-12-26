@@ -75,6 +75,7 @@ export function setWeatherMode(mode) {
 }
 export function setWeatherFreq(f) { weather.freq = f; save(); weather.stay = Math.min(weather.stay, minutes(weather.to)); }
 
+const STORM_R = 620;   // (m: how wide a storm is about its heart)
 // local weather at a point (unsmoothed); written into `out`
 export function localWeather(x, z, out = {}) {
   const g = weather.g, h = hAt(x, z);
@@ -82,11 +83,12 @@ export function localWeather(x, z, out = {}) {
   const mtn = hill * (0.2 + 0.8 * g.cloud);                          // mountains gather cloud unless the air is very dry
   const cell = nz((x + weather.drift.x) / 700, (z + weather.drift.y) / 700);   // drifting showers, -1..1
   out.cloud = clamp(g.cloud + 0.3 * mtn + 0.16 * cell * g.cloud, 0, 1);
-  const P = g.rain + 0.55 * mtn * g.cloud + 0.3 * cell * g.cloud * (1 - 0.5 * g.rain);
+  const near = weather.heart ? Math.exp(-((x - weather.heart.x) ** 2 + (z - weather.heart.z) ** 2) / (STORM_R * STORM_R)) : 0, soak = g.storm > 0.3 ? 0.24 + (g.rain - 0.24) * near : g.rain;   // (a storm is a place: far from its heart, grey and hardly a drop)
+  const P = soak + 0.55 * mtn * g.cloud + 0.3 * cell * g.cloud * (1 - 0.5 * soak);
   out.rain = sm(0.28, 0.85, P);
-  out.storm = clamp(g.storm + 0.9 * mtn * g.rain, 0, 1) * sm(0.25, 0.55, out.rain);
+  out.storm = clamp(g.storm * 1.1, 0, 1) * near * sm(0.25, 0.55, out.rain);
   out.fog = clamp(g.fog + 0.7 * mtn * sm(0.55, 0.95, out.cloud), 0, 1);  // high ground sits inside the cloud
-  out.wind = clamp(g.wind + 0.35 * hill, 0, 1.3);
+  out.wind = clamp((g.storm > 0.3 ? 0.5 + (g.wind - 0.5) * near : g.wind) + 0.35 * hill, 0, 1.3);
   out.snow = sm(215, 255, h);                                        // fraction falling as snow
   // a passing shower here?
   let sh = 0, st = 0;
@@ -332,6 +334,14 @@ export function updateWeather(dt, t, camera, player) {
   if (!showerMats.length) initShowers(rain.parent);
   updateShowers(dt, t, camera, Math.cos(w.windDir) * wsp * 0.8, Math.sin(w.windDir) * wsp * 0.8);
 
+  // a storm is somewhere. Left to itself it comes over the edge of the map and crosses it in five minutes or so, whoever is where; asked for
+  // (the menu), it stands near you first, and the next one comes for you again
+  if (w.g.storm > 0.3) {
+    const c = Math.cos(w.windDir), s = Math.sin(w.windDir), v = 5 + 4 * w.g.wind, P = player.pos;
+    if (!w.heart) { if (w.mode === 'natural' && !w.snap) { const o = (Math.random() - 0.5) * 1100; w.heart = { x: -c * 1350 - s * o, z: -s * 1350 + c * o }; } else { const b = w.snap ? 120 : 800; w.heart = { x: P.x - c * b - s * 90, z: P.z - s * b + c * 90 }; } }
+    const H = w.heart; H.x += c * v * dt; H.z += s * v * dt; const f = w.mode === 'natural' ? H.x * c + H.z * s : (H.x - P.x) * c + (H.z - P.z) * s; if (f > 1500) w.heart = null;
+  } else if (w.g.storm < 0.1) w.heart = null;
+
   // local weather at the player, eased so walking into a shower takes some seconds
   localWeather(player.pos.x, player.pos.z, tmp);
   const e = w.snap ? 1 : Math.min(1, dt / 6); w.snap = false;
@@ -352,14 +362,10 @@ export function updateWeather(dt, t, camera, player) {
   if (Math.abs(L.over - (sky.envOver ?? -1)) > 0.04) sky.envDirty = true;
 
   // lightning
-  if (L.storm > 0.2) {
-    // a storm is somewhere: its heart comes in from upwind, passes close by and goes off over the hills; a long one is followed by the next
-    const c = Math.cos(w.windDir), s = Math.sin(w.windDir), H = w.heart ||= { x: camera.position.x - c * 2100 - s * 260, z: camera.position.z - s * 2100 + c * 260 }, v = 13 + 8 * w.g.wind; H.x += c * v * dt; H.z += s * v * dt;
-    if ((H.x - camera.position.x) * c + (H.z - camera.position.z) * s > 2600) w.heart = null;
-  } else if (L.storm < 0.05) w.heart = null;
-  if (L.storm > 0.2 && w.heart) { strikeT -= dt * L.storm; if (strikeT <= 0) { strike(camera, L.storm); strikeT = 5 + Math.random() * 18; } }
+  if (w.g.storm > 0.3 && w.heart) { strikeT -= dt; if (strikeT <= 0) { strike(camera, 0.4 + 0.6 * w.g.storm); strikeT = 6 + Math.random() * 16; } }   // (wherever you are: whether it is seen and heard is a matter of how far)
   const now = performance.now() / 1000; let fl = 0;
   for (const [t0, d, s] of flashes) if (now >= t0 && now < t0 + d) fl = Math.max(fl, s * (1 - (now - t0) / d));
+  if (w.struck) fl *= 0.12 + 0.88 * Math.exp(-w.struck.dist / 900);   // (a flash beyond the hills is a glimmer)
   w.flash = fl; bolt.visible = now < (bolt.userData.until || 0) && fl > 0.05;
   sky.hemi.intensity = sky.hemiI + L.over * 0.25 * sky.day + fl * 2.5;
 

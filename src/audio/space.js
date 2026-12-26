@@ -21,8 +21,8 @@ const wallTo = c => c.kind === 'thunder' ? 0.8 * space.muffle : space.wall ? spa
 // tear in the sound (measured: team/tools/audio-check.mjs). So there are two; the silent one goes to the new place and the
 // sound is faded over to it. Plain left and right can simply be ramped.
 function chain() {
-  const x = X.ctx, c = { lp: x.createBiquadFilter(), g: x.createGain(), s: x.createGain(), p: [0, 1].map(() => { const p = x.createPanner(), v = x.createGain(); p.rolloffFactor = 0; p.panningModel = 'equalpower'; v.gain.value = 0; p.connect(v); v.connect(X.master); return { p, v, x: 0, y: 0, z: -1 }; }), cur: 0, turn: 0, head: false, until: 0, on: false };
-  c.lp.type = 'lowpass'; c.lp.Q.value = 0.2; c.g.gain.value = 0; c.lp.connect(c.g); c.g.connect(c.p[0].p); c.g.connect(c.s); c.s.connect(X.rev); space.chains.push(c); return c;
+  const x = X.ctx, c = { lp: x.createBiquadFilter(), g: x.createGain(), s: x.createGain(), p: [0, 1].map(() => { const p = x.createPanner(), v = x.createGain(); p.rolloffFactor = 0; p.panningModel = 'equalpower'; v.gain.value = 0; p.connect(v); v.connect(X.master); return { p, v, x: 0, y: 0, z: -1 }; }), lr: x.createPanner(), wg: x.createGain(), cur: 0, turn: 0, head: false, until: 0, on: false };
+  c.lp.type = 'lowpass'; c.lp.Q.value = 0.2; c.g.gain.value = 0; c.lp.connect(c.g); c.g.connect(c.p[0].p); c.lr.rolloffFactor = 0; c.lr.panningModel = 'equalpower'; c.wg.gain.value = 0; c.g.connect(c.wg); c.wg.connect(c.lr); c.lr.connect(X.master); c.g.connect(c.s); c.s.connect(X.rev); space.chains.push(c); return c;
 }
 const _r = [0, 0, 0];
 function asHeard(c) {   // the direction, as a unit vector in the ears' own axes; close to the middle of the head it leans to the front
@@ -32,6 +32,9 @@ function asHeard(c) {   // the direction, as a unit vector in the ears' own axes
 const setAt = (q, v) => { q.x = v[0]; q.y = v[1]; q.z = v[2]; q.p.positionX.value = v[0]; q.p.positionY.value = v[1]; q.p.positionZ.value = v[2]; };
 function face(c, now, first) {
   const v = asHeard(c), a = c.p[c.cur], b = c.p[1 - c.cur];
+  // the head model by itself sets the two ears only some 5 dB apart: hard to walk by, on small speakers above all. So plain left and
+  // right is mixed in with it, and what is behind you is duller (aim)
+  if (c.head) for (const [n, k] of [['positionX', 0], ['positionY', 1], ['positionZ', 2]]) { const q = c.lr[n]; if (first) { q.cancelScheduledValues(now); q.setValueAtTime(v[k], now); } else q.setTargetAtTime(v[k], now, 0.05); }
   if (first) { for (const q of c.p) { q.v.gain.cancelScheduledValues(now); q.v.gain.setValueAtTime(q === a ? 1 : 0, now); } c.turn = 0; if (c.head) setAt(a, v); else { a.x = v[0]; for (const [n, k] of [['positionX', 0], ['positionY', 1], ['positionZ', 2]]) { a.p[n].cancelScheduledValues(now); a.p[n].setValueAtTime(v[k], now); } } return; }
   if (!c.head) { for (const [n, k] of [['positionX', 0], ['positionY', 1], ['positionZ', 2]]) a.p[n].setTargetAtTime(v[k], now, 0.05); return; }
   if (c.turn > 0) { if (now < c.turn) return; c.turn = -(now + 0.075); for (const [q, to] of [[a, 0], [b, 1]]) { q.v.gain.cancelScheduledValues(now); q.v.gain.setValueAtTime(1 - to, now); q.v.gain.linearRampToValueAtTime(to, now + 0.07); } c.cur = 1 - c.cur; return; }
@@ -40,10 +43,10 @@ function face(c, now, first) {
 }
 function free(c) { if (c.in) { try { c.in.disconnect(); } catch (e) { /* gone */ } c.in = null; } c.on = false; c.at = null; c.held = false; c.rest = X.ctx.currentTime + 0.3; }   // (rest: joined up again at once, Chrome now and then leaves the whole chain silent)
 function aim(c, now, first) {
-  posOf(c); const k = KIND[c.kind], d = distTo(c), w = c.w = first || c.wN-- <= 0 ? (c.wN = 2, wallTo(c)) : c.w, v = c.v = fall(d, k) * through(w), hz = dull(d, k, w), wet = c.rev * (0.7 + Math.min(2.2, d / (k.ref * 6)));
+  posOf(c); const k = KIND[c.kind], d = distTo(c), w = c.w = first || c.wN-- <= 0 ? (c.wN = 2, wallTo(c)) : c.w, v = c.v = fall(d, k) * through(w), at = asHeard(c)[2], back = c.kind === 'thunder' || c.kind === 'curtain' ? 0 : Math.max(0, at), hz = dull(d, k, w) * (1 - 0.72 * back), wet = c.rev * (0.45 + Math.min(0.45, d / (k.ref * 14)));   // (the echo comes from everywhere: let it be louder than the call and nobody can tell where the call was)
   // (one already sounding is moved gently: a jump in any of these is a click)
   const set = first ? (q, x) => { q.cancelScheduledValues(now); q.setValueAtTime(x, now); } : (q, x, t = 0.06) => q.setTargetAtTime(x, now, t);
-  set(c.g.gain, v, 0.08); set(c.lp.frequency, hz, 0.1); set(c.s.gain, wet, 0.2); face(c, now, first);
+  set(c.g.gain, v * (1 - 0.18 * back), 0.08); set(c.lp.frequency, hz, 0.1); set(c.s.gain, wet, 0.2); face(c, now, first);
   if (c.rate) { if (!first && now > c.t) c.rate(doppler((c.d - d) / (now - c.t)), now); } c.d = d; c.t = now; return v;
 }
 function take(at, rev, kind, dur) {
@@ -53,7 +56,7 @@ function take(at, rev, kind, dur) {
   if (!c) { for (const q of space.chains) if (!q.held && (!c || q.v < c.v)) c = q; if (!c || c.v > v) { space.skipped++; return null; } c.in.gain.value = 0; }
   const heads = space.chains.reduce((n, q) => n + (q.on && q.head), 0); c.head = heads < space.heads && kind !== 'curtain' && kind !== 'thunder';   // (rain at a distance and thunder are wide: plain left and right will do)
   if (c.on) { c.in = null; space.stolen++; }   // (taken from the faintest: what fed it is shut, not cut off, so the chain is never left with nothing)
-  c.cur = 0; const model = c.head ? 'HRTF' : 'equalpower'; for (const q of c.p) if (q.p.panningModel !== model) q.p.panningModel = model; if (c.head !== !!c.two) { if (c.head) c.g.connect(c.p[1].p); else c.g.disconnect(c.p[1].p); c.two = c.head; }
+  c.cur = 0; const model = c.head ? 'HRTF' : 'equalpower'; for (const q of c.p) if (q.p.panningModel !== model) q.p.panningModel = model; if (c.head !== !!c.two) { if (c.head) c.g.connect(c.p[1].p); else c.g.disconnect(c.p[1].p); c.two = c.head; } c.wg.gain.value = c.head ? 0.6 : 0;
   Object.assign(c, { at, kind, rev, on: true, until: now + dur + 0.4, wN: 0, rate: null, in: X.ctx.createGain() }); c.in.connect(c.lp); aim(c, now, true); space.made++; return c;
 }
 export function out(at, rev = 0, kind = 'near', dur = 2) {

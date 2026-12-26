@@ -49,24 +49,33 @@ export function initAudio() {
   A.beeG = gain(0); chain(bee, filt('bandpass', 420, 2), A.beeG, A.open);
   startNature(A, A.low);
   A.musicG = gain(A.music ? 1.3 * A.musicVol : 0); A.musicG.connect(master); A.musicG.connect(A.rev);
-  A.nextBird = 0; A.nextBubble = 0; A.nextCricket = 0; A.nextChord = ctx.currentTime + 2; A.nextBell = ctx.currentTime + 5; A.nextOwl = ctx.currentTime + 20;
+  A.nextBubble = 0; A.nextChord = ctx.currentTime + 2; A.nextBell = ctx.currentTime + 5;
   startRecorded(A);
 }
 function env(g, t, a, peak, d) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
 const BIRD_GAP = 5;   // birdsong at 20% of the old rate (user: too many birds)
-function bird(dist) {
-  const ctx = A.ctx, t = ctx.currentTime + 0.05, o = ctx.createOscillator(), g = ctx.createGain(), p = out(about(12, 60, 7, hAt), 0.5, 'bird', 3);
+// Singers: a bird in a tree, a cricket in the grass, an owl. Each has a place and keeps it for a minute or two, with a song of its own,
+// so it can be walked up to; too far behind, another takes over somewhere about you.
+const singers = { bird: [], cricket: [], owl: [] };
+export const singing = () => Object.fromEntries(Object.entries(singers).map(([k, l]) => [k, l.map(s => ({ ...s.at }))]));
+function sing(kind, now, n, [r0, r1], stay, gap, perch, fn) {
+  const L = singers[kind]; for (let i = L.length - 1; i >= 0; i--) if (now > L[i].until || i >= n || Math.hypot(L[i].at.x - space.ears.x, L[i].at.z - space.ears.z) > r1 * 1.7) L.splice(i, 1);
+  if (L.length < n) { const at = perch?.(space.ears, r0, r1) || (kind === 'owl' ? null : about(r0, r1, kind === 'cricket' ? 0.2 : 5, hAt)); if (at) L.push({ at, until: now + stay * (0.6 + Math.random() * 0.8), next: now + Math.random() * gap, ty: Math.random(), k: Math.random() }); }
+  for (const s of L) if (now > s.next) { fn(s); s.next = now + gap * (0.6 + Math.random() * 0.8); }
+}
+function bird(s, dist) {
+  const ctx = A.ctx, t = ctx.currentTime + 0.05, o = ctx.createOscillator(), g = ctx.createGain(), p = out(s.at, 0.3, 'bird', 3);
   o.type = 'sine'; o.connect(g); g.connect(p); g.gain.value = 0;
-  const vol = (0.035 + Math.random() * 0.05) * dist, ty = Math.random(); let tt = t;
-  if (ty < 0.4) { const base = 2400 + Math.random() * 1800, n = 3 + (Math.random() * 6 | 0); for (let i = 0; i < n; i++) { const f = base * (0.8 + Math.random() * 0.5); o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * (Math.random() > 0.5 ? 1.5 : 0.65), tt + 0.075); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.012); g.gain.linearRampToValueAtTime(0, tt + 0.08); tt += 0.1 + Math.random() * 0.07; } }
-  else if (ty < 0.65) { const f = 3500 + Math.random() * 1500, n = 8 + (Math.random() * 14 | 0); o.frequency.setValueAtTime(f, tt); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.8, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.035); o.frequency.setValueAtTime(f * (1 + (i % 2) * 0.08), tt); tt += 0.045; } }
-  else if (ty < 0.85) { const f = 2600 + Math.random() * 800; o.frequency.setValueAtTime(f * 1.25, tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.03); g.gain.setValueAtTime(vol, tt + 0.28); g.gain.linearRampToValueAtTime(0, tt + 0.32); o.frequency.setValueAtTime(f, tt + 0.36); g.gain.linearRampToValueAtTime(vol, tt + 0.39); g.gain.setValueAtTime(vol, tt + 0.62); g.gain.linearRampToValueAtTime(0, tt + 0.7); tt += 0.75; }
-  else { const f = 700 + Math.random() * 120; for (let i = 0; i < 2; i++) { o.frequency.setValueAtTime(f * (i ? 0.8 : 1), tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.7, tt + 0.03); g.gain.linearRampToValueAtTime(0, tt + 0.3); tt += 0.42; } }
+  const vol = (0.035 + Math.random() * 0.05) * dist, ty = s.ty; let tt = t;
+  if (ty < 0.4) { const base = 2400 + s.k * 1800, n = 3 + (Math.random() * 6 | 0); for (let i = 0; i < n; i++) { const f = base * (0.8 + Math.random() * 0.5); o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * (Math.random() > 0.5 ? 1.5 : 0.65), tt + 0.075); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.012); g.gain.linearRampToValueAtTime(0, tt + 0.08); tt += 0.1 + Math.random() * 0.07; } }
+  else if (ty < 0.65) { const f = 3500 + s.k * 1500, n = 8 + (Math.random() * 14 | 0); o.frequency.setValueAtTime(f, tt); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.8, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.035); o.frequency.setValueAtTime(f * (1 + (i % 2) * 0.08), tt); tt += 0.045; } }
+  else if (ty < 0.85) { const f = 2600 + s.k * 800; o.frequency.setValueAtTime(f * 1.25, tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.03); g.gain.setValueAtTime(vol, tt + 0.28); g.gain.linearRampToValueAtTime(0, tt + 0.32); o.frequency.setValueAtTime(f, tt + 0.36); g.gain.linearRampToValueAtTime(vol, tt + 0.39); g.gain.setValueAtTime(vol, tt + 0.62); g.gain.linearRampToValueAtTime(0, tt + 0.7); tt += 0.75; }
+  else { const f = 700 + s.k * 120; for (let i = 0; i < 2; i++) { o.frequency.setValueAtTime(f * (i ? 0.8 : 1), tt); g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol * 0.7, tt + 0.03); g.gain.linearRampToValueAtTime(0, tt + 0.3); tt += 0.42; } }
   o.start(t); o.stop(tt + 0.1);
 }
 function bubble(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(), f = 300 + Math.random() * 700; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.2, t + 0.07); o.connect(g); g.connect(out(A.riverAt, 0.1, 'stream', 0.4)); env(g, t, 0.005, vol, 0.08); o.start(t); o.stop(t + 0.12); }
-function cricket(vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4200 + Math.random() * 900; o.connect(g); g.connect(out(about(4, 22, 0.2, hAt), 0.2, 'beast', 2)); g.gain.value = 0; let tt = t; const n = 3 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.03); tt += 0.05; } o.start(t); o.stop(tt + 0.05); }
-function owl() { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(out(about(45, 130, 9, hAt), 0.8, 'bird', 3)); g.gain.value = 0; [[0, 0.5], [0.7, 0.25], [1.05, 0.9]].forEach(([d, l]) => { o.frequency.setValueAtTime(390, t + d); o.frequency.linearRampToValueAtTime(350, t + d + l); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.06); g.gain.linearRampToValueAtTime(0, t + d + l); }); o.start(t); o.stop(t + 2.2); }
+function cricket(s, vol) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 4200 + s.k * 900; o.connect(g); g.connect(out(s.at, 0.08, 'tick', 2)); g.gain.value = 0; let tt = t; const n = 3 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(vol, tt + 0.008); g.gain.linearRampToValueAtTime(0, tt + 0.03); tt += 0.05; } o.start(t); o.stop(tt + 0.05); }
+function owl(s) { const ctx = A.ctx, t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(out(s.at, 0.45, 'bird', 3)); g.gain.value = 0; [[0, 0.5], [0.7, 0.25], [1.05, 0.9]].forEach(([d, l]) => { o.frequency.setValueAtTime(390, t + d); o.frequency.linearRampToValueAtTime(350, t + d + l); g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(0.05, t + d + 0.06); g.gain.linearRampToValueAtTime(0, t + d + l); }); o.start(t); o.stop(t + 2.2); }
 // one burst of filtered noise: the building block for steps, crunches and hooves
 function grain(t, dest, buf, type, freq, q, vol, a, d) {
   const ctx = A.ctx, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -178,7 +187,7 @@ let gust = 0;
 export const getGust = () => gust;
 export function audioTick(dt, info, ctx2) {
   if (!A.ctx || A.ctx.state !== 'running') return;
-  const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4, inside = 0, village = 0, soaked = 0, rainAt = () => 0, hall = false, loose = false } = ctx2;
+  const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4, inside = 0, village = 0, soaked = 0, rainAt = () => 0, hall = false, loose = false, perch = null } = ctx2;
   space.muffle = inside; spaceTick(camera, player, loose);
   const wet = rain * (1 - snow), calm = 1 - 0.8 * wet;   // birds and insects shelter from the rain
   const ctx = A.ctx, now = ctx.currentTime, set = (p, v, tc = 0.3) => p.setTargetAtTime(v, now, tc);
@@ -195,17 +204,16 @@ export function audioTick(dt, info, ctx2) {
   const dl = lakeDist(E.x, E.z), q = 3, lx = (lakeDist(E.x + q, E.z) - dl) / q, lz = (lakeDist(E.x, E.z + q) - dl) / q, lake = { x: E.x - lx * Math.max(0, dl), z: E.z - lz * Math.max(0, dl), y: 0 }; lake.y = dl > 0 ? Math.max(hAt(lake.x, lake.z), waterAt(lake.x, lake.z)) : E.y - 1.5;
   natureTick(now, dt, { rain: wet, soaked, gust, trees: info.trees, village, inside, rainAt, player, lakeD: Math.min(Math.max(0, dl), d), lake, onStone: false });
   const zs = A.zone; set(zs.room.gain, inside * (hall ? 0.8 : 0.5), 0.35); set(zs.valley.gain, (1 - inside) * (1 - 0.5 * village) * (1 - 0.45 * Math.min(1, info.trees)) * 0.6, 0.5); if (zs.street) set(zs.street.gain, Math.max((1 - inside) * village * 0.45, hall ? inside * 0.35 : 0), 0.5);
-  if (!(rec.on && rec.has('meadow'))) { set(A.open.frequency, 18000 * Math.pow(0.045, inside), 0.35); set(A.openG.gain, 1 - 0.55 * inside, 0.35); }
   set(A.beeG.gain, info.flowers * info.day * 0.004 * (1 - alt) * calm, 0.8);
   if (now > A.nextBubble) { if (rv > 0.12) bubble(Math.min(0.05, rv * 0.06)); A.nextBubble = now + 0.05 + Math.random() * 0.5 / (rv + 0.05); }
-  const day = info.day, dawn = sm(4.8, 6, info.tod ?? 12) * (1 - sm(8, 10, info.tod ?? 12)), low = 1 - alt, open = 1 - Math.min(1, info.trees * 1.4), dry = 1 - 0.85 * wet;
   const birdRate = info.day * (0.25 + info.trees * 0.9 + info.flowers * 0.3) * (1 - alt * 0.85) * calm;
-  if (now > A.nextBird) { if (birdRate > 0.05 && !((rec.has('meadow') && open > 0.4) || rec.has('dawn') || rec.has('village'))) bird(0.6 + Math.random() * 0.4); A.nextBird = now + BIRD_GAP * (0.6 + Math.random() * 3) / Math.max(birdRate, 0.05); }
-  if (night > 0.3 && wet < 0.3 && now > A.nextCricket) { cricket(0.012 * night * (1 - alt)); A.nextCricket = now + 0.15 + Math.random() * 0.6; }
-  if (night > 0.6 && now > A.nextOwl) { if (info.trees > 0.2) owl(); A.nextOwl = now + 15 + Math.random() * 25; }
+  if (A.sound) {   // (few, and each in one place: three birds at most by day, two crickets and one owl by night)
+    sing('bird', now, birdRate > 0.08 ? 1 + Math.round(2 * Math.min(1, birdRate)) : 0, [12, 48], 90, BIRD_GAP * 1.6, perch, s => bird(s, 1.5));
+    sing('cricket', now, night > 0.5 && wet < 0.3 && alt < 0.6 ? 2 : 0, [5, 13], 80, 0.9, null, s => cricket(s, 0.05 * night)); sing('owl', now, night > 0.7 && wet < 0.4 && info.trees > 0.2 ? 1 : 0, [30, 70], 200, 24, perch, owl);
+  }
   // the recordings: each as loud as the place has it, and the made sound of the same thing drawn down under it
-  bed('village', 0.42 * village * day * dry); bed('herders', 0.2 * village * day * dry * sm(0.25, 0.8, village)); bed('dawn', 0.34 * dawn * dry * (0.35 + 0.65 * low));
-  bed('meadow', 0.3 * day * (1 - dawn) * dry * open * low * (1 - village)); bed('pine', (0.1 + 0.5 * wind) * (0.5 + 0.7 * gust) * Math.min(1, info.trees * 1.5 + 0.35 * alt));
+  // (nothing with a creature in it goes in here: a bed is all round you, and a dog that is all round you cannot be found)
+  bed('pine', (0.1 + 0.5 * wind) * (0.5 + 0.7 * gust) * Math.min(1, info.trees * 1.5 + 0.35 * alt));
   bed('roof', inside > 0.4 ? 0.7 * wet * inside : 0, { room: true });
   bed('stream', d < 95 ? 0.62 * flow : 0, { from: A.riverAt, kind: 'stream' });
   const F = nearestFall(E); bed('fallsNear', F && F.d < 130 ? 0.6 : 0, { from: F, kind: 'falls' }); bed('fallsBig', F && F.d < 420 ? 0.3 : 0, { from: F, kind: 'falls' });

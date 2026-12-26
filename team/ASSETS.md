@@ -25,6 +25,8 @@ Heads and bodies are **not sculpted from nothing**: they are Rocketbox bases wit
 1.8 to 4.4 MB each as downloaded; only repainted into the leads' own pictures, never shipped by themselves. Others in `assets_src/p5/fabric` were tried and not used.
 
 ## Recorded sound (Freesound, all CC0)
+No longer in the game: 562181, 731234, 818471 and 818473. They had dogs, goats, cocks and a plane in them, heard from everywhere at once.
+
 | Id | Author | Page | Preview used |
 |---|---|---|---|
 | 370731 | Jadester64 | https://freesound.org/s/370731/ | 0.54 MB |

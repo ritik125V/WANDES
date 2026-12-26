@@ -21,6 +21,8 @@ import { townCollide, townSolid, townBlocked, townVaultScan } from './town.js';
 import { HorseLayer, restOf, marksOf, horseSkin } from './horseLayer.js';
 import { land, nearBuilt } from './landscape.js';
 import { people } from './people.js';
+import { sky } from './sky.js';
+import { turn } from './calls.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 import { inView as facing } from '../core/facing.js';
@@ -29,7 +31,7 @@ import { goRound } from '../core/steer.js';
 import { part } from '../core/save.js';
 import { emit } from '../core/events.js';
 
-export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false };
+export const animals = { list: [], herds: [], prompt: '', ridden: null, onToast: null, ready: false, calls: 0 };
 // (bodies: a horse or a yak is two circles, chest and haunches, so you walk round it, not through it; not the one you ride)
 bodySources.push((px, pz, fn) => { for (const a of animals.list) if ((a.kind === 'horse' || a.kind === 'yak') && a !== animals.ridden && Math.abs(a.pos.x - px) < 3 && Math.abs(a.pos.z - pz) < 3) { const sx = Math.sin(a.yaw) * 0.55, sz = Math.cos(a.yaw) * 0.55; fn(a.pos.x + sx, a.pos.z + sz, 0.38); fn(a.pos.x - sx, a.pos.z - sz, 0.38); } });
 
@@ -254,7 +256,7 @@ function wild(a, dt, player) {
   if (a.calming) {
     brake(a, dt); a.yaw += clamp(wrap(Math.atan2(player.pos.x - a.pos.x, player.pos.z - a.pos.z) - a.yaw), -dt * 0.6, dt * 0.6);
     a.idle = a.K.idles[0];
-    if (pace > 3.6) { a.calming = false; a.calm = 0; a.flee = 4; snort(0.15, 0); return; }
+    if (pace > 3.6) { a.calming = false; a.calm = 0; a.flee = 4; snort(0.15, panOf(a.pos)); return; }
     if (dp > 4.5) { a.calming = false; a.calm = 0; return; }
     a.calm += dt / 4;
     if (a.calm >= 1) tame(a);
@@ -262,7 +264,7 @@ function wild(a, dt, player) {
   }
   if (scare && a.flee <= 0 && a.kind === 'horse' && dp < 6 && !a.once && Math.random() < 0.5) rear(a);   // (taken by surprise: up first, then away)
   if (a.once) { a.speed = 0; if (a.flee <= 0) a.flee = 4; return; }
-  if (scare && a.flee <= 0) { a.flee = 3 + Math.random() * 3; if (GRAZER(a.kind) && Math.random() < 0.5) voice(a, 0.06, 0); if (a.kind === 'horse') snort(0.1, 0); }
+  if (scare && a.flee <= 0) { a.flee = 3 + Math.random() * 3; if (GRAZER(a.kind) && Math.random() < 0.5) voice(a, 0.1, panOf(a.pos)); if (a.kind === 'horse') snort(0.1, panOf(a.pos)); }
   if (a.flee > 0) {
     a.flee -= dt;
     let ax = a.pos.x - player.pos.x, az = a.pos.z - player.pos.z; const l = Math.hypot(ax, az) || 1;
@@ -422,7 +424,7 @@ function endGuide(a, leave, T, ds) {
   const o = tAt(T, ds), sides = [[o.tz, -o.tx], [-o.tz, o.tx]];
   let best = sides[0], bh = 1e9; for (const s of sides) { const h = hAt(a.pos.x + s[0] * 30, a.pos.z + s[1] * 30); if (h < bh) { bh = h; best = s; } }
   a.leaving = { x: a.pos.x + best[0] * 60, z: a.pos.z + best[1] * 60, t: 25 };
-  if (G.who === 'player') { bark(0.06, 0, 1); animals.onToast?.('The dog has gone off on its own business.'); }
+  if (G.who === 'player') { bark(0.12, panOf(a.pos), 1); animals.onToast?.('The dog has gone off on its own business.'); }
 }
 
 /* ---------- dogs ---------- */
@@ -467,7 +469,7 @@ function dogAI(a, dt, player, idx, camera) {
 function tame(a) {
   a.tamed = true; a.calming = false; a.flee = 0;
   if (a.herd) { a.herd.members = a.herd.members.filter(m => m !== a); a.herd = null; }
-  addSaddle(a); whinny(0.12, 0);
+  addSaddle(a); whinny(0.12, panOf(a.pos));
   animals.onToast?.('The horse trusts you now. F to ride it, C to call it.');
 }
 function follow(a, dt, player, idx) {
@@ -523,7 +525,7 @@ export function callHorses(player) {
   for (const a of mine) {
     if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) > 120) { const p = groundNear(player, 70, Math.PI); if (p) a.pos.set(p[0], hAt(p[0], p[1]), p[1]); }
     a.called = 10;
-    setTimeout(() => whinny(0.08, 0), 700);
+    setTimeout(() => whinny(0.16, panOf(a.pos)), 700);
   }
 }
 
@@ -552,7 +554,7 @@ export function setReins(a, hands) {
 /* ---------- drawing and sound ---------- */
 function voice(a, vol, pan) { if (a.kind === 'yak') grunt(vol * 1.4, pan); else bleat(vol, pan, a.kind === 'goat' ? 1.35 : 1); }
 // up on its hind legs, once
-export function rear(a) { a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip().duration / 1.15 }; a.speed = 0; snort(0.12, 0); }
+export function rear(a) { a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip().duration / 1.15 }; a.speed = 0; snort(0.12, panOf(a.pos)); }
 /* a jump: over a wall or a fence in its way, or for the joy of it. The whole arc is measured before it leaves the ground
    (what stands under it, and where it comes down); it takes off where the arc fits, and will not jump what it cannot clear. */
 const HOP_G = 9.8;
@@ -634,7 +636,7 @@ function animate(a, dt, upd) {
   }
 }
 const _r = new THREE.Vector3(), _v = new THREE.Vector3();
-const panOf = p => ({ x: p.x, y: p.y + 0.8, z: p.z });
+const panOf = p => ({ f: p, dy: 0.8 });   // (it goes with the animal while it sounds)
 const HOOF = { horse: { size: 1, walk: 0.29, gap: 70, near: 40, vol: 0.08 }, yak: { size: 0.55, walk: 0.34, gap: 60, near: 22, vol: 0.05 },
   sheep: { size: 0.3, walk: 0.24, gap: 45, near: 14, vol: 0.03 }, goat: { size: 0.3, walk: 0.22, gap: 45, near: 16, vol: 0.035 } };
 function hooves(a, dt, dp, camera) {
@@ -699,7 +701,7 @@ export function animalInteract(player) {
     const d = nearestDog(player, 2.6); if (!d) return false;
     { let hd = null; d.root.traverse(o => { if (!hd && o.isBone && /head/i.test(o.name)) hd = o; }); animals.onTouch?.(v => { if (hd) hd.getWorldPosition(v); else v.copy(d.pos).setY(d.pos.y + 0.5); v.y += 0.07; return v; }, { T: 1.9, low: 0.44 }); }
     if (d.tamed) { d.tamed = false; d.home = { x: d.pos.x, z: d.pos.z, r: 4 }; d.herd = null; d.state = 'sit'; d.timer = 30; animals.onToast?.('The dog will wait here'); }
-    else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.06, 0); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
+    else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.12, panOf(d.pos)); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
     return true;
   }
   if (a.tamed) {   // to its side, facing the saddle, and up
@@ -709,7 +711,7 @@ export function animalInteract(player) {
     if (player.walkTo) player.walkTo(a.pos.x + lx * sd * off, a.pos.z + lz * sd * off, a.yaw - sd * Math.PI / 2, up); else up();
     return true;
   }
-  if (!a.calming) { a.calming = true; a.calm = 0; snort(0.07, 0); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
+  if (!a.calming) { a.calming = true; a.calm = 0; snort(0.09, panOf(a.pos)); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
   return true;
 }
 
@@ -739,14 +741,8 @@ export function updateAnimals(dt, t, player, camera) {
     animate(a, dt, (frameN + a.id) % every === 0);
     a.mesh.castShadow = dp < (a.quad ? 30 : 50); lodAt(a, Math.hypot(a.pos.x - camera.position.x, a.pos.y - camera.position.y, a.pos.z - camera.position.z));
     hooves(a, dt, dp, camera);
-    // voices
-    a.callT -= dt;
-    if (a.callT <= 0) {
-      if (a.kind === 'dog') a.callT = 30;
-      else if (GRAZER(a.kind)) { if (dp < 90) voice(a, 0.07 * sm(90, 5, dp), panOf(a.pos, camera)); a.callT = (a.kind === 'yak' ? 20 : 8) + Math.random() * 30; }
-      else { if (dp < 40 && Math.random() < 0.7) snort(0.1, panOf(a.pos, camera)); else if (dp < 150) whinny(0.1, panOf(a.pos, camera)); a.callT = 15 + Math.random() * 40; }
-    }
   }
+  chorus(dt, player);
   // flocks drift to new grass now and then; members keep a little apart
   for (const H of animals.herds) {
     H.moveT -= dt;
@@ -767,6 +763,15 @@ export function updateAnimals(dt, t, player, camera) {
   }
   animals.prompt = pr;
 }
+
+// the herds and the dogs, each group in its turn (calls.js); a call sets out when it is made and arrives by the speed of sound
+let units = null, night = 0, todWas = 12;
+function chorus(dt, player) {
+  if (sky.tod < todWas - 12) night++; todWas = sky.tod;
+  if (!units || units.n !== animals.list.length) { const was = units; units = [...animals.herds, ...animals.list.filter(a => a.kind === 'dog').map(a => was?.find(u => u.kind === 'dog' && u.members[0] === a) || { kind: 'dog', members: [a] })]; units.n = animals.list.length; }
+  for (const u of units) { const a = turn(u, dt, sky.tod, night, player.pos); if (!a || a === player.mount) continue; const d = a.pos.distanceTo(player.pos); animals.calls++; setTimeout(callOf, d / 0.343, a, d); }
+}
+function callOf(a, d) { if (a.kind === 'dog') bark(0.16, panOf(a.pos), 1 + (Math.random() * 2.4 | 0)); else if (a.kind === 'horse') { if (d < 25 && Math.random() < 0.6) snort(0.12, panOf(a.pos)); else whinny(0.13, panOf(a.pos)); } else voice(a, 0.15, panOf(a.pos)); }
 
 /* ---------- a friend's horse ---------- */
 // Each player's horses are their own (the herds differ from game to game), so a friend riding is drawn on a

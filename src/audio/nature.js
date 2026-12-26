@@ -6,7 +6,7 @@
 //   thunder        from the place of the strike, late by its distance; a crack and a long roll near, a low murmur far off
 import { clamp, sm } from '../core/math.js';
 import { hold, place, distTo, space } from './space.js';
-import { clap } from './acoustics.js';
+import { clap, KIND } from './acoustics.js';
 let A = null; const N = {}, due = [];
 const f_ = (type, hz, q = 0.7) => { const b = A.ctx.createBiquadFilter(); b.type = type; b.frequency.value = hz; b.Q.value = q; return b; }, g_ = v => { const g = A.ctx.createGain(); g.gain.value = v; return g; };
 const loop = (b, rate = 1) => { const s = A.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate; s.start(0, Math.random() * 2); return s; }, run = (...n) => { for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n.at(-1); };
@@ -56,12 +56,12 @@ export function natureTick(now, dt, w) {
   for (let i = due.length - 1; i >= 0; i--) if (now >= due[i].t - 0.03) { roll(due[i], now); due.splice(i, 1); }
 }
 /** a strike at { x, y, z }: its thunder is on its way. (Where you are when it comes is what counts, so it is made then) */
-export function thunder(at, strength = 1) { if (!A?.ctx || A.ctx.state !== 'running') return; const d = distTo(at); if (due.length < 6) due.push({ at: { ...at }, d, strength, t: A.ctx.currentTime + clap(d).delay }); return d; }
+export function thunder(at, strength = 1) { if (!A?.ctx || A.ctx.state !== 'running') return; const d = distTo(at); if (d < KIND.thunder.max && due.length < 6) due.push({ at: { ...at }, d, strength, t: A.ctx.currentTime + clap(d).delay }); return d; }
 export const thunderDue = () => due.map(d => ({ d: d.d, t: d.t }));
 function roll(s, now) {
   const d = distTo(s.at), c = clap(d), t = now + 0.02, dx = s.at.x - space.ears.x, dz = s.at.z - space.ears.z, l = Math.hypot(dx, dz) || 1, n = N.low ? 1 : 3;
   for (let i = 0; i < n; i++) {   // the channel is a kilometre long: its far ends are heard later, and from a little to each side
-    const off = i ? (i === 1 ? 1 : -1) * (300 + Math.random() * 500) : 0, at = { x: s.at.x - dz / l * off, y: s.at.y, z: s.at.z + dx / l * off }, late = i ? 0.25 + Math.abs(off) / 600 + Math.random() * 0.6 : 0, len = c.len * (i ? 0.8 : 1), h = hold(at, 0.55, 'thunder'); if (!h.chain) return;
+    const off = i ? (i === 1 ? 1 : -1) * (90 + Math.random() * 200) : 0, at = { x: s.at.x - dz / l * off, y: s.at.y, z: s.at.z + dx / l * off }, late = i ? 0.25 + Math.abs(off) / 600 + Math.random() * 0.6 : 0, len = c.len * (i ? 0.8 : 1), h = hold(at, 0.55, 'thunder'); if (!h.chain) return;
     const src = A.ctx.createBufferSource(), lp = f_('lowpass', c.top), g = g_(0), pk = 0.85 * s.strength * (i ? 0.5 : 1), t0 = t + late; src.buffer = A.brown; src.loop = true; src.playbackRate.value = 0.5 + Math.random() * 0.25;
     lp.frequency.setValueAtTime(c.top, t0); lp.frequency.exponentialRampToValueAtTime(75, t0 + len * 0.8);
     g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(pk, t0 + 0.03 + (1 - c.near) * 1.1);
