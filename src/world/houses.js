@@ -26,7 +26,7 @@ import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock
 import { inView } from '../core/facing.js';
 import { buildHome } from './home.js';
 
-export const houses = { list: [], haunted: null, home: null, inside: 0, prompt: '' };
+export const houses = { list: [], haunted: null, home: null, inside: 0, prompt: '', hall: false };
 
 /* ---------- textures painted at load ---------- */
 export function canvasTex(w, h, paint, repeat = true) {
@@ -669,6 +669,15 @@ export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
 function nearHouse(x, z, r) { for (const h of houses.list) if (Math.abs(x - h.x) < r && Math.abs(z - h.z) < r) return h; return null; }
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
+// between two points, how much of a house: its shell when only one of them is inside (an open door lets most of it through),
+// a floor when one is upstairs. For the ears
+const houseAt = p => { for (const h of houses.list) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
+const outer = (h, d) => { const u = d.u + d.ex * d.w / 2, v = d.v + d.ez * d.w / 2, r = s => h.rooms.some(q => u - d.ez * s > q[0] && u - d.ez * s < q[1] && v + d.ex * s > q[2] && v + d.ex * s < q[3]); return !(r(0.6) && r(-0.6)); };   // (a door to the open air, not between two rooms)
+export function shellBetween(a, b) {
+  const A = houseAt(a), B = houseAt(b); if (A === B) return A && Math.abs(a.y - b.y) > 2.1 ? 0.45 : 0; let w = 0;
+  for (const h of [A, B]) if (h) w += 0.75 - 0.5 * Math.max(0, ...h.doors.filter(d => d.outer ??= outer(h, d)).map(d => d.open)); return Math.min(1, w);
+}
+
 // the floor under a point at height y (the highest one within a step of it), or null
 export function houseFloor(x, z, y) {
   const h = nearHouse(x, z, 14); if (!h) return null;
@@ -712,6 +721,7 @@ export function houseCamera(camera, target) {
   camera.position.set(wx, target.y + dy * k, wz);
   camera.lookAt(target);
 }
+const doorPt = d => panOf(d.grp.localToWorld(new THREE.Vector3(d.w * 0.6, 1.1, 0)));   // (where a door is heard: at the leaf)
 // E: open or close the nearest door within reach
 export function interact(player, direct = false) {
   const n = nearestDoor(player); if (!n) return false;
@@ -722,7 +732,7 @@ export function interact(player, direct = false) {
   }
   n.d.target = n.d.target > 0.5 ? 0 : 1; n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
   if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, doorSide(n.h, n.d, player.pos) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
-  if (n.d.target) { if (!doorSound(false, 0.34)) creak(0.1, 1.0, 0); } else setTimeout(() => { if (!doorSound(true, 0.4)) thud(0.25, 0); }, 450);
+  if (n.d.target) { if (!doorSound(false, 0.4, doorPt(n.d))) creak(0.1, 1.0, doorPt(n.d)); } else setTimeout(() => { if (!doorSound(true, 0.46, doorPt(n.d))) thud(0.25, doorPt(n.d)); }, 450);
   return true;
 }
 // which side of a door somebody stands: 1 its front, -1 the side it swings to
@@ -759,6 +769,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   const near = nearHouse(player.pos.x, player.pos.z, 14);
   let inside = false;
   if (near) { const [u, v] = toLocal(near, player.pos.x, player.pos.z); inside = !!roomAt(near, u, v, player.pos.y - near.floor + 0.1); }
+  houses.hall = inside && near === houses.haunted;
   houses.inside += ((inside ? 1 : 0) - houses.inside) * Math.min(1, dt * 2);
   scene.environmentIntensity = 1 - 0.75 * houses.inside;
   if (houses.haunted) updateHaunted(houses.haunted, dt, t, player, camera, inside && near === houses.haunted);
@@ -793,7 +804,7 @@ function hauntEvent(h, s, upper, camera) {
     switch (ev) {
       case 'steps': stepsElsewhere(3 + (Math.random() * 5 | 0), 0.3, pan(worldOf(h, rnd(-4, 3), 0, rnd(-3, 3))), upper ? 450 : 650); return;
       case 'fall': { const f = h.fallables.find(m => m.userData.t < 0 && m.userData.level === (upper ? 1 : 0)); if (!f) continue; f.userData.t = 0; return; }
-      case 'whisper': whisper(0.06, Math.random() < 0.5 ? -0.85 : 0.85); return;
+      case 'whisper': whisper(0.07, pan(worldOf(h, rnd(-3, 3), 1.6, rnd(-3, 3)))); return;
       case 'knock': knock(2 + (Math.random() * 3 | 0), 0.3, pan(worldOf(h, rnd(-4, 4), 0, -HD / 2))); return;
       case 'skitter': skitter(0.06, pan(worldOf(h, rnd(-4, 4), 0, rnd(-3, 3)))); return;
       case 'flicker': s.flicker = 1.4 + Math.random(); return;
@@ -801,7 +812,7 @@ function hauntEvent(h, s, upper, camera) {
       // while you are downstairs, the chair upstairs turns round to face the stairs
       case 'turn': P.turnChair.rotation.y = -2.3; s.used.turn = true; stepsElsewhere(2, 0.2, pan(worldOf(h, 0, 0, 2.8)), 450); return;
       case 'wardrobe': s.wardT = 0.001; s.used.wardrobe = true; creak(0.12, 2.6, pan(worldOf(h, -4.3, H1, 2.5))); return;
-      case 'slamBelow': { const d = h.doors[0]; if (d.open < 0.3) continue; d.target = 0; d.slam = 0.4; slam(0.5); return; }
+      case 'slamBelow': { const d = h.doors[0]; if (d.open < 0.3) continue; d.target = 0; d.slam = 0.4; slam(0.6, doorPt(d)); return; }
     }
   }
 }
@@ -816,19 +827,18 @@ function updateHaunted(h, dt, t, player, camera, inside) {
   const tick = Math.floor(t), clockW = h.group.localToWorld(_v.copy(h.clock)), dc = clockW.distanceTo(camera.position);
   if (tick !== s.tick) {
     s.tick = tick;
-    const vol = inside ? (upper ? 0.035 : 0.025 + 0.16 * sm(10, 0.8, dc)) : 0.035 * sm(16, 4, dist);
-    clockTick(vol, tick % 2, panOf(clockW, camera));
+    if (dc < 20) clockTick(0.2, tick % 2, panOf(clockW));
   }
   P.hHour.rotation.z = -(sky.tod % 12) / 12 * Math.PI * 2; P.hMin.rotation.z = -(sky.tod % 1) * Math.PI * 2;
   const hour = Math.floor(sky.tod);
-  if (s.lastHour >= 0 && hour !== s.lastHour && dist < 40) clockStrike(hour % 12 || 12, sm(40, 3, dist) * (upper ? 0.6 : 1));
+  if (s.lastHour >= 0 && hour !== s.lastHour && dist < 40) clockStrike(hour % 12 || 12, 1, panOf(h.group.localToWorld(_v.copy(h.clock))));
   s.lastHour = hour;
   // once you are well into the hall, the front door slams behind you, and the clock strikes
   const door = h.doors[0];
   if (inside && !upper && v < HD / 2 - 3 && !s.slammed) {
     s.slammed = true; s.kick = 1; s.flicker = 0.8;
-    if (door.open > 0.2) { door.target = 0; door.slam = 0.4; slam(0.9); }
-    setTimeout(() => clockStrike(hour % 12 || 12, 1), 1400);
+    if (door.open > 0.2) { door.target = 0; door.slam = 0.4; slam(0.9, doorPt(door)); }
+    setTimeout(() => clockStrike(hour % 12 || 12, 1, panOf(h.group.localToWorld(_v.copy(h.clock)))), 1400);
   }
   // other things happen while you are inside, every so often
   if (inside) { s.evT -= dt; if (s.evT <= 0) { hauntEvent(h, s, upper, camera); s.evT = rnd(9, 22); } }
@@ -854,7 +864,7 @@ function updateHaunted(h, dt, t, player, camera, inside) {
     const T = Math.sqrt(2 * Math.max(0.05, U.p0.y - U.p1.y) / 9.8), k = Math.min(1, U.t / T);
     f.position.set(lerp(U.p0.x, U.p1.x, k), Math.max(U.p1.y, U.p0.y - 4.9 * U.t * U.t), lerp(U.p0.z, U.p1.z, k));
     f.rotation.set(lerp(U.r0.x, U.r1.x, k), lerp(U.r0.y, U.r1.y, k), lerp(U.r0.z, U.r1.z, k));
-    if (prevT < T && U.t >= T) thud(0.5 * sm(20, 2, f.getWorldPosition(_v).distanceTo(camera.position)), panOf(_v, camera));
+    if (prevT < T && U.t >= T) thud(0.5, panOf(f.getWorldPosition(_v)));
   }
   // when you have gone well away, the house quietly puts itself back
   if (!inside && dist > 60 && s.slammed) {

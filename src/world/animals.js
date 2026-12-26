@@ -443,7 +443,7 @@ function dogAI(a, dt, player, idx, camera) {
   if (a.herd) { a.home.x = a.herd.x; a.home.z = a.herd.z; }
   // someone coming: go and see, bark (village dogs more), then wag
   if (dp < 14 && !(player.mount && player.speed > 5)) {
-    if (!a.met) { a.met = true; bark(0.1 * sm(30, 3, dp), panOf(a.pos, camera), a.village ? 3 : 1); }
+    if (!a.met) { a.met = true; bark(0.12, panOf(a.pos, camera), a.village ? 3 : 1); }
     if (dp > 2.6) { a.state = 'greet'; steer(a, player.pos.x, player.pos.z, dp > 6 ? K.trot : K.walk, dt); }
     else { brake(a, dt); a.yaw += clamp(wrap(Math.atan2(player.pos.x - a.pos.x, player.pos.z - a.pos.z) - a.yaw), -dt * 2, dt * 2); if (a.state !== 'wag' && a.state !== 'sit') { a.state = 'wag'; a.timer = 4; } else if (a.timer <= 0) { a.state = 'sit'; a.timer = 20; } }
     return;
@@ -642,7 +642,7 @@ function hooves(a, dt, dp, camera) {
   if (!H || a.hop > 0 || a.speed < 0.3 || dp > H.near) return;
   a.stepT -= dt * (a.curAct?.timeScale || 1);
   if (a.stepT > 0) return;
-  const hard = mask(a.pos.x, a.pos.z, 7) > 65 || a.pos.y > 140, vol = (a === animals.ridden ? 0.07 : H.vol) * sm(H.near, 3, dp), pan = a === animals.ridden ? 0 : panOf(a.pos, camera);
+  const hard = mask(a.pos.x, a.pos.z, 7) > 65 || a.pos.y > 140, vol = (a === animals.ridden ? 0.07 : H.vol)  , pan = a === animals.ridden ? 0 : panOf(a.pos, camera);
   const jit = 0.85 + Math.random() * 0.3;
   // run: a galloping three-beat roll; walk: one hoof at a time, slightly uneven like a real four-beat walk
   const running = a.K.proc ? a.speed > a.K.runAt : a.cur === a.K.runClip;   // code-rigged grazers have no clips: go by speed
@@ -744,7 +744,7 @@ export function updateAnimals(dt, t, player, camera) {
     if (a.callT <= 0) {
       if (a.kind === 'dog') a.callT = 30;
       else if (GRAZER(a.kind)) { if (dp < 90) voice(a, 0.07 * sm(90, 5, dp), panOf(a.pos, camera)); a.callT = (a.kind === 'yak' ? 20 : 8) + Math.random() * 30; }
-      else { if (dp < 40 && Math.random() < 0.7) snort(0.09 * sm(40, 3, dp), panOf(a.pos, camera)); else if (dp < 150) whinny(0.06 * sm(150, 10, dp), panOf(a.pos, camera)); a.callT = 15 + Math.random() * 40; }
+      else { if (dp < 40 && Math.random() < 0.7) snort(0.1, panOf(a.pos, camera)); else if (dp < 150) whinny(0.1, panOf(a.pos, camera)); a.callT = 15 + Math.random() * 40; }
     }
   }
   // flocks drift to new grass now and then; members keep a little apart

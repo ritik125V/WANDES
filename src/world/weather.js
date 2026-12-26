@@ -50,7 +50,8 @@ export const weather = {
   g: { ...KINDS.fair },                           // regional state (blended)
   l: { cloud: 0.3, rain: 0, snow: 0, storm: 0, wind: 0.4, fog: 0, over: 0 },   // local, at the player, smoothed
   wet: 0, flash: 0, windDir: 0.6, drift: new THREE.Vector2(),
-  onThunder: null,                                // (delaySeconds, strength) => void, set by the audio side
+  onThunder: null,                                // ({ x, y, z } of the strike, strength) => void, set by the audio side
+  heart: null,                                    // where the middle of the storm is now
 };
 try { const s = JSON.parse(localStorage.getItem('wl-weather') || '{}'); if (s.mode) weather.mode = s.mode; if (s.freq) weather.freq = s.freq; } catch (e) { /* ignore */ }
 const save = () => { try { localStorage.setItem('wl-weather', JSON.stringify({ mode: weather.mode, freq: weather.freq })); } catch (e) { /* ignore */ } };
@@ -170,7 +171,7 @@ function updateShowers(dt, t, camera, wdx, wdz) {
     if (f >= 1 || Math.hypot(c.x, c.z) > 1100) { c.slot.used = false; c.slot.curtain.visible = c.slot.cap.visible = false; showers.splice(i, 1); continue; }
     // lightning in the thunder showers: a flash inside the cloud, thunder after it by distance
     const dist = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
-    if (c.storm && c.lvl > 0.45) { c.strikeT -= dt; if (c.strikeT <= 0) { c.strikeT = 4 + Math.random() * 12; c.flash = 1; if (dist > c.r * 0.8) w.onThunder?.(dist / 343, 0.7 * c.lvl * clamp(900 / dist, 0.25, 1.2)); } }
+    if (c.storm && c.lvl > 0.45) { c.strikeT -= dt; if (c.strikeT <= 0) { c.strikeT = 4 + Math.random() * 12; c.flash = 1; const a = Math.random() * 6.283, q = Math.random() * c.r * 0.7, sx = c.x + Math.cos(a) * q, sz = c.z + Math.sin(a) * q; w.onThunder?.({ x: sx, y: hAt(sx, sz) + 160, z: sz }, 0.6 + 0.5 * c.lvl); } }
     c.flash = Math.max(0, c.flash - dt * 5);
     const g = hAt(c.x, c.z), top = Math.max(g + 320, 560), base = Math.min(g, top - 200) - 40;
     const { curtain, cap } = c.slot, near = sm(c.r * 0.45, c.r * 1.3, dist);   // inside it, the drops take over
@@ -286,10 +287,9 @@ export function setRainDetail(level) { if (rain) { terrainLevel = level; rain.ge
 
 // a cloud-to-ground strike somewhere in the hills, usually in front of the camera
 function strike(camera, strength) {
-  camera.getWorldDirection(_v);
-  const ang = Math.atan2(_v.z, _v.x) + (Math.random() < 0.65 ? (Math.random() - 0.5) * 1.6 : Math.random() * 6.28);
-  const dist = 600 + Math.random() * 2200;
-  const x = camera.position.x + Math.cos(ang) * dist, z = camera.position.z + Math.sin(ang) * dist;
+  // (within half a kilometre or so of the heart of the storm, never on top of you)
+  const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * 620; let x = weather.heart.x + Math.cos(a) * q, z = weather.heart.z + Math.sin(a) * q;
+  let dist = Math.hypot(x - camera.position.x, z - camera.position.z); if (dist < 170) { const k = 170 / Math.max(dist, 1); x = camera.position.x + (x - camera.position.x) * k; z = camera.position.z + (z - camera.position.z) * k; dist = 170; }
   const top = sky.clouds.position.y, bot = hAt(x, z);
   const pos = [], idx = [];
   const ribbon = (x0, y0, z0, y1, w, wander) => {
@@ -310,7 +310,7 @@ function strike(camera, strength) {
   const t0 = performance.now() / 1000;
   flashes = [[t0, 0.07, 1], [t0 + 0.11, 0.05, 0.6], [t0 + 0.2 + Math.random() * 0.1, 0.12, 0.9 * Math.random()]];
   bolt.userData.until = t0 + 0.32;
-  weather.onThunder?.(dist / 343, strength * clamp(1500 / dist, 0.3, 1.4));
+  weather.onThunder?.({ x, y: bot + 160, z }, 0.7 + 0.5 * strength); weather.struck = { x, z, dist };
 }
 
 const KEYS = ['cloud', 'rain', 'snow', 'storm', 'wind', 'fog'];
@@ -352,7 +352,12 @@ export function updateWeather(dt, t, camera, player) {
   if (Math.abs(L.over - (sky.envOver ?? -1)) > 0.04) sky.envDirty = true;
 
   // lightning
-  if (L.storm > 0.2) { strikeT -= dt * L.storm; if (strikeT <= 0) { strike(camera, L.storm); strikeT = 5 + Math.random() * 18; } }
+  if (L.storm > 0.2) {
+    // a storm is somewhere: its heart comes in from upwind, passes close by and goes off over the hills; a long one is followed by the next
+    const c = Math.cos(w.windDir), s = Math.sin(w.windDir), H = w.heart ||= { x: camera.position.x - c * 2100 - s * 260, z: camera.position.z - s * 2100 + c * 260 }, v = 13 + 8 * w.g.wind; H.x += c * v * dt; H.z += s * v * dt;
+    if ((H.x - camera.position.x) * c + (H.z - camera.position.z) * s > 2600) w.heart = null;
+  } else if (L.storm < 0.05) w.heart = null;
+  if (L.storm > 0.2 && w.heart) { strikeT -= dt * L.storm; if (strikeT <= 0) { strike(camera, L.storm); strikeT = 5 + Math.random() * 18; } }
   const now = performance.now() / 1000; let fl = 0;
   for (const [t0, d, s] of flashes) if (now >= t0 && now < t0 + d) fl = Math.max(fl, s * (1 - (now - t0) / d));
   w.flash = fl; bolt.visible = now < (bolt.userData.until || 0) && fl > 0.05;

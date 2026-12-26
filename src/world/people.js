@@ -6,8 +6,8 @@
 // the head), step aside on a narrow path, and stop to talk when you press E.
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
-import { hAt } from './data.js';
-import { land } from './landscape.js';
+import { hAt, mask } from './data.js';
+import { land, pathAt } from './landscape.js';
 import { town, townSolid, townFloor } from './town.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
@@ -401,7 +401,7 @@ export function updatePeople(dt, t, player, camera) {
   }
   // the nearest few feet only (a crowd is a murmur, not a drum roll)
   steps.sort((a, b) => a.dist - b.dist);
-  for (const m of steps.slice(0, 4)) { const k = Math.pow(1 - m.dist / 16, 2); footstep(m.where === 'road' || (m.role === 'town' && m.where !== 'Sankri') ? 'rock' : m.role === 'hiker' ? 'gravel' : 'gravel', m.speed > 2.6, null, 0.75 * k, panOf(m, camera)); }
+  for (const m of steps.slice(0, 4)) { footstep(underfoot(m), m.speed > 2.6, null, 0.8, { f: m.pos, dy: 0.1 }); }
   people.near = nearM; player.glance = gl ? gl.pos : null;
   if (nearM && !player.busy && !player.mount && !player.sit) people.prompt = nearM.cast ? (nearM.onTalk ? nearM.label || `Talk to ${nearM.name}` : '') : (nearM.role === 'child' ? 'Say hello to ' : 'Talk to ') + roleName(nearM);
   updateBubbles(dt, camera);
@@ -560,6 +560,7 @@ function placeFixed(m, dt, player) {
 const VOICE_KEYS = Object.keys(CROWD.adult), CHILD_KEYS = Object.keys(CROWD.child);   // (the words: audio/lines.js)
 let voicesAsked = false;
 const voiceOf = m => m.role === 'child' ? 'c1' : m.info?.g === 'f' ? 'f1' : (m.seed % 2 ? 'm1' : 'm2');
+const underfoot = m => mask(m.pos.x, m.pos.z, 3) > 120 ? 'snow' : townFloor?.(m.pos.x, m.pos.z, m.pos.y) != null ? 'gravel' : pathAt(m.pos.x, m.pos.z) > 0.3 || m.where === 'road' || m.role === 'town' ? 'gravel' : 'grass';
 const panOf = m => ({ x: m.pos.x, y: m.pos.y + (m.clip === 'sit' ? 1.1 : 1.5), z: m.pos.z });
 // a line from this person, as loud as they are near; returns its length (0 if none)
 function say(m, key, vol, camera) { const len = sayIt(m, key, vol, camera); if (key) m.sayT = Math.max(len, 1.1); return len; }   // (the mouth moves as long as the line)
@@ -567,8 +568,7 @@ function sayIt(m, key, vol, camera) {
   if (!key) return 0;
   if (!voicesAsked) { voicesAsked = true; const base = import.meta.env.BASE_URL + 'assets/audio/folk/'; loadVoices([...['m1', 'm2', 'f1'].flatMap(v => VOICE_KEYS.map(k => v + '_' + k)), ...CHILD_KEYS.map(k => 'c1_' + k)], base); }
   const v = voiceOf(m); if (v === 'c1' && !CHILD_KEYS.includes(key)) return 0;
-  const k = Math.pow(clamp(1 - m.dist / 32, 0, 1), 1.5); if (k < 0.02) return 0;
-  return sayLine(v + '_' + key, vol * k, panOf(m, camera));
+  if (m.dist > 46) return 0; return sayLine(v + '_' + key, vol, { f: m.pos, dy: m.clip === 'sit' ? 1.1 : m.role === 'child' ? 1.15 : 1.55 });   // (it goes with them)
 }
 
 /* ---------- a fight: hit someone and they hit back, as long as you stay near where it started ---------- */
@@ -657,7 +657,7 @@ function fightStep(m, dt, player, camera) {
     }
     if (F.p >= 0) {
       const p0 = F.p; F.p += dt;
-      if (p0 < F.wh && F.p >= F.wh) punchWhoosh(0.06 * Math.max(0, 1 - d / 10), panOf(m, camera));
+      if (p0 < F.wh && F.p >= F.wh) punchWhoosh(0.06, panOf(m, camera));
       if (p0 < F.strike && F.p >= F.strike && d < 1.4 && Math.abs(player.pos.y - m.pos.y) < 1.2 && !player.drive && !player.mount) people.onAttack?.(m, 6 + R() * 4);
       if (F.p > F.pLen) F.p = -1;
     }

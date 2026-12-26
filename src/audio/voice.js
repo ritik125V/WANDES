@@ -16,14 +16,14 @@ function buffer(voice, name) {
 }
 export function preload(lines) { voiceReady().then(() => { for (const [v, t] of lines) if (lineLength(v, t)) buffer(v, lineKey(v, t)); }); }
 
-/** Say it. at: { x, y, z } in the world, or nothing (close to the ear). Gives { T (seconds, 0: no recording), level(), stop() };
+/** Say it. at: { x, y, z } (or { f, dy }: someone who moves) in the world, or nothing (close to the ear). Gives { T (seconds, 0: no recording), level(), stop() };
  *  level() is how loud the voice is at this moment, 0..1, or -1 while there is nothing to hear: it drives the mouth */
 export function speak(voice, text, { at = null, vol = 0.9 } = {}) {
   const T = lineLength(voice, text), me = { T, level: () => -1, stop() { me.dead = true; } }; if (!T || !A.ctx || !A.sound) { me.T = A.ctx && A.sound ? T : 0; return me; }
   buffer(voice, lineKey(voice, text)).then(b => { if (b && !me.dead) playing(b, me, at, vol); }); return me;
 }
 function playing(b, me, at, vol) {
-  const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain(), an = ctx.createAnalyser(); an.fftSize = 512; const d = new Uint8Array(an.fftSize); s.buffer = b; g.gain.value = vol; s.connect(an); an.connect(g); g.connect(out(at || 0, at ? 0.1 : 0.03)); s.start();
+  const ctx = A.ctx, s = ctx.createBufferSource(), g = ctx.createGain(), an = ctx.createAnalyser(); an.fftSize = 512; const d = new Uint8Array(an.fftSize); s.buffer = b; g.gain.value = vol; s.connect(an); an.connect(g); g.connect(out(at || 0, at ? 0.14 : 0.03, 'voice', b.duration)); s.start();
   let l = 0; me.level = () => { an.getByteTimeDomainData(d); let e = 0; for (let i = 0; i < d.length; i += 2) { const v = (d[i] - 128) / 128; e += v * v; } l += (Math.min(1, Math.sqrt(e / (d.length / 2)) * 5) - l) * 0.55; return l; };
   s.onended = () => { me.level = () => -1; me.over = true; }; me.stop = () => { me.dead = true; const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.03); try { s.stop(t + 0.15); } catch (e) { /* over already */ } };
 }

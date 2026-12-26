@@ -312,7 +312,7 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   else { let g = 0; while (g < 3 && sp > GEARS[g + 1]) g++; rpm = 800 + clamp((sp - GEARS[g] * 0.7) / (Math.min(GEARS[g + 1], 14) - GEARS[g] * 0.7), 0, 1.1) * 2800; }
   rpm += load * 300; j.rpm = lerp(j.rpm, rpm, 1 - Math.exp(-6 * dt));
   engineSet(j.rpm, load, sp, rough);
-  if (hornDown !== hornOn) { hornOn = hornDown; horn(hornOn); }
+  if (hornDown !== hornOn) { hornOn = hornDown; horn(hornOn, { f: j.pos, dy: 1 }); }
   player.pos.copy(j.pos); player.yaw = j.yaw; player.speed = sp; player.dir.set(Math.sin(j.yaw), Math.cos(j.yaw));
   player.vy = 0; player.ground = true; player.swimming = false;
 }
@@ -343,7 +343,7 @@ export function jeepInteract(player) {
   if (taken(j)) { if (!jeeps.board?.(j)) jeeps.onToast?.('The jeep is full'); return true; }
   const inside = () => {
   if (player.drive || taken(j)) return;
-  player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true);
+  player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true, { f: j.pos, dy: 0.9 });
   if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space handbrake, E horn, H headlights, F to get out'); }
   };
   // to the side of it by the driver's seat, then in

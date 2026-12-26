@@ -6,7 +6,7 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
 import { loadStrip, loadKtx2Array, doneKtx2 } from './world/textures.js';
-import { buildGardens, buildTrails, land, loadHills } from './world/landscape.js';
+import { buildGardens, buildTrails, land, loadHills, HOUSE_SIZE } from './world/landscape.js';
 import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
 import { buildTown, updateTown, town, townInteract, trekInfo, colliderDebug, townInside } from './world/town.js';
 import { loadChai, buildChai, updateChai, chaiInteract, chai } from './world/chaiwala.js';
@@ -30,12 +30,15 @@ import { LEAD } from './player/leads.js';
 import { SWAY } from './player/sway.js';
 import * as ambience from './audio/ambience.js';
 import { rec } from './audio/recorded.js';
+import { space, spaceStats, hold } from './audio/space.js';
+import { hillBetween } from './audio/acoustics.js';
+import { fireAt, eavesAt, motorAt } from './audio/nature.js';
 import { storyLook } from './characters/cast.js';
 import { STATS as BESTATS } from './characters/behaviour.js';
 import { player, behaviour, playerContext, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
-import { buildWeather, updateWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
-import { buildHouses, updateHouses, houseCamera, houses, interact } from './world/houses.js';
+import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
+import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway } from './world/animals.js';
 import { bindMenu, hideTabs, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
@@ -166,9 +169,10 @@ async function boot() {
     await buildVegetation(scene, renderer, csm, Q, p => status('Planting grass and wildflowers', 0.8 + p * 0.08));
     await buildPlants3D(scene, csm, Q.plants3d, vegSpans);
     buildFauna(scene); buildGround(scene); buildBirds(scene);
-    A.wall = soundWall;
-    on('hour', ({ h }) => { if (h === 7 || h === 19) for (const b of town.bells) { const d = Math.hypot(b.x - player.pos.x, b.z - player.pos.z); if (d < 260) for (let i = 0; i < 5; i++) setTimeout(() => templeBell(0.22 * (1 - d / 260)), i * 1500); } });   // (the temple, morning and evening)
-    buildWeather(scene, Q); weather.onThunder = thunder;
+    space.wall = soundWall; A.low = Q.trees === 0; space.heads = [4, 8, 14, 20][Q.trees] ?? 20; space.max = Q.trees === 0 ? 24 : 36;
+    // (the bells, morning and evening: over the whole valley, late by how far off you are)
+    on('hour', ({ h }) => { if (h === 7 || h === 12 || h === 19) for (const b of town.bells) { const d = Math.hypot(b.x - player.pos.x, b.z - player.pos.z); if (d < 850) for (let i = 0; i < 5; i++) setTimeout(() => templeBell(0.5, { x: b.x, y: b.y, z: b.z }), i * 1900 + d / 0.343); } });
+    buildWeather(scene, Q); weather.onThunder = (at, k) => { if (A.ctx) thunder(at, k); };
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
@@ -176,6 +180,8 @@ async function boot() {
     vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
+    // what is always sounding, where it is: the cottage's hearth, the camp fires, water off the eaves, other people's jeeps
+    { const h = houses.home, at = (h, [u, y, v]) => { const [x, z] = toWorld(h, u, v); return { x, y: h.floor + y, z }; }; if (h?.hearth) fireAt(at(h, h.hearth.local), 1.1); for (const f of town.fires) fireAt(f, 1.2); for (const h of houses.list) eavesAt(at(h, [2, 2.6, HOUSE_SIZE[h.kind]?.[1] ?? 5])); for (const s of town.shops) eavesAt({ x: s.x, y: s.y + 2.6, z: s.z }); for (const j of jeeps.list) motorAt(j); }
     status('Waking the wanderer', 0.9);
     FOLK.relief = Q.ground >= 1; FOLK.softHair = !!Q.taa; HERO.hd = Q.ground >= 2; BESTATS.near = Q.ground >= 1 ? 1 : 0.6; LEAD.fine = animals.fine = Q.ground >= 2; SWAY.full = Q.ground >= 1;
     await loadCharacter(scene, p => status('Waking the wanderer', 0.9 + p * 0.08));
@@ -220,7 +226,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { weather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -281,11 +287,12 @@ async function runBudget() {
   try { const r = await measureBudget({ scene, renderer, post, timer: gpuT }); budgetText = formatBudget(r); return r; }
   finally { budgetBusy = false; }
 }
-// how much wall stands between the ears and a sound, 0..1 (audio/ambience.js): a few points along the line
+// what stands between the ears and a sound, 0..1 (audio/space.js): the walls of the towns, the shell of a house one of the
+// two is in (less through an open door), the ground itself
 function soundWall(p) {
-  const c = camera.position, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz), n = Math.min(24, Math.floor(l / 0.6)); let hit = 0;
+  const c = space.ears, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, l = Math.hypot(dx, dy, dz), n = Math.min(24, Math.floor(l / 0.6)); let hit = 0;
   for (let i = 1; i < n; i++) { const k = i / n; if (townInside(c.x + dx * k, c.y + dy * k, c.z + dz * k, 0)) hit++; }
-  return Math.min(1, hit * 0.35);
+  return Math.min(1, hit * 0.3 + shellBetween(c, p) + (l > 25 ? hillBetween(c, p, hAt) : 0));
 }
 let shownPrompt = '', shownWp = '', hourWas = -1, placeWas = '';
 // the clock runs unless paused in the menu: a whole day in one real hour (an hour of game time every 2.5 min)
@@ -462,7 +469,7 @@ function frame(now) {
     drawMap(player.pos, player.yaw, cam.yaw);
   }
   hudTick(dt);
-  audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind, inside: houses.inside, village: villageNear(player.pos) });
+  audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind, inside: houses.inside, village: villageNear(player.pos), soaked: weather.wet, rainAt, hall: houses.hall, loose: !!(TEST && window.__wlEye) });
   { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
     if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
   mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
@@ -473,6 +480,7 @@ function frame(now) {
   if (TEST) window.__scale = renderScale;
 }
 // how far into a town or the village you are, for the ear: 1 among its houses, 0 beyond earshot
+const rainO = {}; const rainAt = (x, z) => { localWeather(x, z, rainO); return rainO.rain * (1 - (rainO.snow || 0)); };
 function villageNear(p) { let d = 1e9; for (const c of [town.chowk, town.trailhead, town.flats]) if (c) d = Math.min(d, Math.hypot(c.x - p.x, c.z - p.z)); return 1 - Math.min(1, Math.max(0, (d - 35) / 110)); }
 // F3's own lines: the preset and what the governor is doing, the load of the scene, who and what is about
 function perfInfo() {

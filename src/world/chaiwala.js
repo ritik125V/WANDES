@@ -14,7 +14,8 @@ import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
 import { CHAI } from '../audio/lines.js';
-import { stallSound, pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
+import { fireAt } from '../audio/nature.js';
+import { pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { wear, outfitFor } from './clothes.js';
 
@@ -133,6 +134,7 @@ export function buildChai(scene) {
     const cupSteam = steam(10, 0.02); cup.add(cupSteam); cupSteam.position.y = 0.08;
     const toWorld = (x, y, z) => { root.updateMatrixWorld(); return new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld); };
     const far = farCopy(root, { at: 40 * VIEW.k, shadowAt: 30, skip: [body, potSteam] });
+    fireAt({ x: root.position.x, y: root.position.y + 1.1, z: root.position.z }, 0.8);
     chai.stalls.push({
       far,      st, root, body, mixer, acts, cur: 'idle', head, hands, cup, cupSteam, potSteam, glow, label: st.label,
       spot: toWorld(cx, 0, D / 2 + 0.75), counter: toWorld(cx + 0.25, top, cz + 0.15), front: toWorld(cx, top + 0.12, cz + 0.42), face: toWorld(cx - 0.1, 1.62, cz - 0.62),
@@ -149,14 +151,14 @@ function play(s, name, fade = 0.45, once = false) {
   const prev = s.acts[s.cur]; if (prev) prev.crossFadeTo(a, fade, false);
   s.cur = name;
 }
-const say = (s, line, dist, pan) => sayLine(line, clamp(1.4 - dist / 14, 0.15, 1.2), pan);
+const say = (s, line) => sayLine(line, 1.1, { x: s.face.x, y: s.root.position.y + 1.55, z: s.face.z });
 let active = null, saved = null, hint = 0;
 const _cp = new THREE.Vector3(), _hp = new THREE.Vector3(), _f = new THREE.Vector3();
 export function updateChai(dt, t, player, camera) {
   chai.prompt = ''; chai.now = t; camRef = camera;
   if (!chai.ready) return;
   const p = player.pos;
-  let near = null, nd = 1e9, bedVol = 0, bedPan = 0;
+  let near = null, nd = 1e9;
   for (const s of chai.stalls) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
     s.root.visible = d < 160; s.cup.visible = s.cup.visible && d < 160;
@@ -172,18 +174,15 @@ export function updateChai(dt, t, player, camera) {
     const cook = s.state === 'making' ? 1 : 0.55;
     s.potSteam.userData.tick(t, (0.6 + 0.4 * cook) * (1 - 0.6 * sky.night));
     for (const m of s.glow) m.emissiveIntensity = 2.5 * sm(0.1, 0.6, sky.night + (1 - sky.day) * 0.4);
-    if (d < 22) { const v = Math.pow(1 - d / 22, 1.6) * (0.5 + 0.5 * cook); if (v > bedVol) { bedVol = v; bedPan = { x: s.spot.x, y: p.y + 1.1, z: s.spot.z }; } }
-    const pan = bedPan;
     // greeting: a wave and a call when someone comes up the path
     if (s.state === 'idle') {
       s.idleT -= dt;
       if (s.idleT <= 0 && s.cur === 'idle') { play(s, 'idle2', 0.6, true); s.idleT = 9 + Math.random() * 8; setTimeout(() => { if (s.cur === 'idle2') play(s, 'idle', 0.6); }, 4400); }
-      if (d < 10 && t - s.greetT > 75 && t - s.served > 60) { s.greetT = t; play(s, 'wave', 0.35, true); say(s, ['greet1', 'greet2', 'greet3'][Math.random() * 3 | 0], d, pan); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
-      if (!s.byeSaid && d > 13 && t - s.served < 180) { s.byeSaid = true; say(s, 'bye', d, pan); play(s, 'wave', 0.35, true); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
+      if (d < 10 && t - s.greetT > 75 && t - s.served > 60) { s.greetT = t; play(s, 'wave', 0.35, true); say(s, ['greet1', 'greet2', 'greet3'][Math.random() * 3 | 0]); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
+      if (!s.byeSaid && d > 13 && t - s.served < 180) { s.byeSaid = true; say(s, 'bye'); play(s, 'wave', 0.35, true); setTimeout(() => { if (s.cur === 'wave') play(s, 'idle', 0.5); }, 2600); }
       if (d < nd && inView(s.root.position.x, s.root.position.z)) { nd = d; near = s; }
     }
   }
-  stallSound(bedVol, bedPan);
   if (near && nd < 3.2 && !active && !player.mount && !player.sit) chai.prompt = 'Ask for a glass of tea';
   if (active) runOrder(dt, t, player, camera);
 }
@@ -200,7 +199,7 @@ export function chaiInteract(player) {
   saved = { fpv: cam.fpv };
   player.yaw = Math.atan2(s.face.x - player.pos.x, s.face.z - player.pos.z); cam.yaw = player.yaw + Math.PI; cam.pitch = 0.16; cam.fpv = true;
   player.busy = { cancel: () => endOrder(player, true) };
-  play(s, 'talk', 0.3); say(s, 'order', 2, 0);
+  play(s, 'talk', 0.3); say(s, 'order');
   return true;
 }
 function endOrder(player, cancelled) {
@@ -216,7 +215,7 @@ function runOrder(dt, t, player, camera) {
   if (s.step === 0 && T > 1.6) { s.step = 1; play(s, 'work', 0.5); }
   if (s.step === 1 && T > 4.2) { s.step = 2; pourSound(0.9, 0, 1.8); }
   if (s.step === 2 && T > 6.3) { s.step = 3; clinkSound(0.9); s.cup.visible = true; s.cup.userData.level(1); }
-  if (s.step === 3 && T > 7.3) { s.step = 4; play(s, 'offer', 0.4); say(s, 'give', 2, 0); }
+  if (s.step === 3 && T > 7.3) { s.step = 4; play(s, 'offer', 0.4); say(s, 'give'); }
   if (s.step === 4 && T > 10.2) { s.step = 5; s.handT = 0; }
   // where the glass is: on the counter, then in his hand, then coming to you, then yours
   if (s.step === 3) s.cup.position.copy(s.counter);
@@ -238,7 +237,7 @@ function runOrder(dt, t, player, camera) {
     s.cup.quaternion.copy(camera.quaternion); s.cup.rotateX(0.6 * lift);
     const sipAt = [1.6, 4.2, 6.8];
     if (s.sips < 3 && D > sipAt[s.sips]) { sipSound(0.9); s.sips++; s.cup.userData.level(1 - s.sips / 3.2); }
-    if (D > 8.4) { s.step = 7; clinkSound(0.7); s.cup.visible = false; say(s, Math.random() < 0.6 ? 'after1' : 'after2', 2, 0); town.onToast?.('Hot ginger tea from a steel kettle, three sips and the cold is gone.'); endOrder(player, false); return; }
+    if (D > 8.4) { s.step = 7; clinkSound(0.7); s.cup.visible = false; say(s, Math.random() < 0.6 ? 'after1' : 'after2'); town.onToast?.('Hot ginger tea from a steel kettle, three sips and the cold is gone.'); endOrder(player, false); return; }
   }
   if (s.cup.visible) s.cupSteam.userData.tick(t, s.step >= 5 ? 0.7 : 1);
   // the glass and his hand are inches from the eye: keep the near view clear of the counter's clutter

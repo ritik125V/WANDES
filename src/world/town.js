@@ -25,7 +25,7 @@ import { place, named } from './names.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
 import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter } from './frontier.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
@@ -781,7 +781,7 @@ function campsite(st, R) {
     frame(fx, hAt(fx, fz) - 0.03, fz, 0);
     for (let k = 0; k < 9; k++) box('stone', '#7a766e', 0.22, 0.16, 0.18, Math.cos(k * 0.7) * 0.55, 0.06, Math.sin(k * 0.7) * 0.55, k * 0.7);
     for (let k = 0; k < 3; k++) cyl('wood', '#3a2618', 0.06, 0.06, 0.8, 0, 0.12, 0, 6, true, Math.PI / 2, k * 1.05);
-    box('bulb', '#ffffff', 0.4, 0.05, 0.4, 0, 0.1, 0);
+    box('bulb', '#ffffff', 0.4, 0.05, 0.4, 0, 0.1, 0); town.fires.push({ x: fx, y: hAt(fx, fz) + 0.3, z: fz });
   }
 }
 /* ---------- Naini Lake: the boating jetty, the ticket booth, rowing boats and sailing boats ---------- */
