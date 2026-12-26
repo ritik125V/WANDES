@@ -1,6 +1,9 @@
 // Another player in the room: their own wanderer (the look they put together), walking, running, swimming or
 // at the wheel of a jeep as they do in their game, smoothed between the updates that come in (~12 a second)
 // by showing them a little in the past; and their name above their head.
+import { Armed } from '../player/armed.js';
+import { WEAPONS } from '../player/weapons.js';
+import { friendShot } from '../player/guns.js';
 import * as THREE from 'three';
 import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
@@ -45,7 +48,7 @@ export class Remote {
     try {
       const [clips, b] = await Promise.all([loadClips(), buildLook(cleanLook(look))]);
       if (token !== this.token || this.gone) { disposeLook(b.root); return; }
-      if (this.body) { this.group.remove(this.body); this.mixer?.stopAllAction(); disposeLook(this.body); }
+      if (this.body) { this.armed?.dispose(); this.armed = null; this.gunId = null; this.group.remove(this.body); this.mixer?.stopAllAction(); disposeLook(this.body); }
       this.body = b.root; this.group.add(this.body);
       const c = clipsFor(clips, b.body); this.mixer = new THREE.AnimationMixer(this.body); this.acts = {};
       this.sitHip = 0; const st = c.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) this.sitHip = st.values[1];
@@ -82,6 +85,7 @@ export class Remote {
     // riding: on a horse of their horse's coat, going where theirs goes
     if (b.m === 'ride') { if (!this.horse || this.horseCoat !== b.hv) { this.horse?.dispose(); this.horse = proxyHorse(b.hv); this.horseCoat = b.hv; } this.horse?.update(dt, this.pos.x, this.pos.y, this.pos.z, this.yaw, this.speed); }
     else if (this.horse) { this.horse.dispose(); this.horse = null; }
+    this.snap = b;
     // a punch thrown (their count went up): play it here too
     if (b.pu != null) { if (this.pu != null && b.pu !== this.pu) { this.punchT = 0; this.punchSide = b.ps || 'R'; const P = PUNCHES[this.punchSide]; this.move(P.name, P.from, P.ts, (P.end - P.from) / P.ts); } this.pu = b.pu; }
     if (this.punchT >= 0) { this.punchT += dt; if (this.punchT > PUNCH_T) this.punchT = -1; }
@@ -178,6 +182,9 @@ export class Remote {
       for (const [s, sg] of [['L', 1], ['R', -1]]) { hand[s] = new THREE.Vector3(sg * 0.075, 0.27, 0.42).applyQuaternion(q).add(H.seat); Y.step(s, new THREE.Vector3(sg * STIRRUP.x, STIRRUP.y + 0.1, STIRRUP.z).applyQuaternion(q).add(H.seat), w); }
     }
     for (const s of ['L', 'R']) { Y.reach(s, hand[s] || (Y.w[s] > 0.01 ? Y.at[s] : null), hand[s] ? w : 0, dt, 14); if (hand[s]) Y.grip(s, 0.85 * w); }
+    // a gun in their hands (player/armed.js); a shot of theirs: seen and heard from here
+    const g = this.snap || {}, id = WEAPONS[g.gu] ? g.gu : null; if (id || this.armed) { this.armed ||= new Armed(Y, this.body); const on = id && m === 'walk' && !this.mv && !this.hh; if (id !== this.gunId) { this.gunId = id; this.armed.wear(id, 'hand').catch(() => { }); } this.gunAim = (this.gunAim || 0) + ((on && g.ga?.[0] ? 1 : 0) - (this.gunAim || 0)) * (1 - Math.exp(-11 * dt)); this.armed.pose(dt, { want: on ? 1 : 0, aim: this.gunAim, yaw: this.yaw, pitch: clamp(+g.ga?.[1] || 0, -1.3, 1.3), load: g.gl >= 0 ? clamp(+g.gl, 0, 1) : -1 }); }
+    if (g.gq !== this.gq) { if (this.gq != null && id) friendShot(this.armed, id, this.pos, this.yaw, clamp(+g.ga?.[1] || 0, -1.3, 1.3)); if (g.gq != null || this.gq != null) this.gq = g.gq ?? 0; } else this.gq ??= 0;
     if (rider) setReins(H, ['L', 'R'].map(s => Y.fingers[s][0].getWorldPosition(new THREE.Vector3())));
     Y.settle();
   }

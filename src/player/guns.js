@@ -1,0 +1,190 @@
+// The wanderer's guns: an old break-top revolver, a hammer shotgun, a bolt-action with a telescope. Q takes one out or puts it
+// away, Z goes to the next, the right mouse button aims, the left fires, R loads. How it sits in the hands is armed.js; what a
+// bullet meets, world/ballistics.js. Nobody dies of it: a grown stranger who is hit goes down for a while, as from a fist.
+// Children, the story's people and whoever else is kept out of fights cannot be shot at: the gun is lowered instead.
+import * as THREE from 'three';
+import { clamp, lerp } from '../core/math.js';
+import { emit } from '../core/events.js';
+import { hAt } from '../world/data.js';
+import { player, cam, hooks, moveName, bodyLayer, character } from './player.js';
+import { modeOf } from './modes.js';
+import { WEAPONS } from './weapons.js';
+import { Armed } from './armed.js';
+import { trace, meets } from '../world/ballistics.js';
+import { people, hitPerson, scarePeople } from '../world/people.js';
+import { animals, scareAnimals } from '../world/animals.js';
+import { untouchable } from '../characters/profiles.js';
+import { net, sendHit } from '../net/multiplayer.js';
+import { gunshot, gunClick } from '../audio/nature.js';
+import { townSolid } from '../world/town.js';
+import { toWorld } from '../world/houses.js';
+
+// rounds: what it holds; gap: s between shots; load: s to load it; dmg: of one ball; cone: how wide it throws, rad (aimed, from the hip); far: m
+export const GUNS = {
+  revolver: { rounds: 6, gap: 0.5, load: 2.6, dmg: 34, balls: 1, cone: [0.004, 0.03], far: 220, kick: 1, fov: 44, vol: 0.8, tone: 'revolver' },
+  shotgun: { rounds: 2, gap: 0.45, load: 2.4, dmg: 13, balls: 9, cone: [0.028, 0.045], far: 90, kick: 1.5, fov: 46, vol: 1.1, tone: 'shotgun' },
+  rifle: { rounds: 5, gap: 1.35, load: 3.2, dmg: 80, balls: 1, cone: [0.0006, 0.04], far: 700, kick: 1.25, fov: 11, vol: 1, tone: 'rifle' },
+};
+const ORDER = ['revolver', 'shotgun', 'rifle'], LIFE = { horse: [0.6, 1.9], yak: [0.8, 1.8], sheep: [0.42, 1], goat: [0.38, 1], dog: [0.3, 0.7] };
+export const guns = { id: null, out: false, aiming: false, aim: 0, w: 0, loaded: { revolver: 6, shotgun: 2, rifle: 5 }, cool: 0, load: -1, seq: 0, tins: [], last: null, onToast: null, talking: () => false };
+let arms = null, body = null, scene = null, raise = 0, fovWas = 0, scoped = false, kickV = 0, bloom = 0, T = 0, said = -99, hand = 'none';
+const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
+
+// may a gun be in the hands now? 'no': something else has them for good (a saddle, a wheel, water); 'wait': only for a moment (a wall climbed)
+function free() {
+  const m = modeOf(player); if (m === 'vault' || (m === 'foot' && (player.touch || moveName()))) return 'wait';
+  return m === 'foot' && !player.hand && !player.emote && !guns.talking() ? 'yes' : 'no';
+}
+export function toggleGun() {
+  if (guns.out) { putAway(); return; } if (free() === 'no') return;
+  guns.id ||= 'revolver'; guns.out = true; guns.cool = 0.45; gunClick({ f: player.pos, dy: 1.2 }, 'draw'); guns.onToast?.(WEAPONS[guns.id].name + '. Right mouse: aim, left: fire, R: load, Z: another, Q: put it away');
+}
+export function nextGun() { if (free() === 'no') return; guns.id = ORDER[(ORDER.indexOf(guns.id) + 1) % ORDER.length]; guns.out = false; guns.load = -1; toggleGun(); }
+export function putAway() { if (!guns.out) return; guns.out = guns.aiming = false; guns.load = -1; gunClick({ f: player.pos, dy: 1 }, 'draw'); }
+export function setAim(on) { guns.aiming = !!on && guns.out; }
+export function reloadGun() { const G = GUNS[guns.id]; if (!guns.out || guns.load >= 0 || guns.loaded[guns.id] >= G.rounds || free() !== 'yes') return; guns.load = 0; gunClick({ f: player.pos, dy: 1.2 }, 'open'); }
+/** how much slower the view turns, looking down a telescope */
+export const gunSlow = () => scoped ? 0.24 : lerp(1, 0.62, guns.aim);
+
+// the line of sight, from beside the player on: nothing between the camera and them counts
+function sightLine(camera) { camera.getWorldDirection(_d); _o.copy(camera.position); return Math.max(0.2, (player.pos.x - _o.x) * _d.x + (player.pos.z - _o.z) * _d.z + 0.45); }
+// the first living thing on the line, before `far`
+function living(o, d, from, far) {
+  let best = null, t; const see = (t, w) => { if (t != null && t > from && t < far) { far = t; best = { t, ...w }; } };
+  for (const m of people.list) if (m.body && m.fight?.mode !== 'down') see(meets(o, d, m.pos, 0.3, m.clip === 'sit' || m.role === 'child' ? 1.25 : 1.78), { m });
+  for (const r of net.remotes.values()) if (r.snaps.length && r.mode !== 'drive') see(meets(o, d, r.pos, 0.3, 1.78), { r });
+  for (const a of animals.list) { const [r, h] = LIFE[a.kind] || [0.4, 0.8]; if (a.root?.visible !== false) see(meets(o, d, a.pos, r, h), { a }); }
+  for (const c of guns.tins) if (!c.v) see(meets(o, d, c.pos, 0.07, 0.17), { c });
+  return best;
+}
+export const barred = m => m.role === 'child' || m.cast || untouchable(m);
+
+export function fireGun(camera) {
+  if (!guns.out || guns.load >= 0 || guns.cool > 0 || free() !== 'yes') return false; const G = GUNS[guns.id], at = { f: player.pos, dy: 1.4 };
+  raise = 1.1;   // (from the hip: brought up as it fires, and kept up a moment)
+  const from = sightLine(camera), seen = living(_o, _d, from, 60);
+  if (seen?.m && barred(seen.m)) { if (T - said > 3) { said = T; guns.onToast?.('You lower the gun.'); } raise = 0; guns.aiming = false; guns.cool = 0.5; seen.m.body.be?.react?.('startle'); return false; }
+  if (!guns.loaded[guns.id]) { guns.cool = 0.35; gunClick(at, 'dry'); if (T - said > 4) { said = T; guns.onToast?.('Empty. R to load'); } return false; }
+  if (guns.aim < 0.5 && !guns.aiming) { guns.pending = 0.16; return true; }   // (up first)
+  shoot(camera, G); return true;
+}
+function shoot(camera, G) {
+  const from = sightLine(camera); guns.loaded[guns.id]--; guns.cool = G.gap; guns.seq++; player.gunSeq = guns.seq; arms?.kicked(G.kick); kickV += G.kick * (scoped ? 0.35 : 1); cam.shake = Math.max(cam.shake || 0, 0.16 * G.kick);
+  _r.set(1, 0, 0).applyQuaternion(camera.quaternion); _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  const hurt = new Map(), d0 = _d.clone(), cone = lerp(G.cone[1], G.cone[0], guns.aim) + bloom * 0.012, hits = guns.last = [];
+  for (let i = 0; i < G.balls; i++) {
+    const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * cone, d = d0.clone().addScaledVector(_r, Math.cos(a) * k).addScaledVector(_u, Math.sin(a) * k).normalize();
+    const wall = trace(_o, d, from, G.far), who = living(_o, d, from, wall ? wall.t : G.far);
+    if (who) { const at = _o.clone().addScaledVector(d, who.t); hits.push({ ...who, at }); if (who.c) knock(who.c, d, at); else { const o = who.m || who.r || who.a, e = hurt.get(o) || { ...who, n: 0 }; e.n++; hurt.set(o, e); } }
+    else if (wall) { hits.push(wall); if (i < 5) strike(wall, d); }
+  }
+  bloom = Math.min(1, bloom + 0.45);
+  for (const e of hurt.values()) {
+    if (e.m) hitPerson(e.m, G.dmg * e.n, { x: player.pos.x, z: player.pos.z }, 'gun');
+    else if (e.r) { for (let q = Math.min(75, G.dmg * e.n); q > 0; q -= 25) sendHit(e.r.id, Math.min(25, q)); e.r.flinch = 1; }
+    // (a beast is only frightened: nobody comes to these hills to kill what grazes there)
+  }
+  body?.updateMatrixWorld(true); const z = arms?.muzzle(_p.clone()) || _p.copy(player.pos).setY(player.pos.y + 1.4).clone(); flash(z, d0, G); report(z, G);
+}
+/** what everyone near makes of a shot: the sound of it, and who runs */
+export function report(at, G) { gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 130); scarePeople(at, 42); emit('gunshot', { x: at.x, y: at.y, z: at.z }); }
+
+/** a friend in the room has fired: seen and heard here, from their gun */
+export function friendShot(arms, id, pos, yaw, pitch) { const G = GUNS[id]; if (!G) return; const at = arms?.muzzle(new THREE.Vector3()) || new THREE.Vector3(pos.x, pos.y + 1.4, pos.z), cp = Math.cos(pitch); arms?.kicked(G.kick); flash(at, new THREE.Vector3(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp), G); report(at, G); }
+
+/* ---- what is seen of a shot: the flash, the smoke, what is thrown up where it lands ---- */
+const puffs = [], marks = []; let puffI = 0, markI = 0, flashT = 0, flare = null;
+const soft = (hard, spikes = 0) => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32); for (let i = 0; i < spikes; i++) { g.rotate(6.283 / spikes + (i % 3) * 0.2); const l = 18 + (i * 7) % 13, k = g.createLinearGradient(0, 0, l, 0); k.addColorStop(0, 'rgba(255,220,150,.9)'); k.addColorStop(1, 'rgba(255,140,40,0)'); g.fillStyle = k; g.beginPath(); g.moveTo(0, -4); g.lineTo(l, 0); g.lineTo(0, 4); g.fill(); } const r = g.createRadialGradient(0, 0, 0, 0, 0, spikes ? 15 : 31); r.addColorStop(0, `rgba(255,255,255,${hard})`); r.addColorStop(0.45, `rgba(255,255,255,${hard * 0.45})`); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(-32, -32, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+export function buildGuns(sc, home) {
+  scene = sc; const smoke = soft(0.75);
+  for (let i = 0; i < 26; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smoke, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; sc.add(s); puffs.push({ s, v: new THREE.Vector3(), t: 1, T: 1 }); }
+  flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(1, 9), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, color: new THREE.Color(4, 2.8, 1.5) })); flare.visible = false; sc.add(flare);
+  const hole = new THREE.CircleGeometry(0.022, 8), hm = new THREE.MeshBasicMaterial({ color: '#14100c', transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }); for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hole, hm); h.visible = false; sc.add(h); marks.push(h); }
+  if (home) buildTins(home);
+}
+function puff(at, v, size, grow, T, color, op) { const p = puffs[puffI++ % puffs.length]; p.s.position.copy(at); p.v.copy(v); p.size = size; p.grow = grow; p.t = 0; p.T = T; p.op = op; p.s.material.color.set(color); p.s.material.rotation = Math.random() * 6; p.s.visible = true; }
+export function flash(at, d, G) {
+  if (!flare) return; flare.position.copy(at).addScaledVector(d, 0.05); flare.scale.setScalar(0.42 * Math.sqrt(G.kick)); flare.material.rotation = Math.random() * 6; flare.visible = true; flashT = 0.045;
+  for (let i = 0; i < 4; i++) puff(_p.copy(at).addScaledVector(d, 0.1 + i * 0.14), _u.copy(d).multiplyScalar(2.6 - i * 0.5).add({ x: 0, y: 0.25, z: 0 }), 0.12, 0.9 * G.kick, 1.3 + i * 0.25, '#d9d6cf', 0.3);
+}
+function strike(h, d) {
+  const at = _p.set(h.x, h.y, h.z).clone(), C = { ground: ['#8a7455', 3], stone: ['#a9a59c', 2.2], wood: ['#8b6a45', 1.6], water: ['#dfeaf0', 3.4] }[h.kind], n = h.kind === 'ground' ? new THREE.Vector3(hAt(h.x - 0.4, h.z) - hAt(h.x + 0.4, h.z), 0.8, hAt(h.x, h.z - 0.4) - hAt(h.x, h.z + 0.4)).normalize() : h.kind === 'water' ? new THREE.Vector3(0, 1, 0) : d.clone().negate();
+  const far = Math.sqrt(Math.max(1, h.t / 25));   // (a long way off, enough of it to be seen by)
+  for (let i = 0; i < 3; i++) puff(at, _u.copy(n).multiplyScalar(C[1] * (0.35 + 0.35 * i)).add({ x: (Math.random() - 0.5) * 0.5, y: 0.2, z: (Math.random() - 0.5) * 0.5 }), 0.06 * far, 0.75 * far, 0.7 + i * 0.25, C[0], 0.55);
+  if (h.kind !== 'water' && h.t < 60) { const m = marks[markI++ % marks.length]; m.position.copy(at).addScaledVector(h.kind === 'ground' ? n : d, h.kind === 'ground' ? 0.012 : 0.0); m.quaternion.setFromUnitVectors(_r.set(0, 0, 1), n); m.visible = h.kind === 'ground'; }
+  gunClick({ x: h.x, y: h.y, z: h.z }, h.kind);
+}
+
+/* ---- something to shoot at: old tins along a log, on the level ground by the cottage ---- */
+function buildTins(h) {
+  let best = null; for (let r = 13; r < 34; r += 1.5) for (let a = 0; a < 6.283; a += 0.26) {
+    const x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r, g = hAt(x, z); if (townSolid(x, z)) continue; const sl = Math.max(Math.abs(hAt(x + 2, z) - g), Math.abs(hAt(x - 2, z) - g), Math.abs(hAt(x, z + 2) - g), Math.abs(hAt(x, z - 2) - g)), hx = (h.x - x) / r, hz = (h.z - z) / r;
+    // (stood by the house, one shoots away from it; and there is ground behind them)
+    const s = sl * 2 + Math.abs(r - 17) * 0.05 + Math.abs(g - h.floor) * 0.25 + (hAt(x - hx * 9, z - hz * 9) < g - 1.5 ? 0.4 : 0); if (!best || s < best.s) best = { s, x, z, yaw: Math.atan2(hx, hz) };
+  }
+  if (!best) return; const g = new THREE.Group(), y = Math.max(hAt(best.x, best.z), hAt(best.x + Math.cos(best.yaw), best.z - Math.sin(best.yaw)), hAt(best.x - Math.cos(best.yaw), best.z + Math.sin(best.yaw))) + 0.62, wood = new THREE.MeshStandardMaterial({ color: '#5b4630', roughness: 0.95 }), stone = new THREE.MeshStandardMaterial({ color: '#7d786d', roughness: 1 });
+  const put = (geo, mat, x, yy, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, yy, z); m.rotation.z = rz; m.castShadow = m.receiveShadow = true; g.add(m); return m; }; g.position.set(best.x, y, best.z); g.rotation.y = best.yaw;
+  put(new THREE.CylinderGeometry(0.11, 0.13, 2.5, 9), wood, 0, -0.11, 0, Math.PI / 2); for (const s of [-1, 1]) { const b = put(new THREE.DodecahedronGeometry(0.3, 0), stone, s * 0.9, -0.5, 0); b.scale.set(1, 1.15, 0.8); } scene.add(g);
+  const tin = new THREE.CylinderGeometry(0.045, 0.045, 0.13, 14, 1), rust = ['#a9a69c', '#8e4b34', '#b7b2a6', '#7a6a48', '#9aa39a', '#a05a3a'].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.7 }));
+  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(tin, rust[i]); m.castShadow = true; const c = Math.cos(best.yaw), s = Math.sin(best.yaw), u = (i - 2.5) * 0.36, pos = new THREE.Vector3(best.x + u * c, y - 0.005, best.z - u * s); scene.add(m); guns.tins.push({ m, pos, home: pos.clone(), v: null, t: 0 }); stand(guns.tins[i]); }
+  guns.range = { x: best.x, z: best.z, yaw: best.yaw, home: h.kind };
+}
+const stand = c => { c.v = null; c.down = false; c.pos.copy(c.home); c.m.position.copy(c.home).y += 0.065; c.m.rotation.set(0, c.home.x * 9 % 6, 0); };
+function knock(c, d, at) { c.v = new THREE.Vector3(d.x * 5 + (Math.random() - 0.5) * 2, 2.4 + Math.random() * 1.6, d.z * 5 + (Math.random() - 0.5) * 2); c.w = [8 + Math.random() * 14, Math.random() * 8]; c.t = 0; gunClick({ x: at.x, y: at.y, z: at.z }, 'tin'); }
+function tinTick(dt) {
+  if (!guns.range) return; const near = Math.hypot(player.pos.x - guns.range.x, player.pos.z - guns.range.z); let up = 0;
+  for (const c of guns.tins) {
+    if (!c.v) { up++; continue; } c.t += dt;
+    if (!c.down) { c.v.y -= 9.8 * dt; c.m.position.addScaledVector(c.v, dt); c.m.rotation.x += c.w[0] * dt; c.m.rotation.z += c.w[1] * dt; const g = hAt(c.m.position.x, c.m.position.z) + 0.045; if (c.m.position.y < g) { c.m.position.y = g; if (c.v.y < -1.2) { gunClick({ x: c.m.position.x, y: g, z: c.m.position.z }, 'tin', 0.4); c.v.y *= -0.35; c.v.x *= 0.5; c.v.z *= 0.5; } else { c.down = true; c.m.rotation.set(Math.PI / 2, c.m.rotation.y, 0); } } }
+  }
+  if (!up && guns.tins.every(c => c.down)) { guns.clear = (guns.clear || 0) + dt; if (guns.clear > 3) { guns.clear = 0; guns.tins.forEach(stand); guns.onToast?.('You set the tins up again.'); } }
+  else if (near > 60 && up < 6) guns.tins.forEach(stand);
+}
+
+/* ---- each frame ---- */
+/** before the body moves: whether he walks as one does behind a gun (player.js reads player.aimYaw) */
+export function gunsBefore(dt) {
+  T += dt; const f = free(); if (guns.out && f === 'no') { guns.out = guns.aiming = false; guns.load = -1; }
+  raise = Math.max(0, raise - dt); guns.cool -= dt; bloom = Math.max(0, bloom - dt * 1.6);
+  const up = guns.out && f === 'yes' && (guns.aiming || raise > 0) && guns.load < 0; guns.aim += ((up ? 1 : 0) - guns.aim) * (1 - Math.exp(-(up ? 13 : 9) * dt)); if (guns.aim < 0.002) guns.aim = 0; if (guns.aim > 0.998) guns.aim = 1;
+  player.aimYaw = up ? cam.yaw + Math.PI : null; if (!up) player.legYaw = lerp(player.legYaw || 0, 0, 1 - Math.exp(-10 * dt)); player.gunOut = guns.out ? guns.id : null; player.gunLoad = guns.load;
+  if (guns.load >= 0) { const G = GUNS[guns.id], was = guns.load; guns.load += dt / G.load; const p = { f: player.pos, dy: 1.2 }, past = k => was < k && guns.load >= k; if (past(0.4) || past(0.68)) gunClick(p, 'round'); if (past(0.86)) gunClick(p, 'shut'); if (guns.load >= 1) { guns.load = -1; guns.loaded[guns.id] = G.rounds; } }
+}
+hooks.hands = (layer, model, dt) => {
+  if (body !== model) { arms?.dispose(); arms = new Armed(layer, model); body = model; hand = 'none'; }
+  // in the hand; on the back once it has been out (the revolver goes under the coat)
+  const f = free(), slot = guns.out ? 'hand' : arms.w > 0.25 && f !== 'no' && arms.slot === 'hand' ? 'hand' : guns.id && guns.id !== 'revolver' && !character.look?.pack ? 'back' : null, key = guns.id + '/' + slot; if (key !== hand) { hand = key; arms.wear(slot ? guns.id : null, slot).catch(() => { hand = 'none'; }); }
+  const G = GUNS[guns.id]; arms.pose(dt, { want: guns.out && f === 'yes' ? 1 : 0, aim: guns.aim, yaw: player.aimYaw ?? player.yaw, pitch: cam.pitch, load: guns.load, cock: G && guns.cool > 0 && guns.seq ? clamp(1 - guns.cool / G.gap, 0, 1) : guns.aim > 0.6 ? 1e-3 : 0, sway: -(player.legYaw || 0), own: cam.fpv });
+};
+/** after the camera is placed: over the shoulder, or to the sights; the telescope; what a shot leaves in the air; the marks on screen */
+export function gunsAfter(dt, camera) {
+  if (guns.pending > 0) { guns.pending -= dt; if (guns.pending <= 0 && guns.out && free() === 'yes' && guns.loaded[guns.id]) shoot(camera, GUNS[guns.id]); }
+  kickV *= Math.exp(-9 * dt); cam.pitch = clamp(cam.pitch - kickV * dt * 0.55, cam.fpv ? -1.3 : -0.5, 1.25); cam.yaw += kickV * dt * 0.1;
+  const a = guns.aim, G = GUNS[guns.id], long = guns.id === 'rifle', cp = Math.cos(cam.pitch); scoped = !!(long && guns.out && guns.aiming && a > 0.86);
+  if (a > 0 && G) {
+    fovWas ||= camera.fov; _d.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp); _r.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+    if (scoped) { _p.copy(player.pos); _p.y += 1.62; const n = 0.0011; camera.position.copy(_p); _d.x += Math.sin(T * 0.9) * n; _d.y += Math.sin(T * 1.7 + 1) * n; if (body) body.visible = false; }
+    else if (cam.fpv) { const s = arms?.sight(_p); if (s && arms.w > 0.5) camera.position.lerp(s.addScaledVector(_d, guns.id === 'revolver' ? -0.46 : -0.2).add(_u.set(0, 0.006, 0)), a); }
+    else {   // closer, and to the right, so the crosshair is past the shoulder; not into a wall or the ground
+      const at = cam.tgt, len = camera.position.distanceTo(at), want = Math.min(len, 1.75); _p.copy(at).addScaledVector(_d, -want).addScaledVector(_r, 0.5).add(_u.set(0, 0.12, 0)); if (townSolidAt(_p)) _p.addScaledVector(_r, -0.45); _p.y = Math.max(_p.y, hAt(_p.x, _p.z) + 0.25); camera.position.lerp(_p, a);
+    }
+    camera.getWorldDirection(_u); _u.lerp(_d, a).add(camera.position); camera.lookAt(_u);
+  }
+  const fov = scoped ? G.fov : fovWas ? lerp(fovWas, long ? 40 : G?.fov ?? fovWas, a) : 0; if (fovWas && Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); } if (!a) fovWas = 0;
+  // first person: his own arms and the gun, the head left out of it
+  const inView = cam.fpv && guns.out && !scoped, L = bodyLayer(); if (body && L?.head && !!L.head.userData.off !== inView) { L.head.userData.off = inView; L.head.scale.setScalar(inView ? 0.001 : 1); camera.near = inView ? 0.05 : 0.3; camera.updateProjectionMatrix(); } if (body && inView) body.visible = true;
+  camera.updateMatrixWorld();
+  if (flashT > 0 && (flashT -= dt) <= 0) flare.visible = false;
+  for (const p of puffs) if (p.t < p.T) { p.t += dt; const k = p.t / p.T; p.v.multiplyScalar(Math.exp(-3.2 * dt)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.size + p.grow * Math.sqrt(k)); p.s.material.opacity = p.op * (1 - k) * Math.min(1, k * 12); if (k >= 1) p.s.visible = false; }
+  tinTick(dt); draw();
+}
+const townSolidAt = p => { const h = trace(p, _u.set(0, 1, 0), 0, 0.21); return !!h && h.kind !== 'water'; };
+export const armsNow = () => arms;
+
+/* ---- on the screen: the crosshair, the telescope, what is loaded ---- */
+let el = null, shown = '';
+function draw() {
+  if (!el) { el = document.getElementById('gunui'); if (!el) return; el.x = el.querySelector('.xh'); el.n = el.querySelector('.rounds'); }
+  const on = guns.out, gap = on ? Math.round(6 + (1 - guns.aim) * 12 + bloom * 9) : 0, k = [on, scoped, gap, guns.loaded[guns.id], guns.load >= 0, guns.id].join(); if (k === shown) return; shown = k;
+  el.hidden = !on; document.body.classList.toggle('armed', on); el.classList.toggle('scope', scoped); el.x.style.setProperty('--g', gap + 'px'); if (on) { const n = GUNS[guns.id].rounds, l = guns.loaded[guns.id]; el.n.textContent = guns.load >= 0 ? 'Loading' : '\u25cf'.repeat(l) + '\u25cb'.repeat(n - l); el.n.setAttribute('aria-label', `${l} of ${n} loaded`); }
+}

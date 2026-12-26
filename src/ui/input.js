@@ -10,7 +10,7 @@ export const input = {
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 
-export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) {
+export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim }) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }
@@ -27,11 +27,11 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) 
     if (!isActive()) return;
     // left button: a punch, as in GTA, once the mouse is captured (the first click only captures it)
     if (e.button === 0 && locked) { onPunch?.(); e.preventDefault(); return; }
-    if (e.button === 2) e.preventDefault();
+    if (e.button === 2) { e.preventDefault(); if (locked) { onAim?.(true); return; } }
     dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
     if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch (err) { /* refused */ } }
   });
-  addEventListener('mouseup', () => { dragging = false; });
+  addEventListener('mouseup', e => { dragging = false; if (e.button === 2) onAim?.(false); });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!isActive()) return;
@@ -53,6 +53,8 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch }) 
   canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === tl) tl = null; });
   document.getElementById('jump').addEventListener('pointerdown', e => { jumpReq = true; e.preventDefault(); });
   document.getElementById('punchb')?.addEventListener('pointerdown', e => { if (isActive()) onPunch?.(); e.preventDefault(); });
+  document.getElementById('gunb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); e.preventDefault(); });
+  document.getElementById('aimb')?.addEventListener('pointerdown', e => { const b = e.currentTarget; if (isActive()) onAim?.(b.classList.toggle('on')); e.preventDefault(); });
   document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); e.preventDefault(); });
   const rb = document.getElementById('runb');
   rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });

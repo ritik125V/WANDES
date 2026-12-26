@@ -4,7 +4,7 @@
 // passes it on to the rest, along with the time of day, the weather and where the jeeps stand. Up to 8 players.
 import { Peer } from 'peerjs';
 import { Remote, links } from './remote.js';
-import { player, character } from '../player/player.js';
+import { player, character, cam } from '../player/player.js';
 import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
 import { sky, setTime } from '../world/sky.js';
 import { weather, setWeather } from '../world/weather.js';
@@ -219,6 +219,7 @@ function localState() {
   if (c?.kind === 'pillion') s.on = c.on;
   if (m === 'ride') s.hv = player.mount.variant || 'bay';
   if (m === 'sit' && player.sit.si != null) { s.si = player.sit.si; if (player.sit.sp != null) s.sp = player.sit.sp; }
+  if (player.gunOut) { s.gu = player.gunOut; s.ga = [player.aimYaw != null ? 1 : 0, +cam.pitch.toFixed(2)]; if (player.gunLoad >= 0) s.gl = +player.gunLoad.toFixed(2); } if (player.gunSeq) s.gq = player.gunSeq;   // (a gun in the hands: aimed, how high; loading; shots so far)
   if (player.vault) s.vd = +player.vault.dur.toFixed(2);
   if (player.emote) { s.em = player.emote.name; s.es = player.emote.seq; }
   if (player.hand) s.hh = player.hand.id;   // (how long their vault takes, to play it at that pace)

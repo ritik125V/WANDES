@@ -790,3 +790,5 @@ export function proxyHorse(variant) {
 // the second seat, on the horse's back behind the saddle
 export function rearSeat(a, out) { return out.copy(a.seat).add(_rs.set(-Math.sin(a.yaw) * 0.46, 0.02, -Math.cos(a.yaw) * 0.46)); }
 const _rs = new THREE.Vector3();
+/** a shot heard: whatever grazes or roams within r bolts; a horse of yours, or a dog, starts */
+export function scareAnimals(from, r) { for (const a of animals.list) { const d = Math.hypot(a.pos.x - from.x, a.pos.z - from.z); if (d > r || a === animals.ridden || a.tamed) { if (a.tamed && d < 25 && a.kind === 'horse' && a !== animals.ridden && !a.once) rear(a); continue; } a.flee = Math.max(a.flee, 4 + Math.random() * 4); if (d < 60 && Math.random() < 0.25) voice(a, 0.12, panOf(a.pos)); } }

@@ -668,6 +668,7 @@ function contacts(dt) {
   } else if (tk > 0) { hand[T.side] = T.at(_h).clone(); want[T.side] = tk * (T.low ? 1 : 1 - smooth(0.7, 1.05, layer.arm[T.side][0].getWorldPosition(_h2).distanceTo(_h))); fist[T.side] = (T.grip || 0) * tk; rate = 30; }
   for (const s of ['L', 'R']) { layer.reach(s, hand[s] || (layer.w[s] > 0.01 ? layer.at[s] : null), hand[s] ? want[s] : 0, dt, rate); layer.grip(s, fist[s]); }
   if (m === 'mount') setReins(player.mount, settled > 0.6 ? ['L', 'R'].map(s => layer.fingers[s][0].getWorldPosition(new THREE.Vector3())) : null);
+  hooks.hands?.(layer, model, dt);   // (a gun: guns.js)
   layer.settle();
 }
 const _he = new THREE.Euler(); const clockOf = a => (a.gaitT = (a.gaitT || 0) + a.speed * 0.02);
@@ -725,16 +726,22 @@ function stepPlayer(dt, clockT) {
   if (mag > 0.5) {
     const ax = -Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * s, az = -Math.cos(cam.yaw) * f - Math.sin(cam.yaw) * s, al = Math.hypot(ax, az) || 1;
     const gr = (hAt(player.pos.x + ax / al * 1.5, player.pos.z + az / al * 1.5) - ground0) / 1.5;
-    if (run) target *= gr > 0 ? 1 - Math.min(0.4, gr * 0.9) : 1 + Math.min(0.06, -gr * 0.2);
+    if (run && player.aimYaw == null) target *= gr > 0 ? 1 - Math.min(0.4, gr * 0.9) : 1 + Math.min(0.06, -gr * 0.2);
     // walking: slower the steeper, up or down (down, only once it is steep enough to hold back)
     else target *= gr > 0 ? 1 - Math.min(0.32, gr * 0.36) : 1 - clamp((-gr - 0.25) * 0.5, 0, 0.25);
   }
+  const aiming = player.aimYaw != null; if (aiming) target = Math.min(target, 1.25);
   if (player.limp && !run) target *= 0.6;   // (badly hurt: as fast as a limp goes)
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
   if (player.riseT > 0) { player.riseT -= dt; target = 0; player.speed = 0; }   // (getting up, or out: on your feet first)
   if (player.landT > 0) { player.landT -= dt; target = 0; player.speed = Math.min(player.speed, 0.5); }
-  if (mag > 0.01) {
-    fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
+  if (aiming) {   // behind a gun: the body faces where it points, the feet go any way under it, backward too
+    let d = player.aimYaw - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); player.yaw += d * (1 - Math.exp(-16 * dt)); motion.yawV = 0; motion.turning = 0; one.on = false; round.off = round.side = 0; let legs = 0;
+    if (mag > 0.01) { const go2 = Math.atan2(-Math.sin(cam.yaw) * f + Math.cos(cam.yaw) * s, -Math.cos(cam.yaw) * f - Math.sin(cam.yaw) * s); player.dir.set(Math.sin(go2), Math.cos(go2)); let r = go2 - player.yaw; r = Math.atan2(Math.sin(r), Math.cos(r)); player.backward = Math.abs(r) > (player.backward ? 1.45 : 1.75); if (player.backward) r -= Math.sign(r) * Math.PI; legs = clamp(r, -1.1, 1.1); }
+    player.legYaw = lerp(player.legYaw || 0, legs, 1 - Math.exp(-9 * dt));
+  }
+  else if (mag > 0.01) {
+    player.backward = false; fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw)); right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
     tmp.copy(fwd).multiplyScalar(f).addScaledVector(right, s).normalize();
     // something in the way: round it, on the side with room. Run at something low and he keeps straight, to jump it
     round.yaw = Math.atan2(tmp.x, tmp.z);
@@ -771,7 +778,8 @@ function stepPlayer(dt, clockT) {
     if (rise > 0.75) target *= Math.max(0.2, 1 - (rise - 0.75) * 1.1);
   }
   else { round.off = round.side = 0; motion.yawV *= Math.exp(-12 * dt); if (motion.turning) { motion.turning = 0; one.on = false; } }   // (no input: the turn settles)
-  const stepped = stepSpeed(dt, mag, run, target);
+  if (!aiming && player.speed < 0.2) player.backward = false;
+  const stepped = aiming ? null : stepSpeed(dt, mag, run, target);
   player.speed = stepped != null ? lerp(player.speed, stepped, 1 - Math.exp(-25 * dt)) : target < player.speed && player.speed > 1.2 && player.ground ? Math.max(target, player.speed - (ways?.brake || 1) * (target > 1 ? 7 : lerp(4.2, 6.2, clamp((player.speed - 1.5) / 3.5, 0, 1))) * dt) : lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 7.5 : 5) * dt));   // (out of a run: braked over a few steps, about a second, not in one)
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
   const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
@@ -965,7 +973,7 @@ function animate(dt, surface, g) {
   if (onFoot && Math.abs(dyStep) > 0.05 + sp * dt * 1.4 && Math.abs(dyStep) < 0.6) motion.stepLag = (motion.stepLag || 0) + dyStep;
   motion.stepLag = onFoot ? clamp((motion.stepLag || 0) * Math.exp(-13 * dt), -0.35, 0.35) : 0; if (Math.abs(motion.stepLag) < 0.002) motion.stepLag = 0;
   model.position.copy(player.pos); model.position.y -= dip * 0.13 + motion.stepLag;
-  model.rotation.set(0, player.yaw + faceOffset, faceOffset ? -motion.roll : motion.roll);
+  model.rotation.set(0, player.yaw + faceOffset + (player.legYaw || 0), faceOffset ? -motion.roll : motion.roll);
   if (!mixer) return;
   motion.airW = lerp(motion.airW || 0, motion.airT > 0.03 && !player.ground && !player.leap && !player.vault && !player.swimming && !moveName() ? 1 : 0, sm(player.ground ? 10 : 13));
   motion.airV = player.ground ? lerp(motion.airV || 0, 0, sm(5)) : lerp(motion.airV || 0, player.vy, sm(14));
@@ -1030,7 +1038,7 @@ function animate(dt, surface, g) {
   }
   // the leading gait sets the pace: the ground goes by under the planted foot as fast as the body moves
   if (dom) {
-    const d = acts[dom], gd = gait[dom]; d.timeScale = clamp(Math.pow(ANCHOR[dom] / gd.speed, PACE) * Math.pow(Math.max(sp, 0.2) / ANCHOR[dom], 0.85) / (1 - (warps ? quick : short)) * (warps && ways?.cadence || 1), 0.5, 1.7);
+    const d = acts[dom], gd = gait[dom]; d.timeScale = clamp(Math.pow(ANCHOR[dom] / gd.speed, PACE) * Math.pow(Math.max(sp, 0.2) / ANCHOR[dom], 0.85) / (1 - (warps ? quick : short)) * (warps && ways?.cadence || 1), 0.5, 1.7) * (player.backward ? -1 : 1);
     for (const n of [...G, 'WalkHill', 'WalkHurt', 'WalkStyle']) if (n !== dom && acts[n] && gait[n] && (wts[n] || alt[n] || 0) > 0.001) {   // the others in step with it, left heel with left heel
       const ph = ((d.time / d.getClip().duration - gd.contact + gait[n].contact) % 1 + 1) % 1;
       acts[n].time = ph * acts[n].getClip().duration; acts[n].timeScale = d.timeScale * acts[n].getClip().duration / d.getClip().duration;
@@ -1077,10 +1085,10 @@ function animate(dt, surface, g) {
   if (layer && dom && contactOpts.on) {
     // (all the clips in the blend step together, so what they cover is the blend of their stride lengths)
     let len = 0, ws = 0; for (const n of [...G, 'WalkHill', 'WalkHurt', 'WalkStyle']) { const w = acts[n] && gait[n]?.dur ? acts[n].getEffectiveWeight() : 0; if (w > 0.001) { len += w * gait[n].speed * gait[n].dur; ws += w; } }
-    const made = (ws > 0 ? len / ws / gait[dom].dur : gait[dom].speed) * acts[dom].timeScale * (1 - short), want = player.ground && !swim && !player.vault && !motion.turning && sp > 0.4 ? clamp(sp / Math.max(made, 0.2), 0.8, 1.45) : 1;
+    const made = (ws > 0 ? len / ws / gait[dom].dur : gait[dom].speed) * Math.abs(acts[dom].timeScale) * (1 - short), want = player.ground && !swim && !player.vault && !motion.turning && sp > 0.4 ? clamp(sp / Math.max(made, 0.2), 0.8, 1.45) : 1;
     motion.stride = lerp(motion.stride || 1, want, sm(8)); const e = (motion.stride - 1) * (1 - mw) * (1 - one.w) * (one.last ? 1 - one.lastW : 1) * (1 - motion.stopW);
     if (Math.abs(e) > 0.01) {
-      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw), Q = {}; model.updateMatrixWorld(true);
+      const ly = player.yaw + (player.legYaw || 0), fx = Math.sin(ly), fz = Math.cos(ly), Q = {}; model.updateMatrixWorld(true);
       for (const s of ['L', 'R']) { const ft = layer.leg[s][2], p = ft.getWorldPosition(new THREE.Vector3()), z = (p.x - model.position.x) * fx + (p.z - model.position.z) * fz; const [ta, tb] = layer.leg[s], hip = ta.getWorldPosition(new THREE.Vector3()), kn = tb.getWorldPosition(new THREE.Vector3()), far = Math.max((hip.distanceTo(kn) + kn.distanceTo(p)) * 0.98, hip.distanceTo(p));
         let ez = z * e; for (let i = 0; i < 6 && e > 0 && Math.hypot(p.x + fx * ez - hip.x, p.y + 0.03 - hip.y, p.z + fz * ez - hip.z) > far; i++) ez *= 0.75;   // (not onto a dead straight leg)
         p.x += fx * ez; p.z += fz * ez; Q[s] = [p, ft.getWorldQuaternion(new THREE.Quaternion())]; }
@@ -1103,7 +1111,7 @@ const plant = {}, lows = motion.lows ||= { L: 0.125, R: 0.125 };
   if (!dom || !player.ground || sp < 0.35 || k < 0.5 || one.w > 0.5) { motion.phase = -1; return; }
   const d = acts[dom], ph = d.time / d.getClip().duration, c = gait[dom].contact, prev = motion.phase; motion.phase = ph;
   if (prev < 0 || motion.feetQuiet > 0) return;
-  const crossed = x => { x = ((x % 1) + 1) % 1; return prev <= ph ? prev < x && x <= ph : x > prev || x <= ph; };
+  const a0 = player.backward ? ph : prev, a1 = player.backward ? prev : ph, crossed = x => { x = ((x % 1) + 1) % 1; return a0 <= a1 ? a0 < x && x <= a1 : x > a0 || x <= a1; };
   for (const [side, at] of [[-1, c], [1, c + 0.5]]) if (crossed(at)) { stepDown(surface, sp > 3.5, side, clamp(0.5 + sp / 5, 0.5, 1.4)); motionDebug.steps++; }
 }
 

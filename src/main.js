@@ -1,3 +1,6 @@
+import { barred, guns, buildGuns, gunsBefore, gunsAfter, gunSlow, toggleGun, nextGun, fireGun, reloadGun, setAim, putAway, armsNow } from './player/guns.js';
+import { scarePeople } from './world/people.js';
+import { trace } from './world/ballistics.js';
 import { capTextures, texLimit } from './core/texcap.js';
 import * as THREE from 'three';
 import './core/lights.js';   // (before CSM is made)
@@ -177,7 +180,7 @@ async function boot() {
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
-    vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
+    buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || people.talking); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
     // what is always sounding, where it is: the cottage's hearth, the camp fires, water off the eaves, other people's jeeps
@@ -227,7 +230,7 @@ async function boot() {
         if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -407,7 +410,7 @@ function frame(now) {
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
   playerContext.rain = houses.inside ? 0 : Math.max(weather.l.rain, weather.l.snow * 0.7); playerContext.cold = houses.inside ? 0 : weather.l.snow;
-  if (started) { if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); if (TEST && window.__wlEye) { const E = window.__wlEye; camera.position.set(E[0], E[1], E[2]); camera.lookAt(E[3], E[4], E[5]); camera.updateMatrixWorld(); } if (!cam.fpv) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
+  if (started) { gunsBefore(dt); if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); gunsAfter(dt, camera); if (TEST && window.__wlEye) { const E = window.__wlEye; camera.position.set(E[0], E[1], E[2]); camera.lookAt(E[3], E[4], E[5]); camera.updateMatrixWorld(); } if (!cam.fpv && guns.aim < 0.5) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -605,8 +608,8 @@ houses.onTouch = town.onTouch = animals.onTouch = touch;   // (a hand on the doo
 /* input + toolbar */
 bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),
-  onLook: (dx, dy, k) => look(dx, dy, k, clock.elapsedTime),
-  onPunch: () => { if (started) tryPunch(); },
+  onLook: (dx, dy, k) => look(dx, dy, k * gunSlow(), clock.elapsedTime),
+  onPunch: () => { if (started) guns.out ? fireGun(camera) : tryPunch(); }, onAim: setAim,
   onZoom: s => { cam.dist = Math.min(18, Math.max(2.2, cam.dist * (1 + s * 0.1))); },
   onKey: code => {
     if (code === 'KeyH') { if (player.drive) toast(toggleHeadlights() ? 'Headlights on' : 'Headlights off'); else $('help').classList.toggle('hide'); }   // (H: headlights at the wheel, as in GTA)
@@ -620,7 +623,9 @@ bindInput({
     if (code === 'F3') { perf.toggle(); gfx.refresh(); }
     if (code === 'KeyB' && perf.on) runBudget();
     if (code === 'KeyG') openMenu('graphics');
-    if (code === 'KeyR') { tryPunch(); return; }
+    if (code === 'KeyR') { guns.out ? reloadGun() : tryPunch(); return; }
+    if (code === 'KeyQ') { toggleGun(); return; }
+    if (code === 'KeyZ') { nextGun(); return; }
     if (code === 'KeyX') { toggleEmotes(); return; }
     if (code === 'KeyY') { takeHand(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
@@ -704,6 +709,8 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Space</kbd></dt><dd>Jump; running at a low wall, rail or fence, vault over it (climb over one up to head height)</dd>
   <dt><kbd>X</kbd></dt><dd>Emotes: wave, bow, dance, propose and more. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
+  <dt><kbd>Q</kbd></dt><dd>Take out a gun, or put it away; <kbd>Z</kbd> goes to the next one (revolver, shotgun, rifle)</dd>
+  <dt>With a gun out</dt><dd>Right mouse button aims (the rifle through its telescope), left click fires, <kbd>R</kbd> loads. A shot is heard a long way off: animals bolt and people run. There are old tins to shoot at by the Hillside Cottage</dd>
   <dt>Mouse</dt><dd>Click the view to look around with the mouse (the first click only captures it); drag also works. Wheel to zoom.</dd>
   <dt><kbd>E</kbd></dt><dd>Talk to someone, buy, order tea, sit on a bench, open or close a door, pet a dog (it follows you). Only what is in front of you</dd>
   <dt><kbd>F</kbd></dt><dd>Get in or out of the jeep (or a free seat beside a friend), get on or off a horse, ride behind a friend. <kbd>E</kbd> works for these on foot too</dd>

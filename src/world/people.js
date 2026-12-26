@@ -600,7 +600,7 @@ export function hitPerson(m, dmg, from, kind = 'fist') {
   }
   if (mc) { F.p = -1; move(m, kind === 'car' || R() < 0.55 ? 'hitHead' : 'hitBody'); }
   if (F.mode === 'flee') { say(m, m.role === 'child' ? 'mama' : 'help', 0.9, lastCam); return true; }
-  const runs = (fresh && R() < (m.info?.g === 'f' ? 0.35 : 0.15));
+  const runs = kind === 'gun' || (fresh && R() < (m.info?.g === 'f' ? 0.35 : 0.15));
   if (F.mode !== 'chase') {
     F.mode = runs ? 'flee' : 'chase';
     if (runs && mc) { F.cower = move(m, 'terrified'); }   // (a moment frozen, hands up, before they run)
@@ -613,6 +613,16 @@ export function hitPerson(m, dmg, from, kind = 'fist') {
     }
   } else if (R() < 0.5) say(m, pick(['ah', 'oof', 'ow']), 0.75, lastCam);
   return true;
+}
+/** a shot: strangers within r of it run, the story's people start */
+export function scarePeople(from, r) {
+  for (const m of people.list) {
+    if (!m.body || Math.hypot(m.pos.x - from.x, m.pos.z - from.z) > r) continue;
+    if (m.cast || m.role !== 'child' && untouchable(m)) { m.body.be?.react('startle'); continue; }
+    if (m.fight) { if (m.fight.mode === 'chase' || m.fight.mode === 'return') { m.fight.mode = 'flee'; m.fight.t = 0; } else if (m.fight.mode === 'flee') m.fight.t = Math.min(m.fight.t, 3); continue; }
+    m.fight = { mode: 'flee', hp: 60, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, cx: from.x, cz: from.z, r: FIGHT_R, guard: 0, p: -1, side: 'R', cool: 1, flinch: 0, t: -R() * 3, lineT: 0.3 + R() * 4, fall: 0 }; if (m.seat) { m.seatWas = m.seat; m.seat = null; }
+    if (hasMoves(m.body) && R() < 0.4) move(m, 'terrified');
+  }
 }
 // a step, unless it would go into a wall (then along it)
 function tryMove(m, dx, dz) {
@@ -663,7 +673,7 @@ function fightStep(m, dt, player, camera) {
     }
   } else if (F.mode === 'flee') {
     F.guard = 0;
-    if (d > 20 || F.t > 9) { F.mode = 'return'; return; }
+    if (d > 38 || F.t > 9) { F.mode = 'return'; return; }
     const l = d || 1; toward(m.pos.x - dx / l * 3, m.pos.z - dz / l * 3, 4.4); m.speed = 4.4;
     if (F.lineT <= 0) { F.lineT = 3 + R() * 3; say(m, m.role === 'child' ? 'mama' : 'help', 0.8, camera); }
   } else {   // back to where they were, and on with their day

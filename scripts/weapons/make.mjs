@@ -2,13 +2,15 @@
 //   revolver  a break-top six-shot service pattern, worn blueing, wooden grips    rifle  a bolt-action with a short telescope
 //   shotgun   a side-by-side hammer gun, as farmers keep against boar
 // Metres; the barrel along +z, up +y, the origin where the right hand closes. Empty nodes mark where things go: grip, support
-// (the left hand), muzzle, sight, stow (what lies in the holster or against the back). Looks only: nothing here fires.
+// (the left hand), muzzle, sight, stow (what lies in the holster or against the back). What moves is a node of its own at its hinge, <id>_part_<name>: the barrels
+// that tip, the cylinder, bolt, hammers, trigger. _wear marks narrow faces (edges), rubbed bright; the grain, the blueing and the
+// rubbing are drawn by src/player/weapons.js.
 import * as THREE from 'three'; import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Document, NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'; import { quantize } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer'; import { writeFileSync } from 'node:fs';
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
 const MAT = { steel: [[0.07, 0.075, 0.085], 0.38, 0.9], worn: [[0.2, 0.195, 0.185], 0.45, 0.9], wood: [[0.075, 0.03, 0.013], 0.5, 0], brass: [[0.5, 0.33, 0.12], 0.4, 1], glass: [[0.03, 0.04, 0.07], 0.05, 0.4], leather: [[0.07, 0.035, 0.018], 0.8, 0] };
-let P; const V = (x, y) => new THREE.Vector2(x, y);
-const add = (m, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); (P[m] ||= []).push(g); };
+let P, part = ''; const V = (x, y) => new THREE.Vector2(x, y);
+const add = (m, g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal'].includes(k)) g.deleteAttribute(k); g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1))); (P[part + '|' + m] ||= []).push(g); };
 // turned along z: [radius, z] pairs; and a flat shape in (z, y) given width across
 const turn = (m, pts, x, y, seg = 20) => add(m, new THREE.LatheGeometry(pts.map(p => V(p[0], p[1])), seg), x, y, 0, Math.PI / 2);
 const tube = (m, r, z0, z1, x, y, seg = 18, bore = 0) => turn(m, [[bore, z0], [r - 0.0008, z0], [r, z0 + 0.0008], [r, z1 - 0.0008], [r - 0.0008, z1], [bore, z1], ...(bore ? [[bore, z1 - 0.03], [0, z1 - 0.03]] : [])], x, y, seg);
@@ -20,49 +22,62 @@ const guard = (z, y, rz, ry, t = 0.0022, w = 0.008) => { const c = new THREE.Ell
 const small = p => p.map(([z, y]) => [-0.012 + (z + 0.012) * 0.76, 0.03 + (y - 0.03) * 0.74]);
 const GUNS = {
   revolver() {
-    tube('steel', 0.0078, 0.062, 0.168, 0, 0.052, 20, 0.0046); slab('steel', [[0.058, 0.06], [0.166, 0.06], [0.166, 0.0625], [0.058, 0.0645]], 0.006, 0.0008, 0, false); slab('worn', [[0.156, 0.062], [0.165, 0.062], [0.163, 0.071], [0.159, 0.071]], 0.0025, 0.0005, 0, false);
-    slab('steel', [[0.06, 0.034], [0.15, 0.04], [0.15, 0.046], [0.06, 0.046]], 0.009, 0.001, 0, false);   // (the rod's housing)
-    slab('steel', [[0.062, 0.022], [0.062, 0.0665], [-0.006, 0.0665], [-0.022, 0.056], [-0.03, 0.03], [-0.02, 0.008], [0.02, 0.016]], 0.0135, 0.0015, 0, false);   // the frame
-    turn('steel', [[0, 0.004], [0.0195, 0.004], [0.0208, 0.006], [0.0208, 0.05], [0.0195, 0.0525], [0, 0.0525]], 0, 0.041, 30);
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; add('worn', new THREE.CapsuleGeometry(0.0033, 0.02, 3, 8), Math.sin(a) * 0.0203, 0.041 + Math.cos(a) * 0.0203, 0.042, Math.PI / 2); add('brass', new THREE.CylinderGeometry(0.0056, 0.0056, 0.002, 14), Math.sin(a + 0.52) * 0.0128, 0.041 + Math.cos(a + 0.52) * 0.0128, 0.0032, Math.PI / 2); }
-    slab('worn', [[-0.02, 0.05], [-0.012, 0.062], [-0.022, 0.082], [-0.037, 0.081], [-0.034, 0.076], [-0.029, 0.06]], 0.0075, 0.001); slab('worn', [[0.012, 0.016], [0.017, 0.016], [0.016, 0.002], [0.009, -0.007], [0.008, -0.004], [0.012, 0.004]], 0.005, 0.0008); guard(0.017, 0.015, 0.021, 0.026);
-    slab('wood', small([[-0.012, 0.03], [-0.03, 0.036], [-0.042, 0.012], [-0.058, -0.03], [-0.07, -0.066], [-0.04, -0.078], [-0.024, -0.042], [-0.012, -0.006]]), 0.027, 0.005); slab('steel', small([[-0.008, 0.03], [-0.036, 0.042], [-0.049, 0.012], [-0.066, -0.03], [-0.08, -0.068], [-0.042, -0.086], [-0.021, -0.042], [-0.008, -0.006]]), 0.012, 0.001);
-    add('worn', new THREE.TorusGeometry(0.008, 0.0016, 6, 16), 0, -0.056, -0.047, 0, Math.PI / 2); for (const s of [-1, 1]) { screw(s * 0.0136, -0.008, -0.034); screw(s * 0.0072, 0.026, 0.052); screw(s * 0.0072, 0.024, -0.014); }
-    return { support: [0, -0.02, -0.03], muzzle: [0, 0.052, 0.168], sight: [0, 0.07, -0.005], stow: [0, 0.047, 0.03] };
+    // the frame: standing breech, the strap under the cylinder, the lug it hinges on
+    slab('steel', [[0.072, 0.012], [0.072, 0.0345], [0.0565, 0.0345], [0.054, 0.0188], [0.0025, 0.0188], [0.0025, 0.0595], [-0.008, 0.0595], [-0.02, 0.051], [-0.029, 0.034], [-0.022, 0.008], [0.02, 0.0085], [0.05, 0.0085]], 0.0135, 0.0015, 0, false);
+    turn('steel', [[0, -0.007], [0.017, -0.007], [0.0198, -0.003], [0.0198, 0.0025], [0, 0.0025]], 0, 0.041, 28);   // (the recoil shield)
+    slab('worn', [[-0.004, 0.057], [0.002, 0.057], [0.001, 0.066], [-0.004, 0.0665]], 0.017, 0.001, 0, false); guard(0.017, 0.013, 0.021, 0.025);
+    slab('wood', small([[-0.014, 0.034], [-0.03, 0.036], [-0.043, 0.014], [-0.05, -0.012], [-0.062, -0.044], [-0.071, -0.07], [-0.04, -0.08], [-0.032, -0.05], [-0.024, -0.02], [-0.013, 0.004]]), 0.024, 0.0055); slab('steel', small([[-0.01, 0.034], [-0.035, 0.042], [-0.0495, 0.014], [-0.0565, -0.014], [-0.069, -0.046], [-0.079, -0.071], [-0.041, -0.087], [-0.029, -0.05], [-0.021, -0.02], [-0.009, 0.004]]), 0.0105, 0.001);
+    add('worn', new THREE.TorusGeometry(0.008, 0.0016, 6, 16), 0, -0.056, -0.047, 0, Math.PI / 2); for (const x of [-1, 1]) { screw(x * 0.0122, -0.008, -0.034); screw(x * 0.0072, 0.024, 0.064, 0.0042); screw(x * 0.0072, 0.024, -0.014); screw(x * 0.0072, 0.043, -0.016, 0.0024); }
+    // what tips down to load: the barrel and its strap over the top, and in it the cylinder
+    part = 'barrel:0,0.024,0.064'; tube('steel', 0.0074, 0.0565, 0.168, 0, 0.052, 20, 0.0046); slab('steel', [[0.058, 0.058], [0.167, 0.0575], [0.167, 0.0615], [0.058, 0.0635]], 0.0052, 0.0008, 0, false); slab('worn', [[0.153, 0.061], [0.165, 0.061], [0.163, 0.0705], [0.1595, 0.0705]], 0.0022, 0.0004, 0, false);
+    slab('steel', [[0.0565, 0.026], [0.0725, 0.0235], [0.076, 0.036], [0.15, 0.042], [0.15, 0.047], [0.0565, 0.05]], 0.0095, 0.0012, 0, false); slab('steel', [[0.062, 0.0585], [0.062, 0.0652], [0.0, 0.0665], [-0.006, 0.0655], [-0.006, 0.0628], [0.0, 0.0622]], 0.0098, 0.001, 0, false);
+    slab('worn', [[-0.004, 0.066], [0.002, 0.066], [0.001, 0.0705], [-0.003, 0.0705]], 0.009, 0.0004, 0, false);
+    part = 'barrel/cylinder:0,0.041,0.028'; turn('steel', [[0, 0.004], [0.0192, 0.004], [0.0205, 0.0055], [0.0205, 0.05], [0.0192, 0.053], [0.0125, 0.053], [0.012, 0.0545], [0, 0.0545]], 0, 0.041, 36);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, b = a + 0.52; add('worn', new THREE.CapsuleGeometry(0.0031, 0.021, 3, 8), Math.sin(a) * 0.0203, 0.041 + Math.cos(a) * 0.0203, 0.0415, Math.PI / 2); add('worn', new THREE.BoxGeometry(0.004, 0.0012, 0.005), Math.sin(b) * 0.0202, 0.041 + Math.cos(b) * 0.0202, 0.011, 0, 0, -b); add('brass', new THREE.CylinderGeometry(0.0058, 0.0058, 0.0016, 16), Math.sin(b) * 0.0122, 0.041 + Math.cos(b) * 0.0122, 0.0034, Math.PI / 2); add('worn', new THREE.CylinderGeometry(0.0021, 0.0021, 0.0004, 10), Math.sin(b) * 0.0122, 0.041 + Math.cos(b) * 0.0122, 0.0025, Math.PI / 2); }
+    part = 'hammer:0,0.036,-0.018'; slab('worn', [[-0.014, 0.036], [-0.0085, 0.052], [-0.0095, 0.0615], [-0.016, 0.066], [-0.026, 0.0705], [-0.035, 0.0695], [-0.032, 0.0665], [-0.0235, 0.0615], [-0.0225, 0.05], [-0.025, 0.038]], 0.0062, 0.0008);
+    part = 'trigger:0,0.017,0.013'; slab('worn', [[0.01, 0.017], [0.0155, 0.017], [0.0155, 0.004], [0.0105, -0.006], [0.0085, -0.0045], [0.011, 0.004]], 0.0048, 0.0008); part = '';
+    return { support: [0.012, -0.022, -0.03], muzzle: [0, 0.052, 0.168], sight: [0, 0.0712, -0.004], stow: [0, 0.047, 0.03] };
   },
   rifle() {
     turn('steel', [[0.0038, 0.72], [0.0076, 0.72], [0.0082, 0.7185], [0.0095, 0.4], [0.0125, 0.21], [0.0155, 0.16], [0.0165, 0.13], [0.0165, -0.03], [0, -0.03]], 0, 0.052, 20); turn('steel', [[0.0038, 0.72], [0.0038, 0.69], [0, 0.69]], 0, 0.052, 14);
     loft('wood', [[-0.405, -0.038, 0.017, 0.058], [-0.395, -0.037, 0.0205, 0.063], [-0.3, -0.022, 0.0215, 0.054], [-0.2, -0.004, 0.0205, 0.041], [-0.11, 0.008, 0.0175, 0.027], [-0.055, 0.012, 0.017, 0.022], [-0.02, 0.02, 0.0195, 0.024], [0.03, 0.028, 0.0225, 0.022], [0.14, 0.032, 0.0225, 0.021], [0.26, 0.037, 0.0195, 0.018], [0.4, 0.041, 0.017, 0.0155], [0.43, 0.042, 0.0145, 0.0125], [0.437, 0.043, 0.008, 0.007]]);
     loft('steel', [[-0.411, -0.038, 0.0205, 0.0635], [-0.403, -0.038, 0.021, 0.0645]]); loft('steel', [[0.2, 0.035, 0.0215, 0.0205], [0.212, 0.0355, 0.0212, 0.0202]]); loft('steel', [[0.36, 0.04, 0.0185, 0.017], [0.372, 0.0405, 0.0182, 0.0168]]);
-    tube('worn', 0.0085, -0.105, 0.03, 0, 0.055, 16); tube('worn', 0.0105, -0.118, -0.098, 0, 0.055, 16); add('worn', new THREE.CylinderGeometry(0.0042, 0.005, 0.052, 12), 0.026, 0.041, -0.03, 0, 0, 1.05); add('worn', new THREE.SphereGeometry(0.0095, 14, 10), 0.051, 0.027, -0.03);
-    slab('steel', [[0.0, 0.006], [0.1, 0.01], [0.098, -0.006], [0.01, -0.012]], 0.021, 0.002, 0, false); guard(0.004, -0.004, 0.033, 0.03); slab('worn', [[0.006, 0], [0.011, 0], [0.009, -0.016], [0.001, -0.025], [0, -0.022], [0.005, -0.012]], 0.006, 0.0008);
+    part = 'bolt:0,0.055,0'; tube('worn', 0.0085, -0.105, 0.03, 0, 0.055, 16); tube('worn', 0.0105, -0.118, -0.098, 0, 0.055, 16); add('worn', new THREE.CylinderGeometry(0.0042, 0.005, 0.052, 12), -0.026, 0.041, -0.034, 0, 0, -1.05); add('worn', new THREE.SphereGeometry(0.0095, 14, 10), -0.051, 0.027, -0.034);
+    part = 'trigger:0,0,0.008'; slab('worn', [[0.006, 0], [0.011, 0], [0.009, -0.016], [0.001, -0.025], [0, -0.022], [0.005, -0.012]], 0.006, 0.0008); part = '';
+    slab('steel', [[0.0, 0.006], [0.1, 0.01], [0.098, -0.006], [0.01, -0.012]], 0.021, 0.002, 0, false); guard(0.004, -0.004, 0.033, 0.03);
     // the telescope, on two rings
     turn('steel', [[0, -0.115], [0.0165, -0.115], [0.0172, -0.112], [0.0172, -0.075], [0.0128, -0.055], [0.0128, 0.1], [0.0185, 0.135], [0.0185, 0.17], [0.0178, 0.173], [0.016, 0.173], [0.016, 0.168], [0, 0.168]], 0, 0.099, 24); add('glass', new THREE.CylinderGeometry(0.0158, 0.0158, 0.001, 24), 0, 0.099, 0.169, Math.PI / 2); add('glass', new THREE.CylinderGeometry(0.0135, 0.0135, 0.001, 24), 0, 0.099, -0.1155, Math.PI / 2);
-    for (const z of [-0.03, 0.075]) { tube('worn', 0.0152, z - 0.007, z + 0.007, 0, 0.099, 20); slab('worn', [[z - 0.008, 0.066], [z + 0.008, 0.066], [z + 0.006, 0.088], [z - 0.006, 0.088]], 0.012, 0.001, 0, false); screw(0.0158, 0.099, z); } add('steel', new THREE.CylinderGeometry(0.0085, 0.0095, 0.013, 16), 0, 0.117, 0.022); add('steel', new THREE.CylinderGeometry(0.0085, 0.0095, 0.013, 16), 0.018, 0.099, 0.022, 0, 0, -Math.PI / 2);
+    for (const z of [-0.03, 0.075]) { tube('worn', 0.0152, z - 0.007, z + 0.007, 0, 0.099, 20); slab('worn', [[z - 0.008, 0.066], [z + 0.008, 0.066], [z + 0.006, 0.088], [z - 0.006, 0.088]], 0.012, 0.001, 0, false); screw(0.0158, 0.099, z); } add('steel', new THREE.CylinderGeometry(0.0085, 0.0095, 0.013, 16), 0, 0.117, 0.022); add('steel', new THREE.CylinderGeometry(0.0085, 0.0095, 0.013, 16), -0.018, 0.099, 0.022, 0, 0, Math.PI / 2);
     slab('steel', [[0.695, 0.058], [0.712, 0.058], [0.709, 0.074], [0.704, 0.074]], 0.003, 0.0005, 0, false); sling([[0.366, 0.02], [0.2, -0.05], [-0.05, -0.115], [-0.25, -0.13], [-0.33, -0.092]]);
     return { support: [0, 0.018, 0.25], muzzle: [0, 0.052, 0.72], sight: [0, 0.099, -0.17], stow: [0, 0.02, 0.12] };
   },
   shotgun() {
+    part = 'barrel:0,0.018,0.052';
     for (const s of [-1, 1]) { turn('steel', [[0.009, 0.76], [0.0104, 0.76], [0.0108, 0.758], [0.0112, 0.4], [0.0135, 0.1], [0.0145, 0.045], [0, 0.045]], s * 0.0118, 0.05, 20); turn('steel', [[0.009, 0.76], [0.009, 0.72], [0, 0.72]], s * 0.0118, 0.05, 14); }
-    slab('steel', [[0.05, 0.057], [0.75, 0.054], [0.75, 0.0575], [0.05, 0.0625]], 0.0075, 0.0008, 0, false); add('brass', new THREE.SphereGeometry(0.0022, 10, 8), 0, 0.0592, 0.746);
-    slab('worn', [[0.048, 0.062], [0.048, 0.016], [0.0, 0.01], [-0.05, 0.006], [-0.06, 0.03], [-0.03, 0.05], [-0.005, 0.062]], 0.036, 0.003, 0, false);
-    for (const s of [-1, 1]) { slab('worn', [[0.034, 0.045], [-0.036, 0.04], [-0.052, 0.024], [-0.03, 0.013], [0.034, 0.018]], 0.004, 0.0012, s * 0.0195); slab('steel', [[-0.012, 0.034], [-0.002, 0.05], [-0.01, 0.07], [-0.024, 0.078], [-0.021, 0.07], [-0.014, 0.056], [-0.02, 0.038]], 0.0055, 0.001, s * 0.0215); screw(s * 0.0222, 0.034, 0.018); screw(s * 0.0222, 0.024, -0.03); }
+    slab('steel', [[0.05, 0.057], [0.75, 0.054], [0.75, 0.0575], [0.05, 0.0625]], 0.0075, 0.0008, 0, false); add('brass', new THREE.SphereGeometry(0.0022, 10, 8), 0, 0.0592, 0.746); for (const s of [-1, 1]) { add('brass', new THREE.CylinderGeometry(0.0112, 0.0112, 0.002, 20), s * 0.0118, 0.05, 0.0448, Math.PI / 2); add('worn', new THREE.CylinderGeometry(0.003, 0.003, 0.0004, 10), s * 0.0118, 0.05, 0.0436, Math.PI / 2); }
+    loft('wood', [[0.056, 0.03, 0.019, 0.014], [0.1, 0.03, 0.0225, 0.016], [0.2, 0.034, 0.021, 0.013], [0.265, 0.038, 0.016, 0.009], [0.28, 0.04, 0.009, 0.005]]); part = '';
+    slab('worn', [[0.043, 0.062], [0.043, 0.026], [0.062, 0.022], [0.062, 0.012], [0.0, 0.009], [-0.05, 0.006], [-0.06, 0.03], [-0.03, 0.05], [-0.005, 0.062]], 0.036, 0.003, 0, false);
+    for (const s of [-1, 1]) { slab('worn', [[0.034, 0.045], [-0.036, 0.04], [-0.052, 0.024], [-0.03, 0.013], [0.034, 0.018]], 0.004, 0.0012, s * 0.0195); part = `hammer${s < 0 ? 'R' : 'L'}:0,0.036,-0.014`; slab('steel', [[-0.012, 0.034], [-0.002, 0.05], [-0.01, 0.07], [-0.024, 0.078], [-0.021, 0.07], [-0.014, 0.056], [-0.02, 0.038]], 0.0055, 0.001, s * 0.0215); part = ''; screw(s * 0.0222, 0.034, 0.018); screw(s * 0.0222, 0.024, -0.03); }
     slab('steel', [[-0.05, 0.053], [-0.012, 0.0635], [-0.012, 0.067], [-0.052, 0.058]], 0.007, 0.001, 0, false);
-    for (const z of [0.004, -0.02]) slab('worn', [[z, 0.008], [z + 0.005, 0.008], [z + 0.003, -0.006], [z - 0.005, -0.014], [z - 0.006, -0.011], [z - 0.001, -0.004]], 0.005, 0.0008); guard(-0.006, 0.006, 0.037, 0.03);
+    for (const z of [0.004, -0.02]) { part = `trigger${z > 0 ? 'R' : 'L'}:0,0.008,${z}`; slab('worn', [[z, 0.008], [z + 0.005, 0.008], [z + 0.003, -0.006], [z - 0.005, -0.014], [z - 0.006, -0.011], [z - 0.001, -0.004]], 0.005, 0.0008); } part = ''; guard(-0.006, 0.006, 0.037, 0.03);
     loft('wood', [[-0.385, -0.055, 0.018, 0.06], [-0.377, -0.054, 0.021, 0.0635], [-0.3, -0.036, 0.0215, 0.053], [-0.2, -0.012, 0.02, 0.037], [-0.12, 0.008, 0.0172, 0.0235], [-0.06, 0.022, 0.0175, 0.021], [-0.045, 0.026, 0.018, 0.021]]); loft('steel', [[-0.389, -0.055, 0.0205, 0.063], [-0.383, -0.055, 0.021, 0.064]]);
-    loft('wood', [[0.055, 0.03, 0.019, 0.014], [0.1, 0.03, 0.0225, 0.016], [0.2, 0.034, 0.021, 0.013], [0.265, 0.038, 0.016, 0.009], [0.28, 0.04, 0.009, 0.005]]);
-    return { support: [0, 0.018, 0.17], muzzle: [0, 0.05, 0.76], sight: [0, 0.066, -0.05], stow: [0, 0.02, 0.12] };
+    return { support: [0, 0.018, 0.17], muzzle: [0, 0.05, 0.76], sight: [0, 0.0655, -0.03], stow: [0, 0.02, 0.12] };
   },
 };
 function sling(pts) { const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z))), p = c.getPoints(26); for (let i = 0; i < 26; i++) { const a = p[i], b = p[i + 1], l = a.distanceTo(b); add('leather', new THREE.BoxGeometry(0.024, 0.003, l + 0.002), 0, (a.y + b.y) / 2, (a.z + b.z) / 2, -Math.atan2(b.y - a.y, b.z - a.z)); } }
+// a face narrower than 1.4 mm is a bevel, an edge, a small part: where hands, holsters and cloth rub the blueing off
+function edges(g) { const p = g.attributes.position, n = p.count, w = new Float32Array(n), A = [0, 1, 2].map(() => new THREE.Vector3()), X = new THREE.Vector3(), Y = new THREE.Vector3(); for (let i = 0; i < n; i += 3) { A.forEach((a, k) => a.fromBufferAttribute(p, i + k)); const area = X.subVectors(A[1], A[0]).cross(Y.subVectors(A[2], A[0])).length(), l = Math.max(A[0].distanceTo(A[1]), A[1].distanceTo(A[2]), A[2].distanceTo(A[0])); w[i] = w[i + 1] = w[i + 2] = area / Math.max(l, 1e-6) < 0.0014 ? 1 : 0; } g.setAttribute('_wear', new THREE.BufferAttribute(w, 1)); }
 const rows = [];
 for (const [id, make] of Object.entries(GUNS)) {
-  P = {}; const at = make(), doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), root = doc.createNode(id); scene.addChild(root); let v = 0; const T = [0, 0, 0];
-  for (const [k, list] of Object.entries(P)) {
+  P = {}; const at = make(), doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), root = doc.createNode(id), nodes = { '': [root, [0, 0, 0]] }; scene.addChild(root); let v = 0; const T = [0, 0, 0];
+  for (const [key, list] of Object.entries(P)) {
+    const [name, k] = key.split('|'), [path, piv] = name.split(':'), up = path.includes('/') ? path.split('/')[0] : '';
+    if (!nodes[path]) { const o = piv.split(',').map(Number), n = doc.createNode(id + '_part_' + path.split('/').pop()).setTranslation(o.map((c, i) => c - nodes[up][1][i])); nodes[up][0].addChild(n); nodes[path] = [n, o]; }
+    const [node, off] = nodes[path]; for (const l of list) { l.translate(-off[0], -off[1], -off[2]); edges(l); }
     const g = mergeVertices(mergeGeometries(list), 1e-5), [c, r, m] = MAT[k], n = g.attributes.position.count, full = Uint32Array.from(g.index.array), pos = Float32Array.from(g.attributes.position.array); v += n;
     const cut = (q, e) => { const goal = Math.floor(full.length * q / 3) * 3; return MeshoptSimplifier.simplify(full, pos, 3, goal, e, ['Permissive', 'Prune'])[0]; }, levels = [full, cut(0.4, 0.02), cut(0.12, 0.08)], all = new Uint16Array(levels.reduce((s, l) => s + l.length, 0)); let o = 0; const lods = levels.map((l, i) => { all.set(l, o); T[i] += l.length / 3; const q = [o, l.length]; o += l.length; return q; });
     const mat = doc.createMaterial('gun_' + k).setBaseColorFactor([...c, 1]).setRoughnessFactor(r).setMetallicFactor(m), acc = (t, a) => doc.createAccessor().setType(t).setArray(a).setBuffer(buf);
-    const pr = doc.createPrimitive().setMaterial(mat).setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', Float32Array.from(g.attributes.normal.array))).setIndices(acc('SCALAR', all)); root.addChild(doc.createNode(id + '_' + k).setMesh(doc.createMesh(id + '_' + k).addPrimitive(pr).setExtras({ lods })).setExtras({ lods }));
+    const pr = doc.createPrimitive().setMaterial(mat).setAttribute('POSITION', acc('VEC3', pos)).setAttribute('NORMAL', acc('VEC3', Float32Array.from(g.attributes.normal.array))).setAttribute('_WEAR', acc('SCALAR', Float32Array.from(g.attributes._wear.array))).setIndices(acc('SCALAR', all)); node.addChild(doc.createNode(id + '_' + (path ? path.split('/').pop() + '_' : '') + k).setMesh(doc.createMesh(id + '_' + k).addPrimitive(pr).setExtras({ lods })).setExtras({ lods }));
   }
   for (const [k, p] of Object.entries({ grip: [0, 0, 0], ...at })) root.addChild(doc.createNode(id + '_at_' + k).setTranslation(p));
   await doc.transform(quantize({ quantizePosition: 14 })); doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });

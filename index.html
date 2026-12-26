@@ -183,7 +183,15 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .touch #help{display:none}
 #stick{position:absolute;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;pointer-events:auto;touch-action:none}
 #nub{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.35)}
-#jump,#runb,#punchb,#emoteb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
+#gunb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 202px)}#aimb{right:100px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #aimb{display:block}#aimb.on{background:#b98b4e}
+#gunui{position:absolute;inset:0;pointer-events:none}#gunui[hidden]{display:none}
+#gunui .xh{position:absolute;left:50%;top:50%}#gunui .xh i{position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);opacity:.85}
+#gunui .xh i:nth-child(1),#gunui .xh i:nth-child(2){width:2px;height:8px;left:-1px}#gunui .xh i:nth-child(1){top:var(--g,8px)}#gunui .xh i:nth-child(2){bottom:var(--g,8px)}
+#gunui .xh i:nth-child(3),#gunui .xh i:nth-child(4){height:2px;width:8px;top:-1px}#gunui .xh i:nth-child(3){left:var(--g,8px)}#gunui .xh i:nth-child(4){right:var(--g,8px)}
+#gunui .rounds{position:absolute;right:min(258px,40vw);bottom:26px;padding:6px 12px;border-radius:9px;letter-spacing:.18em;font-size:14px}
+#gunui .tube{display:none;position:absolute;inset:0;background:linear-gradient(#000,#000) 50% 50%/100% 1px no-repeat,linear-gradient(#000,#000) 50% 50%/1px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 41vmin,rgba(0,0,0,.75) 42.5vmin,#000 44vmin)}
+#gunui.scope .tube{display:block}#gunui.scope .xh{display:none}
+#jump,#runb,#punchb,#emoteb,#gunb,#aimb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
 #jump{right:28px;bottom:calc(clamp(120px,17vw,180px) + 60px)}
 #runb{right:104px;bottom:calc(clamp(120px,17vw,180px) + 40px)}
 #runb.on{background:rgba(244,169,200,.45)}
@@ -367,9 +375,10 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   </div>
   <div id="help" class="glass">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>X</kbd> emotes<br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Q</kbd> gun &nbsp; <kbd>X</kbd> emotes<br>
     drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>P</kbd> menu &nbsp; <kbd>Esc</kbd> free the mouse &nbsp; <kbd>H</kbd> hide
   </div>
+  <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="tube"></div><div class="rounds glass" role="img"></div></div>
   <div id="toast" class="glass"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd> <span></span></button>
   <div id="stats"></div>
@@ -379,6 +388,8 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <button id="jump" class="glass">JUMP</button>
     <button id="punchb" class="glass">PUNCH</button>
     <button id="emoteb" class="glass">EMOTE</button>
+    <button id="gunb" class="glass">GUN</button>
+    <button id="aimb" class="glass">AIM</button>
   </div>
 </div>
 <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mTitle">
