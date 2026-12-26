@@ -598,7 +598,12 @@ export function hopNow(a, quiet = false) {
   if (a.hop > 0 || a.plan || a.once) return;
   // (standing before something it can get up on or over: from where it stands)
   const still = a.speed < 1 ? ledgeAhead(a) : null; if (a.speed < 1 && !still) { if (!quiet) rear(a); return; }
-  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), v = Math.max(a.speed, 4.6), y0 = a.pos.y, look = still ? 2.6 : Math.max(5, v * 1.5), W = still || townVaultScan(a.pos.x, a.pos.z, y0, sx, sz, look, look) || townClimbScan(a.pos.x, a.pos.z, y0, sx, sz, 1.75, look, look + 1.5) || rockClimbScan(a.pos.x, a.pos.z, y0, sx, sz, look);
+  if (still) {   // (hard up against it: straight up first, and forward once its feet are at the edge)
+    const dx = Math.sin(a.yaw), dz = Math.cos(a.yaw), top = still.top, s = still.enter + 1.4, x = a.pos.x + dx * s, z = a.pos.z + dz * s, f = footing(a, x, z, top + 0.15, 0.1);
+    if (townBlocked(x, z, f + 0.4, 0.45) || townBlocked(a.pos.x, a.pos.z, top + 0.4, 0.45) || waterAt(x, z) - f > 0.6 || f - a.pos.y < -2.4) { if (!quiet) rear(a); return; }
+    a.vy = Math.sqrt(2 * HOP_G * (top - a.pos.y + 0.45)); a.airY = a.pos.y; a.hop = 1e-3; a.over = top; a.speed = 0; snort(0.07, 0); return;
+  }
+  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), v = Math.max(a.speed, 4.6), y0 = a.pos.y, look = Math.max(5, v * 1.5), W = townVaultScan(a.pos.x, a.pos.z, y0, sx, sz, look, look) || townClimbScan(a.pos.x, a.pos.z, y0, sx, sz, 1.75, look, look + 1.5) || rockClimbScan(a.pos.x, a.pos.z, y0, sx, sz, look);
   const clear = (D, h) => {
     const vy = Math.sqrt(2 * HOP_G * h), T = 2 * vy / HOP_G, L = v * T;
     for (let s = 0; s <= D + L + 4; s += 0.2) {
@@ -619,6 +624,7 @@ export function hopNow(a, quiet = false) {
 }
 function hopStep(a, dt) {
   if (a.plan) { a.speed = lerp(a.speed, a.plan.v, 1 - Math.exp(-6 * dt)); a.plan.D -= a.speed * dt; if (a.plan.D <= 0) { a.speed = a.plan.v; a.vy = a.plan.vy; a.airY = a.pos.y; a.hop = 1e-3; a.plan = null; snort(0.05, 0); } }
+  if (a.over != null) { if (!(a.hop > 0)) a.over = null; else if (a.airY > a.over - 0.3) { a.speed = 3; a.over = null; } else a.speed = 0; }
   if (a.hop > 0) { a.airY += a.vy * dt - HOP_G * dt * dt / 2; a.vy -= HOP_G * dt; }
 }
 function hopLand(a) {
@@ -717,12 +723,14 @@ export function rideStep(dt, player, f, s, run, camYaw, jump = false) {
     if (rise > 0.6) want *= Math.max(0.25, 1 - (rise - 0.6));
     const ex = a.pos.x + Math.sin(a.yaw) * 1.6, ez = a.pos.z + Math.cos(a.yaw) * 1.6, ledge = footing(a, ex, ez, a.pos.y) - hAt(ex, ez) - (a.pos.y - hAt(a.pos.x, a.pos.z)); if (Math.abs(ledge) > 0.3) want = Math.min(want, 4.2);   // (up a ledge at a trot at most)
     // held up against something a little higher: it gathers itself and goes up by itself
-    a.push = !held && a.speed < 1.1 && mag > 0.6 && Math.abs(dy) < 0.6 && ledgeAhead(a) ? (a.push || 0) + dt : 0; if (a.push > 0.45) { a.push = -0.8; hopNow(a, true); }
+    a.push = !held && a.jam > 0.1 && mag > 0.6 && Math.abs(dy) < 0.6 && ledgeAhead(a) ? (a.push || 0) + dt : 0; if (a.push > 0.45) { a.push = -0.8; hopNow(a, true); }
   }
   if (waterAt(a.pos.x, a.pos.z) - a.pos.y > 0.4) want *= 0.5;
   if (!held) a.speed = lerp(a.speed, want, 1 - Math.exp(-(want > a.speed ? 1.5 : 2.6) * dt)); else if (a.once) a.speed *= Math.exp(-8 * dt);
   a.state = a.speed < 0.1 && mag < 0.01 ? 'idle' : 'walk'; if (a.hop > 0) a.blocked = 0;
-  hopStep(a, dt); const v0 = a.speed; if (!move(a, dt) && a.hop > 0) a.speed = Math.min(v0, 1); hopLand(a);
+  hopStep(a, dt); const v0 = a.speed, px = a.pos.x, pz = a.pos.z; if (!move(a, dt) && a.hop > 0) a.speed = Math.min(v0, 1); hopLand(a);
+  // (up against something: it stands before it, it does not run on the spot)
+  a.jam = !(a.hop > 0) && a.speed > 0.3 && Math.hypot(a.pos.x - px, a.pos.z - pz) < a.speed * dt * 0.3 ? (a.jam || 0) + dt : a.speed > 0.3 ? 0 : a.jam || 0; if (a.jam > 0.1 && a.speed > 0.6) a.speed = lerp(a.speed, 0.6, 1 - Math.exp(-9 * dt));
   animate(a, dt, true);
   player.pos.copy(a.pos); player.pos.y += a.hop + (a.lift || 0); player.yaw = a.yaw; player.speed = a.speed; player.dir.set(Math.sin(a.yaw), Math.cos(a.yaw));
   player.vy = 0; player.ground = true; player.swimming = false;
