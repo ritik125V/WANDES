@@ -49,6 +49,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `world-bench.mjs`: villages, woods, the cottage, a crowd and a storm on one preset, with the time spent on sound. Alone on the machine.
 - `home-check.mjs`: every room and the garden of the cottage can be walked into with the doors open, none with them shut.
 - `guns-check.mjs`: taken out, aimed, fired, loaded, and who runs. `guns-net.mjs`: the same seen by a friend in a room (two browsers at once).
+- `houses-check.mjs`: the town's homes: kinds, neighbours, the way from the road to every door, in at the door, who is at home.
+- `ride-check.mjs`: the horse up ledges and over walls, getting off it, balls into the dead, rain and roofs, how many people.
+- `people-check.mjs`: hands up, onlookers, shopkeepers, beasts (`PART=aim|crowd|others|beasts`). `shops-check.mjs`: the shutters at night. `jeep-check.mjs`: speed, pull, bounce and edges.
 - `audio-check.mjs`: loudness by distance, direction, walls, thunder's delay, measured from what the game plays.
 - `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).
 - `../voice-compare/index.html`: the voices to choose from, side by side. Made by `scripts/voice/compare.py`.

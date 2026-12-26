@@ -67,11 +67,11 @@ The gain would be small after AAC compression.
 | 722902 | tkane0512 | https://freesound.org/s/722902/ | a revolver opened |
 | 240698 | ajoyce86 | https://freesound.org/s/240698/ | a hammer cocked |
 | 52202 | sentryx86 | https://freesound.org/s/52202/ | a single-barrel shotgun loaded |
-| 573177 | TRP | https://freesound.org/s/573177/ | an old car: starter, idle, going along, high revs |
-| 234902 | deleted_user_1995570 (has left the site) | https://freesound.org/s/234902/ | a 1965 Jeep CJ5 pulling |
+| 573177 | TRP | https://freesound.org/s/573177/ | an old car: its starter only |
+| 234902 | deleted_user_1995570 (has left the site) | https://freesound.org/s/234902/ | a 1965 Jeep CJ5: ticking over, going along, pulling |
 | 451044 | kyles | https://freesound.org/s/451044/ | a jeep on a rough track |
 
-Cut by `scripts/sound/arms.mjs` (run after `make.mjs`) to `guns.m4a` 320 KB, `works.m4a` 124 KB and `engine.m4a` 388 KB, all fetched at the start. The sources stay in `assets_src/p5/sound`, outside git.
+Cut by `scripts/sound/arms.mjs` (run after `make.mjs`) to `guns.m4a` 320 KB, `works.m4a` 124 KB and `engine.m4a` 320 KB, all fetched at the start. The sources stay in `assets_src/p5/sound`, outside git.
 
 ## Weapons
 Revolver 57 KB, rifle 46 KB, shotgun 60 KB: own models, `scripts/weapons/make.mjs`. No maker's marks, no copied design.

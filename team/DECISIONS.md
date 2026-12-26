@@ -812,3 +812,17 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The last thing before the loudspeaker rounds off peaks** (`ambience.js`): a recorded shot is over the top before the limiter closes.
 - **`drive.mjs` closes its browser when it is stopped from outside.** It did not, and browsers left behind kept the laptop at 90 °C.
 - Checks: `life-check.mjs` (horse, sleep, sofa, wife), `death-check.mjs` (wheel, death, blood), `arms-sound-check.mjs`, `home-check.mjs`.
+
+## Homes, people and jeeps (2026-12-26)
+- **A home of the town is one of eight kinds** (`KINDS`, `world/homes.js`), shared out by the leaning of its town and never like its neighbours. The shell is hollow at the ground floor and never changes; the room (`world/homesIn.js`) is made within 26 m and taken down beyond 48. None of it is shared with the family's cottage but the unseen working of doors, floors and camera. About 1970, worn and plain: no modern thing, no bright white, no clean paint.
+- **Who is at home** (`world/residents.js`) is settled by dice from the house, the day and the three hours: about 45% by day, 82% at night. Behind a shut door they are away (`g.away`), so that they take no body from the street.
+- **A front that stands back needs its forecourt**, and a terrace its flags as a floor: without them no doorstep could be reached. `houses-check.mjs` walks from the road to every door.
+- **Rooms keep the sun out** (`roomDay` in `homesIn.js`) and take the light of the day as one even light. The sun came in along the foot of the walls.
+- **No drop of rain is drawn under a roof** (`world/cover.js`). A new roof must be added there (`buildCover` in `main.js`).
+- **Hands go up only when a gun is pointed at them**; one in the hand does nothing. About 8% carry one. Children, the wife and the story's people cannot be shot.
+- **Anybody hit by a ball is thrown by it** (`world/jolt.js`), alive or dead: a pose laid over whatever the body is doing, taken off again before the mixer runs (three.js does not write a bone whose clip stands still). One who is down is hit by the bones of the body as it lies.
+- **A tamed horse steps up on 0.75 m** (`CLIMB`) and jumps up on or over what is no higher than about 1.7. Wild ones keep to the ground.
+- **Jeeps lose pull with speed** (`pullAt`): 17 km/h in 2 s, 31 in 5, 45 in 9, 58 in 14. The top speeds are not changed by it.
+- **More people on a strong computer** (`strong` in `people.js`): graphics Medium or better, 8 threads, 8 GB as the browser tells it, and room for files; 5 more bodies, or 10 from 12 threads and High. They come last in the list, since the dead are saved by their place in it.
+- **Shops** shut between 20:00 and 23:55, each at an hour of its own (`world/shutters.js`).
+- Checks: `houses-check.mjs`, `ride-check.mjs`, `people-check.mjs` (PART=aim, crowd, others, beasts), `shops-check.mjs`, `jeep-check.mjs`. `arms-sound-check.mjs` hears whoever walks by: run it again before believing a failed silence.

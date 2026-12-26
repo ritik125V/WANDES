@@ -145,7 +145,7 @@ function furnish(h) {
     const list = []; let room = u1 - u0; for (const n of names) if (THINGS[n].w + 0.06 <= room) { list.push(n); room -= THINGS[n].w + 0.06; } const gap = room / (list.length + 1); let u = u0 + gap;
     for (const n of list) { const Q = THINGS[n]; let c = u + Q.w / 2 + 0.03; u += Q.w + 0.06 + gap; if (Q.tall && blocks.some(([k, w]) => Math.abs(k - c) < (w + Q.w) / 2)) continue; const [x, z, ry] = fr, cs = Math.cos(ry), sn = Math.sin(ry), in_ = wm === 'logs' ? 0.12 : 0.03, P = (q, d) => [x + (c + q) * cs + (d + in_) * sn, z - (c + q) * sn + (d + in_) * cs], keep = F; const [px, pz] = P(0, 0);
       F = new THREE.Matrix4().makeRotationY(ry).setPosition(px, 0, pz); Q.make(); F = keep; const r = Math.min(Q.w, Q.d) / 2, l = Math.max(Q.w, Q.d) / 2 - r, wide = Q.w >= Q.d, A = wide ? P(-l, Q.d / 2) : P(0, Q.d / 2 - l), E = wide ? P(l, Q.d / 2) : P(0, Q.d / 2 + l); if (l > 0.02) h.walls.push([...A, ...E, r, -5, 2.3]); else h.posts.push([...A, r, -5, 2.3]);
-      if (Q.spot) { const [sx, sz] = P(0, Q.d + 0.42); h.spots.push({ u: sx, v: sz, ry: ry + Math.PI, clip: Q.spot }); } if (Q.sit) { const [sx, sz] = P(Q.sit[0], Q.sit[2]); h.spots.push({ u: sx, v: sz, ry, clip: 'sit', y: Q.sit[1], out: P(Q.sit[0], Q.d + 0.35) }); } if (Q.fire) { const [fx, fz] = P(Q.fire[0], Q.fire[2]); h.lights.push({ local: new THREE.Vector3(fx, Q.fire[1], fz), base: 1.1, I: 1.1, flames: [], fire: true }); } }
+      if (Q.spot) { const [sx, sz] = P(0, Q.d + 0.42); h.spots.push({ u: sx, v: sz, ry: ry + Math.PI, clip: Q.spot }); } if (Q.sit) { const [sx, sz] = P(Q.sit[0], Q.sit[2]); h.spots.push({ u: sx, v: sz, ry, clip: 'sit', y: Q.sit[1], out: P(Q.sit[0], Q.d + 0.35) }); } if (Q.fire) { const [fx, fz] = P(Q.fire[0], Q.fire[2]); h.lights.push({ local: new THREE.Vector3(fx, Q.fire[1], fz), base: 2.2, I: 2.2, flames: [], fire: true }); } }
     return list; };
   const far = o.dx > 0 ? 'l' : 'r', near = far === 'l' ? 'r' : 'l', depth = Math.max(...stand(back, S.back, -X + 0.05, X - 0.05).map(n => THINGS[n].d), 0.4);
   // (u along the left wall runs to the back; along the right wall to the front)
@@ -161,7 +161,7 @@ function furnish(h) {
   if (R() < 0.7) { const z = Z - 0.06, x = o.dx + (o.dx > 0 ? -1 : 1) * (o.dw / 2 + 0.95); if (Math.abs(x) < X - 0.4 && !taken.f.some(([k, e]) => Math.abs(k - x) < e / 2 + 0.45)) { bx('wood', '#5f4a34', 0.7, 0.08, 0.03, x, 1.7, z); for (let q = 0; q < 4; q++) { cy('wood', '#5f4a34', 0.012, 0.012, 0.09, x - 0.26 + q * 0.17, 1.7, z - 0.05, 6, Math.PI / 2); if (q % 2 === 0) bx('cloth', jit(pick(['#5b4a38', '#3f4a48', '#7a5a3a'])), 0.26, 0.75, 0.08, x - 0.26 + q * 0.17, 1.3, z - 0.08); } cy('cloth', '#6a5638', 0.09, 0.1, 0.09, x + 0.25, 1.72, z - 0.1, 12); cy('cloth', '#6a5638', 0.17, 0.17, 0.012, x + 0.25, 1.68, z - 0.1, 16); } }
   g.add(K.build());
   // the lamps: one on the table, one hung from the ceiling where there is no table
-  const hx = lampAt ? lampAt[0] : clamp(-o.dx * 0.4, -X + 0.8, X - 0.8), hz = lampAt ? lampAt[2] : 0.1; if (lampAt) g.add(lamp(h, houses.mats, houses.flameMat, hx, lampAt[3], hz, 1.5)); else { g.add(lamp(h, houses.mats, houses.flameMat, hx, H - 0.72, hz, 1.7)); K = new Room(); cy('metal', '#4a4238', 0.005, 0.005, 0.5, hx, H - 0.24, hz, 5); cy('metal', '#5a6a60', 0.04, 0.2, 0.09, hx, H - 0.38, hz, 16); cy('metal', '#4a4238', 0.12, 0.12, 0.012, hx, H - 0.72, hz, 14); g.add(K.build()); }
+  const hx = lampAt ? lampAt[0] : clamp(-o.dx * 0.4, -X + 0.8, X - 0.8), hz = lampAt ? lampAt[2] : 0.1; if (lampAt) g.add(lamp(h, houses.mats, houses.flameMat, hx, lampAt[3], hz, 3.4)); else { g.add(lamp(h, houses.mats, houses.flameMat, hx, H - 0.72, hz, 3.8)); K = new Room(); cy('metal', '#4a4238', 0.005, 0.005, 0.5, hx, H - 0.24, hz, 5); cy('metal', '#5a6a60', 0.04, 0.2, 0.09, hx, H - 0.38, hz, 16); cy('metal', '#4a4238', 0.12, 0.12, 0.012, hx, H - 0.72, hz, 14); g.add(K.build()); }
   // (places whose way to the middle is not clear are left out)
   const hub = [o.dx, Z - 0.9]; h.hub = hub; h.spots = h.spots.filter(s => { const e = s.out || [s.u, s.v]; return Math.abs(e[0]) < X - 0.2 && Math.abs(e[1]) < Z - 0.2 && clear(h, e, hub, 0.18); });
   return g;
@@ -183,7 +183,7 @@ export function buildHomes(sc) {
 const NEAR = 26, GONE = 48; let turn = 0;
 /** each frame: rooms made and taken down, one at a time; the light of the day in their windows; who is at home */
 export function updateHomes(dt, player, camera) {
-  if (!M) return; const day = Math.max(0.0, sky.day), k = 0.05 + day * 0.8; dayU.value.setRGB(0.46, 0.44, 0.39).multiplyScalar(0.05 + 0.95 * day * (1 - 0.35 * weather.l.cloud)); M.day.color.setRGB(k * (0.95 + 0.12 * (1 - day)), k * 0.97, k * (0.92 + 0.35 * (1 - day)));
+  if (!M) return; const day = Math.max(0.0, sky.day), k = 0.018 + day * 0.83; dayU.value.setRGB(0.46, 0.44, 0.39).multiplyScalar(0.05 + 0.95 * day * (1 - 0.35 * weather.l.cloud)); M.day.color.setRGB(k * (0.95 + 0.12 * (1 - day)), k * 0.97, k * (0.92 + 0.35 * (1 - day)));
   let built = false; turn++;
   for (const h of houses.homes) {
     const d = Math.hypot(h.x - camera.position.x, h.z - camera.position.z); h.group.visible = d < 110; if (d > 60 && !h.inner && !h.folk?.length) continue;
