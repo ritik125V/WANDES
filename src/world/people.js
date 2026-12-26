@@ -1,7 +1,7 @@
 // The people of the hills: walkers on the road through Nainital and out to the junction and Sankri,
 // people standing about the chowk and the shops, sitting on the benches, villagers and a porter in
-// Sankri, and groups of hikers going up and down each trek (resting at the benches and stalls, taking
-// photos at the top). Every person is a cheap point on a route; only the nearest few get a real body
+// Sankri, and groups of hikers going up and down each trek (resting at the benches and stalls, looking
+// out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
 import * as THREE from 'three';
@@ -138,7 +138,7 @@ export function buildPeople(scene, q = 1) {
   const ch = hl.pads.find(p => p.kind === 'chowk');
   if (ch) {
     for (let i = 0; i < 2; i++) { const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s) pairAt('Nainital', s[0], s[1], 'town'); }
-    const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s) fixed('Nainital', s[0], s[1], R() * 6.28, 'phone', 'town');
+    const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s) fixed('Nainital', s[0], s[1], R() * 6.28, 'look', 'town');
     const s2 = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s2) fixed('Nainital', s2[0], s2[1], R() * 6.28, 'look', 'town');
   }
   // at two of the shops: one standing a little to the side of the counter, looking in
@@ -158,7 +158,7 @@ export function buildPeople(scene, q = 1) {
   const fl = hl.pads.find(p => p.kind === 'flats');
   if (fl) {
     for (let i = 0; i < 3; i++) { const s = mark(freeSpot(fl.x, fl.z, Math.min(fl.hw, fl.hd) * 0.85)); if (s) pairAt('Meghtal', s[0], s[1], i === 2 ? 'child' : 'town'); }
-    for (const rest of ['phone', 'look', 'look']) { const s = mark(freeSpot(fl.x, fl.z, Math.min(fl.hw, fl.hd) * 0.85)); if (s) fixed('Meghtal', s[0], s[1], R() * 6.28, rest, 'town'); }
+    for (const rest of ['idle2', 'look', 'look']) { const s = mark(freeSpot(fl.x, fl.z, Math.min(fl.hw, fl.hd) * 0.85)); if (s) fixed('Meghtal', s[0], s[1], R() * 6.28, rest, 'town'); }
     for (const sh of town.shops.filter(s => s.spot && !s.tapri && Math.hypot(s.x - fl.x, s.z - fl.z) < 320).sort(() => R() - 0.5).slice(0, 3)) {
       const fx = sh.spot.x - sh.x, fz = sh.spot.z - sh.z, l = Math.hypot(fx, fz) || 1, x = sh.spot.x + fz / l * 2.4, z = sh.spot.z - fx / l * 2.4;
       if (townSolid(x, z) || taken(x, z) || counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 2.2)) continue;
@@ -478,7 +478,7 @@ function stepGroup(g, dt, player) {
 function startRest(g, kind, st) {
   g.state = kind; g.stop = st;
   g.t = { summit: 40 + R() * 50, base: 25 + R() * 40, bench: 20 + R() * 30, stall: 30 + R() * 40, viewpoint: 25 + R() * 30, shop: 6 + R() * 10, end: 3 + R() * 8 }[kind] || 10;
-  const opts = kind === 'summit' || kind === 'viewpoint' ? ['phone', 'look', 'idle2', 'phone'] : kind === 'shop' ? ['idle', 'look'] : g.members.length > 1 ? ['talk', 'talk2', 'idle', 'look'] : ['idle', 'idle2', 'look', 'phone'];
+  const opts = kind === 'summit' || kind === 'viewpoint' ? ['look', 'look', 'idle2', 'idle'] : kind === 'shop' ? ['idle', 'look'] : g.members.length > 1 ? ['talk', 'talk2', 'idle', 'look'] : ['idle', 'idle2', 'look'];
   g.members.forEach((m, k) => { m.rest = m.clip = g.members.length > 1 && k < 2 && R() < 0.6 ? (k ? 'talk2' : 'talk') : pick(opts); });
   // a lone hiker looks out at the view (the lowest ground round about)
   if (g.kind === 'trek') { const p = g.members[0].pos; let best = 1e9; for (const [dx, dz] of DOWN8) { const h = hAt(p.x + dx * 14, p.z + dz * 14); if (h < best) { best = h; g.view = Math.atan2(dx, dz); } } }
