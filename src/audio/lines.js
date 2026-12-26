@@ -17,6 +17,17 @@ export const CHAI = {   // public/assets/audio/chai/<key>.mp3
   order: 'One ginger tea, coming up.', give: 'Here you are. Careful, it\u2019s hot.', after1: 'Good, isn\u2019t it?', after2: 'My wife\u2019s recipe. Don\u2019t tell her I said so.', bye: 'Go safely. Come again.',
 };
 // the short sounds of effort and pain, by profile (characters/profiles.js voice.effort, voice.pain)
+// What she says at home (world/wife.js), by the moment: [when, words, feeling]
+export const AT_HOME = [
+  ['morning', 'Good morning, love. There\u2019s tea in the pot.', 'warm'], ['morning', 'Good morning! Did you sleep well?', 'smile'], ['morning', 'You\u2019re up early. The kettle\u2019s only just on.', 'warm'], ['morning', 'Morning. Look at that light over the lake.', 'calm'], ['morning', 'Good morning. Bread\u2019s warm, if you\u2019re quick.', 'smile'],
+  ['day', 'There you are. How is your day going?', 'warm'], ['day', 'Oh, hello! I wasn\u2019t expecting you so soon.', 'happy'], ['day', 'Come in, sit down a while. You look tired.', 'warm'], ['day', 'Back already? I\u2019ve hardly got anything done.', 'smile'], ['day', 'Have you eaten? There\u2019s soup on the range.', 'calm'],
+  ['evening', 'Good evening, love. How was your day?', 'warm'], ['evening', 'You\u2019re home. Good. Supper won\u2019t be long.', 'warm'], ['evening', 'Come and get warm. I\u2019ve just seen to the fire.', 'calm'], ['evening', 'Good evening. The hills went all gold tonight, did you see?', 'smile'], ['evening', 'There you are. I was about to come looking.', 'smile'],
+  ['night', 'You\u2019re late. I kept the lamp lit for you.', 'warm'], ['night', 'Still up? Come to bed soon, won\u2019t you.', 'calm'], ['night', 'I heard the gate. I\u2019m glad it was you.', 'warm'], ['night', 'It\u2019s so quiet tonight. Listen.', 'calm'],
+  ['rain', 'You\u2019re soaked! Come and stand by the fire.', 'warm'], ['rain', 'What weather. Leave your boots at the door.', 'smile'], ['rain', 'Listen to it on the roof. I do like it, from in here.', 'calm'],
+  ['away', 'You\u2019ve been gone a while. I\u2019ve missed you.', 'warm'], ['away', 'There you are at last. Tell me where you\u2019ve been.', 'happy'],
+  ['slept', 'Good morning, sleepyhead.', 'smile'], ['slept', 'Good morning. You slept like a stone.', 'warm'],
+  ['any', 'The horse is no trouble. He likes that stable.', 'calm'], ['any', 'The beans are coming up nicely in the garden.', 'calm'], ['any', 'Put your feet up. The hills will still be there.', 'smile'], ['any', 'Mind the third stair. It creaks.', 'smile'], ['any', 'Do you ever just stop, and look out of that window?', 'calm'],
+];
 export const EFFORTS = {
   husband: { hah: 'Hah.', heave: 'Hup!', grunt: 'Hmph.', ugh: 'Ugh!', agh: 'Argh!', grit: 'Nngh!' },
   wife: { hah: 'Hah.', heave: 'Oh!', ah: 'Ah!', oh: 'Oh!' },

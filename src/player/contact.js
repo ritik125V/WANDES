@@ -88,6 +88,8 @@ export class BodyLayer {
     if (this.hip) this.hipFrom.copy(this.hipLast);
     this.pFrom.copy(this.pLast); this.qFrom.copy(this.qLast); this.t = 0; this.T = T; this.arc = arc; this.poseOnly = still; this.climb = 0;
   }
+  /** no easing after all: the new pose at once */
+  cut() { this.t = this.T; this.climb = 0; this.path = null; }
   get moving() { return this.t < this.T; }
   // the eased pose (after every shaped pose, before the hands)
   blend(dt) {

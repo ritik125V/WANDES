@@ -10,28 +10,29 @@ export const input = {
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 
-export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim }) {
+export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim, onFire, onWheel }) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }
     keys[e.code] = true;
     if (!isActive()) return;
     if (e.code === 'Space') { jumpReq = true; e.preventDefault(); }
+    if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) onWheel?.(true); return; }   // (held: the weapon wheel)
     if (e.code === 'F3') e.preventDefault();   // (the stats, not the browser's find)
     onKey(e.code);
   });
-  addEventListener('keyup', e => { keys[e.code] = false; });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); });
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {
     if (!isActive()) return;
     // left button: a punch, as in GTA, once the mouse is captured (the first click only captures it)
-    if (e.button === 0 && locked) { onPunch?.(); e.preventDefault(); return; }
+    if (e.button === 0 && locked) { onFire?.(true); onPunch?.(); e.preventDefault(); return; }
     if (e.button === 2) { e.preventDefault(); if (locked) { onAim?.(true); return; } }
     dragging = true; lx = e.clientX; ly = e.clientY; canvas.focus();
     if (!locked && canvas.requestPointerLock) { try { const p = canvas.requestPointerLock(); p?.catch?.(() => {}); } catch (err) { /* refused */ } }
   });
-  addEventListener('mouseup', e => { dragging = false; if (e.button === 2) onAim?.(false); });
+  addEventListener('mouseup', e => { dragging = false; if (e.button === 0) onFire?.(false); if (e.button === 2) onAim?.(false); });
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('mousemove', e => {
     if (!isActive()) return;
@@ -52,8 +53,10 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
   canvas.addEventListener('touchmove', e => { for (const t of e.changedTouches) if (t.identifier === tl) { onLook(t.clientX - lx, t.clientY - ly, 0.005); lx = t.clientX; ly = t.clientY; } }, { passive: true });
   canvas.addEventListener('touchend', e => { for (const t of e.changedTouches) if (t.identifier === tl) tl = null; });
   document.getElementById('jump').addEventListener('pointerdown', e => { jumpReq = true; e.preventDefault(); });
-  document.getElementById('punchb')?.addEventListener('pointerdown', e => { if (isActive()) onPunch?.(); e.preventDefault(); });
-  document.getElementById('gunb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' })); e.preventDefault(); });
+  document.getElementById('punchb')?.addEventListener('pointerdown', e => { if (isActive()) { onFire?.(true); onPunch?.(); } e.preventDefault(); });
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) document.getElementById('punchb')?.addEventListener(n, () => onFire?.(false));
+  document.getElementById('loadb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); e.preventDefault(); });
+  document.getElementById('gunb')?.addEventListener('pointerdown', e => { if (isActive()) onWheel?.('tap'); e.preventDefault(); });
   document.getElementById('aimb')?.addEventListener('pointerdown', e => { const b = e.currentTarget; if (isActive()) onAim?.(b.classList.toggle('on')); e.preventDefault(); });
   document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); e.preventDefault(); });
   const rb = document.getElementById('runb');

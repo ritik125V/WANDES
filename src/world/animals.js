@@ -470,21 +470,35 @@ function tame(a) {
   a.tamed = true; a.calming = false; a.flee = 0;
   if (a.herd) { a.herd.members = a.herd.members.filter(m => m !== a); a.herd = null; }
   addSaddle(a); whinny(0.12, panOf(a.pos));
-  animals.onToast?.('The horse trusts you now. F to ride it, C to call it.');
+  animals.onToast?.('The horse trusts you now. F to ride it, C to call it. It has a stable by the cottage.');
 }
+// Your horse is its own animal: it grazes where you left it and only ambles after you when you have gone some way off; C
+// brings it at a gallop to a few metres from you. Left far behind (you drove away, or travelled) it goes home to the
+// stable by the cottage (stable.js) and waits there. Tied to the rail, it stays.
+const NEAR = 5.5, LOOSE = 34, FAR_FOOT = 230, FAR_DRIVE = 130;
 function follow(a, dt, player, idx) {
-  if (a.called > 0) a.called -= dt;
-  const back = -1.2 - idx * 2.2, side = idx % 2 ? 3.2 : -3.2,   // (at your side: straight behind, it stood in front of the camera)
-     s = Math.sin(player.yaw), c = Math.cos(player.yaw);
-  const tx = player.pos.x + s * back + c * side, tz = player.pos.z + c * back - s * side;
-  const dd = Math.hypot(tx - a.pos.x, tz - a.pos.z);
-  if (dd > 170) { const p = groundNear(player, 60, Math.PI + (Math.random() - 0.5)); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.called = 8; } return; }
-  if (dd > 2.2) { a.state = 'walk'; steer(a, tx, tz, dd > 20 || (a.called > 0 && dd > 6) ? 8.5 : dd > 7 ? 3.4 : 1.4, dt); }
-  else {
-    brake(a, dt); a.timer -= dt;
-    if (a.state === 'walk' || a.timer <= 0) { a.state = Math.random() < 0.5 ? 'graze' : 'idle'; a.timer = 6 + Math.random() * 10; a.idle = a.K.idles[Math.random() * a.K.idles.length | 0]; }
+  const d = Math.hypot(player.pos.x - a.pos.x, player.pos.z - a.pos.z), H = animals.stable;
+  const graze = () => { brake(a, dt); a.timer -= dt; if (a.state === 'walk' || a.timer <= 0) { a.state = Math.random() < 0.6 ? 'graze' : 'idle'; a.timer = 8 + Math.random() * 14; a.idle = a.K.idles[Math.random() * a.K.idles.length | 0]; } };
+  const stand = (q, idle) => { const e = Math.hypot(q.x - a.pos.x, q.z - a.pos.z); if (e > 0.45 && a.blocked < 2) { a.state = 'walk'; steer(a, q.x, q.z, Math.min(1.6, 0.4 + e), dt); return; } if (a.blocked >= 2) { a.pos.set(q.x, q.y, q.z); a.blocked = 0; } a.speed = 0; a.yaw += wrap(q.yaw - a.yaw) * (1 - Math.exp(-2.5 * dt)); a.timer -= dt; if (a.state === 'walk' || a.timer <= 0) { a.state = idle && Math.random() < 0.5 ? 'graze' : 'idle'; a.timer = 8 + Math.random() * 12; a.idle = a.K.idles[0]; } };
+  if (a.tied && H) { stand(H.ties[a.tied - 1], false); return; }
+  if (a.called > 0) {
+    a.called -= dt; const q = a.way?.[0] || player.pos, e = Math.hypot(q.x - a.pos.x, q.z - a.pos.z);
+    if (a.way?.length && (e < 2.2 || d < 9)) { a.way.shift(); return; }
+    if (d < NEAR + idx * 1.6) { a.called = 0; a.way = null; a.roam = null; a.state = 'idle'; a.timer = 5; snort(0.08, panOf(a.pos)); return; }
+    if (a.blocked > 1.6) { a.blocked = 0; a.way = null; const p = groundNear(player, d > 40 ? 26 : 13, Math.PI); if (p) a.pos.set(p[0], hAt(p[0], p[1]), p[1]); }   // (something it cannot get round: from another side)
+    a.state = 'walk'; steer(a, q.x, q.z, d > 14 ? 9.5 : 4.2, dt); if (a.called <= 0) { a.called = 0; a.way = null; } return;
   }
+  if (a.stay && H) { stand(H.stalls[a.stay - 1], true); return; }
+  if (H && d > (player.drive || player.carry ? FAR_DRIVE : FAR_FOOT)) { goHome(a); animals.onToast?.('Your horse has gone home to its stable. C calls it from anywhere.'); return; }
+  if (player.drive || player.carry || player.sit) { graze(); return; }
+  if (d > LOOSE + idx * 6) a.trail = true;
+  if (a.trail) { if (d < 17 + idx * 4 || a.blocked > 2) { a.trail = false; a.roam = null; } else { a.state = 'walk'; steer(a, player.pos.x, player.pos.z, d > 70 ? 8.5 : d > 28 ? 3.6 : 1.5, dt); } return; }
+  // grazing about: a few steps to other grass now and then, keeping out from under your feet
+  if (a.roam) { const e = Math.hypot(a.roam[0] - a.pos.x, a.roam[1] - a.pos.z); if (e < 0.8 || a.blocked > 1) a.roam = null; else { a.state = 'walk'; steer(a, a.roam[0], a.roam[1], 1.2, dt); } return; }
+  graze(); a.roamT = (a.roamT ?? 12) - dt; if (a.roamT <= 0) { a.roamT = 14 + Math.random() * 25; const p = spotNear(a.pos.x, a.pos.z, 11, 'horse'); if (p && Math.hypot(p[0] - player.pos.x, p[1] - player.pos.z) > 7) a.roam = p; }
 }
+/** into its stall (it is only done where nobody sees it) */
+function goHome(a) { const H = animals.stable; if (!H) return; const used = animals.list.filter(q => q !== a && q.stay).map(q => q.stay); a.stay = used.includes(1) ? 2 : 1; const s = H.stalls[a.stay - 1]; a.pos.set(s.x, s.y, s.z); a.yaw = s.yaw; a.speed = 0; a.trail = false; a.roam = a.way = null; a.called = 0; a.blocked = 0; a.state = 'idle'; a.timer = 6; }
 function groundNear(player, dist, rel) {
   for (let i = 0; i < 16; i++) {
     const ang = player.yaw + rel + (i ? (Math.random() - 0.5) * 2 : 0), d = dist * (i ? 0.6 + Math.random() * 0.6 : 1);
@@ -501,20 +515,21 @@ export function bringHorses(player) {
   if (player.mount) { player.mount.pos.copy(player.pos); return; }
   if (animals.noCompanion) return;
   if (!companion) {
-    const p = groundNear(player, 4.4, 0.85) ||   // (ahead and to the side: in the picture, not between you and the camera)
+    const p = groundNear(player, 9, 0.85) ||   // (ahead and to the side: in the picture, not between you and the camera)
       [player.pos.x + 3, player.pos.z];
     companion = spawn('horse', 'bay', p[0], p[1], player.yaw); companion.tamed = true; addSaddle(companion);
     return;
   }
   animals.list.filter(a => a.tamed).forEach((a, i) => {   // (horses and dogs)
-    if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) < 30) return;
+    if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) < (a.kind === 'horse' ? FAR_FOOT : 30) || a.tied || a.stay) return;
+    if (a.kind === 'horse' && animals.stable) { goHome(a); return; }
     const p = groundNear(player, 4.4 + i * 2, i % 2 ? -0.85 : 0.85); if (p) { a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.speed = 0; }
   });
 }
 // (your own animals: where they stood. The list is made the same way each time, so a place in it is enough to know one)
 part('animals', {
-  get: () => animals.list.map((a, i) => a.tamed ? [a === companion ? -1 : i, a.kind, +a.pos.x.toFixed(1), +a.pos.z.toFixed(1), +a.yaw.toFixed(2)] : null).filter(Boolean),
-  set: l => { for (const [i, kind, x, z, yaw] of l) { const a = i < 0 ? companion : animals.list[i]; if (!a || a.kind !== kind) continue; if (!a.tamed) { if (kind === 'horse') { const t = animals.onToast; animals.onToast = null; tame(a); animals.onToast = t; } else a.tamed = true; } a.pos.set(x, hAt(x, z), z); a.yaw = yaw; a.speed = 0; } },
+  get: () => animals.list.map((a, i) => a.tamed ? [a === companion ? -1 : i, a.kind, +a.pos.x.toFixed(1), +a.pos.z.toFixed(1), +a.yaw.toFixed(2), a.tied ? -a.tied : a.stay || 0] : null).filter(Boolean),
+  set: l => { for (const [i, kind, x, z, yaw, at = 0] of l) { const a = i < 0 ? companion : animals.list[i]; if (!a || a.kind !== kind) continue; if (!a.tamed) { if (kind === 'horse') { const t = animals.onToast; animals.onToast = null; tame(a); animals.onToast = t; } else a.tamed = true; } a.pos.set(x, hAt(x, z), z); a.yaw = yaw; a.speed = 0; if (kind === 'horse') { a.tied = at < 0 ? -at : 0; a.stay = at > 0 ? at : 0; } } },
 });
 // (the story: the saddled bay stays out of it)
 export function sendHorseAway() { if (!companion) return; const i = animals.list.indexOf(companion); if (i >= 0) animals.list.splice(i, 1); companion.root?.removeFromParent(); companion = null; animals.noCompanion = true; }
@@ -522,12 +537,17 @@ export function callHorses(player) {
   const mine = animals.list.filter(a => a.tamed && a.kind === 'horse' && a !== player.mount);
   whistle();
   if (!mine.length) { animals.onToast?.(player.mount ? 'Your horse is already with you' : 'No horse of yours to call. Calm a wild one first.'); return; }
-  for (const a of mine) {
-    if (Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) > 120) { const p = groundNear(player, 70, Math.PI); if (p) a.pos.set(p[0], hAt(p[0], p[1]), p[1]); }
-    a.called = 10;
+  const loose = mine.filter(a => !a.tied); if (!loose.length) { animals.onToast?.('Your horse is tied to the rail by the cottage. Untie it there first.'); return; }
+  loose.forEach((a, i) => {
+    const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); a.way = null;
+    if (d > 120) { const p = groundNear(player, 65 + i * 6, Math.PI); if (p) a.pos.set(p[0], hAt(p[0], p[1]), p[1]); }
+    else if (a.stay && animals.stable) { const o = animals.stable.out, k = o.reduce((b, q, n) => Math.hypot(q.x - player.pos.x, q.z - player.pos.z) < Math.hypot(o[b].x - player.pos.x, o[b].z - player.pos.z) ? n : b, 0); a.way = o.slice(0, k + 1); }   // (out of the stall, and round the house)
+    a.stay = 0; a.trail = false; a.roam = null; a.blocked = 0; a.called = 30; a.hold = 0;
     setTimeout(() => whinny(0.16, panOf(a.pos)), 700);
-  }
+  });
 }
+/** where its rope or reins are made fast: the side of its mouth, in the world; null while there is nothing to see */
+export function halterAt(a, out) { a.headBone ||= src.horse?.head && a.root.getObjectByName(src.horse.head); if (!a.headBone) return null; a.headBone.updateWorldMatrix(true, false); return out.copy(src.horse.bit[0]).applyMatrix4(a.headBone.matrixWorld); }
 
 /* ---------- the saddle: the model's own ---------- */
 export const STIRRUP = { x: 0.32, y: -0.66, z: 0.05 };   // (from the seat; the rider's feet go in them: player.js. Measured from the saddle at loading)
@@ -540,7 +560,7 @@ export function setReins(a, hands) {
   if (!a.reins) {
     reinGeo ||= new THREE.CylinderGeometry(0.007, 0.007, 1, 5); reinMat ||= new THREE.MeshStandardMaterial({ color: '#3a2214', roughness: 0.6 });
     a.reins = [0, 1].map(() => { const m = new THREE.Mesh(reinGeo, reinMat); m.name = 'animals'; m.frustumCulled = false; src.scene.add(m); return m; });
-    a.headBone = a.root.getObjectByName(src.horse.head);
+    a.headBone ||= a.root.getObjectByName(src.horse.head);
   }
   if (!a.headBone) return;
   a.root.updateMatrixWorld(true);
@@ -704,11 +724,10 @@ export function animalInteract(player) {
     else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = true; d.state = 'wag'; d.timer = 3; bark(0.12, panOf(d.pos)); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
     return true;
   }
-  if (a.tamed) {   // to its side, facing the saddle, and up
-    const lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw), sd = (player.pos.x - a.pos.x) * lx + (player.pos.z - a.pos.z) * lz < 0 ? -1 : 1, off = a.K.r + 0.4;
-    a.state = 'idle'; a.timer = 6; a.speed = 0; a.hold = 4;
-    const up = () => { if (player.mount || Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) > 4) return; player.mount = a; animals.ridden = a; a.speed = 0; snort(0.08, 0); };
-    if (player.walkTo) player.walkTo(a.pos.x + lx * sd * off, a.pos.z + lz * sd * off, a.yaw - sd * Math.PI / 2, up); else up();
+  if (a.tamed) {   // the eyes close a moment, and you are in the saddle (climbing up never looked right)
+    a.state = 'idle'; a.timer = 6; a.speed = 0; a.hold = 2;
+    const up = () => { if (player.mount || player.sit || player.drive || Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z) > 5) return; a.tied = a.stay = a.called = 0; a.trail = false; a.roam = a.way = null; player.yaw = a.yaw; player.mount = a; animals.ridden = a; a.speed = 0; player.atOnce = true; snort(0.08, 0); };
+    if (animals.blink) animals.blink(up); else up();
     return true;
   }
   if (!a.calming) { a.calming = true; a.calm = 0; snort(0.09, panOf(a.pos)); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
@@ -728,7 +747,7 @@ export function updateAnimals(dt, t, player, camera) {
   for (const a of animals.list) {
     const dp = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z);
     if (a === player.mount) { lodAt(a, 4); hooves(a, dt, 0, camera); continue; }
-    const far = dp > (a.quad ? 220 : 320) && !a.tamed;   // (the detailed models are drawn nearer)
+    const far = dp > (a.quad ? 220 : 320) && (!a.tamed || a.tied || a.stay);   // (the detailed models are drawn nearer)
     a.root.visible = !far;
     if (far) continue;
     if (a.hold > 0) { a.hold -= dt; brake(a, dt); }   // (someone is on their way to it: it stands)

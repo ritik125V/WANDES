@@ -9,6 +9,11 @@ import { clamp, rng, lerp } from '../core/math.js';
 import { hAt, mask } from './data.js';
 import { land, pathAt } from './landscape.js';
 import { town, townSolid, townFloor } from './town.js';
+import { houses } from './houses.js';
+import { pool as bloodPool, wash, washGround, bloodTick } from './blood.js';
+import { on } from '../core/events.js';
+import { days } from '../player/rest.js';
+import { part } from '../core/save.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
@@ -236,10 +241,10 @@ function acquire(m) {
   if (inst.dressed) wear(inst.root, fitOf(m));   // (a body used again: another person, or the same one in other weather)
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
   sceneRef.add(inst.root); people.live++;
-  play(m, m.clip, 0); return true;
+  play(m, m.clip, 0); if (m.dead) lieDown(m, true); return true;
 }
 function release(m) {
-  const inst = m.body; if (!inst) return;
+  const inst = m.body; if (!inst) return; wash(m);
   sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
 }
 // what somebody has on: by who they are, and by the weather and the height of the place as they come out of doors
@@ -284,6 +289,25 @@ function move(m, name, end) {
   const len = ((end ?? M.end) - M.from) / M.ts;
   m.act = { name, t: len, fresh: true }; return len;
 }
+/* ---------- the dead ---------- */
+// Whoever is killed stays where they fell until the morning after, and is then gone. The day after that somebody else has
+// taken up their place in the valley, so it does not empty. (Children, the story's people and she who lives in the cottage
+// cannot be hurt: hitPerson.)
+function die(m, day = days.n) {
+  const g = m.g; m.dead = { day, g, k: g.members.indexOf(m), shot: false }; g.members.splice(m.dead.k, 1); if (!g.members.length) { const i = people.groups.indexOf(g); if (i >= 0) people.groups.splice(i, 1); }
+  m.g = group('dead', null); m.g.members.push(m); m.seat = m.seatWas = null; m.speed = 0; (m.fight ||= { hp: 0, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, guard: 0, p: -1, side: 'R', flinch: 0, t: 0, lineT: 9 }).mode = 'down';
+  if (people.talking === m) people.talking = null;
+}
+// already lying (come back to, or from a saved game)
+function lieDown(m, still) { m.fight.fall = 1; if (!hasMoves(m.body)) return; move(m, 'knockedOut'); if (still) m.act.at = 1e9; }
+on('dawn', ({ n }) => {
+  for (const m of people.list) if (m.dead && !m.dead.gone && n > m.dead.day) { m.dead.gone = n; if (m.body) release(m); m.g.away = true; m.dist = 1e9; }
+  washGround();
+  for (const m of people.list) if (m.dead?.gone && n > m.dead.gone) {   // (somebody new)
+    const { g, k } = m.dead; people.groups.splice(people.groups.indexOf(m.g), 1); if (!g.members.length) people.groups.push(g); g.members.splice(Math.min(k, g.members.length), 0, m); m.g = g; m.dead = m.fight = m.act = m.pool = null; m.placed = false; m.clip = m.rest = 'idle'; m.seed += 7; if (!m.fixedName) m.name = pick(NAMES[m.info?.g === 'f' ? 'f' : 'm'] || [m.name]); }
+});
+part('dead', { get: () => people.list.map((m, i) => m.dead ? [i, m.id, +m.pos.x.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.dead.day, m.dead.gone || 0, m.dead.shot ? 1 : 0] : null).filter(Boolean),
+  set: l => { for (const [i, id, x, z, yaw, day, gone, shot] of l) { const m = people.list[i]; if (!m || m.dead || m.cast || m.role === 'child') continue; m.id = id; m.info = PEOPLE.find(p => p.id === id) || m.info; m.pos.set(x, hAt(x, z), z); m.yaw = yaw; die(m, day); m.dead.shot = !!shot; if (gone) { m.dead.gone = gone; m.g.away = true; } } } });
 const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;   // seconds after it starts
 
 /* ---------- each frame ---------- */
@@ -294,7 +318,7 @@ let pickGap = 0, want = [];
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
   if (!people.ready) return;
-  frame++; greetGap -= dt;
+  frame++; greetGap -= dt; bloodTick(dt);
   daily(dt, player);
   // (groups a long way off keep going, in longer steps taken in turn)
   people.groups.forEach((g, i) => {
@@ -310,13 +334,13 @@ export function updatePeople(dt, t, player, camera) {
     want = people.list.filter(m => !m.g.away && m.dist < 110 * VIEW.k).sort((a, b) => !!b.cast - !!a.cast || a.dist - b.dist);
     want.length = Math.min(want.length, Math.max(crowd(), want.filter(m => m.cast).length + 2));   // (the story's people always)
     const wantSet = new Set(want);
-    for (const m of people.list) if (m.body && !wantSet.has(m) && (m.g.away || m.dist > 125 * VIEW.k || people.live >= crowd())) release(m);
+    for (const m of people.list) if (m.body && !wantSet.has(m) && ((m.g.away && !m.own) || m.dist > 125 * VIEW.k || people.live >= crowd())) release(m);
     for (const m of want) if (!m.body && (m.cast || people.live < crowd())) { if (avoid.has(m.id) && !m.cast) swapAway(m); acquire(m); }
   }
   // the bodies: where they are, what they do
   let nearM = null, nd = 2.2, gl = null, gd = 5;
   people.fighting = 0;
-  for (const m of people.list) if (m.fight && !m.body) m.fight = null;   // (too far off to keep it up)
+  for (const m of people.list) if (m.fight && !m.body && !m.dead) m.fight = null;   // (too far off to keep it up)
   steps.length = 0;
   for (const m of want) {
     const inst = m.body; if (!inst) continue;
@@ -344,7 +368,7 @@ export function updatePeople(dt, t, player, camera) {
     if (/^turn/.test(m.cur || '') && /^turn/.test(clip) && m.turnW > 0.3) clip = m.cur;   // (keep stepping the same way round)
     if (m.act) { m.act.t -= dt; if (m.act.t <= 0 && !(down && m.act.name === 'knockedOut')) m.act = null; }
     if (m.act) {   // a move: over everything else
-      if (m.act.fresh) { m.act.fresh = false; const was = m.cur; m.cur = null; play(m, m.act.name, 0.12, true); if (was && was !== m.act.name) inst.acts[was]?.fadeOut(0.12); const a = inst.acts[m.act.name]; a.time = MOVES[m.act.name].from; a.timeScale = MOVES[m.act.name].ts; }
+      if (m.act.fresh) { m.act.fresh = false; const was = m.cur; m.cur = null; play(m, m.act.name, 0.12, true); if (was && was !== m.act.name) inst.acts[was]?.fadeOut(0.12); const a = inst.acts[m.act.name]; a.time = m.act.at ? a.getClip().duration - 0.01 : MOVES[m.act.name].from; a.timeScale = MOVES[m.act.name].ts; }
     } else play(m, clip, F ? 0.15 : /^run(Start|Stop)/.test(clip) ? 0.2 : 0.35, clip === 'wave' || /^run(Start|Stop)/.test(clip));
     const a = inst.acts[m.cur]; if (m.act) { /* (its own pace) */ } else if (a && walking && !/^run(Start|Stop)/.test(m.cur)) a.timeScale = clamp(m.speed / (m.cur === 'run' ? 3.2 : m.cur === 'walkSlow' ? 0.85 : m.cur === 'walkTired' ? 0.95 : 1.3), 0.6, 1.5);
     else if (a && /^turn/.test(m.cur)) a.timeScale = clamp(Math.abs(turn) / 0.7, 0.8, 2.2); else if (a) a.timeScale = 1;
@@ -361,8 +385,8 @@ export function updatePeople(dt, t, player, camera) {
       // front of them
       if (m.dist < 22 && !down) {
         const sitting = m.clip === 'sit' && !walking;
-        if (sitting && !m.act && !F) seatFeet(inst.rig, inst.root, (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9));
-        plantFeet(inst.rig, inst.root, (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
+        if (sitting && !m.act && !F) seatFeet(inst.rig, inst.root, m.own ? () => houses.home.floor : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9));
+        plantFeet(inst.rig, inst.root, m.own ? () => houses.home.floor : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
         const wantLook = m.dist < 7 && !F && !m.act && Math.abs(player.pos.y - m.pos.y) < 2.5 ? 1 : 0;
         m.lookW = lerp(m.lookW || 0, wantLook, 1 - Math.exp(-(wantLook ? 2.5 : 4) * dt));
         if (m.lookW > 0.01) { _look.set(player.pos.x, player.pos.y + 1.6, player.pos.z); lookToward(inst.rig, inst.root, _look, m.lookW * (walking ? 0.6 : 1), m.yaw); }
@@ -420,7 +444,7 @@ const unseen = (x, z, player) => { const d = Math.hypot(x - player.pos.x, z - pl
 function daily(dt, player) {
   dayT -= dt; if (dayT > 0) return; dayT = 0.5; const h = sky.tod, rain = weather.l.rain, part = partOf(h);
   people.groups.forEach((g, i) => {
-    const m = g.members[0]; if (!m || m.cast) return;
+    const m = g.members[0]; if (!m || m.cast || m.dead) return;
     g.u ??= (i * 0.6180339) % 1; const kind = g.kind === 'fixed' && m.role === 'child' ? 'child' : g.kind;
     const out = !people.quiet && isOut(kind, g.u, h, rain);
     if (out !== !g.away && !g.members.some(q => q === people.talking || q.fight) && g.members.every(q => unseen(q.pos.x, q.pos.z, player))) {
@@ -443,6 +467,7 @@ function playStep(m, dt) {
 /* ---------- moving along ---------- */
 const DOWN8 = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
 function stepGroup(g, dt, player) {
+  if (g.kind === 'dead') return;
   if (g.kind === 'fixed') { for (const m of g.members) placeFixed(m, dt, player); return; }
   if (g.members.some(m => m.fight)) g.hold = Math.max(g.hold, 1.5);
   if (g.state !== 'walk' || g.hold > 0) g.v = 0;
@@ -528,6 +553,8 @@ function placeAll(g, dt, resting) {
 }
 function placeFixed(m, dt, player) {
   if (m.fight) return;
+  if (m.dead) return;
+  if (m.own) { m.own(m, dt, player); return; }   // (she who lives in the cottage: wife.js)
   m.speed = 0;
   const f = m.fx; let x = f.x, z = f.z, yaw = f.yaw;
   if (m.seat) {
@@ -577,7 +604,7 @@ function sayIt(m, key, vol, camera) {
 const FIGHT_R = 22;
 let lastCam = null;
 export function hitPerson(m, dmg, from, kind = 'fist') {
-  if (!m.body || m.fight?.mode === 'down' || m.fight?.mode === 'rise') return false;
+  if (!m.body || m.dead) return false;
   // the story's people, and whoever's profile keeps them out of it (the daughter): nothing lands, nothing is counted, no fight begins
   if (m.role !== 'child' && untouchable(m) || m.cast || m.profile && untouchable(m)) { m.body.be?.react('startle'); return false; }
   // a child is never hit: they are gone before it lands
@@ -594,7 +621,7 @@ export function hitPerson(m, dmg, from, kind = 'fist') {
   punchHit(kind === 'car' ? 0.5 : 0.32, panOf(m, lastCam), kind === 'car' || F.hp <= 0);
   if (m.seat) { m.seatWas = m.seat; m.seat = null; }   // (up off the bench, for now)
   if (F.hp <= 0) {
-    F.mode = 'down'; F.downT = 9; F.fall = 0; F.p = -1; m.yaw = Math.atan2(from.x - m.pos.x, from.z - m.pos.z);   // (facing the blow: they fall away from it)
+    die(m); F.fall = 0; F.p = -1; m.yaw = Math.atan2(from.x - m.pos.x, from.z - m.pos.z);   // (facing the blow: they fall away from it)
     if (mc) move(m, 'knockedOut');
     setTimeout(() => bodyFall(0.35, panOf(m, lastCam)), mc ? 900 : 280); say(m, 'ah', 0.8, lastCam); return true;
   }
@@ -619,6 +646,7 @@ export function scarePeople(from, r) {
   for (const m of people.list) {
     if (!m.body || Math.hypot(m.pos.x - from.x, m.pos.z - from.z) > r) continue;
     if (m.cast || m.role !== 'child' && untouchable(m)) { m.body.be?.react('startle'); continue; }
+    if (m.dead) continue;
     if (m.fight) { if (m.fight.mode === 'chase' || m.fight.mode === 'return') { m.fight.mode = 'flee'; m.fight.t = 0; } else if (m.fight.mode === 'flee') m.fight.t = Math.min(m.fight.t, 3); continue; }
     m.fight = { mode: 'flee', hp: 60, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, cx: from.x, cz: from.z, r: FIGHT_R, guard: 0, p: -1, side: 'R', cool: 1, flinch: 0, t: -R() * 3, lineT: 0.3 + R() * 4, fall: 0 }; if (m.seat) { m.seatWas = m.seat; m.seat = null; }
     if (hasMoves(m.body) && R() < 0.4) move(m, 'terrified');
@@ -639,15 +667,7 @@ function fightStep(m, dt, player, camera) {
   const face = (ty, k = 10) => { m.yaw += wrap(ty - m.yaw) * (1 - Math.exp(-k * dt)); };
   const toward = (tx, tz, sp) => { const ex = tx - m.pos.x, ez = tz - m.pos.z, l = Math.hypot(ex, ez); if (l < 1e-3) return l; const st = Math.min(l, sp * dt); tryMove(m, ex / l * st, ez / l * st); face(Math.atan2(ex, ez)); return l; };
   m.speed = 0;
-  if (F.mode === 'down') {
-    F.downT -= dt;
-    if (F.downT <= 0) {
-      F.hp = 60; F.fall = 0; say(m, 'back', 0.8, camera);
-      if (hasMoves(m.body)) { F.mode = 'rise'; F.riseT = move(m, 'getUp'); } else F.mode = 'return';
-    }
-    return;
-  }
-  if (F.mode === 'rise') { F.riseT -= dt; if (F.riseT <= 0.15) F.mode = 'return'; return; }
+  if (F.mode === 'down') { if (!m.pool && F.t > 1.9 && m.dead?.shot) bloodPool(m); return; }   // (dead: they lie where they fell)
   if (m.act && /^hit|dodge|terrified/.test(m.act.name)) { if (m.act.name === 'terrified') face(Math.atan2(dx, dz), 6); return; }   // (taking it, or swaying out of it)
   const inside = Math.hypot(player.pos.x - F.cx, player.pos.z - F.cz) < F.r && !player.knockedOut;
   if (F.mode === 'chase') {
@@ -685,7 +705,7 @@ function fightStep(m, dt, player, camera) {
 // your jeep running into people: knocked down if it was fast
 export function jeepHits(j, touches) {
   if (Math.abs(j.speed) < 2.5) return;
-  for (const m of people.list) if (m.body && m.fight?.mode !== 'down' && touches(j, m.pos.x, m.pos.z, 0.25) && Math.abs(m.pos.y - j.pos.y) < 2) hitPerson(m, Math.abs(j.speed) * 9, { x: j.pos.x, z: j.pos.z }, 'car');
+  for (const m of people.list) if (m.body && !m.dead && touches(j, m.pos.x, m.pos.z, 0.25) && Math.abs(m.pos.y - j.pos.y) < 2) hitPerson(m, Math.abs(j.speed) * 9, { x: j.pos.x, z: j.pos.z }, 'car');
 }
 
 /* ---------- greetings ---------- */
@@ -706,13 +726,14 @@ function greetLine(m, player) {
 let playerF = false;
 export const setPlayerGender = f => { playerF = f; };
 const playerIsF = () => playerF;   // (the children say sister or brother)
-function bubble(m, text) {
+export const showWords = (m, text, secs) => bubble(m, text, secs);
+function bubble(m, text, secs = 3) {
   if (!bubbles) {
     const hud = document.getElementById('hud') || document.body;
     bubbles = Array.from({ length: 3 }, () => { const d = document.createElement('div'); d.className = 'bubble'; d.hidden = true; hud.appendChild(d); return { el: d, m: null, t: 0 }; });
   }
   const b = bubbles.find(b => !b.m) || bubbles.reduce((a, c) => (a.t < c.t ? a : c));
-  b.m = m; b.t = 3; b.el.textContent = text; b.el.hidden = false;
+  b.m = m; b.t = secs; b.el.textContent = text; b.el.hidden = false;
 }
 const _v = new THREE.Vector3();
 function updateBubbles(dt, camera) {

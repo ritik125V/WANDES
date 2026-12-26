@@ -108,6 +108,8 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 #bigmap .zoombtns button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);color:inherit;font:600 24px/1 Manrope,sans-serif;cursor:pointer}
 #bigmap .zoombtns button:hover{background:rgba(255,255,255,.12)}
 #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity .28s ease}#fade.on{opacity:1}
+#lids{position:fixed;inset:0;pointer-events:none;z-index:29;--lid:.24s;background:transparent;transition:background var(--lid) ease}#lids i{position:absolute;left:-15%;width:130%;height:75%;background:#050302;filter:blur(14px);transition:transform var(--lid) cubic-bezier(.45,0,.4,1)}#lids i:first-child{top:-12%;border-radius:0 0 50% 50%/0 0 34% 34%;transform:translateY(-112%)}#lids i:last-child{bottom:-12%;border-radius:50% 50% 0 0/34% 34% 0 0;transform:translateY(112%)}#lids.shut i,#lids.asleep i{transform:none}#lids.shut{background:#050302}#lids.half i:first-child{transform:translateY(-34%)}#lids.half i:last-child{transform:translateY(40%)}#lids.asleep{background:rgba(5,3,2,.6)}#lids.asleep i{opacity:.93}
+#sleepclock{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:31;text-align:center;background:none;border:0;box-shadow:none;backdrop-filter:none;color:#f1e6cf}#sleepclock[hidden]{display:none}#sleepclock b{display:block;font-size:64px;font-weight:300;letter-spacing:.04em;font-variant-numeric:tabular-nums}#sleepclock span{opacity:.75}
 body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-events:none}
 #mapbox,#help,#wp{transition:opacity .6s}
 #maptip{font-size:12px;color:var(--soft);text-align:center;padding-top:4px}
@@ -183,15 +185,24 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .touch #help{display:none}
 #stick{position:absolute;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;pointer-events:auto;touch-action:none}
 #nub{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.35)}
-#gunb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 202px)}#aimb{right:100px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #aimb{display:block}#aimb.on{background:#b98b4e}
+#gunb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 202px)}#aimb{right:100px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #aimb{display:block}#aimb.on{background:#b98b4e}#loadb{right:172px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #loadb{display:block}
 #gunui{position:absolute;inset:0;pointer-events:none}#gunui[hidden]{display:none}
 #gunui .xh{position:absolute;left:50%;top:50%}#gunui .xh i{position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);opacity:.85}
 #gunui .xh i:nth-child(1),#gunui .xh i:nth-child(2){width:2px;height:8px;left:-1px}#gunui .xh i:nth-child(1){top:var(--g,8px)}#gunui .xh i:nth-child(2){bottom:var(--g,8px)}
 #gunui .xh i:nth-child(3),#gunui .xh i:nth-child(4){height:2px;width:8px;top:-1px}#gunui .xh i:nth-child(3){left:var(--g,8px)}#gunui .xh i:nth-child(4){right:var(--g,8px)}
 #gunui .rounds{position:absolute;right:min(258px,40vw);bottom:26px;padding:6px 12px;border-radius:9px;letter-spacing:.18em;font-size:14px}
 #gunui .tube{display:none;position:absolute;inset:0;background:linear-gradient(#000,#000) 50% 50%/100% 1px no-repeat,linear-gradient(#000,#000) 50% 50%/1px 100% no-repeat,radial-gradient(circle at 50% 50%,transparent 41vmin,rgba(0,0,0,.75) 42.5vmin,#000 44vmin)}
+#gunui .xh::after{content:'';position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}#gunui.on .xh i,#gunui.on .xh::after{background:#ff4a3a}#gunui.on .tube{filter:drop-shadow(0 0 0 #c00)}
+#gunui .mark{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0;transform:rotate(45deg) scale(1.25);transition:opacity .16s,transform .1s;background:linear-gradient(#fff,#fff) 50% 0/2px 8px no-repeat,linear-gradient(#fff,#fff) 50% 100%/2px 8px no-repeat,linear-gradient(#fff,#fff) 0 50%/8px 2px no-repeat,linear-gradient(#fff,#fff) 100% 50%/8px 2px no-repeat}#gunui.hit .mark{opacity:1;transform:rotate(45deg)}#gunui.kill .mark{filter:sepia(1) saturate(30) hue-rotate(-30deg) brightness(.75)}
+#wheel{position:absolute;inset:0;z-index:12;display:grid;place-items:center;background:radial-gradient(circle,rgba(16,12,8,.28),rgba(16,12,8,.62));pointer-events:none}#wheel[hidden]{display:none}#wheel.touch{pointer-events:auto}
+#wheel .ring{position:relative;width:min(430px,86vmin);aspect-ratio:1;border-radius:50%;overflow:hidden}
+#wheel button{position:absolute;inset:0;border:0;padding:0;color:#f1e6cf;background:rgba(28,22,16,.78);cursor:pointer;transition:background .1s}
+#wheel button:nth-child(1){clip-path:polygon(50% 50%,1.4% 0,98.6% 0)}#wheel button:nth-child(2){clip-path:polygon(50% 50%,100% 1.4%,100% 98.6%)}#wheel button:nth-child(3){clip-path:polygon(50% 50%,98.6% 100%,1.4% 100%)}#wheel button:nth-child(4){clip-path:polygon(50% 50%,0 98.6%,0 1.4%)}
+#wheel button.on{background:#a9793d}#wheel svg{position:absolute;width:27%;fill:currentColor}#wheel small{position:absolute;font-size:12px;opacity:.8;font-variant-numeric:tabular-nums}
+#wheel button:nth-child(1) svg{left:36.5%;top:3%;width:27%}#wheel button:nth-child(2) svg{right:2.5%;top:39%}#wheel button:nth-child(2) small{right:12%;top:61%}#wheel button:nth-child(3) svg{left:33%;bottom:5%;width:34%}#wheel button:nth-child(3) small{left:0;right:0;text-align:center;bottom:4.5%}#wheel button:nth-child(4) svg{left:2%;top:39%;width:29%}#wheel button:nth-child(4) small{left:13%;top:61%}
+#wheel .hub{position:absolute;inset:32%;border-radius:50%;background:#17120d;color:#f1e6cf;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px;gap:3px}#wheel .hub b{font-size:14px;line-height:1.2}#wheel .hub span{font-size:11px;opacity:.7}
 #gunui.scope .tube{display:block}#gunui.scope .xh{display:none}
-#jump,#runb,#punchb,#emoteb,#gunb,#aimb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
+#jump,#runb,#punchb,#emoteb,#gunb,#aimb,#loadb{position:absolute;width:64px;height:64px;border-radius:50%;pointer-events:auto;touch-action:none;font-size:12px;font-weight:700;border:1px solid var(--line)}
 #jump{right:28px;bottom:calc(clamp(120px,17vw,180px) + 60px)}
 #runb{right:104px;bottom:calc(clamp(120px,17vw,180px) + 40px)}
 #runb.on{background:rgba(244,169,200,.45)}
@@ -367,6 +378,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 <div id="hud">
   <div id="wp" class="glass" hidden><i></i><span></span></div>
   <div id="fade"></div>
+  <div id="lids"><i></i><i></i></div><div id="sleepclock" class="glass" hidden><b></b><span></span></div>
   <div id="hurt" aria-hidden="true"></div>
   <button id="bMenu" class="glass" aria-label="Settings (P)" title="Settings (P)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <div id="corner">
@@ -375,10 +387,10 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   </div>
   <div id="help" class="glass">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Q</kbd> gun &nbsp; <kbd>X</kbd> emotes<br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> emotes<br>
     drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>P</kbd> menu &nbsp; <kbd>Esc</kbd> free the mouse &nbsp; <kbd>H</kbd> hide
   </div>
-  <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="tube"></div><div class="rounds glass" role="img"></div></div>
+  <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="mark"></div><div class="tube"></div><div class="rounds glass" role="img"></div></div>
   <div id="toast" class="glass"></div>
   <button id="prompt" class="glass" hidden><kbd>E</kbd> <span></span></button>
   <div id="stats"></div>
@@ -390,6 +402,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <button id="emoteb" class="glass">EMOTE</button>
     <button id="gunb" class="glass">GUN</button>
     <button id="aimb" class="glass">AIM</button>
+    <button id="loadb" class="glass">LOAD</button>
   </div>
 </div>
 <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mTitle">

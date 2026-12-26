@@ -606,6 +606,7 @@ function contacts(dt) {
     if ((m === 'mount' || (m === 'foot' && lastMode === 'mount')) && layer.moving) {   // (which side of the horse: the other leg goes over)
       const h = player.mount || lastHorse; if (h) { const lx = Math.cos(h.yaw), lz = -Math.sin(h.yaw), f = m === 'mount' ? layer.pFrom : player.pos; layer.climb = m === 'mount' ? 1 : -1; layer.over = (f.x - h.pos.x) * lx + (f.z - h.pos.z) * lz > 0 ? 'R' : 'L'; }
     }
+    if (player.atOnce) { layer.cut(); player.atOnce = false; }   // (it happened behind closed eyes: no climbing up)
     lastMode = m; }
   if (player.drive) lastJeep = player.drive;
   if (player.mount) lastHorse = player.mount;   // (into a vault the run goes on: a held foot is let go over a few frames, by lock())

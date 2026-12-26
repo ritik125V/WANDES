@@ -666,9 +666,11 @@ export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
   }
   return z;
 }
-function nearHouse(x, z, r) { for (const h of houses.list) if (Math.abs(x - h.x) < r && Math.abs(z - h.z) < r) return h; return null; }
+function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(r, h.reach || 0); if (Math.abs(x - h.x) < R && Math.abs(z - h.z) < R) return h; }; return null; }
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
+/** the room of a house a wanderer standing at p is in, or undefined */
+export const roomNow = (h, p) => { const [u, v] = toLocal(h, p.x, p.z); return roomAt(h, u, v, p.y - h.floor + 0.1); };
 // between two points, how much of a house: its shell when only one of them is inside (an open door lets most of it through),
 // a floor when one is upstairs. For the ears
 const houseAt = p => { for (const h of houses.list) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
@@ -694,7 +696,7 @@ export function houseCollide(p, r) {
   let [u, v] = toLocal(h, p.x, p.z);
   const ry = p.y - h.floor;
   const segs = h.walls.slice();
-  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04]);
+  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : h.upper ? 2.4 : 50]);
   for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50] of segs) {
     if (ry < y0 - 0.2 || ry > y1) continue;
     const ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez, t = clamp(((u - x0) * ex + (v - z0) * ez) / l2, 0, 1);
@@ -707,11 +709,13 @@ export function houseCollide(p, r) {
   }
   [p.x, p.z] = toWorld(h, u, v);
 }
+// (on the cottage's stairs neither floor's room will do: the well itself, both floors high, and less of the room at its foot the higher one is)
+const stairRoom = (h, u, v, ry) => { const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
 // indoors the camera stays in the room: it slides in along its line to the wanderer
 export function houseCamera(camera, target) {
   if (houses.inside < 0.5) return;
   const h = nearHouse(target.x, target.z, 14); if (!h) return;
-  const [tu, tv] = toLocal(h, target.x, target.z), room = roomAt(h, tu, tv, target.y - h.floor); if (!room) return;
+  const [tu, tv] = toLocal(h, target.x, target.z), room = stairRoom(h, tu, tv, target.y - h.floor - 1.5) || roomAt(h, tu, tv, target.y - h.floor); if (!room) return;
   const [cu, cv] = toLocal(h, camera.position.x, camera.position.z), m = 0.3;
   let k = 1;
   const lim = (o, d, lo, hi) => { if (o + d * k > hi && d > 0) k = Math.min(k, Math.max(0, (hi - o) / d)); if (o + d * k < lo && d < 0) k = Math.min(k, Math.max(0, (lo - o) / d)); };
@@ -740,9 +744,9 @@ const doorSide = (h, d, p) => { const [u, v] = toLocal(h, p.x, p.z); return (v -
 function nearestDoor(player) {
   const h = nearHouse(player.pos.x, player.pos.z, 16); if (!h) return null;
   const [u, v] = toLocal(h, player.pos.x, player.pos.z);
-  if (Math.abs(player.pos.y - h.floor) > 1.6) return null;
+  const ry = player.pos.y - h.floor;
   let best = null;
-  for (const d of h.doors) { const mu = d.u + d.ex * d.w / 2, mv = d.v + d.ez * d.w / 2, e = Math.hypot(u - mu, v - mv), [wx, wz] = toWorld(h, mu, mv); if (e < 2.0 && (!best || e < best.e) && inView(wx, wz)) best = { d, e, h }; }
+  for (const d of h.doors) { if (Math.abs(ry - (d.y || 0)) > 1.6) continue; const mu = d.u + d.ex * d.w / 2, mv = d.v + d.ez * d.w / 2, e = Math.hypot(u - mu, v - mv), [wx, wz] = toWorld(h, mu, mv); if (e < 2.0 && (!best || e < best.e) && inView(wx, wz)) best = { d, e, h }; }
   return best;
 }
 
@@ -771,7 +775,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   if (near) { const [u, v] = toLocal(near, player.pos.x, player.pos.z); inside = !!roomAt(near, u, v, player.pos.y - near.floor + 0.1); }
   houses.hall = inside && near === houses.haunted;
   houses.inside += ((inside ? 1 : 0) - houses.inside) * Math.min(1, dt * 2);
-  scene.environmentIntensity = 1 - 0.75 * houses.inside;
+  scene.environmentIntensity = 1 - (near && near === houses.home ? 0.5 : 0.75) * houses.inside;   // (the cottage has good windows)
   if (houses.haunted) updateHaunted(houses.haunted, dt, t, player, camera, inside && near === houses.haunted);
   // lamps: flicker; the two nearest to the wanderer light the house materials
   const cand = [];

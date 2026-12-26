@@ -254,7 +254,7 @@ export function buildTrails(places) {
 /* houses: a few old wooden cabins, about one per half kilometre, and one hidden house deep in the woods */
 const CABINS = 4, CABIN_GAP = 380;
 // footprint half-sizes (with porch) per kind, used for flatness, clearing and collisions
-export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2], home: [6.8, 6.8], barn: [5.2, 4.1] };
+export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2], home: [7.4, 7.6], barn: [5.2, 4.1] };
 function siteOk(x, z, kind, yaw, flat) {
   const [hw, hd] = HOUSE_SIZE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
   let lo = Infinity, hi = -Infinity;
@@ -337,7 +337,7 @@ function placeBarns(trails) {
 }
 // trodden earth around each house, so no grass grows through the floor and no tree through the roof
 function clearYard(pm, h) {
-  const [hw, hd] = HOUSE_SIZE[h.kind], r = Math.hypot(hw, hd) + (h.kind === 'haunted' ? 2 : 4);
+  const [hw, hd] = HOUSE_SIZE[h.kind], r = Math.hypot(hw, hd) + (h.kind === 'haunted' ? 2 : h.kind === 'home' ? 8 : 4);
   const c = Math.round((h.z + HALF) / MCELL), cI = Math.round((h.x + HALF) / MCELL), n = Math.ceil(r / MCELL) + 2;
   for (let j = c - n; j <= c + n; j++) for (let i = cI - n; i <= cI + n; i++) {
     if (i < 0 || j < 0 || i >= M || j >= M) continue;

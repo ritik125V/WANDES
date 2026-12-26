@@ -12,7 +12,7 @@ export function solidAt(x, y, z, over) {
   if (over < 9 && moved(treeColliders, x, y, z, 0.02)) return 'wood';
   if (over < 6) { const r = rockFloor(x, z, 1e6); if (r != null && y < r) return 'stone'; }
   if (over < 14 && townInside(x, y, z, 0)) return 'stone';
-  if (over < 4.2 && moved(houseCollide, x, y, z, 0.12)) return 'wood';
+  if (over < 10.5 && moved(houseCollide, x, y, z, 0.12)) return 'wood';
   return null;
 }
 /** along d (a unit vector) from o: { t, x, y, z, kind: 'ground' | 'water' | 'wood' | 'stone' }, or null for the sky */
