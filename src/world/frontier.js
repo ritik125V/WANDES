@@ -59,7 +59,7 @@ function gallery(bw, z, y, h) {   // a plain balcony: a deck on beam ends, a rai
 /* ---- the roof ---- */
 let age = 0;
 // u runs along the ridge, v across it; gable: the ridge runs out to the street
-function roofOver(W, D, H, { pitch, gable, mat, wall, wmat, frame }) {
+function roofOver(W, D, H, { pitch, gable, mat, wall, wmat, frame, stack = true }) {
   const LU = gable ? D : W, LV = gable ? W : D, ov = 0.55, ou = 0.45, rise = LV / 2 * Math.tan(pitch), at = (u, y, v) => gable ? [v, y, u] : [u, y, v], c = mat === 'slate' ? jit(mix('#8f8c86', '#6f7660', age * 0.5), 0.12) : jit(mix('#918a7c', '#73756c', age * 0.6), 0.14), m = mat === 'slate' ? 'slate' : 'wood', drop = ov * Math.tan(pitch), top = H + rise + 0.06;
   for (const s of [1, -1]) {
     const lo = [H - drop + 0.06, s * (LV / 2 + ov)], A = at(-LU / 2 - ou, ...lo), B = at(LU / 2 + ou, ...lo), C = at(LU / 2 + ou, top, 0), E = at(-LU / 2 - ou, top, 0); slab(T, m, c, A, B, C, E, 0.09, mat === 'slate' ? 0.75 : 1.2);
@@ -75,9 +75,9 @@ function roofOver(W, D, H, { pitch, gable, mat, wall, wmat, frame }) {
   }
   for (let k = 0, n = Math.ceil((LU + 2 * ou) / 0.6); k < n; k++) { const p = at(-LU / 2 - ou + (k + 0.5) * (LU + 2 * ou) / n, top + 0.03, 0); BX(m, jit(c, 0.2), gable ? 0.34 : (LU + 2 * ou) / n - 0.01, 0.08, gable ? (LU + 2 * ou) / n - 0.01 : 0.34, ...p); }
   // a stack or two, of the wall's stone, a clay pot on each
-  const stacks = R() < 0.3 ? [-0.32, 0.34] : [R() < 0.5 ? -0.32 : 0.32]; for (const u of stacks) { const h = 1.1 + R() * 0.7, p = at(u * LU, top - 0.3, (R() - 0.5) * 0.3); T.bbox('vstone', jit('#a69c8c', 0.15), 0.62, h + 0.5, 0.56, p[0], p[1] + h / 2, p[2], 0, 0, 0, 0.5); BX('stone', '#8f877a', 0.76, 0.09, 0.7, p[0], p[1] + h + 0.27, p[2]); T.cyl('plaster', '#a8694a', 0.13, 0.11, 0.34, p[0], p[1] + h + 0.48, p[2], 8, false); T.chimney?.(p[0], p[1] + h + 0.7, p[2]); }
+  const stacks = !stack ? [] : R() < 0.3 ? [-0.32, 0.34] : [R() < 0.5 ? -0.32 : 0.32]; for (const u of stacks) { const h = 1.1 + R() * 0.7, p = at(u * LU, top - 0.3, (R() - 0.5) * 0.3); T.bbox('vstone', jit('#a69c8c', 0.15), 0.62, h + 0.5, 0.56, p[0], p[1] + h / 2, p[2], 0, 0, 0, 0.5); BX('stone', '#8f877a', 0.76, 0.09, 0.7, p[0], p[1] + h + 0.27, p[2]); T.cyl('plaster', '#a8694a', 0.13, 0.11, 0.34, p[0], p[1] + h + 0.48, p[2], 8, false); T.chimney?.(p[0], p[1] + h + 0.7, p[2]); }
   // a dormer in the street side of a steep roof
-  if (!gable && pitch > 0.6 && W > 5 && R() < 0.45) { const y = H + 0.15, z = LV / 2 - 0.55, w = 1.25, hh = 1.05; T.bbox('lime', wall, w, hh, 1.5, 0, y + hh / 2, z - 0.75, 0, 0, 0, 0.5); T.gable('lime', wall, w, 0.5, 0, y + hh, z, 0); for (const s of [1, -1]) slab(T, m, c, [s * (w / 2 + 0.2), y + hh - 0.14, z + 0.22], [s * (w / 2 + 0.2), y + hh - 0.14, z - 2], [0, y + hh + 0.56, z - 2], [0, y + hh + 0.56, z + 0.22], 0.06, 0.75); pane(0, y + hh * 0.52, z + 0.01, 0, { w: 0.6, h: 0.7, lit: R() < 0.4, paint: '#6e5a48', shut: false }); }
+  if (stack && !gable && pitch > 0.6 && W > 5 && R() < 0.45) { const y = H + 0.15, z = LV / 2 - 0.55, w = 1.25, hh = 1.05; T.bbox('lime', wall, w, hh, 1.5, 0, y + hh / 2, z - 0.75, 0, 0, 0, 0.5); T.gable('lime', wall, w, 0.5, 0, y + hh, z, 0); for (const s of [1, -1]) slab(T, m, c, [s * (w / 2 + 0.2), y + hh - 0.14, z + 0.22], [s * (w / 2 + 0.2), y + hh - 0.14, z - 2], [0, y + hh + 0.56, z - 2], [0, y + hh + 0.56, z + 0.22], 0.06, 0.75); pane(0, y + hh * 0.52, z + 0.01, 0, { w: 0.6, h: 0.7, lit: R() < 0.4, paint: '#6e5a48', shut: false }); }
   return rise;
 }
 
@@ -166,6 +166,29 @@ export function trailHut(tools, W, D, label, i) {
   slab(T, 'wood', '#7d6a55', [-W / 2 - 0.45, hf + 0.12, D / 2 + 0.45], [W / 2 + 0.45, hf + 0.12, D / 2 + 0.45], [W / 2 + 0.45, hb + 0.06, -D / 2 - 0.35], [-W / 2 - 0.45, hb + 0.06, -D / 2 - 0.35], 0.06, 1.2); for (let k = 0; k < 9; k++) { const f = R(); BX('stone', jit('#a49c8e', 0.2), 0.26, 0.13, 0.22, (R() - 0.5) * W, hb + 0.14 + (hf - hb) * f, -D / 2 + f * D, R() * 3, 0, 0, 1.4); }
   for (let k = 0; k < 6; k++) beam(jit(WOOD.mid, 0.2), W * 0.55 / 6 - 0.01, 0.9, 0.05, -W * 0.2 - W * 0.275 + (k + 0.5) * W * 0.55 / 6, 0.46, D / 2 - 0.12); T.box('wood', WOOD.mid, W * 0.55, 0.9, 0.5, -W * 0.2, 0.46, D / 2 - 0.42); beam(WOOD.pale, W * 0.55 + 0.1, 0.06, 0.72, -W * 0.2, 0.935, D / 2 - 0.4);
   T.board(painted(label, 'Tea · Broth · Bread', { bg: '#5d4326', fg: '#efe0b4' }), 2.0, 0.5, W * 0.15, hf - 0.22, D / 2 + 0.12); props.wood(W / 2 + 0.35, 0, -0.2, 1.6, 6, Math.PI / 2);
+}
+/** a barn: stone to the shoulder, boards above, a big roof; two leaves of a door, one ajar, hay in the dark behind it and in the loft */
+export function barn(tools, { W, D, drop, seed, gAt }) {
+  T = tools; R = rng(700 + seed * 17); borrow(tools, R); age = 0.35 + R() * 0.6; const stone = jit(pick(STONES), 0.1), H = 3.1 + R() * 0.5, z = D / 2, dw = 1.35, c = jit(pick([WOOD.grey, WOOD.mid, '#8f8574']), 0.1), S = 1.15 + R() * 0.5;
+  T.bbox('vstone', mix(stone, '#8f877a', 0.4), W + 0.3, drop + 0.2, D + 0.3, 0, 0.1 - (drop + 0.2) / 2, 0, 0, 0, 0, 0.45);
+  const side = (w, x, zz, ry) => { const at = (u, y, o = 0) => [x + Math.cos(ry) * u + Math.sin(ry) * o, y, zz - Math.sin(ry) * u + Math.cos(ry) * o]; T.bbox('vstone', stone, w, S, 0.42, ...at(0, S / 2), ry, 0, 0, 0.42); const n = Math.ceil(w / 0.27); for (let k = 0; k < n; k++) T.bbox('wood', jit(c, 0.28), w / n - 0.014, H - S + 0.02, 0.07, ...at(-w / 2 + (k + 0.5) * w / n, (H + S) / 2, 0.05), ry, 0, 0, 0.8); };
+  side(W, 0, -z + 0.21, Math.PI); for (const s of [-1, 1]) { side(D, s * (W / 2 - 0.21), 0, s * Math.PI / 2); side(W / 2 - dw, s * (W / 4 + dw / 2), z - 0.21, 0); }
+  beam(WOOD.dark, W, 0.2, 0.2, 0, H - 0.1, z - 0.12); BX('stone', '#8f877a', 2 * dw, 0.08, 0.7, 0, 0.04, z - 0.1); BX('plaster', '#4a3d2c', W - 0.8, 0.06, D - 0.8, 0, 0.03, 0);
+  for (const [s, open] of [[-1, 0.12 + R() * 0.2], [1, R() < 0.6 ? 1.9 : 0.4]]) { const co = Math.cos(open), si = Math.sin(open); for (let k = 0; k < 5; k++) { const u = (k + 0.5) * dw / 5; BX('wood', jit(c, 0.25), dw / 5 - 0.012, H - 0.45, 0.05, s * (dw - u * co), (H - 0.4) / 2, z + 0.02 + u * si, s * open); } for (const y of [0.55, H - 0.85]) BX('wood', WOOD.dark, dw, 0.14, 0.04, s * (dw - dw / 2 * co), y, z + 0.06 + dw / 2 * si, s * open); }
+  roofOver(W, D, H, { pitch: 0.62 + R() * 0.16, gable: false, mat: R() < 0.5 ? 'shingle' : 'slate', wall: c, wmat: 'wood', frame: false, stack: false });
+  const hay = () => pick(['#b59a55', '#a88c48', '#c2a662']); { const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position, v = new THREE.Vector3(), h3 = (a, b, c) => { const q = Math.sin(a * 91.7 + b * 47.3 + c * 13.1) * 9e3; return q - Math.floor(q); };
+    for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k); const q = Math.round(v.x * 50) + Math.round(v.y * 50) * 3.1 + Math.round(v.z * 50) * 7.7, r = 0.9 + 0.13 * Math.sin(v.x * 5 + v.z * 4) + 0.1 * h3(q, 1, 2); P.setXYZ(k, v.x * r, Math.max(-0.02, v.y * r * (1 - 0.15 * Math.abs(v.x))), v.z * r); } g.computeVertexNormals(); T.put('cloth', g.scale(W * 0.25, 1.7, D * 0.3), T.L(-W * 0.22, 0.05, -D * 0.14), hay());
+    for (let k = 0; k < 170; k++) { const a = R() * 6.28, r = Math.sqrt(R()) * 1.12, y = 1.72 * Math.sqrt(Math.max(0, 1 - r * r)) + 0.06; BX('cloth', hay(), 0.012, 0.012, 0.3 + R() * 0.3, -W * 0.22 + Math.cos(a) * r * W * 0.25, Math.max(0.08, y), -D * 0.14 + Math.sin(a) * r * D * 0.3, R() * 6.28, (R() - 0.5) * 1.4); } }
+  props.wood(W / 2 + 0.4, Math.min(gAt(W / 2 + 0.4, -1.4), gAt(W / 2 + 0.4, 0.6)), -0.4, 2.2, 7, Math.PI / 2); for (let k = 0; k < 3; k++) { const x = -W / 2 + 0.55 + k * 0.7; T.cyl('wood', jit('#8a6a48', 0.2), 0.3, 0.26, 0.8, x, gAt(x, z + 0.55) + 0.36, z + 0.55, 12, true); for (const y of [0.18, 0.56]) T.cyl('wood', '#4c4640', 0.305, 0.3, 0.05, x, gAt(x, z + 0.55) + y, z + 0.55, 12); }
+  const lg = gAt(W / 2 - 0.3, z + 0.6);
+  for (const x of [0.5, 0.1]) beam(jit(WOOD.mid, 0.2), 0.06, 2.5, 0.06, W / 2 - x, lg + 1.2, z + 0.4, 0, -0.2); for (let k = 0; k < 6; k++) beam(WOOD.mid, 0.42, 0.045, 0.045, W / 2 - 0.3, lg + 0.3 + k * 0.38, z + 0.59 - k * 0.077);
+  return { H, dw };
+}
+/** a footbridge: two tree trunks on stone ends, planks across, a rail each side. Along z, L long, deck at y 0; lo: how deep the ends stand */
+export function footbridge(tools, L, lo, seed) {
+  T = tools; R = rng(900 + seed); borrow(tools, R); age = 0.5; const st = jit(pick(STONES), 0.1); for (const s of [-1, 1]) { T.bbox('vstone', st, 2.1, lo + 0.1, 1.5, 0, -0.12 - (lo + 0.1) / 2, s * (L / 2 - 0.5), 0, 0, 0, 0.42); T.cyl('wood', '#7a6a55', 0.17, 0.15, L, s * 0.55, -0.24, 0, 9, true, Math.PI / 2, 0); }
+  const n = Math.ceil(L / 0.24); for (let k = 0; k < n; k++) BX('wood', jit(WOOD.grey, 0.3), 1.62 + R() * 0.08, 0.055, L / n - 0.014, (R() - 0.5) * 0.04, -0.028, -L / 2 + (k + 0.5) * L / n, (R() - 0.5) * 0.03);
+  const m = Math.max(2, Math.round(L / 1.9)); for (const s of [-1, 1]) { for (let k = 0; k <= m; k++) T.bbox('wood', jit(WOOD.mid, 0.2), 0.1, 1.25, 0.1, s * 0.8, 0.42, -L / 2 + 0.08 + k * (L - 0.16) / m, 0, 0, 0, 0.8); for (const y of [0.55, 0.98]) T.bbox('wood', jit(WOOD.grey, 0.2), 0.07, 0.09, L, s * 0.8, y, 0, 0, 0, 0, 0.8); }
 }
 /** a ridge tent of waxed canvas over a pole at each end */
 export function canvasTent(tools, i) {

@@ -32,17 +32,11 @@ function deodar(x, y, h, col) {
   for (let i = tiers; i >= 1; i--) { const t = i / tiers, ty = y - h + h * 0.92 * t, tw = w * (0.25 + 0.75 * t); d += `L${(x - tw * 0.45).toFixed(1)} ${(ty - h * 0.03).toFixed(1)}L${(x - tw).toFixed(1)} ${ty.toFixed(1)}`; }
   return `<path d="${d}Z" fill="${col}"/><rect x="${x - h * 0.02}" y="${y - h * 0.1}" width="${h * 0.04}" height="${h * 0.12}" fill="${col}"/>`;
 }
-// a hill-town house: plastered walls, a tin roof pitched over, small windows (lit after dusk)
+// a hill-town house: plastered walls, a slate roof pitched over, small windows (lit after dusk)
 function house(R, x, y, w, h, wall, roof, lit) {
   const rh = w * 0.28; let s = `<rect x="${x}" y="${y - h}" width="${w}" height="${h}" fill="${wall}"/><path d="M${x - 4} ${y - h}L${x + w / 2} ${y - h - rh}L${x + w + 4} ${y - h}Z" fill="${roof}"/>`;
   const cols = Math.max(1, Math.floor(w / 18)), rows = Math.max(1, Math.floor(h / 22));
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const on = lit && R() < 0.55; s += `<rect x="${x + 5 + c * (w - 10) / cols}" y="${y - h + 6 + r * (h - 8) / rows}" width="${Math.max(3, (w - 10) / cols - 6)}" height="${Math.max(4, (h - 8) / rows - 9)}" fill="${on ? '#ffcf7a' : 'rgba(0,0,0,.35)'}"${on ? ' filter="url(#glow)"' : ''}/>`; }
-  return s;
-}
-// prayer flags strung between two points, sagging
-function flags(R, x0, y0, x1, y1, n = 18) {
-  const C = ['#2f6fd6', '#f4f1ea', '#d93a2b', '#2f9a4a', '#f2c230']; let s = `<path d="M${x0} ${y0}Q${(x0 + x1) / 2} ${(y0 + y1) / 2 + 40} ${x1} ${y1}" stroke="rgba(30,25,20,.6)" stroke-width="1.5" fill="none"/>`;
-  for (let i = 1; i < n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * ((y0 + y1) / 2 + 40) + t * t * y1; s += `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l${(9 + R() * 3).toFixed(1)} ${(1 + R() * 3).toFixed(1)}l-1 ${(12 + R() * 3).toFixed(1)}l-${(8 + R() * 2).toFixed(1)} -2z" fill="${C[i % 5]}" opacity=".92"/>`; }
   return s;
 }
 const DEFS = `<defs><filter id="glow" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
@@ -88,9 +82,8 @@ export const SCENES = [
     // the snowfield and the trail across it
     s += `<path d="M0 900L0 700Q400 640 800 690T1600 660L1600 900Z" fill="#eef1f6"/><path d="M0 900L0 760Q500 700 900 760T1600 740L1600 900Z" fill="#dfe6ef"/>`;
     s += `<path d="M560 900Q700 800 820 760T1040 690" stroke="#b9c2cf" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="2 18"/>`;
-    for (let k = 0; k < 4; k++) { const x = 860 + k * 46, y = 745 - k * 15; s += `<circle cx="${x}" cy="${y - 22}" r="5" fill="#2a2a30"/><rect x="${x - 5}" y="${y - 17}" width="10" height="18" rx="3" fill="${['#c0392b', '#2e6da4', '#e1a43a', '#3c7d4c'][k]}"/>`; }
+    for (let k = 0; k < 4; k++) { const x = 860 + k * 46, y = 745 - k * 15; s += `<circle cx="${x}" cy="${y - 22}" r="5" fill="#2a2a30"/><rect x="${x - 5}" y="${y - 17}" width="10" height="18" rx="3" fill="${['#6b4a35', '#4a5560', '#8a7348', '#4d5a44'][k]}"/>`; }
     for (let k = 0; k < 7; k++) s += deodar(1250 + k * 55 + R() * 30, 730 + R() * 40, 120 + R() * 90, '#1f2d27');
-    s += flags(R, 300, 650, 560, 600);
     return svg(s);
   } },
   { title: named('The {Sankri} road'), sub: 'the lower valley, 1,920 m · afternoon', make: () => {
@@ -104,10 +97,9 @@ export const SCENES = [
     s += `<path d="${path(slope)}" fill="#6f8a3e"/>`;
     for (let k = 0; k < 14; k++) { const y = 560 + k * 24; s += `<path d="M0 ${y + (R() - 0.5) * 10}Q${400 + R() * 300} ${y - 18} ${W} ${y + (R() - 0.5) * 20}" stroke="${k % 2 ? '#8aa34c' : '#5d7632'}" stroke-width="10" fill="none" opacity=".75"/>`; }
     // the road switching back across the hill, with a jeep on it
-    s += `<path d="M-20 820L700 760Q820 750 760 715L420 660Q360 650 420 630L1000 590Q1120 575 1060 548L760 515" stroke="#7b7770" stroke-width="22" fill="none" stroke-linejoin="round"/>`;
-    s += `<path d="M-20 820L700 760Q820 750 760 715L420 660Q360 650 420 630L1000 590Q1120 575 1060 548L760 515" stroke="#efe9d8" stroke-width="1.4" fill="none" stroke-dasharray="12 14"/>`;
+    s += `<path d="M-20 820L700 760Q820 750 760 715L420 660Q360 650 420 630L1000 590Q1120 575 1060 548L760 515" stroke="#a3937a" stroke-width="20" fill="none" stroke-linejoin="round"/>`;
     s += `<g transform="translate(560 653)"><rect x="-26" y="-20" width="52" height="16" rx="3" fill="#e9e4d2"/><rect x="-14" y="-32" width="30" height="13" rx="2" fill="#d8d2bd"/><circle cx="-16" cy="-3" r="6" fill="#222"/><circle cx="17" cy="-3" r="6" fill="#222"/></g>`;
-    for (let k = 0; k < 6; k++) s += house(R, 1180 + k * 62, 640 - k * 6, 46 + R() * 14, 34 + R() * 20, ['#e8dcc4', '#c9d8e0', '#f0e2b6', '#d9b9a4'][k % 4], ['#7a2e24', '#3d5c7a', '#6b6b6b'][k % 3], false);
+    for (let k = 0; k < 6; k++) s += house(R, 1180 + k * 62, 640 - k * 6, 46 + R() * 14, 34 + R() * 20, ['#e8dcc4', '#d5cbb6', '#e6d8b4', '#b9ab98'][k % 4], ['#6a6660', '#7a6a55', '#5d5f60'][k % 3], false);
     for (let k = 0; k < 5; k++) s += deodar(40 + k * 70 + R() * 20, 900, 260 + R() * 120, '#22301f');
     return svg(s);
   } },
@@ -132,14 +124,13 @@ export const SCENES = [
     s += `<circle cx="1320" cy="140" r="34" fill="#f3efe2" filter="url(#glow)"/>`;
     s += range(R, 2, 330, 420, '#3d4466', '#1f2238', '#5a5a80', true);
     // hill houses stacked up the slope behind the promenade, windows lit
-    for (let row = 0; row < 4; row++) for (let k = 0; k < 14; k++) { const w = 50 + R() * 40; s += house(R, k * 120 + R() * 40 - 40 + row * 30, 520 + row * 55, w, 34 + R() * 26, mix('#55506a', '#8a7f8c', R()), ['#5a2a26', '#2c3d52', '#4a4a4a'][k % 3], true); }
+    for (let row = 0; row < 4; row++) for (let k = 0; k < 14; k++) { const w = 50 + R() * 40; s += house(R, k * 120 + R() * 40 - 40 + row * 30, 520 + row * 55, w, 34 + R() * 26, mix('#55506a', '#8a7f8c', R()), ['#3f3a3c', '#38383f', '#4a4240'][k % 3], true); }
     // the promenade: a railing, lamp posts and their pools of light
     s += `<rect x="0" y="720" width="${W}" height="180" fill="#2a2730"/><rect x="0" y="716" width="${W}" height="6" fill="#4a5a44"/>`;
     for (let x = 0; x < W; x += 26) s += `<rect x="${x}" y="690" width="3" height="28" fill="#3a4a38"/>`;
     s += `<rect x="0" y="688" width="${W}" height="4" fill="#3a4a38"/>`;
     for (let k = 0; k < 6; k++) { const x = 120 + k * 280; s += `<ellipse cx="${x}" cy="790" rx="130" ry="34" fill="#ffcf7a" opacity=".18" filter="url(#soft)"/><rect x="${x - 3}" y="600" width="6" height="140" fill="#1b1b20"/><circle cx="${x}" cy="598" r="11" fill="#ffe2a0" filter="url(#glow)"/>`; }
     for (let k = 0; k < 14; k++) { const x = R() * W, y = 770 + R() * 90, h = 46 + (y - 760) * 0.4; s += `<rect x="${x}" y="${y - h}" width="${h * 0.26}" height="${h}" rx="${h * 0.12}" fill="#121218"/><circle cx="${x + h * 0.13}" cy="${y - h - h * 0.1}" r="${h * 0.12}" fill="#121218"/>`; }
-    s += flags(R, 0, 620, 520, 650, 22);
     return svg(s);
   } },
   { title: 'Rain on the ridge', sub: 'the hill road to ' + place('Sankri') + ' · rain coming in', make: () => {
@@ -149,9 +140,9 @@ export const SCENES = [
     for (let k = 0; k < 10; k++) s += `<ellipse cx="${R() * W}" cy="${100 + R() * 260}" rx="${200 + R() * 260}" ry="${40 + R() * 50}" fill="${mix('#3c444c', '#9aa2a8', R())}" opacity=".7" filter="url(#soft)"/>`;
     s += range(R, 4, 330, 640, '#8c969b', '#26362c', '#a9b1b4', false);
     for (let k = 0; k < 12; k++) s += deodar(R() * W, 700 + R() * 80, 140 + R() * 120, '#1d2a22');
-    // the crash barrier and parapet along the road's edge
-    s += `<path d="M0 860L1600 800L1600 900L0 900Z" fill="#3a3c3e"/><path d="M0 846L1600 788" stroke="#c9c6bd" stroke-width="8"/><path d="M0 838L1600 781" stroke="#e0b52a" stroke-width="3" stroke-dasharray="26 26"/>`;
-    for (let x = 30; x < W; x += 90) s += `<rect x="${x}" y="${840 - x * 0.036}" width="8" height="34" fill="#9a9890"/>`;
+    // a dry stone wall along the road's edge
+    s += `<path d="M0 860L1600 800L1600 900L0 900Z" fill="#5b5247"/><path d="M0 866L0 826L1600 768L1600 806Z" fill="#4a4a48"/>`;
+    for (let row = 0; row < 3; row++) for (let x = -20 - R() * 20; x < W;) { const w = 24 + R() * 34; s += `<rect x="${x.toFixed(0)}" y="${(827 + row * 12 - x * 0.0365).toFixed(1)}" width="${(w - 3).toFixed(0)}" height="10" rx="3" fill="${mix('#6f6d68', '#96928a', R())}"/>`; x += w; }
     for (let k = 0; k < 520; k++) { const x = R() * (W + 200), y = R() * H; s += `<path d="M${x.toFixed(0)} ${y.toFixed(0)}l-9 ${(24 + R() * 20).toFixed(0)}" stroke="#e8eef2" stroke-width="1" opacity="${(0.15 + R() * 0.3).toFixed(2)}"/>`; }
     return svg(s);
   } },

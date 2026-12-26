@@ -10,7 +10,7 @@ import { BEDS } from './beds.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
-import { hAt } from './data.js';
+import { hAt, waterAt } from './data.js';
 import { land } from './landscape.js';
 import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { pathAt } from './landscape.js';
@@ -23,9 +23,9 @@ import { patchMaterial } from './textures.js';
 import { weld } from '../core/weld.js';
 import { place, named } from './names.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
-import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter } from './frontier.js';
+import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge } from './frontier.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
+export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
@@ -966,6 +966,18 @@ export function buildTown(scene, lite, renderer) {
     }
   }
   for (const p of hl.pads) if (p.kind === 'junction') junction(p);
+  // the barns in the fields, and footbridges where the trails cross the river (sites: landscape.js)
+  for (const b of land.barns) {
+    const [W, D] = [8.4, 6]; frame(b.x, b.hi + 0.06, b.z, b.yaw); const y = b.hi, { H, dw } = barn(TOOLS, { W, D, drop: b.hi - b.lo + 0.8, seed: b.seed, gAt: (u, v) => hAt(b.x + u * Math.cos(b.yaw) + v * Math.sin(b.yaw), b.z - u * Math.sin(b.yaw) + v * Math.cos(b.yaw)) - b.hi - 0.06 }), t = 0.24, on = (u, v, hw, hd) => solidL(u, v, hw, hd, 0, b.lo - 1, y + H);
+    on(0, -D / 2 + 0.2, W / 2, t); for (const s of [-1, 1]) { on(s * (W / 2 - 0.2), 0, t, D / 2); on(s * (W / 4 + dw / 2), D / 2 - 0.2, W / 4 - dw / 2, t); } on(-W * 0.2, -D * 0.15, W * 0.2, D * 0.2); floorL(0, 0, W / 2, D / 2 + 0.3, y + 0.12);
+    const front = hAt(b.x + Math.sin(b.yaw) * (D / 2 + 1.2), b.z + Math.cos(b.yaw) * (D / 2 + 1.2)) - y; for (let q = 0; q < 9 && -0.2 * q > front - 0.1; q++) { const v = D / 2 + 0.45 + q * 0.4, h = 0.02 - 0.2 * q; bbox('stone', '#9a9286', 2 * dw, 1.4, 0.44, 0, h - 0.7, v); floorL(0, v, dw, 0.22, y + 0.06 + h); }   // (steps up to it)
+  }
+  land.fords.forEach((f, i) => {
+    const s = Math.sin(f.yaw), c = Math.cos(f.yaw), e = [-1, 1].map(k => hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2)), w = waterAt(f.x, f.z), y = Math.max(e[0], e[1], w + 0.55) + 0.12; let lo = 1e9; for (let k = -1; k <= 1; k += 0.1) lo = Math.min(lo, hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2));
+    frame(f.x, y, f.z, f.yaw); footbridge(TOOLS, f.L, y - lo + 0.3, i); floorL(0, 0, 0.82, f.L / 2, y); for (const k of [-1, 1]) { solidL(k * 0.8, 0, 0.06, f.L / 2, 0, y - 0.5, y + 1.0, false, undefined, false); const low = y - e[(k + 1) / 2]; for (let q = 0; q * 0.22 < low - 0.2; q++) { const v = k * (f.L / 2 + 0.2 + q * 0.4), h = -0.2 * (q + 1); bbox('stone', '#9a9286', 1.5, 0.5, 0.42, 0, h - 0.22, v); floorL(0, v, 0.75, 0.21, y + h); } }
+    town.bridges.push({ ...f, y });
+  });
+  console.log('town:', land.barns.length, 'barns,', land.fords.length, 'footbridges');
   // Meghtal's gateway, where the climb meets the Mall
   if (hl.roads[2]?.mall) {
     const r3 = hl.roads[2].pts, gi = Math.max(4, hl.roads[2].mall - 3), [x, z, y] = r3[gi], a = r3[gi - 2], b = r3[gi + 2], yaw = Math.atan2(b[0] - a[0], b[1] - a[1]), hw = hl.roads[2].w / 2 + 0.9;

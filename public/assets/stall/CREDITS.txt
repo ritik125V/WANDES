@@ -1,4 +1,4 @@
-All models from Poly Haven (https://polyhaven.com), CC0: small_lpg_tank, pot_enamel_01, metal_jug,
-plastic_monobloc_chair_01, plastic_crate_01, plastic_thermos, tea_set_01, food_ginger_01,
+All models from Poly Haven (https://polyhaven.com), CC0: pot_enamel_01, metal_jug,
+tea_set_01, food_ginger_01,
 wicker_basket_01, wooden_crate_01, Lantern_01, painted_wooden_bench, yellow_onion, metal_stool_01.
 Simplified and compressed (meshopt, WebP) with gltf-transform.

@@ -8,7 +8,7 @@ import { clamp, sm, nz, rng } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
 import { HALF, M, MCELL } from './layout.js';
 
-export const land = { gardens: [], trails: [], path: null, garden: null, tex: null, houses: [], hills: null, road: null, paved: null };
+export const land = { barns: [], fords: [], gardens: [], trails: [], path: null, garden: null, tex: null, houses: [], hills: null, road: null, paved: null };
 
 const idx = (x, z) => clamp(Math.round((z + HALF) / MCELL), 0, M - 1) * M + clamp(Math.round((x + HALF) / MCELL), 0, M - 1);
 export const pathAt = (x, z) => land.path ? land.path[idx(x, z)] / 255 : 0;
@@ -215,7 +215,7 @@ export function buildTrails(places) {
   placeHouses(places, trails, used);
   if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
   for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
-  for (const h of land.houses) clearYard(pm, h);
+  placeBarns(trails); for (const h of [...land.houses, ...land.barns]) clearYard(pm, h);
   // the hill country: tarmac roads, paved terraces and squares, and the trek footpaths (as trails)
   const rm = new Uint8Array(M * M), am = new Uint8Array(M * M), hl = land.hills;
   if (hl) {
@@ -254,7 +254,7 @@ export function buildTrails(places) {
 /* houses: a few old wooden cabins, about one per half kilometre, and one hidden house deep in the woods */
 const CABINS = 4, CABIN_GAP = 380;
 // footprint half-sizes (with porch) per kind, used for flatness, clearing and collisions
-export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2], home: [6.8, 6.8] };
+export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2], home: [6.8, 6.8], barn: [5.2, 4.1] };
 function siteOk(x, z, kind, yaw, flat) {
   const [hw, hd] = HOUSE_SIZE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
   let lo = Infinity, hi = -Infinity;
@@ -317,6 +317,23 @@ function placeHouses(places, trails, used, trial = 0) {
     hs.floor = hs.hi + (hs.kind === 'haunted' ? 0.55 : 0.35);
   }
   land.houses = houses;
+}
+// barns: two or three in the fields about each town, on fairly level ground, off the paths; and where a trail wades a stream, a
+// footbridge (both are built by town.js)
+function placeBarns(trails) {
+  const R = rng(1970), pts = trails.flat(), barns = land.barns = []; land.fords = [];
+  for (const [i, pad] of (land.hills?.pads || []).filter(p => /^(chowk|trailhead|flats)$/.test(p.kind)).entries()) for (let k = 0, n = 0; k < 1500 && n < 3; k++) {
+    const a = R() * 6.283, r = 40 + R() * 190, x = pad.x + Math.cos(a) * r, z = pad.z + Math.sin(a) * r; if (mask(x, z, 7) > 30 || mask(x, z, 5) > 150 || lakeDist(x, z) < 22 || nearestRiver(x, z).d < 24 || Math.hypot(x - HOME.x, z - HOME.z) < 45) continue;
+    if (barns.some(b => Math.hypot(b.x - x, b.z - z) < 55) || land.houses.some(b => Math.hypot(b.x - x, b.z - z) < 40) || pts.some(p => Math.hypot(p[0] - x, p[1] - z) < 11)) continue;
+    const yaw = Math.atan2(pad.x - x, pad.z - z) + (R() - 0.5) * 0.8, s = siteOk(x, z, 'barn', yaw, 1.5); if (s) { barns.push({ kind: 'barn', x, z, yaw, ...s, seed: i * 10 + n }); n++; }
+  }
+  for (const t of trails) for (let i = 1, a = -1; i < t.length; i++) {
+    const wet = waterAt(t[i][0], t[i][1]) > -100; if (wet && a < 0) a = i; if ((!wet || i === t.length - 1) && a >= 0) {
+      const p = t[Math.max(0, a - 1)], q = t[i], L = Math.hypot(q[0] - p[0], q[1] - p[1]); a = -1;
+      const side = v => { const r = world.river, n = nearestRiver(v[0], v[1]), j = Math.min(r.n - 2, n.i); return Math.sign((r.x[j + 1] - r.x[j]) * (v[1] - r.z[j]) - (r.z[j + 1] - r.z[j]) * (v[0] - r.x[j])); };   // (over it, not along its edge)
+      if (side(p) !== side(q) && L > 2 && L < 26 && !land.fords.some(f => Math.hypot(f.x - (p[0] + q[0]) / 2, f.z - (p[1] + q[1]) / 2) < 12)) land.fords.push({ x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2, L: L + 3, yaw: Math.atan2(q[0] - p[0], q[1] - p[1]) });
+    }
+  }
 }
 // trodden earth around each house, so no grass grows through the floor and no tree through the roof
 function clearYard(pm, h) {

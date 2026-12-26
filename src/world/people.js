@@ -150,7 +150,7 @@ export function buildPeople(scene, q = 1) {
     mark([x, z]); const m = fixed('Nainital', x, z, Math.atan2(sh.x - x, sh.z - z), pick(['idle', 'idle2', 'look']), 'town'); m.fx.y = sh.spot.y;
   }
   // on benches in town (not the ones by the lake: those are the wanderer's)
-  for (const seat of town.seats.filter(s => !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
+  for (const seat of town.seats.filter(s => !s.home && !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
     const inTown = ch && Math.hypot(seat.x - ch.x, seat.z - ch.z) < 200;   // (in Nainital, or out on a trail above Sankri)
     const m = fixed(inTown ? 'Nainital' : 'Sankri', seat.x, seat.z, seat.yaw, 'sit', inTown && R() < 0.6 ? 'town' : 'village'); m.seat = seat;
   }
