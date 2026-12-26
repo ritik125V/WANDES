@@ -53,6 +53,26 @@ the rest by place.
 above, press Download, put the file in `assets_src/p5/sound/` with the id as its name, change the extension in `make.mjs` and run it. Nothing was bypassed.
 The gain would be small after AAC compression.
 
+## Guns and engine, recorded (all CC0)
+- **Shots:** The Free Firearm Sound Library, by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, https://opengameart.org/content/the-free-firearm-sound-library.
+  Used: Smith & Wesson 642 (V_27P, V_22P), Model 12 and CD shotguns (K_22P, K_17P, H_21P), Springfield 1917 and Arisaka rifles (B_24P, B_16P, E_25P).
+- **Handling and engine:** Freesound previews.
+
+| Id | Author | Page | What |
+|---|---|---|---|
+| 263459 | rammbostein | https://freesound.org/s/263459/ | a rifle bolt |
+| 508747 | AugustSandberg | https://freesound.org/s/508747/ | rounds going into a rifle |
+| 881371 | serøutōnin--deprivəd | https://freesound.org/s/881371/ | a revolver loaded round by round |
+| 693125 | serøutōnin--deprivəd | https://freesound.org/s/693125/ | cases thrown out |
+| 722902 | tkane0512 | https://freesound.org/s/722902/ | a revolver opened |
+| 240698 | ajoyce86 | https://freesound.org/s/240698/ | a hammer cocked |
+| 52202 | sentryx86 | https://freesound.org/s/52202/ | a single-barrel shotgun loaded |
+| 573177 | TRP | https://freesound.org/s/573177/ | an old car: starter, idle, going along, high revs |
+| 234902 | deleted_user_1995570 (has left the site) | https://freesound.org/s/234902/ | a 1965 Jeep CJ5 pulling |
+| 451044 | kyles | https://freesound.org/s/451044/ | a jeep on a rough track |
+
+Cut by `scripts/sound/arms.mjs` (run after `make.mjs`) to `guns.m4a` 320 KB, `works.m4a` 124 KB and `engine.m4a` 388 KB, all fetched at the start. The sources stay in `assets_src/p5/sound`, outside git.
+
 ## Weapons
 Revolver 57 KB, rifle 46 KB, shotgun 60 KB: own models, `scripts/weapons/make.mjs`. No maker's marks, no copied design.
 
@@ -65,7 +85,7 @@ The Hindi voices, which could not be used commercially, are gone (below). Mixamo
 passed on as files. The horse, dog and jeep are CC BY: their credit must stay.
 
 ## Voices (prototypes)
-180 English lines, 3.9 MB (`public/assets/audio/voice`, `folk`, `chai`), made with Kokoro-82M (weights Apache-2.0) by `scripts/voice/bake.py`: blends of the model's
+211 English lines (`public/assets/audio/voice`, `folk`, `chai`), made with Kokoro-82M (weights Apache-2.0) by `scripts/voice/bake.py`: blends of the model's
 own voices, nobody imitated. They replace the Piper Hindi voices. To be replaced by the final voices: `team/CHARACTERS.md`.
 
 ## Phase 6B

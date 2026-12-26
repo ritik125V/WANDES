@@ -14,9 +14,13 @@ export async function startRecorded(A) {
   X = { ctx: A.ctx, rev: A.rev }; const c = A.ctx;
   // everything out of doors goes through one filter: indoors the walls take the treble and half the loudness
   X.air = A.open; X.airG = A.openG; X.room = c.createGain(); X.room.connect(A.master);
-  try { index = await (await fetch(BASE + 'index.json')).json(); await Promise.all(Object.keys(index).map(async n => { const buf = await fetchBuf(n), d = buf.getChannelData(0), S = index[n], take = {}; for (const [k, [i0, count]] of Object.entries(S.at)) take[k] = Array.from({ length: count }, (_, j) => { // (the coder's own few ms of silence differ from browser to browser: each take starts where it is first heard)
+  try { index = await (await fetch(BASE + 'index.json')).json(); await Promise.all(Object.keys(index).map(async n => { if (index[n].loops) { loops = { buf: await fetchBuf(n), at: index[n].loops }; return; } const buf = await fetchBuf(n), d = buf.getChannelData(0), S = index[n], take = {}; for (const [k, [i0, count]] of Object.entries(S.at)) take[k] = Array.from({ length: count }, (_, j) => { // (the coder's own few ms of silence differ from browser to browser: each take starts where it is first heard)
     const a = Math.round((i0 + j) * S.slot * buf.sampleRate), e = Math.min(d.length, a + S.slot * buf.sampleRate | 0); let pk = 0; for (let q = a; q < e; q++) pk = Math.max(pk, Math.abs(d[q])); let q = a; while (q < e && Math.abs(d[q]) < pk * 0.04) q++; return [Math.max(a, q - 60) / buf.sampleRate, S.slot - (q - a) / buf.sampleRate - 0.01]; }); sprites[n] = { buf, take, last: {} }; })); } catch (e) { console.warn('recorded sound', e); }
 }
+let loops = null;
+export const hasTake = (sprite, kind) => rec.on && !!sprites[sprite]?.take[kind];
+/** a loop of the engine (motor.js): { buf, at, len (s), hz (what it was held at) }, or null */
+export const engineLoop = k => { const l = rec.on && loops?.at[k]; return l ? { buf: loops.buf, at: l[0], len: l[1], hz: l[2] } : null; };
 /** one take of a short sound into `dest`; false if it has not come (then the caller makes its own) */
 export function takeOne(sprite, kind, dest, vol, { rate = 1, at = 0, len = 9, lp = 0 } = {}) {
   const s = sprites[sprite], l = s?.take[kind]; if (!rec.on || !l) return false; let i = Math.random() * l.length | 0; if (l.length > 1 && i === s.last[kind]) i = (i + 1) % l.length; s.last[kind] = i;

@@ -1,6 +1,7 @@
 // Generated ambience: wind, river, lake, birds, insects, footsteps and soft music (Web Audio).
 import { clamp, sm, nz } from '../core/math.js';
 import { rec, bed, takeOne, startRecorded, recordedTick } from './recorded.js';
+import { motor, motorReady } from './motor.js';
 import { world, nearestRiver, lakeDist, hAt, waterAt } from '../world/data.js';
 import { out, startSpace, spaceTick, space, hold, about } from './space.js';
 import { startNature, natureTick, thunder } from './nature.js';
@@ -19,7 +20,10 @@ export function initAudio() {
   if (A.ctx) return;
   const ctx = new (window.AudioContext || window.webkitAudioContext)(); A.ctx = ctx;
   const master = ctx.createGain(); master.gain.value = A.sound ? A.vol : 0; A.master = master;
-  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; master.connect(comp); comp.connect(ctx.destination);
+  const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; master.connect(comp); 
+  // (the limiter takes 3 ms to close, and a shot is over the top by then: what still stands above 0.7 is rounded off, not cut)
+  const fit = ctx.createGain(), round = ctx.createWaveShaper(); fit.gain.value = 0.2; round.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 5, v = Math.abs(x); return v < 0.7 ? x : Math.sign(x) * (0.7 + 0.29 * Math.tanh((v - 0.7) / 0.29)); });
+  comp.connect(fit); fit.connect(round); round.connect(ctx.destination); A.out = round;
   const buf = (sec, fn) => { const b = ctx.createBuffer(2, ctx.sampleRate * sec, ctx.sampleRate); for (let ch = 0; ch < 2; ch++) fn(b.getChannelData(ch)); return b; };
   A.white = buf(3, d => { for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; });
   A.pink = buf(4, d => { let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852; b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898; d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926; } });
@@ -513,6 +517,7 @@ export function engine(on, at = 0) {
   const ctx = A.ctx, t = ctx.currentTime;
   if (on && !E.on) {
     E.on = true; E.hold = at ? hold(at, 0.12, 'motor') : null;
+    if (motorReady()) { E.m = motor(ctx, E.hold?.in || A.master); E.m.start(); E.m.set(990, 0.1, 0, 0); return; }   // (the recorded one; what follows stands in for it until it has come)
     if (!E.g) {
       const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
       E.g = gain(0); E.end = gain(1); E.g.connect(E.end);
@@ -537,11 +542,12 @@ export function engine(on, at = 0) {
     E.g.gain.cancelScheduledValues(t); E.g.gain.setValueAtTime(0.0001, t); E.g.gain.setTargetAtTime(0.11, t + 0.6, 0.1);
     engineSet(1300, 0.3, 0, 0, 0.6); setTimeout(() => E.on && engineSet(800, 0, 0, 0), 900);
   } else if (!on && E.on) {
-    E.on = false; E.hold?.close(1.2); E.g.gain.cancelScheduledValues(t); E.g.gain.setTargetAtTime(0.0001, t, 0.18); E.tg.gain.setTargetAtTime(0, t, 0.2);
+    E.on = false; E.hold?.close(1.6); if (E.m) { E.m.stop(); E.m = null; return; } E.g.gain.cancelScheduledValues(t); E.g.gain.setTargetAtTime(0.0001, t, 0.18); E.tg.gain.setTargetAtTime(0, t, 0.2);
     knockTone(t + 0.25, out(0, 0.05), 70, 40, 0.06, 0.2, 'sine');   // the last shudder as it stops
   }
 }
 export function engineSet(rpm, load, speed, rough, lag = 0.06) {
+  if (E.on && E.m) { E.m.set(rpm, load, speed, rough, lag); return; }
   if (!E.on || !E.g) return;
   const t = A.ctx.currentTime, fire = rpm / 30;   // four cylinders, four strokes: two firings a turn
   E.o1.frequency.setTargetAtTime(fire, t, lag); E.o2.frequency.setTargetAtTime(fire * 2.01, t, lag); E.o3.frequency.setTargetAtTime(fire * 0.5, t, lag);

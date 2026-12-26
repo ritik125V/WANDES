@@ -5,6 +5,8 @@
 //                  as it rains out there, so a shower is heard coming, from the side it comes from
 //   thunder        from the place of the strike, late by its distance; a crack and a long roll near, a low murmur far off
 import { clamp, sm } from '../core/math.js';
+import { takeOne, hasTake } from './recorded.js';
+import { motor, motorReady } from './motor.js';
 import { hold, place, distTo, space } from './space.js';
 import { clap, KIND } from './acoustics.js';
 let A = null; const N = {}, due = [];
@@ -30,6 +32,7 @@ export const fireAt = (at, size = 1) => place(at, 'fire', (c, to) => { const a =
 export function motorAt(j) {
   const at = { f: j.pos, dy: 0.9 }; let lx = j.pos.x, lz = j.pos.z, lt = 0, sp = 0, bend = 1;
   place(at, 'motor', (c, to, ch) => {
+    if (motorReady()) { const m = motor(c, to); m.on(); let was = 0; const set = () => { const g = sp < 0.5 ? 0 : sp < 4 ? 0 : sp < 7.5 ? 1 : sp < 11 ? 2 : 3, lo = [0, 2.8, 5.2, 7.7][g], hi = [4, 7.5, 11, 16][g]; m.set(850 + Math.min(1.1, Math.max(0, (sp - lo) / (hi - lo))) * 2500, Math.max(0, Math.min(1, (sp - was) * 1.5)) + (sp > 1 ? 0.15 : 0), sp, 1, 0.12); was = sp; }; ch.rate = null; return { stop() { m.stop(); }, tick() { const now = c.currentTime, d = Math.hypot(j.pos.x - lx, j.pos.z - lz); if (now > lt) sp += (Math.min(32, d / (now - lt)) - sp) * 0.5; lx = j.pos.x; lz = j.pos.z; lt = now; set(); } }; }
     const lp = f_('lowpass', 400), o = [1, 2.01, 0.5].map((k, i) => { const q = c.createOscillator(); q.type = ['sawtooth', 'square', 'sine'][i]; run(q, g_([0.3, 0.05, 0.6][i]), lp); q.start(); return [q, k]; }), tyre = loop(A.pink), tg = g_(0); run(lp, to); run(tyre, f_('lowpass', 900), tg, to); ch.rate = (r, now) => { bend = r; set(now); };
     const set = now => { const hz = (27 + sp * 5.2) * bend; for (const [q, k] of o) q.frequency.setTargetAtTime(hz * k, now, 0.08); lp.frequency.setTargetAtTime(260 + sp * 26, now, 0.1); tg.gain.setTargetAtTime(Math.min(0.25, sp * 0.015), now, 0.2); };
     return { stop() { ch.rate = null; o.forEach(([q]) => q.stop()); tyre.stop(); }, tick() { const now = c.currentTime, d = Math.hypot(j.pos.x - lx, j.pos.z - lz); if (now > lt) sp += (Math.min(32, d / (now - lt)) - sp) * 0.5; lx = j.pos.x; lz = j.pos.z; lt = now; } };
@@ -77,6 +80,12 @@ const SHOTS = { revolver: { hz: 6200, len: 0.32, lo: 150, thump: 0.9, crack: 1.2
 /** a shot in the open: the crack, the thump under it, and what the hills send back, each from its own side and as late as it is far */
 export function gunshot(at, vol = 1, kind = 'rifle') {
   if (!A?.ctx || !A.sound) return; const S = SHOTS[kind] || SHOTS.rifle, d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'shot'); if (!h.chain) return;
+  // a real one, if it has come: the shot itself while you are near it, the same gun from further off for its tail and for what the hills send back
+  if (hasTake('guns', kind)) {
+    const late = d / 343, close = Math.max(0, 1 - d / 160); if (close > 0) takeOne('guns', kind, h.in, 2.6 * vol * Math.sqrt(close), { at: late, rate: 0.97 + Math.random() * 0.06 }); takeOne('guns', kind + 'Far', h.in, (0.8 + 1.8 * (1 - close)) * vol, { at: late + 0.012, rate: 0.96 + Math.random() * 0.07 }); setTimeout(() => h.close(2), (late + 3) * 1000);
+    if (d < 700) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, r = 140 + i * 120 + Math.random() * 90, p = { x: at.x + Math.cos(a) * r, y: at.y + 25, z: at.z + Math.sin(a) * r }, q = hold(p, 0.9, 'shot'); if (!q.chain) continue; const w = (r + distTo(p)) / 343; takeOne('guns', kind + 'Far', q.in, (1.3 - i * 0.28) * vol, { at: w, rate: 0.9 - i * 0.05, lp: 1100 - i * 260 }); setTimeout(() => q.close(2), (w + 3) * 1000); }
+    return;
+  }
   const w = A.ctx.createBufferSource(), e = g_(0), b = A.ctx.createOscillator(), bg = g_(0), k = S.crack * vol; w.buffer = A.white; e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(k, t + 0.0008); e.gain.exponentialRampToValueAtTime(0.16 * k, t + 0.035); e.gain.exponentialRampToValueAtTime(0.02 * k, t + S.len * 0.4); e.gain.exponentialRampToValueAtTime(0.0001, t + S.len);
   const lp = f_('lowpass', S.hz); lp.frequency.setValueAtTime(S.hz, t); lp.frequency.exponentialRampToValueAtTime(700, t + S.len); run(w, lp, e, h.in); w.start(t, Math.random()); w.stop(t + S.len + 0.05);
   b.frequency.setValueAtTime(S.lo, t); b.frequency.exponentialRampToValueAtTime(34, t + 0.18); bg.gain.setValueAtTime(0.0001, t); bg.gain.linearRampToValueAtTime(S.thump * vol, t + 0.004); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.34); run(b, bg, h.in); b.start(t); b.stop(t + 0.4); b.onended = () => h.close(2);
@@ -90,4 +99,10 @@ const CLICKS = { dry: [[2600, 6, 0.03, 0.5]], draw: [[700, 1, 0.12, 0.14], [2200
 export function gunClick(at, kind, vol = 1) {
   if (!A?.ctx || !A.sound) return; const near = !/ground|stone|wood|water|tin/.test(kind), h = hold(at, 0.15, 'near'); if (!h.chain) return; const p = at.f || at, t0 = A.ctx.currentTime + (near ? 0 : distTo({ x: p.x, y: p.y, z: p.z }) / 343) + 0.005; let last = null;
   CLICKS[kind].forEach(([hz, q, len, v], i) => { const n = last = A.ctx.createBufferSource(), g = g_(0), t = t0 + (near ? i * 0.07 : 0); n.buffer = A.white; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * vol * Math.sqrt(q) * 0.7, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + len); run(n, f_('bandpass', hz, q), g, h.in); n.start(t, Math.random()); n.stop(t + len + 0.02); }); last.onended = () => h.close(0.5);
+}
+
+/** the working of a gun by the hands, as recorded (what: 'Open', 'Eject', 'Round', 'Shut', 'Cock', 'Bolt'), or the small made sound of it */
+export function gunWork(at, id, what, vol = 0.5) {
+  if (!A?.ctx || !A.sound) return; if (!hasTake('works', id + what)) { const k = { Open: 'open', Round: 'round', Shut: 'shut', Bolt: 'open' }[what]; if (k) gunClick(at, k); return; }
+  const h = hold(at, 0.12, 'near'); if (!h.chain) return; takeOne('works', id + what, h.in, vol, { rate: 0.97 + Math.random() * 0.06 }); setTimeout(() => h.close(0.5), 1500);
 }

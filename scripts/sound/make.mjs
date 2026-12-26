@@ -1,7 +1,7 @@
 // The recorded sounds, cut and pressed for the game: node scripts/sound/make.mjs
 // From assets_src/p5/sound (Freesound, all CC0; list in team/ASSETS.md). Writes public/assets/audio/rec: beds (the calmest
 // half minute of each, evened in loudness) and sprites (single footfalls and door sounds, one every 0.6 s). m4a (AAC).
-import { spawnSync } from 'node:child_process'; import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process'; import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 const IN = 'assets_src/p5/sound/', OUT = 'public/assets/audio/rec/', SR = 32000; mkdirSync(OUT, { recursive: true });
 const ff = (args, input) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 29 }); if (r.status) throw new Error(r.stderr.toString()); return r.stdout; };
 const pcm = (id, ch = 1) => { const b = ff(['-i', IN + id + '.mp3', '-ac', ch, '-ar', SR, '-f', 'f32le', '-']); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
@@ -27,4 +27,5 @@ const index = { steps: sprite('steps', [['gravel', hits('750797', 10)], ['grass'
 const whole = (id, a, len) => { const d = pcm(id).slice(a * SR | 0, (a + len) * SR | 0); let pk = 0; for (const x of d) pk = Math.max(pk, Math.abs(x)); for (let j = 0; j < d.length; j++) d[j] *= 0.8 / pk * Math.min(1, (d.length - j) / (SR * 0.3), j / 60); return d; };
 const e1 = env(pcm('370731'), SR / 20), at1 = e1.indexOf(Math.max(...e1)) / 20; index.doors = sprite('doors', [['open', [whole('850566', 0, 4.4)]], ['latch', [whole('370731', Math.max(0, at1 - 0.25), 1.4)]]], 4.6, '72k');
 const e2 = env(pcm('466652'), SR / 20), at2 = e2.indexOf(Math.max(...e2)) / 20; index.bell = sprite('bell', [['ring', [whole('466652', Math.max(0, at2 - 0.05), 7)]]], 7, '64k');
-writeFileSync(OUT + 'index.json', JSON.stringify(index)); let sum = 0; for (const [n, id, s, L, b] of log) { sum += b; console.log(n.padEnd(10), id.padEnd(7), 'from', s, 's', L.toFixed(1), 's', (b / 1024).toFixed(0), 'KB'); } console.log('total', (sum / 1048576).toFixed(2), 'MB');
+let old = {}; try { old = JSON.parse(readFileSync(OUT + 'index.json')); } catch (e) { /* the first time */ }
+writeFileSync(OUT + 'index.json', JSON.stringify({ ...old, ...index })); let sum = 0; for (const [n, id, s, L, b] of log) { sum += b; console.log(n.padEnd(10), id.padEnd(7), 'from', s, 's', L.toFixed(1), 's', (b / 1024).toFixed(0), 'KB'); } console.log('total', (sum / 1048576).toFixed(2), 'MB');
