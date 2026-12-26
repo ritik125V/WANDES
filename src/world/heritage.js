@@ -94,7 +94,6 @@ function door(z, B, paint = WOOD.door) {
   beam(WOOD.dark, 2.0, 0.17, 0.26, 0, B + 2.36, z + 0.13); for (let k = 0; k < 13; k++) T.put('wood', new THREE.SphereGeometry(0.045, 8, 5), T.L(-0.84 + k * 0.14, B + 2.36, z + 0.26), WOOD.pale);
   T.put('wood', new THREE.CylinderGeometry(0.13, 0.13, 0.05, 16), T.L(0, B + 2.1, z + 0.17, Math.PI / 2), WOOD.pale);   // (the carved boss over the door)
   T.bbox('stone', '#b9b2a4', 1.7, 0.16, 0.8, 0, B - 0.06, z + 0.4, 0, 0, 0, 0.7);
-  for (let k = 0; k < 11; k++) T.put('cloth', new THREE.IcosahedronGeometry(0.035, 0), T.L(-0.6 + k * 0.12, B + 1.98 - Math.sin(k / 10 * Math.PI) * -0.0 - Math.sin(k / 10 * Math.PI) * 0.1, z + 0.22), k % 3 ? '#d98a1c' : '#4c6a32');   // marigold and mango leaf
 }
 // a cusped arch between two posts, w wide
 function arch(w, h, x, y, z, ry = 0) {

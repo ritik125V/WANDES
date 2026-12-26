@@ -8,6 +8,7 @@
 // heritage.js has the finer parts (slates laid one by one, carved doors) that Hollowford's oldest houses are made of.
 import * as THREE from 'three';
 import { rng } from '../core/math.js';
+import { sprig } from './sprig.js';
 import { borrow, beam, jit, props, painted, shopFront, WOOD as OLDWOOD } from './heritage.js';
 
 // timber out of doors: weathered brown and silver, not the near-black of the carved old houses
@@ -41,7 +42,7 @@ function pane(x, y, z, ry, { w = 0.72, h = 1.0, lit = false, paint, frame = WOOD
   put('wood', frame, w + 0.2, h + 0.2, 0.09, 0, 0, 0.01); put(lit ? 'glassLit' : 'glass', '#ffffff', w, h, 0.03, 0, 0, 0.05);
   put('wood', frame, 0.045, h, 0.04, 0, 0, 0.075); put('wood', frame, w, 0.035, 0.036, 0, h * 0.17, 0.075); put('stone', '#a9a294', w + 0.36, 0.08, 0.2, 0, -h / 2 - 0.13, 0.08); put('wood', frame, w + 0.4, 0.13, 0.12, 0, h / 2 + 0.15, 0.05);
   if (shut) for (const e of [-1, 1]) if (R() < 0.97 - age * 0.12) put('wood', jit(paint, 0.1), w / 2 + 0.03, h + 0.04, 0.035, e * (w * 0.75 + 0.1), 0, 0.09, -e * (0.1 + R() * 0.12));
-  if (box) { put('wood', WOOD.mid, w + 0.1, 0.16, 0.18, 0, -h / 2 - 0.02, 0.22); for (let k = 0; k < 7; k++) T.put('leaf', new THREE.IcosahedronGeometry(0.06 + R() * 0.03, 0), T.L(x + c * (-w / 2 + k * w / 6) + s * 0.24, y - h / 2 + 0.1 + R() * 0.05, z - s * (-w / 2 + k * w / 6) + c * 0.24), k % 2 ? '#4f6b34' : pick(['#b5472f', '#c9a032', '#a85a7a', '#d9cdb4'])); }
+  if (box) { put('wood', WOOD.mid, w + 0.1, 0.16, 0.18, 0, -h / 2 - 0.02, 0.22); for (let k = 0; k < 7; k++) T.put('leaf', sprig(R, 0.085 + R() * 0.04, 9), T.L(x + c * (-w / 2 + k * w / 6) + s * 0.24, y - h / 2 + 0.1 + R() * 0.05, z - s * (-w / 2 + k * w / 6) + c * 0.24), k % 2 ? '#4f6b34' : pick(['#b5472f', '#c9a032', '#a85a7a', '#d9cdb4'])); }
 }
 // a plank door under a hood, one of three kinds
 function doorway(z, B, paint, kind) {
@@ -98,7 +99,7 @@ function walls(kind, W, D, y, FH, wall, stone, first) {
   }
 }
 // a climber up a corner: leaves thick below, thinning out
-function climber(x, z, h) { const n = 46; for (let k = 0; k < n; k++) { const t = Math.pow(R(), 1.3), w = (1 - t) * 0.75 + 0.15; T.put('leaf', new THREE.IcosahedronGeometry(0.11 + R() * 0.08, 0).scale(1, 0.9, 0.45), T.L(x + (R() - 0.5) * 2 * w, t * h, z + 0.05, 0, R(), R()), pick(['#46602f', '#58713a', '#3c5228', '#6b7d3c'])); } }
+function climber(x, z, h) { const n = 80; for (let k = 0; k < n; k++) { const t = Math.pow(R(), 1.3), w = (1 - t) * 0.75 + 0.15; T.put('leaf', sprig(R, 0.17 + R() * 0.1, 9).scale(1, 0.9, 0.55), T.L(x + (R() - 0.5) * 2 * w, t * h, z + 0.05, 0, R(), R()), pick(['#46602f', '#58713a', '#3c5228', '#6b7d3c'])); } }
 const barrel = (x, y, z, k = 1) => { for (let i = 0; i < 3; i++) T.cyl('wood', jit('#7a5c42', 0.2), (i === 1 ? 0.27 : 0.23) * k, (i === 1 ? 0.27 : 0.23) * k, 0.24 * k, x, y + (0.12 + i * 0.24) * k, z, 10); for (const v of [0.2, 0.52]) T.cyl('metal', '#4a463c', 0.275 * k, 0.275 * k, 0.035, x, y + v * k, z, 10); };
 export const yard = { barrel, climber };
 

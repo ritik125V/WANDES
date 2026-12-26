@@ -96,7 +96,7 @@ const MERGE = {
   plaster: pic('plaster', 0.94), stone: pic('stone', 0.92), stoneD: pic('stone', 0.92, 0, 'both'), tin: pic('tin', 0.55, 0.25), slate: pic('slate', 0.82), wood: pic('wood', 0.85),
   concrete: pic('concrete', 0.92), vstone: pic('vstone', 0.95), lime: pic('lime', 0.96), shutter: pic('shutter', 0.5, 0.3), brick: pic('brick', 0.9),
   metal: { to: 'solid', r: 0.5, m: 0.6 }, brass: { to: 'solid', r: 0.35, m: 1 }, bottle: { to: 'solid', r: 0.18, m: 0 }, plastic: { to: 'solid', r: 0.45, m: 0 },
-  leaf: { to: 'solid', r: 0.8, m: 0 }, wire: { to: 'solid', r: 0.6, m: 0 },
+  leaf: { to: 'both', r: 0.8, m: 0 }, wire: { to: 'solid', r: 0.6, m: 0 },
   boat: { to: 'both', r: 0.55, m: 0 }, cloth: { to: 'both', r: 1, m: 0 },
   glass: { to: 'solid', r: 0.1, m: 0, col: '#1a1e22' }, glassLit: { to: 'solid', r: 0.15, m: 0, col: '#1a1e22', glow: 1 },
   bulb: { to: 'solid', r: 0.5, m: 0, col: '#e8e8e8', glow: 2 },

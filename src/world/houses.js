@@ -616,7 +616,7 @@ export function buildHouses(scene) {
     clay: std({ color: '#8a5a3a', roughness: 1 }), weave: std({ map: T.weave, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 1 }),
     lime: std({ color: '#e6e2d8', roughness: 0.95 }), ochre: std({ color: '#b8622a', roughness: 0.9 }), redcloth: std({ color: '#a01e18', roughness: 1 }),
     marigold: std({ color: '#ff9a1a', roughness: 0.8 }), marigoldD: std({ color: '#6a4220', roughness: 1 }), leaf: std({ color: '#3e6a26', roughness: 0.8, side: THREE.DoubleSide }),
-    tulsi: std({ color: '#2e5a22', roughness: 0.85 }), cord: std({ color: '#8a8070', roughness: 1 }), rag: std({ color: '#7a7466', roughness: 1, side: THREE.DoubleSide }),
+    tulsi: std({ side: THREE.DoubleSide, color: '#2e5a22', roughness: 0.85 }), cord: std({ color: '#8a8070', roughness: 1 }), rag: std({ color: '#7a7466', roughness: 1, side: THREE.DoubleSide }),
     f0: std({ color: '#2a5ab8', roughness: 1, side: THREE.DoubleSide }), f1: std({ color: '#e8e8e0', roughness: 1, side: THREE.DoubleSide }), f2: std({ color: '#c02a20', roughness: 1, side: THREE.DoubleSide }),
     f3: std({ color: '#2a8a3a', roughness: 1, side: THREE.DoubleSide }), f4: std({ color: '#e8c020', roughness: 1, side: THREE.DoubleSide }),
     lampGlass: std({ color: '#ffffff', roughness: 0.1, transparent: true, opacity: 0.35, emissive: new THREE.Color('#ffb060'), emissiveIntensity: 1.2 }),
