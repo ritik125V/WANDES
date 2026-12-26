@@ -350,12 +350,13 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   j.spin += nv * dt / WR;
   for (const w of j.wheels) { w.w.rotation.x = j.spin; if (w.front) w.pivot.rotation.y = j.steer; }
   turnWheel(j);
-  // the engine: four gears, the revs climbing through each
-  const sp = Math.abs(nv); let rpm;
-  if (nv < -0.2) rpm = 800 + sp / 4.5 * 2000;
-  else { let g = 0; while (g < 3 && sp > GEARS[g + 1]) g++; rpm = 800 + clamp((sp - GEARS[g] * 0.7) / (Math.min(GEARS[g + 1], 17) - GEARS[g] * 0.7), 0, 1.1) * 2100; }
-  rpm += load * 250; j.rpm = lerp(j.rpm, rpm, 1 - Math.exp(-4 * dt));
-  engineSet(j.rpm, load, sp, rough);
+  // the engine: four gears, the revs climbing through each; it changes up a little late and down a little early, and the foot
+  // comes off for a moment in between. An old four that never screams: 800 to about 2300 a minute
+  const sp = Math.abs(nv); let rpm, G = nv < -0.2 ? 0 : clamp(j.gear || 0, 0, 3); while (G < 3 && sp > GEARS[G + 1] + 0.3) G++; while (G > 0 && sp < GEARS[G] - 0.5) G--;
+  if (G !== j.gear) { if (sp > 1) j.shift = 0.32; j.gear = G; } j.shift = Math.max(0, (j.shift || 0) - dt);
+  if (nv < -0.2) rpm = 850 + sp / 4.5 * 1100; else rpm = 800 + clamp((sp - GEARS[G] * 0.62) / (Math.min(GEARS[G + 1], 17) - GEARS[G] * 0.62), 0, 1.1) * 1250;
+  if (j.shift > 0) load *= 0.15; rpm += load * 180; j.rpm = lerp(j.rpm, rpm, 1 - Math.exp(-(j.shift > 0 ? 7 : 3.5) * dt)); j.load = lerp(j.load || 0, load, 1 - Math.exp(-6 * dt));
+  engineSet(j.rpm, j.load, sp, rough);
   if (hornDown !== hornOn) { hornOn = hornDown; horn(hornOn, { f: j.pos, dy: 1 }); }
   player.pos.copy(j.pos); player.yaw = j.yaw; player.speed = sp; player.dir.set(Math.sin(j.yaw), Math.cos(j.yaw));
   player.vy = 0; player.ground = true; player.swimming = false;

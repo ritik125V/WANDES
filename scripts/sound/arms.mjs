@@ -42,8 +42,10 @@ function loop(d, hz, fade = 0.35, top = 0.5) {
   const n = best[1], o = d.slice(0, n); for (let k = 0; k < X; k++) { const t = k / X, s = best[0] > 0.6 ? [1 - t, t] : [Math.cos(t * Math.PI / 2), Math.sin(t * Math.PI / 2)]; o[k] = d[n + k] * s[0] + d[k] * s[1]; }
   let r = 0; for (const x of o) r += x * x; r = Math.sqrt(r / o.length); const g = Math.min(top * 0.36 / r, 0.95 / peakOf(o)); for (let i = 0; i < o.length; i++) o[i] *= g; console.log(`  loop ${(n / SR).toFixed(2)} s, the ends agree ${best[0].toFixed(2)}`); return o;
 }
-{ const car = pcm('573177.mp3', 'highpass=f=22'), jeep = pcm('234902.mp3', 'highpass=f=22'), track = pcm('451044.mp3', 'highpass=f=70,lowpass=f=7000'), PAD = 0.12 * SR | 0, parts = [
-    ['idle', loop(steady(car, 10.4, 18.4, 28, 38, 33), 33), 33], ['cruise', loop(steady(car, 64, 76, 44, 56, 50), 50), 50], ['pull', loop(steady(jeep, 16.6, 21.4, 38, 54, 48), 48), 48], ['high', loop(steady(car, 39.7, 41.9, 88, 130, 110), 110, 0.25), 110], ['rough', loop(track.slice(45 * SR, 55 * SR), 40, 0.8), 0]], at = {}, all = []; let n = 0;
+// (all of it one jeep, a 1965 CJ5, recorded close and loud: ticking over, eased off, pulling. An old car stood in for the first and
+// the last, from a recording so faint that its hiss came up with it, and two engines fading into each other sounded like neither)
+{ const car = pcm('573177.mp3', 'highpass=f=22'), jeep = pcm('234902.mp3', 'highpass=f=24,equalizer=f=60:t=q:w=1:g=-3,equalizer=f=210:t=q:w=0.8:g=3,lowpass=f=6500'), track = pcm('451044.mp3', 'highpass=f=70,lowpass=f=2600'), PAD = 0.12 * SR | 0, parts = [
+    ['idle', loop(steady(jeep, 5, 7.9, 30, 42, 36), 36), 36], ['cruise', loop(steady(jeep, 25, 37.5, 33, 44, 38), 38), 38], ['pull', loop(steady(jeep, 16.6, 21.4, 38, 54, 48), 48), 48], ['rough', loop(track.slice(45 * SR, 55 * SR), 40, 0.8), 0]], at = {}, all = []; let n = 0;
   for (const [k, d, hz] of parts) { at[k] = [(n + PAD) / SR, d.length / SR, hz]; const o = new Float32Array(d.length + 2 * PAD); o.set(d.slice(-PAD)); o.set(d, PAD); o.set(d.slice(0, PAD), PAD + d.length); all.push(o); n += o.length; }
   const st = cut(car, 1.9, 3.0, { top: 0.7, out: 0.8 }); at.start = [n / SR, 3.0, 0]; all.push(st); n += st.length; const d = new Float32Array(n + SR / 10 | 0); let i = 0; for (const o of all) { d.set(o, i); i += o.length; } press(d, 'engine', '80k'); index.engine = { loops: at }; }
 writeFileSync(OUT + 'index.json', JSON.stringify(index));
