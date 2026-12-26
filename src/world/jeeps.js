@@ -173,7 +173,7 @@ const KINDS = [
 function makeJeep(scene, i, k, s) {
     const m = buildModel(k); scene.add(m.root);
     const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, hAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: hAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0 };
-    settle(j, 0, true); jeeps.list.push(j);
+    settle(j, 0, true); j.covered = !!k.top; jeeps.list.push(j);
     return j;
 }
 // (one jeep, put down anywhere: the animation lab)
@@ -288,17 +288,20 @@ export function jeepTouches(j, x, z, m) {
 
 /* ---------- driving (called from the player's update while in the driver's seat) ---------- */
 export const GEARS = [0, 4.6, 8.6, 12.6, 99];
+// how fast it gains speed on the flat, m/s² at v: a good push in first gear, half of it in second, a third in third, and the last
+// of its speed little by little (about 1.8 s to 17 km/h, 4.7 s to 31, 8.8 s to 45, 14.0 s to 58)
+export const pullAt = (v, top) => (3.1 * Math.exp(-Math.max(0, v) / 5.2) + 0.55) * clamp((top - v) / 1.2, 0, 1);
 export const TOP = { road: 14.2, roadRun: 16.8, rough: 9.8, roughRun: 11.2 };   // m/s: 51 and 60 km/h on the road, 35 and 40 off it
 let bumpT = 0, hornOn = false, waterWarned = 0, told = false;
 export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   const j = player.drive, v = j.speed, rough = !onRoad(j.pos.x, j.pos.z);
-  // It pulls away briskly, then the last of its speed comes slowly; what holds it back at the top is allowed for, so on the
+  // It pulls away well in first, and less in each gear after it (pullAt); what holds it back is allowed for, so on the
   // flat it gets there. (rough comes and goes along a verge: eased, so the speed does not jump)
   j.off = lerp(j.off ?? +rough, +rough, 1 - Math.exp(-3 * dt));
   const vmax = lerp(run ? TOP.roadRun : TOP.road, run ? TOP.roughRun : TOP.rough, j.off), drag = u => 0.3 + 0.7 * j.off + 0.003 * u * u;
   // throttle, brake, reverse
   let acc = 0, load = 0;
-  if (f > 0.05) { if (v < -0.3) acc = 9 * f; else { const k = 1 - Math.pow(Math.max(0, v) / vmax, 1.7); acc = f * (k > 0 ? 5.4 * k + drag(vmax) : Math.max(-1.6, k * 5)); load = f * clamp(k * 1.6 + 0.3, 0.3, 1); } }
+  if (f > 0.05) { if (v < -0.3) acc = 9 * f; else { const k = 1 - Math.pow(Math.max(0, v) / vmax, 1.7); acc = f * (k > 0 ? pullAt(v, vmax) + drag(v) : Math.max(-1.6, k * 5)); load = f * clamp(k * 1.6 + 0.3, 0.3, 1); } }
   else if (f < -0.05) { if (v > 0.3) acc = 9 * f; else { acc = 2.4 * f * clamp(1 + v / 4.5, -0.5, 1); load = -f * 0.6; } }
   // the road holds it back: rolling, the rough, the air, and the hill
   const roll = drag(v);
