@@ -3,6 +3,7 @@
 // Trails link the places, routed over the ground the way people would walk it (round steep slopes, past the lake).
 // Both mean far fewer grass and flower cards drawn, which is most of the vegetation cost.
 import * as THREE from 'three';
+import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
 import { HALF, M, MCELL } from './layout.js';
@@ -253,7 +254,7 @@ export function buildTrails(places) {
 /* houses: a few old wooden cabins, about one per half kilometre, and one hidden house deep in the woods */
 const CABINS = 4, CABIN_GAP = 380;
 // footprint half-sizes (with porch) per kind, used for flatness, clearing and collisions
-export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2] };
+export const HOUSE_SIZE = { cabin: [5, 4.6], haunted: [6.5, 6.2], home: [6.8, 6.8] };
 function siteOk(x, z, kind, yaw, flat) {
   const [hw, hd] = HOUSE_SIZE[kind], c = Math.cos(yaw), s = Math.sin(yaw);
   let lo = Infinity, hi = -Infinity;
@@ -274,7 +275,7 @@ function placeHouses(places, trails, used, trial = 0) {
   const R = rng(seed), pts = trails.flat(), houses = [];
   const trailDist = (x, z) => { let d = Infinity; for (const p of pts) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); return d; };
   const nearTrail = (x, z) => { let nb = null, d = Infinity; for (const p of pts) { const e = Math.hypot(p[0] - x, p[1] - z); if (e < d) { d = e; nb = p; } } return nb; };
-  const far = (x, z, gap) => houses.every(h => Math.hypot(h.x - x, h.z - z) > gap) && places.every(p => Math.hypot(p.x - x, p.z - z) > 70);
+  const far = (x, z, gap) => Math.hypot(HOME.x - x, HOME.z - z) > 110 && houses.every(h => Math.hypot(h.x - x, h.z - z) > gap) && places.every(p => Math.hypot(p.x - x, p.z - z) > 70);
   const clearOfWater = (x, z) => lakeDist(x, z) > 35 && nearestRiver(x, z).d > 30;
   // the hidden house first, so it always gets its place: a clearing deep in the darkest woods,
   // away from the trails. If no spot passes, the rules relax step by step until one does.
@@ -305,6 +306,10 @@ function placeHouses(places, trails, used, trial = 0) {
   }
 
   if (trial) return houses;
+  { // the family's cottage: always in the same place, whatever the layout (home.js)
+    const [hw, hd] = HOUSE_SIZE.home, c = Math.cos(HOME.yaw), s = Math.sin(HOME.yaw); let lo = Infinity, hi = -Infinity; for (let a = -1; a <= 1; a += 0.25) for (let b = -1; b <= 1; b += 0.25) { const h = hAt(HOME.x + a * hw * c + b * hd * s, HOME.z - a * hw * s + b * hd * c); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+    houses.push({ kind: 'home', ...HOME, lo, hi, seed: 0 });
+  }
   // a footpath from each door to the nearest trail (narrow, overgrown)
   for (const hs of houses) {
     const nb = nearTrail(hs.x, hs.z), dx = Math.sin(hs.yaw), dz = Math.cos(hs.yaw), r = HOUSE_SIZE[hs.kind][1] + 1.5;

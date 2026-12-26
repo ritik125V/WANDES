@@ -24,11 +24,12 @@ import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
 import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { buildHome } from './home.js';
 
-export const houses = { list: [], haunted: null, inside: 0, prompt: '' };
+export const houses = { list: [], haunted: null, home: null, inside: 0, prompt: '' };
 
 /* ---------- textures painted at load ---------- */
-function canvasTex(w, h, paint, repeat = true) {
+export function canvasTex(w, h, paint, repeat = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d'); paint(g, w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
@@ -162,7 +163,7 @@ export function candleLit(mat) {
 }
 
 /* ---------- geometry kit: parts collected per material, merged once ---------- */
-class Kit {
+export class Kit {
   constructor() { this.parts = {}; this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); }
   add(mat, geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
     this.e.set(rx, ry, rz); this.q.setFromEuler(this.e);
@@ -190,7 +191,7 @@ class Kit {
     return grp;
   }
 }
-function boxUV(g, s) {
+export function boxUV(g, s) {
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
     const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
@@ -201,7 +202,7 @@ function boxUV(g, s) {
   return g;
 }
 // a gable end: a triangle in the house's z-y plane, `t` thick, at x
-function gable(kit, mat, x, half, y0, rise, t) {
+export function gable(kit, mat, x, half, y0, rise, t) {
   const sh = new THREE.Shape(); sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(0, rise); sh.closePath();
   const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5);
@@ -209,7 +210,7 @@ function gable(kit, mat, x, half, y0, rise, t) {
   kit.add(mat, g, x, y0, 0);
 }
 // a pitched roof over a w x d plan, ridge along x, from wall top y0
-function roof(kit, mat, w, d, y0, pitch, ov, t = 0.14, sag = 0) {
+export function roof(kit, mat, w, d, y0, pitch, ov, t = 0.14, sag = 0) {
   const run = d / 2 + ov, L = run / Math.cos(pitch), rise = (d / 2) * Math.tan(pitch);
   for (const s of [1, -1]) {
     const cy = y0 + rise - (L / 2) * Math.sin(pitch) + t / 2 * Math.cos(pitch), cz = s * (L / 2) * Math.cos(pitch);
@@ -221,7 +222,7 @@ function roof(kit, mat, w, d, y0, pitch, ov, t = 0.14, sag = 0) {
 
 /* ---------- shared pieces ---------- */
 const LOG = 0.16;   // (half a wall's thickness)
-// kath-kuni, the old way of building in the Himalayan hills: courses of deodar beams and dry
+// laced walls, an old way of building in the hills: courses of cedar beams and dry
 // stone, one over the other; [bottom, top, wood?] from the floor, to the wall plate
 const KC = [];
 for (let i = 0; i < 6; i++) KC.push([i * 0.48, i * 0.48 + 0.2, true], [i * 0.48 + 0.2, i * 0.48 + 0.48, false]);
@@ -267,7 +268,7 @@ function wallWithOpenings(kit, mat, len, ht, th, openings, place) {
   }
 }
 // a window set in a wall opening (centre cx, cy, cz; the wall's outward side is local +z after ry)
-function windowIn(kit, frame, glass, cx, cy, cz, ry, w, h, depth, style, R) {
+export function windowIn(kit, frame, glass, cx, cy, cz, ry, w, h, depth, style, R) {
   const c = Math.cos(ry), s = Math.sin(ry), at = (u, v, wz) => [cx + u * c + wz * s, cy + v, cz - u * s + wz * c];
   for (const [bw, bh, u, v] of [[w + 0.14, 0.09, 0, h / 2], [w + 0.14, 0.09, 0, -h / 2], [0.09, h, -w / 2, 0], [0.09, h, w / 2, 0]]) kit.box(frame, bw, bh, depth, ...at(u, v, 0), 0, ry, 0);
   if (style === 'boards') { for (let i = 0; i < 3; i++) kit.box(frame, w + 0.35, 0.16, 0.05, ...at(0, -h / 3 + i * h / 3, depth / 2 + 0.03), 0, ry, (R() - 0.5) * 0.6, 0.8); return; }
@@ -275,7 +276,7 @@ function windowIn(kit, frame, glass, cx, cy, cz, ry, w, h, depth, style, R) {
   kit.box(frame, 0.04, h, 0.05, ...at(0, 0, 0), 0, ry, 0); kit.box(frame, w, 0.04, 0.05, ...at(0, 0, 0), 0, ry, 0);
   kit.add(glass, new THREE.PlaneGeometry(w, h), ...at(0, 0, 0.005), 0, ry, 0);
 }
-function chair(k, mat, x, y0, z, ry, fallen = false) {
+export function chair(k, mat, x, y0, z, ry, fallen = false) {
   const c = Math.cos(ry), s = Math.sin(ry);
   const parts = [[0.45, 0.05, 0.45, 0, 0.46, 0], [0.45, 0.55, 0.05, 0, 0.75, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, -0.2], [0.04, 0.46, 0.04, 0.2, 0.23, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, 0.2], [0.04, 0.46, 0.04, 0.2, 0.23, 0.2]];
   for (const [w, hh, d, u, v, wz] of parts) {
@@ -283,18 +284,18 @@ function chair(k, mat, x, y0, z, ry, fallen = false) {
     else k.box(mat, w, hh, d, x + u * c + wz * s, y0 + v, z - u * s + wz * c, 0, ry, 0);
   }
 }
-// a hinged door in a wall along x: hinge at local (u, v), swings into the house
-function makeDoor(h, mats, mat, u, v, w, ht) {
-  const g = new THREE.Group(); g.position.set(u, 0, v);
+// a hinged door: hinge at local (u, v), lying along x (turned by ry about its hinge), swinging to its own back
+export function makeDoor(h, mats, mat, u, v, w, ht, ry = 0) {
+  const g = new THREE.Group(); g.position.set(u, 0, v); g.rotation.y = ry;
   const leaf = new THREE.Mesh(boxUV(new THREE.BoxGeometry(w, ht, 0.07), 0.8), mats[mat]); leaf.position.set(w / 2, ht / 2, 0); leaf.castShadow = leaf.receiveShadow = true;
   const k1 = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), mats.brass); k1.position.set(w - 0.12, ht * 0.47, 0.06);
   const k2 = k1.clone(); k2.position.z = -0.06;
   g.add(leaf, k1, k2);
-  h.doors.push({ u, v, w, grp: g, open: 0, target: 0 });
+  h.doors.push({ u, v, w, ry, ex: Math.cos(ry), ez: -Math.sin(ry), grp: g, open: 0, target: 0 });
   return g;
 }
 // an oil lamp or candle: small body, glowing glass, a flickering flame (a light source of the house)
-function lamp(h, mats, flameMat, x, y, z, I, kind = 'oil') {
+export function lamp(h, mats, flameMat, x, y, z, I, kind = 'oil') {
   const g = new THREE.Group(); g.position.set(x, y, z);
   if (kind === 'oil') {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.04, 12), mats.brass); base.position.y = 0.02;
@@ -342,8 +343,8 @@ function buildCabin(h, mats, flameMat) {
   const stepF = []; flight(kit, h, 'stone', -1.3, 1.4, pz + 0.95, -0.07, fb - 0.4, stepF);
   // door frame, windows and shutters, a lantern by the door
   for (const [w, hh, x, y] of [[0.12, 2.16, -1.91, 1.08], [0.12, 2.16, -0.69, 1.08], [1.5, 0.16, -1.3, 2.2]]) kit.box('carve', w, hh, 0.42, x, y, hd);
-  // a toran of marigolds and mango leaves over the door
-  for (let i = 0; i <= 12; i++) { const x = -1.95 + i * 0.108, sg = 0.07 * Math.sin(i / 12 * Math.PI); kit.add('marigold', new THREE.IcosahedronGeometry(0.035, 0), x, 2.2 - sg, hd + 0.23); if (i % 2) kit.box('leaf', 0.05, 0.13, 0.01, x, 2.1 - sg, hd + 0.23, 0, 0, 0.1); }
+  // a wreath of dried leaves on the wall by the door
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; kit.add(i % 5 ? 'tulsi' : 'ochre', new THREE.IcosahedronGeometry(0.05, 0), -0.36 + Math.cos(a) * 0.15, 1.35 + Math.sin(a) * 0.15, hd + 0.2); }
   windowIn(kit, 'blueF', 'glass', 1.5, 1.44, hd, 0, 0.9, 0.96, 0.4, 'glass', R);
   windowIn(kit, 'blueF', 'glass', 0, 1.44, -hd, Math.PI, 0.9, 0.96, 0.4, 'glass', R);
   windowIn(kit, 'blueF', 'glass', hw, 1.44, 0.2, Math.PI / 2, 0.9, 0.96, 0.4, 'glass', R);
@@ -359,7 +360,7 @@ function buildCabin(h, mats, flameMat) {
   for (let r = 0; r < 4; r++) for (let i = 0; i < 9 - r * 2; i++) kit.cyl('log', 0.09 + R() * 0.03, 0.55, -2.4 + (i + r) * 0.2 + R() * 0.03, 0.1 + r * 0.17, -(hd + LOG + 0.4), 'z', 6);
   kit.box('plank', 1.5, 0.06, 0.4, 1.6, 0.46, pz - 0.3, 0, 0, 0, 0.8); for (const x of [0.95, 2.25]) kit.box('plank', 0.06, 0.44, 0.36, x, 0.22, pz - 0.3);
   // inside: a bed with a chest at its foot, table and chairs, an iron stove, a shelf, a rug
-  // a charpai: a wooden frame strung with rope, a quilt folded at its foot, a pillow
+  // a wooden bed frame strung with rope, a quilt folded at its foot, a pillow
   const bx = -2.75, bz = -1.5;
   for (const [a, b] of [[-0.45, -0.93], [0.45, -0.93], [-0.45, 0.93], [0.45, 0.93]]) kit.cyl('woodC', 0.045, 0.5, bx + a, 0.25, bz + b, 'y', 8);
   for (const sd of [-1, 1]) { kit.box('woodC', 0.06, 0.07, 1.92, bx + sd * 0.45, 0.46, bz); kit.box('woodC', 0.96, 0.07, 0.06, bx, 0.46, bz + sd * 0.93); }
@@ -369,31 +370,22 @@ function buildCabin(h, mats, flameMat) {
   kit.box('woodC', 1.3, 0.06, 0.8, 0.6, 0.76, -1.4); for (const [a, b] of [[-0.58, -0.33], [0.58, -0.33], [-0.58, 0.33], [0.58, 0.33]]) kit.box('woodC', 0.06, 0.74, 0.06, 0.6 + a, 0.37, -1.4 + b);
   chair(kit, 'woodC', 0.6, 0, -0.7, Math.PI); chair(kit, 'woodC', 1.55, 0, -1.4, -Math.PI / 2);
   const sx = hw - 0.55;
-  // a clay chulha on the floor, its mouth to the room, a copper pot on it
+  // a clay hearth on the floor, its mouth to the room, a copper pot on it
   kit.box('clay', 0.8, 0.08, 0.72, sx, 0.04, cz);
   for (const sd of [-1, 1]) kit.box('clay', 0.6, 0.3, 0.16, sx, 0.23, cz + sd * 0.25);
   kit.box('clay', 0.14, 0.3, 0.66, sx + 0.23, 0.23, cz); kit.box('ash', 0.4, 0.03, 0.34, sx - 0.04, 0.095, cz);
   kit.cyl('jar', 0.17, 0.2, sx, 0.48, cz, 'y', 14); kit.cyl('jar', 0.12, 0.04, sx, 0.6, cz, 'y', 14);
   kit.box('woodC', 1.3, 0.04, 0.26, 1.9, 1.55, -hd + 0.3);
   for (let i = 0; i < 5; i++) { const m = i % 2 ? 'brass' : 'jar'; if (i % 2) { kit.add(m, new THREE.SphereGeometry(0.075, 12, 8), 1.4 + i * 0.25, 1.65, -hd + 0.3); kit.cyl(m, 0.03, 0.06, 1.4 + i * 0.25, 1.74, -hd + 0.3, 'y', 10); } else kit.cyl(m, 0.05 + R() * 0.02, 0.12 + R() * 0.08, 1.4 + i * 0.25, 1.65, -hd + 0.3, 'y', 10); }
-  kit.cyl('brass', 0.16, 0.012, 2.45, 1.73, -hd + 0.25, 'z', 20);   // a thali stood on its edge
-  // a small wall shrine: a carved niche with a little roof, a brass deity on red cloth, a diya
+  kit.cyl('brass', 0.16, 0.012, 2.45, 1.73, -hd + 0.25, 'z', 20);   // a brass plate stood on its edge
+  // a wall shelf: a candle, a jug, two books
   const mx = -1.0, mz = -hd + 0.3;
-  kit.box('carve', 0.5, 0.04, 0.26, mx, 1.2, mz); kit.box('carve', 0.5, 0.5, 0.03, mx, 1.45, -hd + 0.185); for (const sd of [-1, 1]) kit.box('carve', 0.04, 0.5, 0.26, mx + sd * 0.23, 1.45, mz);
-  kit.box('carve', 0.58, 0.04, 0.3, mx, 1.72, mz); kit.add('carve', new THREE.ConeGeometry(0.22, 0.26, 4), mx, 1.87, mz, 0, Math.PI / 4, 0);
-  kit.box('redcloth', 0.42, 0.004, 0.2, mx, 1.223, mz);
-  kit.add('brass', new THREE.SphereGeometry(0.045, 10, 8), mx, 1.34, mz - 0.02); kit.cyl('brass', 0.035, 0.09, mx, 1.27, mz - 0.02, 'y', 8);
+  kit.box('carve', 0.6, 0.04, 0.24, mx, 1.2, mz); for (const sd of [-1, 1]) kit.box('carve', 0.04, 0.18, 0.18, mx + sd * 0.22, 1.1, mz); kit.box('bookA', 0.04, 0.2, 0.15, mx - 0.2, 1.32, mz); kit.box('bookB', 0.035, 0.18, 0.15, mx - 0.15, 1.31, mz); kit.cyl('jar', 0.05, 0.14, mx - 0.02, 1.29, mz, 'y', 10);
   kit.add('rugC', new THREE.PlaneGeometry(2.2, 1.5), 0.1, 0.012, 0.7, -Math.PI / 2, 0, 0);
-  // a tulsi in its whitewashed planter before the steps
+  // a tub of herbs before the steps
   const gy = h.lo - h.floor, tx = 0.7, tz = pz + 1.75;
-  kit.box('lime', 0.5, gy + 0.7 - fb, 0.5, tx, (gy + 0.7 + fb) / 2, tz); kit.box('lime', 0.64, 0.14, 0.64, tx, gy + 0.77, tz); kit.box('ochre', 0.52, 0.07, 0.52, tx, gy + 0.5, tz);
-  for (let i = 0; i < 7; i++) kit.add('tulsi', new THREE.IcosahedronGeometry(0.09 + R() * 0.05, 0), tx + (R() - 0.5) * 0.3, gy + 0.92 + R() * 0.3, tz + (R() - 0.5) * 0.3);
-  // prayer flags from the ridge to a pole in the yard (not at every house)
-  const flags = R() < 0.75, fpx = hw + 2.6, fpz = pz + 1.6, ftop = gy + 4.4;
-  if (flags) {
-    kit.cyl('log', 0.05, ftop - fb, fpx, (ftop + fb) / 2, fpz, 'y', 6);
-    flagLine(kit, new THREE.Vector3(hw + 0.7, top + rise - 0.05, 0), new THREE.Vector3(fpx, ftop, fpz), 14, 0.45, i => 'f' + (i % 5));
-  }
+  kit.cyl('woodC', 0.3, gy + 0.45 - fb, tx, (gy + 0.45 + fb) / 2, tz, 'y', 12); kit.cyl('iron', 0.31, 0.04, tx, gy + 0.32, tz, 'y', 12);
+  for (let i = 0; i < 9; i++) kit.add('tulsi', new THREE.IcosahedronGeometry(0.09 + R() * 0.05, 0), tx + (R() - 0.5) * 0.35, gy + 0.55 + R() * 0.2, tz + (R() - 0.5) * 0.35);
   const grp = kit.build(mats);
   grp.add(makeDoor(h, mats, 'door', -1.85, hd, 1.1, 2.06));
   grp.add(lamp(h, mats, flameMat, mx + 0.14, 1.22, mz + 0.05, 0.45, 'diya'));
@@ -407,7 +399,6 @@ function buildCabin(h, mats, flameMat) {
     [-hw - 0.2, rz, -2.05, rz, 0.05], [-0.55, rz, hw + 0.2, rz, 0.05], [-hw - 0.1, hd + 0.4, -hw - 0.1, rz, 0.05], [hw + 0.1, hd + 0.4, hw + 0.1, rz, 0.05],
     [1.1, pz - 0.3, 2.1, pz - 0.3, 0.2, -5, 0.45], [-2.4, -(hd + LOG + 0.4), -0.8, -(hd + LOG + 0.4), 0.25, -5, 0.75]];   // (the porch's bench, the woodpile)
   h.posts = [[-hw + 0.15, pz + 0.8, 0.12], [hw - 0.15, pz + 0.8, 0.12], [-2.75, 0.05, 0.42], [0.6, -1.4, 0.62], [0.6, -0.7, 0.24], [1.55, -1.4, 0.24], [sx, cz, 0.42], [tx, tz, 0.36]];
-  if (flags) h.posts.push([fpx, fpz, 0.1]);
   h.rooms = [[-hw + 0.2, hw - 0.2, -hd + 0.2, hd - 0.2, -0.5, top - 0.15]];
   return grp;
 }
@@ -472,7 +463,7 @@ function buildHaunted(h, mats, T, flameMat) {
   for (let x = -3.2; x <= 3.2; x += 0.18) if (R() > 0.15) kit.cyl('logH', 0.028, 0.9, x, H1 + 0.5, pz + 1.05, 'y', 6);
   for (const sd of [-1, 1]) { kit.box('logH', 0.1, 0.08, 2.0, sd * 3.25, H1 + 0.95, pz + 0.05); for (let z = hd + 0.3; z < pz + 1.0; z += 0.18) kit.cyl('logH', 0.028, 0.9, sd * 3.25, H1 + 0.5, z, 'y', 6); }
   kit.box('slateH', 7.2, 0.1, Math.hypot(2.4, 0.5) + 0.2, 0, H1 + 2.6, pz + 0.05, Math.atan2(0.5, 2.4), 0, 0.03);
-  // a dried toran over the door; old prayer flags, faded and torn, from the balcony to the fence
+  // a dead creeper over the door; rags left on a washing line from the balcony to the fence
   for (let i = 0; i <= 14; i++) { const x = -0.8 + i * 0.114, sg = 0.08 * Math.sin(i / 14 * Math.PI); if (R() > 0.2) kit.add('marigoldD', new THREE.IcosahedronGeometry(0.035, 0), x, 2.46 - sg, hd + 0.16); }
   flagLine(kit, new THREE.Vector3(3, H1 + 2.3, pz + 0.95), new THREE.Vector3(7.6, gy + 1.0, 3.5), 16, 0.7, () => R() > 0.35 ? 'rag' : null);
   for (const sd of [-1, 1]) { kit.box('logH', 0.08, 0.08, 2.1, sd * 3.05, 0.85, pz); for (let i = 0; i < 4; i++) kit.box('logH', 0.06, 0.85, 0.06, sd * 3.05, 0.42, pz - 0.9 + i * 0.55); }
@@ -501,13 +492,10 @@ function buildHaunted(h, mats, T, flameMat) {
     let z = -3.15; while (z < -1.45) { const bw = 0.05 + R() * 0.06, bh = 0.25 + R() * 0.15; if (R() > 0.12) ik.box(R() > 0.5 ? 'bookA' : 'bookB', 0.22, bh, bw, -hw + 0.32, 0.27 + sh * 0.55 + bh / 2, z + bw / 2, 0, 0, R() > 0.85 ? 0.3 : 0); z += bw + 0.01; }
   }
   ik.add('rug', new THREE.PlaneGeometry(3.4, 2.2), -0.4, 0.012, 0.6, -Math.PI / 2, 0, 0);
-  // the household shrine, long cold: a niche, a darkened deity, a diya with no flame, a bell
+  // a shelf nobody has dusted: a jug on its side, a cold candle, a row of books, a hand bell
   const nx = -1.4, nz = -hd + 0.24;
-  ik.box('woodH', 0.56, 0.04, 0.3, nx, 1.25, nz); for (const sd of [-1, 1]) ik.box('woodH', 0.04, 0.55, 0.3, nx + sd * 0.26, 1.52, nz);
-  ik.box('woodH', 0.64, 0.05, 0.34, nx, 1.8, nz); ik.add('woodH', new THREE.ConeGeometry(0.25, 0.3, 4), nx, 1.97, nz, 0, Math.PI / 4, 0);
-  ik.add('brass', new THREE.SphereGeometry(0.05, 10, 8), nx, 1.38, nz); ik.cyl('brass', 0.04, 0.1, nx, 1.31, nz, 'y', 8);
-  ik.cyl('clay', 0.04, 0.028, nx + 0.15, 1.285, nz + 0.05, 'y', 10);
-  ik.add('brass', new THREE.SphereGeometry(0.06, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), nx - 0.4, 1.65, nz + 0.05, Math.PI, 0, 0); ik.cyl('iron', 0.006, 0.25, nx - 0.4, 1.78, nz + 0.05);
+  ik.box('woodH', 0.8, 0.04, 0.26, nx, 1.35, nz); for (const sd of [-1, 1]) ik.box('woodH', 0.04, 0.2, 0.2, nx + sd * 0.3, 1.24, nz); for (let i = 0; i < 5; i++) ik.box(i % 2 ? 'bookA' : 'bookB', 0.035, 0.18 + (i % 3) * 0.02, 0.15, nx - 0.3 + i * 0.04, 1.46, nz, 0, 0, i === 4 ? 0.25 : 0);
+  ik.cyl('jar', 0.05, 0.16, nx + 0.08, 1.42, nz, 'x', 10); ik.cyl('wax', 0.02, 0.05, nx + 0.24, 1.395, nz, 'y', 8); ik.add('brass', new THREE.SphereGeometry(0.05, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), nx + 0.34, 1.37, nz);
   ik.cyl('brass', 0.2, 0.015, 1.0, 0.82, 0.75, 'y', 24); ik.add('brass', new THREE.SphereGeometry(0.08, 12, 8), 1.55, 0.89, 1.0); ik.cyl('brass', 0.035, 0.06, 1.55, 0.98, 1.0, 'y', 10);
   // the long-case clock against the back wall (case; the moving parts are separate)
   const cz = -hd + 0.36;
@@ -651,21 +639,21 @@ export function buildHouses(scene) {
   const flameMat = new THREE.SpriteMaterial({ map: T.flame, color: new THREE.Color(3, 2.4, 1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
   for (const h of land.houses) {
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw);
-    const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : buildCabin(h, mats, flameMat);
+    const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : h.kind === 'home' ? buildHome(h, mats, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
     scene.add(g); houses.list.push(h);
     h.far = farCopy(g, { at: 90 * VIEW.k });   // (core/hlod.js: 41 to 90 draws each, at any distance)
-    if (h.kind === 'haunted') houses.haunted = h;
+    if (h.kind === 'haunted') houses.haunted = h; if (h.kind === 'home') houses.home = h;
   }
 }
 
 /* ---------- the wanderer and the houses ---------- */
 // world <-> house-local (x right, z out of the front door)
 const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
-const toWorld = (h, u, v) => [h.x + u * h.cos + v * h.sin, h.z - u * h.sin + v * h.cos];
+export const toWorld = (h, u, v) => [h.x + u * h.cos + v * h.sin, h.z - u * h.sin + v * h.cos];
 // a flight of solid stone steps out from a porch edge (local z0, at height top) down to the real ground,
 // however far it falls away; each tread is a floor. Returns the z where the flight ends.
-function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
+export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
   const RISE = 0.18, RUN = 0.32;
   let y = top, z = z0;
   for (let k = 0; k < 14; k++) {
@@ -697,7 +685,7 @@ export function houseCollide(p, r) {
   let [u, v] = toLocal(h, p.x, p.z);
   const ry = p.y - h.floor;
   const segs = h.walls.slice();
-  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.w, d.v, 0.04]);
+  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04]);
   for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50] of segs) {
     if (ry < y0 - 0.2 || ry > y1) continue;
     const ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez, t = clamp(((u - x0) * ex + (v - z0) * ez) / l2, 0, 1);
@@ -729,20 +717,22 @@ export function interact(player, direct = false) {
   const n = nearestDoor(player); if (!n) return false;
   // standing off from it: a step up to the handle first, then the hand on it (moving: it just opens)
   if (!direct && player.walkTo && player.speed < 0.3 && n.d.open < 0.1) {
-    const [u, v] = toLocal(n.h, player.pos.x, player.pos.z), sd = v < n.d.v ? -1 : 1, [x, z] = toWorld(n.h, n.d.u + n.d.w - 0.3, n.d.v + sd * 0.44), [hx, hz] = toWorld(n.h, n.d.u + n.d.w - 0.3, n.d.v);
+    const d = n.d, sd = doorSide(n.h, d, player.pos), a = d.w - 0.3, [x, z] = toWorld(n.h, d.u + d.ex * a - d.ez * sd * 0.44, d.v + d.ez * a + d.ex * sd * 0.44), [hx, hz] = toWorld(n.h, d.u + d.ex * a, d.v + d.ez * a);
     if (Math.hypot(player.pos.x - x, player.pos.z - z) > 0.1) { player.walkTo(x, z, Math.atan2(hx - x, hz - z), () => interact(player, true)); return true; }
   }
   n.d.target = n.d.target > 0.5 ? 0 : 1; n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
-  if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, Math.sign(toLocal(n.h, player.pos.x, player.pos.z)[1] - n.d.v) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
+  if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, doorSide(n.h, n.d, player.pos) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
   if (n.d.target) { if (!doorSound(false, 0.34)) creak(0.1, 1.0, 0); } else setTimeout(() => { if (!doorSound(true, 0.4)) thud(0.25, 0); }, 450);
   return true;
 }
+// which side of a door somebody stands: 1 its front, -1 the side it swings to
+const doorSide = (h, d, p) => { const [u, v] = toLocal(h, p.x, p.z); return (v - d.v) * d.ex - (u - d.u) * d.ez < 0 ? -1 : 1; };
 function nearestDoor(player) {
   const h = nearHouse(player.pos.x, player.pos.z, 16); if (!h) return null;
   const [u, v] = toLocal(h, player.pos.x, player.pos.z);
   if (Math.abs(player.pos.y - h.floor) > 1.6) return null;
   let best = null;
-  for (const d of h.doors) { const e = Math.hypot(u - (d.u + d.w / 2), v - d.v), [wx, wz] = toWorld(h, d.u + d.w / 2, d.v); if (e < 2.0 && (!best || e < best.e) && inView(wx, wz)) best = { d, e, h }; }
+  for (const d of h.doors) { const mu = d.u + d.ex * d.w / 2, mv = d.v + d.ez * d.w / 2, e = Math.hypot(u - mu, v - mv), [wx, wz] = toWorld(h, mu, mv); if (e < 2.0 && (!best || e < best.e) && inView(wx, wz)) best = { d, e, h }; }
   return best;
 }
 
@@ -755,13 +745,13 @@ export function updateHouses(dt, t, player, camera, scene) {
   if (!houses.list.length) return;
   // cabin windows glow from dusk; the wood shines a little when wet
   houses.mats.glass.emissiveIntensity = sm(0.05, 0.6, sky.night + (1 - sky.day) * 0.4) * 2.2;
-  for (const k of ['log', 'plank', 'slate', 'stone', 'slateH', 'plankH', 'stoneH', 'logH']) houses.mats[k].roughness = 0.9 - 0.45 * weather.wet;
+  for (const k of ['log', 'plank', 'slate', 'stoneW', 'stone', 'slateH', 'plankH', 'stoneH', 'logH']) houses.mats[k].roughness = 0.9 - 0.45 * weather.wet;
   for (const h of houses.list) h.far.update(Math.hypot(h.x - camera.position.x, h.z - camera.position.z));
   // doors swing toward where they were told to go
   for (const h of houses.list) for (const d of h.doors) {
     if (d.wait > 0) { d.wait -= dt; continue; }
     const sp = d.slam > 0 ? 9 : 2.2; if (d.slam > 0) d.slam -= dt;
-    d.open += (d.target - d.open) * Math.min(1, dt * sp); d.grp.rotation.y = d.open * 1.55;
+    d.open += (d.target - d.open) * Math.min(1, dt * sp); d.grp.rotation.y = d.ry + d.open * 1.55;
   }
   const nd = nearestDoor(player);
   houses.prompt = nd ? (nd.d.target > 0.5 ? 'Close the door' : 'Open the door') : '';
@@ -779,7 +769,7 @@ export function updateHouses(dt, t, player, camera, scene) {
     for (const L of h.lights) {
       let fl = 0;
       for (const f of L.flames) { const k = 0.8 + 0.2 * Math.sin(t * 13 + f.userData.ph) * Math.sin(t * 7.3 + f.userData.ph * 2); f.scale.y = (f.userData.sy ||= f.scale.y) * k; fl += k; }
-      L.I = L.base * fl / L.flames.length * (h.dim ?? 1);
+      L.I = L.base * (L.flames.length ? fl / L.flames.length : 1) * (h.dim ?? 1);
       const w = h.group.localToWorld(_v.copy(L.local)); cand.push([w.distanceTo(player.pos), w.clone(), L.I]);
     }
   }

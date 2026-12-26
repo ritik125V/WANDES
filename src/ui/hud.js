@@ -46,8 +46,10 @@ export function buildPlaces() {
   // the old house in the woods (key 8): stand on the path a little way from its porch
   const hh = land.houses.find(h => h.kind === 'haunted');
   if (hh) places.push({ name: 'The Old House', col: '#8a7a9a', haunted: true, x: hh.x + Math.sin(hh.yaw) * 13, z: hh.z + Math.cos(hh.yaw) * 13, look: [hh.x, hh.z] });
+  const hm = land.houses.find(h => h.kind === 'home');
   // the hill town and the trek start (keys 9 and 0); Meghtal after them (in the list and on the map, no key)
   places.push(...hillPlaces());
+  if (hm) places.push({ name: place('home'), col: '#d8a868', x: hm.x + Math.sin(hm.yaw) * 15, z: hm.z + Math.cos(hm.yaw) * 15, look: [hm.x, hm.z] });
   return places;
 }
 export function bindTravel(travel) {
@@ -61,7 +63,8 @@ export function zoneInfo(p) {
   let name = place('Bugyal Meadows');
   const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
   const inTown = n => hl && hl.plots.some(q => q.town === n && Math.hypot(q.x - p.x, q.z - p.z) < 30);
-  if (dS < 45) name = place('Naina Peak');
+  const hm = land.houses.find(h => h.kind === 'home');
+  if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
