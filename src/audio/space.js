@@ -56,7 +56,7 @@ function take(at, rev, kind, dur) {
   if (!c) { for (const q of space.chains) if (!q.held && (!c || q.v < c.v)) c = q; if (!c || c.v > v) { space.skipped++; return null; } c.in.gain.value = 0; }
   const heads = space.chains.reduce((n, q) => n + (q.on && q.head), 0); c.head = heads < space.heads && kind !== 'curtain' && kind !== 'thunder';   // (rain at a distance and thunder are wide: plain left and right will do)
   if (c.on) { c.in = null; space.stolen++; }   // (taken from the faintest: what fed it is shut, not cut off, so the chain is never left with nothing)
-  c.cur = 0; const model = c.head ? 'HRTF' : 'equalpower'; for (const q of c.p) if (q.p.panningModel !== model) q.p.panningModel = model; if (c.head !== !!c.two) { if (c.head) c.g.connect(c.p[1].p); else c.g.disconnect(c.p[1].p); c.two = c.head; } c.wg.gain.value = c.head ? 0.6 : 0;
+  c.cur = 0; const model = c.head ? 'HRTF' : 'equalpower'; for (const q of c.p) if (q.p.panningModel !== model) q.p.panningModel = model; if (c.head !== !!c.two) { if (c.head) c.g.connect(c.p[1].p); else c.g.disconnect(c.p[1].p); c.two = c.head; } c.wg.gain.value = c.head ? 0.85 : 0;
   Object.assign(c, { at, kind, rev, on: true, until: now + dur + 0.4, wN: 0, rate: null, in: X.ctx.createGain() }); c.in.connect(c.lp); aim(c, now, true); space.made++; return c;
 }
 export function out(at, rev = 0, kind = 'near', dur = 2) {
