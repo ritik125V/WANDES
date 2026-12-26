@@ -240,6 +240,11 @@ export function townCollide(p, r) {
     p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
   }
 }
+// every solid box within r of a place: fn(box) (for the jeep, that has corners of its own: jeeps.js)
+let askN = 0;
+export function townNear(x, z, r, fn) {
+  askN++; for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const l = COLL.get(a + ',' + b); if (l) for (const o of l) if (o.ask !== askN) { o.ask = askN; if (Math.hypot(o.x - x, o.z - z) < r + Math.hypot(o.hw, o.hd)) fn(o); } }
+}
 // is a ball of radius r at (x, y, z) inside something big enough to hide the view? (for the camera: not posts, rails or poles)
 let tiK = null, tiA = 0, tiB = 0;
 export function townInside(x, y, z, r) {

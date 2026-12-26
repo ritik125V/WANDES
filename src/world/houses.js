@@ -709,6 +709,13 @@ export function houseCollide(p, r) {
   }
   [p.x, p.z] = toWorld(h, u, v);
 }
+/** the same walls, doors and posts as boxes in the world: fn({ x, z, cs, sn, hw, hd, y0, y1 }) */
+export function houseNear(x, z, r, fn) {
+  const h = nearHouse(x, z, 16 + r); if (!h) return; const segs = h.walls.slice(), c0 = toWorld(h, 0, 0), c1 = toWorld(h, 1, 0), ux = c1[0] - c0[0], uz = c1[1] - c0[1];
+  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : 2.4]);
+  for (const [a0, b0, a1, b1, th = 0, y0 = -5, y1 = 50] of segs) { const l = Math.hypot(a1 - a0, b1 - b0) || 1e-3, ex = (a1 - a0) / l, ez = (b1 - b0) / l, [mx, mz] = toWorld(h, (a0 + a1) / 2, (b0 + b1) / 2), [nx, nz] = toWorld(h, ex, ez); fn({ x: mx, z: mz, cs: nx - c0[0], sn: -(nz - c0[1]), hw: l / 2 + th, hd: Math.max(0.05, th), y0: h.floor + y0, y1: h.floor + y1 }); }
+  for (const [px, pz, pr, y0 = -5, y1 = 50] of h.posts) { const [wx, wz] = toWorld(h, px, pz); fn({ x: wx, z: wz, cs: ux, sn: -uz, hw: pr, hd: pr, y0: h.floor + y0, y1: h.floor + y1 }); }
+}
 // (on the cottage's stairs neither floor's room will do: the well itself, both floors high, and less of the room at its foot the higher one is)
 const stairRoom = (h, u, v, ry) => { const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
 // indoors the camera stays in the room: it slides in along its line to the wanderer
