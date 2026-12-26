@@ -19,6 +19,7 @@ the family's **Hillside Cottage** included (free roam: it is in the travel list 
 Recordings of the game: `team/audio-demos/`.
 
 ## Guns
+*(Changed since: people stay dead, there is a weapon wheel, and the shots are recorded. See `HOME-AND-GUNS.md`.)*
 ![revolver, shotgun, and both from behind the sights](phase6b/guns.jpg)
 A break-top revolver (6), a hammer shotgun (2), a bolt-action with a telescope (5). `Q` takes one out or puts it away, `Z` the next, right mouse aims, left fires, `R` loads.
 Third or first person. Barrels tip, the bolt works, hammers fall; hands are on the grip and fore-end. Shots drop tins (a row of six by the cottage), throw up dust and splash, echo off the hills,

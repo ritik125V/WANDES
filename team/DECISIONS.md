@@ -802,3 +802,13 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **While aiming** `player.aimYaw` holds the body, `player.legYaw` turns the legs under it, and `player.backward` runs the walk in reverse.
 - **`gunsAfter` has the last word on the camera and its lens** while a gun is up; it gives both back.
 - Checks: `guns-check.mjs`, `guns-net.mjs` (two browsers), `audio-check.mjs`.
+
+### The home, the horse, and what a gun does (2026-12-26, `team/reports/HOME-AND-GUNS.md`)
+- **`'dawn'` (`player/rest.js`) is the only thing that says a day has passed**: 5:00, once a day, slept through or not. The dead go then, and the blood; somebody new stands in their place a dawn later.
+- **A dead person leaves their group** for one of their own (`kind: 'dead'`), so that their friends are not held up by them. They are in the save.
+- **The horse is loose within 34 m** and comes only when called (`C`). Beyond 230 m on foot, 130 m in a jeep, it goes home. Tied, it stays.
+- **Getting on a horse is a blink** (`blink` in `rest.js`), never the climbing clip.
+- **An engine loop is held at one pitch when it is cut** (`scripts/sound/arms.mjs`); the game runs it at the revs' speed (`audio/motor.js`). A raw recording that rises and falls cannot be used so.
+- **The last thing before the loudspeaker rounds off peaks** (`ambience.js`): a recorded shot is over the top before the limiter closes.
+- **`drive.mjs` closes its browser when it is stopped from outside.** It did not, and browsers left behind kept the laptop at 90 °C.
+- Checks: `life-check.mjs` (horse, sleep, sofa, wife), `death-check.mjs` (wheel, death, blood), `arms-sound-check.mjs`, `home-check.mjs`.

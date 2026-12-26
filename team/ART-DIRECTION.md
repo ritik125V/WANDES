@@ -25,7 +25,7 @@ Story and free roam stand in the same world: the same land, houses, people and w
 - **Houses, shops, barns, huts, bridges:** `src/world/frontier.js`. A house rolls its own dice from where it stands: walls, roof, storeys, front, colours, age. `TOWNS` says what each town leans to:
   Alderwick tall, limed and timber-framed; Hollowford stone and slate; Highmere logs and shingles. Everything goes into the town's one merged material: parts cost triangles, hardly any draws.
 - **The oldest houses** at Hollowford, with slates laid one by one and carved doors: `src/world/heritage.js`.
-- **The family's cottage:** `src/world/home.js`. A place only: nothing in it says who lives there. A chapter asks for one of `houses.home.spots` by name.
+- **The family's cottage:** `src/world/home.js`, two floors, with the horse's shed beside it (`src/world/stable.js`). In free roam a prototype wife is always at home (`src/world/wife.js`); the story leaves her out. A chapter asks for one of `houses.home.spots` by name.
 - **Clothes:** `src/world/clothes.js`. A person's clothes are a plain record made by `outfitFor` (trade, age, sex, weather, place) and put on any body with `wear`. The three leads are left alone.
 - **Names:** `src/world/names.js`, ids on the left (never change them: they are in saves), what is shown on the right. A spoken line that changes must be recorded again; `npm test` says which.
 
@@ -35,4 +35,4 @@ See "What is still wrong" in `team/reports/PHASE-6B.md`.
 ## Guns
 - **Models:** `scripts/weapons/make.mjs`. What moves is a node at its own hinge (`<id>_part_barrel`...). Metal, rubbing and grain are drawn by `src/player/weapons.js`: no pictures.
 - **Held:** `src/player/armed.js` places the gun, then brings the hands to it; the same for you and for friends. **Used:** `src/player/guns.js`. **What a bullet meets:** `src/world/ballistics.js`.
-- Old working guns, few of them, never new ones. Not in the hands while climbing, swimming, riding or talking. Nobody dies of one; children and the story's people are never aimed at (`barred`).
+- Old working guns, few of them, never new ones. Not in the hands while climbing, swimming, riding or talking. Whoever is killed stays dead until the next morning (`die` in `world/people.js`), with the blood of it (`world/blood.js`). Children and the story's people are never aimed at (`barred`).

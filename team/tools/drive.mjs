@@ -30,6 +30,8 @@ const chrome = spawn(bin, [...flags, 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ws;
 const done = async code => { try { ws?.close(); } catch { } chrome.kill(); await sleep(500); try { rmSync(profile, { recursive: true, force: true }); } catch { } process.exit(code); };
+for (const n of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(n, () => done(1));   // (stopped from outside: its browser must not be left running, and heating the machine)
+process.stdout.on('error', () => done(1));   // (nobody reading any more, as after `| head`)
 for (let i = 0; i < 80 && !ws; i++) { try { const l = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); const p = l.find(t => t.type === 'page'); if (p) ws = new WebSocket(p.webSocketDebuggerUrl); } catch { } await sleep(250); }
 if (!ws) { console.error('could not reach Chrome (set CHROME=/path/to/chrome if it is not "google-chrome")'); await done(1); }
 if (ws.readyState !== 1) await new Promise(r => ws.onopen = r);
