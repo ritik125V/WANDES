@@ -64,7 +64,7 @@ import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from '
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
 import { net, initNet, netTick, shareLook, createRoom, joinRoom, leaveRoom } from './net/multiplayer.js';
-import { bindPlayTogether } from './ui/playTogether.js';
+import { bindPlayTogether, invited } from './ui/playTogether.js';
 import { seats, seatsTick, seatsInteract, leaveCarry, carryPrompt, benchSeat } from './net/seats.js';
 import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
 import { toggleEmotes, takeHand, emotesTick, emoteUi, playEmote, emotesOpen } from './player/emotes.js';
@@ -202,6 +202,7 @@ async function boot() {
     try { await buildAnimals(scene, places); animals.onToast = toast; } catch (e) { console.warn('animals', e); }
     bindTravel(i => { travel(i); closeMenu(); });
     bindPlayTogether($('mp'));
+    net.onGoTo = r => { if (noTravel()) return; closeMenu(); teleport(r.pos.x + 2, r.pos.z + 1.5); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast('You are with ' + r.name); };
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
     buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
@@ -232,10 +233,11 @@ async function boot() {
       showTitle({ story: playStory, play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
       // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
       // (once for this graphics setup; it stays under Settings, Your computer)
+      if (invited()) openMenu('mp');   // (came by a friend's link)
       Promise.resolve(advisor.ready).then(() => {
         const n = gpuNote(); if (n && !started) { $('tgpu').innerHTML = n.html; $('tgpu').hidden = false; $('tgpu').querySelector('button')?.addEventListener('click', () => openMenu('pc')); }
         let seen = ''; try { seen = localStorage.getItem('wl-gfxhelp') || ''; } catch (e) { }
-        if (!started && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
+        if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
     if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,

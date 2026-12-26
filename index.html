@@ -245,8 +245,12 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #mp .mpbtn:hover:not(:disabled){background:#fff}
 #mp .mpbtn:disabled{opacity:.5;cursor:progress}
 #mp .mpbtn.ghost{background:transparent;color:var(--ink);border-color:var(--line);margin-top:14px}
+#mp .mpbtn.go{min-height:32px;padding:0 14px;font-size:13px;margin-left:auto}
+#mp .mplist{max-width:460px}
+#mp .mpcheck input{min-height:0;width:18px;height:18px}
+#mp .mpcheck{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
 #mp .mpbtn:focus-visible,#mp input:focus-visible{outline:2px solid var(--petal);outline-offset:3px}
-#mp .mpcode{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.05);max-width:460px}
+#mp .mpcode{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 18px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.05);max-width:600px}
 #mp .mpcode small{color:var(--soft);font-size:13px}
 #mp .mpcode b{font:700 34px/1 Manrope,sans-serif;letter-spacing:.2em;font-variant-numeric:tabular-nums}
 #mp .mplist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
@@ -425,7 +429,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   <div class="mmain">
     <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
     <section role="tabpanel" data-pane="who"><h3>Character</h3><p class="sub">Who walks the hills: put together your own wanderer, face, hair, clothes, hat and gear. Every change is worn at once, and remembered next time.</p><div id="who" role="radiogroup" aria-label="Character"></div></section>
-    <section role="tabpanel" data-pane="mp"><h3>Play together</h3><p class="sub">Walk the hills with friends: one of you opens a room, the others join with its code.</p><div id="mp"></div></section>
+    <section role="tabpanel" data-pane="mp"><h3>Play together</h3><p class="sub">Walk the hills with friends: one of you creates a room, up to three friends join with its code.</p><div id="mp"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
     <section role="tabpanel" data-pane="sound"><h3>Sound</h3><div class="rows" id="mSound"></div></section>
     <section role="tabpanel" data-pane="pc"><h3>Your computer</h3><p class="sub">What the game is drawn on, and the settings that suit it best.</p><div id="adv"></div></section>

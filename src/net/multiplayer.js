@@ -1,210 +1,149 @@
-// Play together: one player opens a room and gets a six-letter code; friends type the code to join. Browsers
-// talk to each other directly (WebRTC, through PeerJS: its free public server only introduces them). The one
-// who opened the room is the host: everyone sends their state to the host about 12 times a second and the host
-// passes it on to the rest, along with the time of day, the weather and where the jeeps stand. Up to 8 players.
-import { Peer } from 'peerjs';
+// Play together: anybody opens a room and gets a six-letter code; friends type it, or open the link, and are in the same
+// hills. Up to 4 players. Two ways between them:
+//   the room (server/rooms.js, a WebSocket)   who is in, looks, a blow, a hand held out, a jeep left standing: what must arrive
+//   the mesh (mesh.js, straight to each)      where everybody is, 20 times a second: what must be quick
+// Where two cannot be linked straight, their states go through the room, 10 times a second. Nobody owns the room: the
+// keeper (net.state 'host': whoever has been in longest) gives it the time and the weather, and when they leave the next one does.
 import { Remote, links } from './remote.js';
+import { Mesh } from './mesh.js';
+import { normCode, okState } from './code.js';
 import { player, character, cam } from '../player/player.js';
 import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
 import { sky, setTime } from '../world/sky.js';
-import { weather, setWeather } from '../world/weather.js';
+import { weather, setWeather, KINDS } from '../world/weather.js';
 
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'wanderlust-v1-', MAX = 8, RATE = 12;
-const COLORS = ['#e9c46a', '#5fb3d9', '#f28482', '#84c99a', '#c39bd3', '#f4a261', '#7fd1c7', '#e5989b'];
-export const net = { via: '', relay: false, onHit: null, onHand: null, state: 'off', code: '', myId: '', color: COLORS[0], name: '', error: '', remotes: new Map(), onChange: null, onToast: null, scene: null };
+export { normCode };
+export const MAX = 4;
+const RATE = 20, FAR = 200, QUIET = 12;   // (states a second; m, beyond which fewer do; s without a word before a friend is taken from sight)
+const env = import.meta.env || {}, ROOMS = (env.VITE_ROOMS_URL || (env.DEV ? `ws://${location.hostname}:${+new URLSearchParams(location.search).get('roomsport') || 8787}` : '')).replace(/^http/, 'ws').replace(/\/+$/, '');
+// roster: everybody else in the room (id -> { id, name, look, color, lost }); remotes: those of them seen in the hills
+export const net = { onHit: null, onHand: null, onGoTo: null, state: 'off', code: '', myId: '', color: '#e9c46a', name: '', error: '', pvp: false, cut: false, roster: new Map(), remotes: new Map(), onChange: null, onToast: null, scene: null };
 try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
-let peer = null, conns = new Map(), sendT = 0, worldT = 0, joinTimer = 0, colorN = 1, lastTick = 0, hostSeen = 0;
-const now = () => performance.now() / 1000;
+let ws = null, mesh = null, token = '', keeper = '', sendT = 0, tickN = 0, lastTick = 0, worldT = 0, worldWas = '', relayWas = '', relayT = 0, wasDrive = null, left = null, retry = 0, retryT = 0, joinT = 0, unheard = 0;
+const forced = /[?&]relay\b/.test(location.search);   // (?relay: as if no straight link could be made, to test the way through the room)
+const now = () => performance.now() / 1000, inRoom = () => net.state === 'host' || net.state === 'guest';
 const changed = () => net.onChange?.();
 const toast = t => net.onToast?.(t);
 const myName = () => (net.name || '').trim().slice(0, 20) || 'Wanderer';
-const look = () => character.look;
-const me = () => ({ id: net.myId, name: myName(), look: look(), color: net.color });
+const say = m => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(m)); return true; };
 
 export function initNet(scene) { net.scene = scene; }
-export function setName(n) { net.name = (n || '').slice(0, 20); try { localStorage.setItem('wl-name', net.name); } catch (e) { } if (net.state === 'host' || net.state === 'guest') broadcast({ k: 'look', ...me() }); }
+export function setName(n) { n = (n || '').slice(0, 20); if (n === net.name) return; net.name = n; try { localStorage.setItem('wl-name', n); } catch (e) { } shareLook(); }
 // your wanderer changed: the others see it too
-export function shareLook() { if (net.state === 'host' || net.state === 'guest') broadcast({ k: 'look', ...me() }); }
-export const normCode = c => (c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1').slice(0, 6);
-const newCode = () => Array.from({ length: 6 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
+export function shareLook() { if (inRoom()) say({ k: 'look', name: myName(), look: character.look }); }
+/** straight to them, or through the room? */
+export const linkOf = id => !forced && mesh?.ready(id) ? 'direct' : 'room';
 
-/* ---------- how two browsers reach each other ---------- */
-// Same Wi-Fi: directly. Different networks: STUN tells each browser its public address and they try to meet
-// through both routers; when a router will not allow that (mobile data, broadband that shares one public address
-// between many homes), a TURN relay passes the game data along. PeerJS's own free relays no longer exist, so the
-// game asks its own server (functions/api/turn.js, Cloudflare) for relay logins. Without them (local dev, or the
-// relay not set up) only direct links work. A fixed relay can also be given at build time: VITE_TURN_URLS
-// (comma-separated), VITE_TURN_USER, VITE_TURN_PASS.
-const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-let ice = null, iceAt = 0, epoch = 0;   // (epoch: bumped on leaving, so a room asked for before then is dropped)
-async function iceServers() {
-  if (ice && performance.now() - iceAt < 3 * 3600e3) return ice;
-  let list = [...STUN];
-  const env = import.meta.env || {};
-  if (env.VITE_TURN_URLS) list.push({ urls: env.VITE_TURN_URLS.split(',').map(u => u.trim()), username: env.VITE_TURN_USER, credential: env.VITE_TURN_PASS });
-  try {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
-    const r = await fetch(import.meta.env.BASE_URL + 'api/turn', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t);
-    if (r.ok) { const j = await r.json(); if (Array.isArray(j.iceServers) && j.iceServers.length) list = [...j.iceServers, ...STUN.slice(0)]; }
-  } catch (e) { /* no relay service here: direct links only */ }
-  net.relay = list.some(s => [].concat(s.urls).some(u => /^turns?:/.test(u)));
-  ice = list; iceAt = performance.now(); return list;
-}
-// once connected: directly, or through the relay (shown in Play together)
-async function linkKind(c) {
-  try {
-    const st = await c.peerConnection?.getStats(); if (!st) return '';
-    let pair = null; st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
-    if (!pair) st.forEach(r => { if (r.type === 'candidate-pair' && r.nominated && r.state === 'succeeded') pair = r; });
-    const loc = pair && st.get(pair.localCandidateId), rem = pair && st.get(pair.remoteCandidateId);
-    return loc?.candidateType === 'relay' || rem?.candidateType === 'relay' ? 'relay' : pair ? 'direct' : '';
-  } catch (e) { return ''; }
-}
-
-function fail(msg) { net.error = msg; leaveRoom(true); toast(msg); }
-// to everyone else: from the host, every guest (but `except`); from a guest, the host
-function broadcast(m, except) {
-  for (const [id, c] of conns) if (id !== except && c.open) { try { c.send(m); } catch (e) { } }
-}
-
-/* ---------- the host ---------- */
-export async function createRoom(tries = 0) {
-  if (tries === 0) leaveRoom(true);
-  net.state = 'connecting'; net.error = ''; changed();
-  const my = ++epoch, code = newCode(), config = { iceServers: await iceServers() };
-  if (my !== epoch || net.state !== 'connecting') return;   // (cancelled while asking)
-  peer = new Peer(PREFIX + code, { debug: 1, config });
-  peer.on('open', id => { net.state = 'host'; net.code = code; net.myId = id; net.color = COLORS[0]; colorN = 1; changed(); toast(`Room ${code} is open. Share the code with your friends.`); });
-  peer.on('connection', c => hostAccept(c));
-  peer.on('disconnected', () => { if (net.state === 'host') try { peer.reconnect(); } catch (e) { } });   // (from the introducer only: players stay connected)
-  peer.on('error', e => {
-    if (e.type === 'unavailable-id' && tries < 5) { peer.destroy(); createRoom(tries + 1); return; }
-    if (net.state === 'connecting') fail(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' ? 'Could not reach the room service. Check the internet connection.' : 'Could not open a room (' + e.type + ')');
-    else console.warn('net', e);
-  });
-}
-function hostAccept(c) {
-  c.on('data', m => {
-    if (!m || typeof m !== 'object') return;
-    if (m.k === 'hello') {
-      if (conns.size >= MAX - 1) { c.send({ k: 'full' }); setTimeout(() => c.close(), 300); return; }
-      const info = { id: c.peer, name: String(m.name || 'Wanderer').slice(0, 20), look: m.look || null, color: COLORS[colorN++ % COLORS.length] };
-      conns.set(c.peer, c); addRemote(info);
-      linkKind(c).then(v => { const r = net.remotes.get(c.peer); if (r) { r.via = v; net.via = [...net.remotes.values()].some(x => x.via === 'relay') ? 'relay' : 'direct'; changed(); } });
-      c.send({ k: 'welcome', you: { id: c.peer, color: info.color }, roster: [me(), ...[...net.remotes.values()].filter(r => r.id !== c.peer).map(r => ({ id: r.id, name: r.name, look: r.lookData, color: r.color }))], world: world(), jeeps: jeeps.list.map(jeepState) });
-      broadcast({ k: 'join', p: info }, c.peer);
-      toast(info.name + ' joined'); changed();
-    } else if (m.k === 's') { net.remotes.get(c.peer)?.push(m, now()); broadcast({ ...m, id: c.peer }, c.peer); }
-    else if (m.k === 'hit') { if (m.to === net.myId) gotHit(m); else { const t = conns.get(m.to); if (t?.open) t.send({ ...m, by: c.peer }); } }
-    else if (m.k === 'hand') { if (m.to === net.myId) net.onHand?.({ ...m, by: c.peer }); else { const t = conns.get(m.to); if (t?.open) t.send({ ...m, by: c.peer }); } }
-    else if (m.k === 'look') { const r = net.remotes.get(c.peer); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } broadcast({ ...m, id: c.peer }, c.peer); changed(); }
-  });
-  c.on('close', () => dropPeer(c.peer, true));
-  c.on('error', () => dropPeer(c.peer, true));
-}
-const world = () => ({ tod: +sky.tod.toFixed(3), kind: weather.to });
-
-/* ---------- a guest ---------- */
-export async function joinRoom(raw) {
+/* ---------- into a room, and out of it ---------- */
+export function createRoom({ pvp = false } = {}) { enter('new' + (pvp ? '?pvp=1' : '')); }
+export function joinRoom(raw) {
   const code = normCode(raw);
   if (code.length !== 6) { net.error = 'A room code has 6 letters and numbers'; changed(); return; }
-  leaveRoom(true); net.state = 'connecting'; net.error = ''; changed();
-  const my = ++epoch, config = { iceServers: await iceServers() };
-  if (my !== epoch || net.state !== 'connecting') return;
-  peer = new Peer({ debug: 1, config });
-  peer.on('open', id => {
-    net.myId = id;
-    const c = peer.connect(PREFIX + code, { reliable: true });
-    // the room was found once the two browsers start trying routes to each other; if none works, say that, not
-    // "no room" (that message was shown to friends on other networks when the code was right)
-    let found = false;
-    const noRoute = () => fail(net.relay ? 'Found the room, but could not connect to it, even through the relay. A strict network (office or college Wi-Fi, a VPN) may be blocking it: try mobile data.'
-      : 'Found the room, but your networks will not let the two games connect directly, and no relay is set up here. Try the same Wi-Fi, or the online version of the game.');
-    c.on('iceStateChanged', st => { if (st === 'checking' || st === 'connected' || st === 'completed') found = true; if (st === 'failed' && net.state === 'connecting') noRoute(); });
-    clearTimeout(joinTimer); joinTimer = setTimeout(() => { if (net.state === 'connecting') found ? noRoute() : fail('No room with that code (or it could not be reached)'); }, 20000);
-    c.on('open', () => { conns.set('host', c); c.send({ k: 'hello', ...me() }); linkKind(c).then(v => { net.via = v; changed(); }); });
-    c.on('data', m => guestData(m, code));
-    // closed: by the host, or because this page went quiet (a frozen tab, a sleeping laptop) and the host let it go;
-    // T6 F1: a guest back from a freeze was told the room had closed when it was still open
-    c.on('close', () => {
-      if (net.state !== 'guest') return;
-      const t = now(), frozen = (lastTick && t - lastTick > 2) || (hostSeen && t - hostSeen > 8);
-      toast(frozen ? 'You were away too long and dropped out of the room. It is still open: join again with the code ' + code : 'The room was closed by its host');
-      leaveRoom(true);
-    });
-  });
-  peer.on('error', e => {
-    if (e.type === 'peer-unavailable') fail('No room with that code');
-    else if (net.state === 'connecting') fail(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' ? 'Could not reach the room service. Check the internet connection.' : 'Could not join (' + e.type + ')');
-    else console.warn('net', e);
-  });
+  enter(code);
 }
-function guestData(m, code) {
-  if (!m || typeof m !== 'object') return;
-  hostSeen = now();
-  if (m.k === 'gone') { toast(m.why === 'quiet' ? 'You were away too long and left the room. Join again with the code.' : 'You left the room'); leaveRoom(true); return; }
-  if (m.k === 'welcome') {
-    clearTimeout(joinTimer); net.state = 'guest'; net.code = code; net.color = m.you.color;
-    for (const p of m.roster) if (p.id !== net.myId) addRemote(p);
-    applyWorld(m.world, true);
-    m.jeeps?.forEach((s, i) => { const j = jeeps.list[i]; if (j && player.drive !== j) poseJeep(j, ...s.slice(0, 7), 0, 0); });
-    toast(`Joined room ${code}` + (net.remotes.size ? ' with ' + [...net.remotes.values()].map(r => r.name).join(', ') : '')); changed();
-  } else if (m.k === 'join') { addRemote(m.p); toast(m.p.name + ' joined'); changed(); }
-  else if (m.k === 'leave') dropPeer(m.id, false);
-  else if (m.k === 's') net.remotes.get(m.id)?.push(m, now());
-  else if (m.k === 'look') { const r = net.remotes.get(m.id); if (r) { r.setName(m.name); r.lookData = m.look; r.setLook(m.look); } changed(); }
-  else if (m.k === 'world') applyWorld(m, false);
-  else if (m.k === 'hit') gotHit(m);
-  else if (m.k === 'hand') net.onHand?.(m);
-  else if (m.k === 'full') fail('That room is full (8 players)');
+function enter(path) {
+  leaveRoom(true); net.error = '';
+  if (!ROOMS) { net.error = 'Playing together is not set up in this copy of the game'; changed(); return; }
+  net.state = 'connecting'; token = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); changed();
+  joinT = setTimeout(() => { if (net.state === 'connecting') fail('The room service did not answer. Check the internet connection and try again.'); }, 15000);
+  connect(path);
 }
-// the host's time and weather
-function applyWorld(w, snap) {
-  if (!w) return;
-  const d = Math.abs(w.tod - sky.tod), off = Math.min(d, 24 - d);
-  if (snap || off > 0.05) setTime(w.tod);   // (only when it has drifted: three minutes of game time)
-  if (w.kind && weather.to !== w.kind) setWeather(w.kind, snap ? 0 : 40);
+function connect(path) {
+  let s; try { s = new WebSocket(`${ROOMS}/room/${path}`); } catch (e) { fail('Could not reach the room service'); return; }
+  ws = s; unheard = 0;
+  s.onopen = () => { if (ws === s) say({ k: 'hello', token, name: myName(), look: character.look }); };
+  s.onmessage = e => { if (ws !== s) return; unheard = 0; if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (m && typeof m === 'object') heard(m); };
+  s.onclose = () => { if (ws === s) dropped(); };
 }
-
-/* ---------- a punch between players ---------- */
-// you hit a friend: tell them (through the host)
-export function sendHit(id, dmg) {
-  const m = { k: 'hit', to: id, dmg: Math.min(25, dmg), from: [+player.pos.x.toFixed(2), +player.pos.z.toFixed(2)] };
-  if (net.state === 'host') { const c = conns.get(id); if (c?.open) c.send(m); } else if (net.state === 'guest') conns.get('host')?.send(m);
+// the line to the room went. In a room, it is taken up again (the friends linked straight stay in sight meanwhile)
+function dropped() {
+  ws = null;
+  if (net.state === 'connecting') { fail('Could not reach the room service. Check the internet connection, or try again later.'); return; }
+  if (!inRoom()) return;
+  if (!net.cut) { net.cut = true; retry = 0; toast('The connection to the room was lost. Connecting again…'); changed(); }
+  if (retry >= 9) { const c = net.code; fail(`Could not get back into the room. It may still be open: join again with the code ${c}`); return; }
+  retryT = setTimeout(() => connect(net.code), Math.min(15000, 500 * 2 ** retry++) * (0.8 + Math.random() * 0.4));
 }
-// to one friend (through the host): a hand held out, taken, let go
-export function sendHand(id, a) {
-  const m = { k: 'hand', to: id, a, by: net.myId };
-  if (net.state === 'host') { const c = conns.get(id); if (c?.open) c.send(m); } else if (net.state === 'guest') conns.get('host')?.send(m);
-}
-function gotHit(m) { const dmg = Math.min(25, +m.dmg || 0); if (dmg > 0) net.onHit?.(dmg, { x: m.from?.[0] ?? player.pos.x, z: m.from?.[1] ?? player.pos.z }); }
-
-/* ---------- players coming and going ---------- */
-function addRemote(info) {
-  if (!info?.id || info.id === net.myId || net.remotes.has(info.id) || !net.scene) return;
-  const r = new Remote(net.scene, info); r.lookData = info.look; r.seen = now(); net.remotes.set(info.id, r);
-}
-function dropPeer(id, announce, why) {
-  const r = net.remotes.get(id), c = conns.get(id); conns.delete(id);
-  if (c && net.state === 'host') { try { if (why) c.send({ k: 'gone', why }); } catch (e) { } setTimeout(() => { try { c.close(); } catch (e) { } }, 300); }
-  if (!r) return;
-  r.dispose(); net.remotes.delete(id);
-  if (announce && net.state === 'host') broadcast({ k: 'leave', id });
-  toast(r.name + ' left'); changed();
-}
+function fail(msg) { leaveRoom(true); net.error = msg; toast(msg); changed(); }
 export function leaveRoom(quiet) {
-  clearTimeout(joinTimer); epoch++;
-  const was = net.state; hostSeen = 0; lastTick = 0;
-  net.state = 'off';   // (first: closing a connection fires its close handler, which must not think the host left)
-  for (const c of conns.values()) { try { c.close(); } catch (e) { } }
-  conns.clear();
+  clearTimeout(joinT); clearTimeout(retryT);
+  const was = inRoom(), s = ws; if (was) say({ k: 'bye' });
+  ws = null; if (s) { try { s.close(1000); } catch (e) { } }
+  mesh?.close(); mesh = null;
   for (const r of net.remotes.values()) r.dispose();
-  net.remotes.clear();
-  if (peer) { try { peer.destroy(); } catch (e) { } peer = null; }
-  net.state = 'off'; net.code = ''; net.myId = ''; net.via = '';
-  if (!quiet && (was === 'host' || was === 'guest')) toast('You left the room');
+  net.remotes.clear(); net.roster.clear();
+  net.state = 'off'; net.code = net.myId = keeper = ''; net.cut = net.pvp = false; lastTick = 0; left = wasDrive = null;
+  if (!quiet && was) toast('You left the room');
   changed();
 }
+
+/* ---------- what the room says ---------- */
+function heard(m) {
+  if (m.k === 'welcome') welcome(m);
+  else if (m.k === 'none') fail(net.cut ? 'The room has closed' : 'No room with that code');
+  else if (m.k === 'full') fail(`That room is full (${MAX} players)`);
+  else if (!inRoom()) return;
+  else if (m.k === 'join' || m.k === 'back') {
+    const old = net.roster.get(m.p?.id), lost = old?.lost; meet(m.p); keeps(m.keeper); if (!old) toast(m.p.name + ' joined'); else if (lost) toast(m.p.name + ' is back');
+    if (net.state === 'host') tellWorld(m.p.id); changed();
+  } else if (m.k === 'leave') { keeps(m.keeper); part(m.id); }
+  else if (m.k === 'lost') { keeps(m.keeper); const p = net.roster.get(m.id); if (p) p.lost = true; changed(); }
+  else if (m.k === 'sig') mesh?.hear(m.by, m.d);
+  else if (m.k === 's') state(m.id, m);
+  else if (m.k === 'look') { const p = net.roster.get(m.id), r = net.remotes.get(m.id); if (p) { p.name = m.name; p.look = m.look; } if (r) { r.setName(m.name); r.setLook(m.look); } changed(); }
+  else if (m.k === 'world') applyWorld(m, true);
+  else if (m.k === 'jeep') standJeep(m.i, m.s);
+  else if (m.k === 'hit') { const d = Math.min(25, +m.dmg || 0); if (d > 0 && net.pvp) net.onHit?.(d, { x: m.from?.[0] ?? player.pos.x, z: m.from?.[1] ?? player.pos.z }); }
+  else if (m.k === 'hand') net.onHand?.(m);
+}
+function welcome(m) {
+  clearTimeout(joinT); const again = net.cut && net.myId === m.you.id;
+  if (!again) { mesh?.close(); for (const id of [...net.roster.keys()]) part(id, true); mesh = new Mesh({ me: m.you.id, signal: (to, d) => say({ k: 'sig', to, d }), data: (id, x) => { if (x.k === 's') state(id, x); }, changed }); }
+  net.myId = m.you.id; net.color = m.you.color; net.code = m.code; net.pvp = !!m.pvp; net.cut = false; retry = 0; relayWas = '';
+  for (const id of [...net.roster.keys()]) if (!m.roster.some(p => p.id === id)) part(id);
+  for (const p of m.roster) meet(p);
+  if (!again && m.world) applyWorld(m.world, true);
+  net.state = 'guest'; keeps(m.keeper, true);
+  if (again) toast('Back in the room');
+  else toast(m.roster.length ? `Joined room ${m.code} with ${m.roster.map(p => p.name).join(', ')}` : m.world ? `Joined room ${m.code}. Nobody else is here yet.` : `Room ${m.code} is open. Share the code with your friends.`);
+  changed();
+}
+function keeps(id, quiet) {
+  keeper = id || net.myId; const s = keeper === net.myId ? 'host' : 'guest'; if (s === net.state) return; net.state = s;
+  if (s === 'host') { tellWorld(); if (!quiet) toast('You keep the time and the weather of this room now'); }
+}
+function meet(p) {
+  if (!p?.id || p.id === net.myId) return;
+  const old = net.roster.get(p.id); if (old) { Object.assign(old, p, { lost: false }); const r = net.remotes.get(p.id); if (r) { r.setName(p.name); r.setLook(p.look); } return; }
+  net.roster.set(p.id, { ...p, lost: false }); show(p.id); if (!forced) mesh.add(p.id);
+}
+function show(id) { const p = net.roster.get(id); if (!p || !net.scene) return null; const r = new Remote(net.scene, p); r.seen = now(); net.remotes.set(id, r); return r; }
+function hide(id) { const r = net.remotes.get(id); if (r) { r.dispose(); net.remotes.delete(id); } }
+function part(id, quiet) { const p = net.roster.get(id); if (!p) return; net.roster.delete(id); mesh?.remove(id); hide(id); if (!quiet) { toast(p.name + ' left'); changed(); } }
+// a friend's state, by either way
+function state(id, s) {
+  if (!net.roster.has(id) || !okState(s)) return;
+  let r = net.remotes.get(id); if (!r) { r = show(id); if (!r) return; changed(); }
+  r.push(s, now()); if (s.w && id === keeper) applyWorld({ tod: s.w[0], kind: s.w[1] }, false);
+}
+
+/* ---------- the time, the weather and the jeeps ---------- */
+const world = () => ({ tod: +sky.tod.toFixed(3), kind: weather.to });
+function tellWorld(to) { worldT = 60; worldWas = weather.to; say({ k: 'world', to, ...world(), jeeps: jeeps.list.map(jeepState) }); }
+function applyWorld(w, snap) {
+  if (!w || !(w.tod >= 0 && w.tod <= 24)) return;
+  const d = Math.abs(w.tod - sky.tod), off = Math.min(d, 24 - d);
+  if (snap || off > 0.05) setTime(w.tod);   // (only when it has drifted: three minutes of game time)
+  if (KINDS[w.kind] && weather.to !== w.kind) setWeather(w.kind, snap ? 0 : 40);
+  if (Array.isArray(w.jeeps)) w.jeeps.forEach((s, i) => standJeep(i, s));
+}
+// a jeep standing where somebody left it (one that is being driven goes by its driver)
+function standJeep(i, s) { const j = jeeps.list[i]; if (j && Array.isArray(s) && s.length === 8 && s.every(Number.isFinite) && player.drive !== j && ![...net.remotes.values()].some(r => r.latest?.m === 'drive' && r.latest.j === i)) poseJeep(j, ...s.slice(0, 7), 0, 0); }
+
+/* ---------- to one friend ---------- */
+export function sendHit(id, dmg) { if (net.pvp) say({ k: 'hit', to: id, dmg: Math.min(25, dmg), from: [+player.pos.x.toFixed(2), +player.pos.z.toFixed(2)] }); }
+// a hand held out, taken, let go
+export function sendHand(id, a) { say({ k: 'hand', to: id, a }); }
 
 /* ---------- each frame ---------- */
 // the horse someone rides, by their id: yours, or a friend's stand-in (for a friend riding behind either)
@@ -225,26 +164,38 @@ function localState() {
   if (player.hand) s.hh = player.hand.id;   // (how long their vault takes, to play it at that pace)
   return s;
 }
+// where I am, to everybody: straight to those it can go straight to, and once through the room for all the rest
+function sendState(all) {
+  if (!net.roster.size) return;
+  const s = localState(), t = now(), via = []; tickN++;
+  if (net.state === 'host' && (all || tickN % RATE === 0)) s.w = [+sky.tod.toFixed(3), weather.to];
+  const line = JSON.stringify(s);
+  for (const [id, p] of net.roster) {
+    const far = (net.remotes.get(id)?.away ?? 0) > FAR;
+    if (linkOf(id) === 'direct') { if (all || s.w || !far || tickN % 3 === 0) mesh.send(id, line); }
+    else if (!p.lost && (all || s.w || tickN % (far ? 5 : 2) === 0)) via.push(id);
+  }
+  // (through the room each message counts against what is free: standing still, one every two seconds)
+  if (via.length) { const same = JSON.stringify({ ...s, t: 0, w: 0, via }); if (all || same !== relayWas || t - relayT > 2) { relayWas = same; relayT = t; say({ ...s, w: net.state === 'host' ? [+sky.tod.toFixed(3), weather.to] : undefined, to: via }); } }
+}
 export function netTick(dt) {
-  if (net.state !== 'host' && net.state !== 'guest') { lastTick = 0; return; }
+  if (!inRoom()) { lastTick = 0; return; }
   const t = now();
   // this page itself was frozen (a stall, a hidden tab): nobody else went quiet, so restart their clocks
-  if (lastTick && t - lastTick > 2) { for (const r of net.remotes.values()) r.seen += t - lastTick; if (hostSeen) hostSeen += t - lastTick; }
+  if (lastTick && t - lastTick > 2) for (const r of net.remotes.values()) r.seen += t - lastTick;
   lastTick = t;
-  if (net.state === 'guest' && hostSeen && t - hostSeen > 15) { toast('Lost the connection to the room'); leaveRoom(true); return; }
-  for (const r of net.remotes.values()) {
+  for (const r of [...net.remotes.values()]) {
     r.away = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); r.update(dt, t);
-    if (net.state === 'host' && t - r.seen > 12) dropPeer(r.id, true, 'quiet');   // (gone quiet: a closed laptop)
+    if (t - r.seen > QUIET) { hide(r.id); changed(); }   // (a closed laptop: still in the room, but not in sight until they are heard again)
   }
-  sendT -= dt;
-  if (sendT <= 0) { sendT = 1 / RATE; const s = localState(); broadcast(net.state === 'host' ? { ...s, id: net.myId } : s); }
-  if (net.state === 'host') { worldT -= dt; if (worldT <= 0) { worldT = 2; broadcast({ k: 'world', ...world() }); } }
+  sendT -= dt; if (sendT <= 0) { sendT = Math.max(0, sendT + 1 / RATE); sendState(false); }
+  // a jeep I got out of: where it stands, once at once and once when it has settled
+  if (wasDrive && player.drive !== wasDrive) left = { j: wasDrive, at: [t, t + 1.5] }; wasDrive = player.drive || null;
+  if (left && t >= left.at[0]) { left.at.shift(); if (player.drive !== left.j && !left.j.remote) say({ k: 'jeep', i: jeeps.list.indexOf(left.j), s: jeepState(left.j) }); if (!left.at.length) left = null; }
+  if (net.state === 'host') { worldT -= dt; if (worldT <= 0 || weather.to !== worldWas) tellWorld(); }
 }
 addEventListener('pagehide', () => leaveRoom(true));
-// Part C, T4: a hidden tab gets no animation frames, so netTick stops and, after 15 s, friends would drop us. Timers
-// still run (about once a second) in the background: keep telling the room we are here
-setInterval(() => {
-  if (!document.hidden || (net.state !== 'host' && net.state !== 'guest')) return;
-  const s = localState(); broadcast(net.state === 'host' ? { ...s, id: net.myId } : s);
-  if (net.state === 'host') broadcast({ k: 'world', ...world() });
-}, 1000);
+// a hidden tab gets no animation frames, so netTick stops. Timers still run (about once a second): go on telling the room we are here
+setInterval(() => { if (document.hidden && inRoom()) sendState(true); }, 1000);
+// is the line to the room alive? (the room answers these in its sleep, for nothing)
+setInterval(() => { if (!ws || ws.readyState !== 1) return; if (++unheard > 3) { const s = ws; s.onclose = null; try { s.close(); } catch (e) { } dropped(); } else ws.send('ping'); }, 10000);

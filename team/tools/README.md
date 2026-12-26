@@ -55,3 +55,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `audio-check.mjs`: loudness by distance, direction, walls, thunder's delay, measured from what the game plays.
 - `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).
 - `../voice-compare/index.html`: the voices to choose from, side by side. Made by `scripts/voice/compare.py`.
+
+## Play together
+
+- `rooms-check.mjs`: the rules of the rooms (codes, four players, cut off and back, floods). Starts its own room server.
+- `rooms-net.mjs`: two real games in one room: seen, how late, a jeep, the server gone and back. `RELAY=1`: no straight link. Port 8787 must be free.
+- The older two-window checks (`t5`, `t6-net`, `guns-net`, `t16-net`) need `npm run rooms` running.

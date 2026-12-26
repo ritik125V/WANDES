@@ -52,7 +52,7 @@ try{
 console.log('capacity',await h('('+capacity+')()'));await show('eight')
 if(await h('n.remotes.size===7')){await g('w.joinRoom('+JSON.stringify(code)+');0');await until(g,'n.state!=="connecting"');await show('ninth')}
 }catch(e){console.log('capacity error',e.message)}
-await h('window.testPeers?.forEach(p=>p.destroy());0');await wait(1700)
+await h('window.testPeers?.forEach(p=>p.close());0');await wait(1700)
 await join();await show('rejoined')
 g.finish();await wait(13500);console.log('abrupt',JSON.stringify(await h('state()')));g=launch('820x600');await g.ready
 await join();await show('freshGuest')

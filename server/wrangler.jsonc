@@ -1,0 +1,12 @@
+{
+  // The rooms of Play together (rooms.js). Here: npm run rooms. Online: see README.md
+  "name": "wanderlust-rooms",
+  "main": "rooms.js",
+  "compatibility_date": "2026-11-01",
+  "send_metrics": false,
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  // (kept in SQLite: the only kind the free plan has)
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // the pages that may use these rooms, with commas between ("https://game.example"); empty: any page may
+  "vars": { "ORIGINS": "https://wanderlust.r8r.in,http://localhost:4173" }   // (4173: npm run preview)
+}

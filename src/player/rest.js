@@ -30,7 +30,7 @@ export function restPrompt(player) { rest.prompt = !rest.on && !player.sit && !p
 /** into bed. G: { player, cam, sky, setTime, guest (the clock is somebody else's), done(night) } */
 export function sleep(G) {
   const b = bedNear(G.player); if (!b || rest.on) return false;
-  if (G.guest) { rest.onToast?.('Your friend keeps the time in this valley: only they can sleep until morning'); return true; }
+  if (G.guest) { rest.onToast?.('A friend keeps the time in this room: only they can sleep until morning'); return true; }
   const from = G.sky.tod, hours = (WAKE - from + 24) % 24 || 24; rest.on = true; S = { G, t: 0, from, hours, night: from >= 18 || from < 5, fpv: G.cam.fpv };
   G.player.speed = 0; G.player.goto = null; G.player.busy = { hold: true, cancel() { } };
   const h = houses.home, f = (u, v) => [u * h.cos + v * h.sin, -u * h.sin + v * h.cos], foot = f(0.1, 1), p = b.pillow;

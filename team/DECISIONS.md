@@ -826,3 +826,14 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **More people on a strong computer** (`strong` in `people.js`): graphics Medium or better, 8 threads, 8 GB as the browser tells it, and room for files; 5 more bodies, or 10 from 12 threads and High. They come last in the list, since the dead are saved by their place in it.
 - **Shops** shut between 20:00 and 23:55, each at an hour of its own (`world/shutters.js`).
 - Checks: `houses-check.mjs`, `ride-check.mjs`, `people-check.mjs` (PART=aim, crowd, others, beasts), `shops-check.mjs`, `jeep-check.mjs`. `arms-sound-check.mjs` hears whoever walks by: run it again before believing a failed silence.
+
+## Rooms on Cloudflare (2026-12-26)
+
+- **PeerJS is gone.** The one who opened a room carried it: every state went through them, and the room closed with them. Now a room is a Durable Object (`server/rooms.js`), free of charge, and lasts a day after the last player leaves.
+- **Four players** (asked for by the owner), one of them the opener. Anybody can open a room.
+- **Two ways** (`src/net/multiplayer.js`): what must be quick goes straight from player to player (`mesh.js`, 20 a second, nothing sent twice); what must arrive goes through the room. Where no straight link can be made, states go through the room too, 10 a second and one every 2 s standing still. No TURN: it is charged for beyond its free share.
+- **The keeper** (`net.state === 'host'`) is whoever has been in longest: the time and weather are theirs, and pass on when they leave. Only they can sleep until morning.
+- **Shown 60 ms in the past on a steady link, not 150** (`Pace` in `code.js`): it follows how evenly the updates come. Two games on one computer: a friend is seen 84 ms late (straight), 149 ms (through the room); 282 ms before.
+- **Blows and balls between players** only where whoever opened the room chose it.
+- **Not yet the same for everybody in a room:** the houses' layout, the animals, the people (each game makes its own).
+- Checks: `rooms-check.mjs`, `rooms-net.mjs`, `unit/net.test.mjs`. Between two networks it is still to be tried (T9).

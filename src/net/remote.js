@@ -1,5 +1,5 @@
 // Another player in the room: their own wanderer (the look they put together), walking, running, swimming or
-// at the wheel of a jeep as they do in their game, smoothed between the updates that come in (~12 a second)
+// at the wheel of a jeep as they do in their game, smoothed between the updates that come in (up to 20 a second)
 // by showing them a little in the past; and their name above their head.
 import { Armed } from '../player/armed.js';
 import { WEAPONS } from '../player/weapons.js';
@@ -19,8 +19,8 @@ const RIDE_LEGS = { thigh: -1.35, spread: 0.42, knee: 1.55 }, SEATED = { thigh: 
 const _rp = new THREE.Vector3(), _rq = new THREE.Quaternion();
 import { BodyLayer, swimPose } from '../player/contact.js';
 import { EMOTES } from '../player/emoteData.js';
+import { Pace } from './code.js';
 
-const DELAY = 0.15;   // seconds behind the latest update: enough to always have two to blend between
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function nameTag(name, color) {
@@ -37,7 +37,7 @@ function nameTag(name, color) {
 export class Remote {
   constructor(scene, info) {
     this.scene = scene; this.id = info.id; this.name = info.name || 'Wanderer'; this.color = info.color || '#e9c46a';
-    this.snaps = []; this.flinch = 0; this.punchT = -1; this.pu = null; this.fall = 0; this.pos = new THREE.Vector3(); this.yaw = 0; this.speed = 0; this.mode = 'walk'; this.jeep = -1;
+    this.snaps = []; this.pace = new Pace(); this.flinch = 0; this.punchT = -1; this.pu = null; this.fall = 0; this.pos = new THREE.Vector3(); this.yaw = 0; this.speed = 0; this.mode = 'walk'; this.jeep = -1;
     this.group = new THREE.Group(); this.group.name = 'remote:' + this.id; scene.add(this.group);
     this.tag = nameTag(this.name, this.color); this.group.add(this.tag);
     this.look = null; this.setLook(info.look);
@@ -65,16 +65,17 @@ export class Remote {
   setName(name) { if (name && name !== this.name) { this.name = name; this.group.remove(this.tag); this.tag.material.map.dispose(); this.tag = nameTag(name, this.color); this.group.add(this.tag); } }
   // s: { t (sender's clock, s), p: [x, y, z], yaw, sp, m, j, js: [x, y, z, yaw, pitch, roll, steer, speed] }
   push(s, now) {
-    if (this.offset == null) this.offset = now - s.t;
-    this.offset = lerp(this.offset, now - s.t, 0.05);   // (follows a drifting clock)
+    this.seen = now; const last = this.latest, late = now - s.t - (this.offset ?? now - s.t);
+    if (last && s.t <= last.t && Math.abs(late) < 5) return;   // (overtaken on the way by a newer one)
+    if (this.offset == null || Math.abs(late) >= 5) { this.offset = now - s.t; if (last) this.snaps.length = 0; }   // (their page was asleep: start afresh)
+    else { this.pace.got(s.t - last.t, late); this.offset += late * 0.05; }   // (follows a drifting clock)
     this.snaps.push(s); if (this.snaps.length > 30) this.snaps.shift();
-    this.seen = now;
   }
   // the seat they hold, from their newest update (for sharing out seats: see net/seats.js)
   get latest() { return this.snaps[this.snaps.length - 1] || null; }
   update(dt, now) {
     const S = this.snaps; if (!S.length) return;
-    const t = now - this.offset - DELAY;
+    const t = now - this.offset - this.pace.tick(dt);
     let a = S[0], b = S[0];
     for (let i = 0; i < S.length - 1; i++) if (S[i].t <= t && S[i + 1].t >= t) { a = S[i]; b = S[i + 1]; break; }
     if (t > S[S.length - 1].t) a = b = S[S.length - 1];
