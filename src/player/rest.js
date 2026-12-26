@@ -5,6 +5,7 @@ import { houses } from '../world/houses.js';
 import { emit } from '../core/events.js';
 import { part } from '../core/save.js';
 import { inView } from '../core/facing.js';
+import { share } from '../core/share.js';
 
 const $ = id => document.getElementById(id);
 /** the lids come down, mid() is done, and they open again */
@@ -16,9 +17,11 @@ export function blink(mid, hold = 170) {
 
 /* ---- the days: one more every midnight; 'dawn' at five each morning ---- */
 export const days = { n: 1, dawned: 1 }; let last = null;
+/** the day as the room counts it: what is settled by the day (who is at home, when a shop shuts) goes by this */
+export const roomDay = () => days.n + (share.on ? share.day : 0);
 part('days', { get: () => ({ n: days.n, d: days.dawned }), set: v => { days.n = v.n || 1; days.dawned = v.d ?? days.n; last = null; } });
 export function daysTick(tod) {
-  if (last !== null && tod < last - 12) days.n++; last = tod;
+  if (last !== null && tod < last - 12) days.n++; else if (share.on && last !== null && last < 1 && tod > 23) days.n--; last = tod;   // (the room's clock, a moment behind yours over midnight: not a day more)
   if (tod >= 5 && days.dawned < days.n) { days.dawned = days.n; emit('dawn', { n: days.n }); }
 }
 

@@ -425,7 +425,7 @@ export function stepOut(j, seat) {
 export function updateJeeps(dt, player, night, eye = player.pos) {
   for (const j of jeeps.list) {
     (j.far ||= farCopy(j.root, { at: 55 * VIEW.k, name: 'jeeps' })).update(player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z));
-    const on = player.drive === j && jeeps.headOn ? 1 : 0;   // (the headlights: H, see nightlights.js)
+    const on = (player.drive === j && jeeps.headOn) || (j.remote && j.lit) ? 1 : 0;   // (the headlights: H, see nightlights.js)
     for (const m of j.M.lamps) m.emissiveIntensity = on * 2.5;
   }
   let pr = '';

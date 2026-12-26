@@ -835,5 +835,15 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The keeper** (`net.state === 'host'`) is whoever has been in longest: the time and weather are theirs, and pass on when they leave. Only they can sleep until morning.
 - **Shown 60 ms in the past on a steady link, not 150** (`Pace` in `code.js`): it follows how evenly the updates come. Two games on one computer: a friend is seen 84 ms late (straight), 149 ms (through the room); 282 ms before.
 - **Blows and balls between players** only where whoever opened the room chose it.
-- **Not yet the same for everybody in a room:** the houses' layout, the animals, the people (each game makes its own).
 - Checks: `rooms-check.mjs`, `rooms-net.mjs`, `unit/net.test.mjs`. Between two networks it is still to be tried (T9).
+
+## One valley for everybody in a room (2026-12-26)
+
+- **Made by the same dice.** Houses (seed 77), people and animals are laid out alike in every game, so each has a number (`nid`) that means the same to all. A new thing that friends should share needs a `nid`, and no `Math.random` or anything of the player's own in how it is laid out. The houses used to be laid out anew for each player: no more.
+- **Each group of people and each animal has one owner** (`core/share.js`): the game of the nearest player, which moves it and tells the others (`net/life.js`). Whoever has one in hand (a fight, a talk, a horse of theirs) keeps it. Ask `mine(e)` before moving anything; `claim(e)` before acting on it. Every change of hands counts `claim` up, and the higher count is right.
+- **Through the room, surely:** deaths, doors (`ev`), what is written (`chat`). Straight between players: all that moves.
+- **The same number of people for everybody**: those a strong computer alone used to have are in every game's list, and stay at home when a weaker one plays alone. How many are *drawn* still goes by the computer, the nearest first.
+- **Still each game's own:** the voices, birds and butterflies, the ghosts of the haunted house, the shopkeepers' fright (their deaths are shared).
+- **A jeep does not hurt whoever rides in it**, nor anybody where players cannot hurt each other. The keeper says every four seconds where the parked ones stand.
+- **The story is locked** (asked for by the owner): the button on the title screen is off. `?test&story` still plays it. To open it again: the button in `index.html`, and `story: playStory` with the way back into it after a reload in `main.js`.
+- Checks: `life-net.mjs`, `jeep-net.mjs`, `rooms-check.mjs`, `unit/share.test.mjs`.

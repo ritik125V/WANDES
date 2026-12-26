@@ -125,7 +125,8 @@ export function combatTick(dt) {
   // health: back slowly once nobody has hurt you for 7 s
   vitals.hurtT += dt; if (vitals.hurtT > 7 && vitals.hp < 100 && !player.knockedOut) vitals.hp = Math.min(100, vitals.hp + 2 * dt);
   // jeeps: one a friend drives running into you; yours running into people
-  if (!player.drive && !player.mount && vitals.hitCool <= 0) for (const j of jeeps.list) {
+  // (never the one you ride in, nor any where players cannot hurt each other)
+  if (net.pvp && !player.drive && !player.mount && !player.carry && vitals.hitCool <= 0) for (const j of jeeps.list) {
     if (!j.remote || Math.abs(j.speed) < 3 || !jeepTouches(j, player.pos.x, player.pos.z, 0.35) || Math.abs(player.pos.y - j.pos.y) > 2) continue;
     hurtPlayer(Math.min(70, Math.abs(j.speed) * 3.5), j.pos, 'car'); vitals.hitCool = 1; break;
   }

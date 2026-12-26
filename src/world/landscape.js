@@ -266,12 +266,9 @@ function siteOk(x, z, kind, yaw, flat) {
   return hi - lo < (flat ?? (kind === 'haunted' ? 1.6 : 1.3)) ? { lo, hi } : null;
 }
 function placeHouses(places, trails, used, trial = 0) {
-  // a new layout for each player (kept between visits); tests use a fixed one (or ?hseed=)
+  // the same for everybody, so that friends who play together stand before the same houses (?hseed=: another, to try)
   const qs = new URLSearchParams(location.search);
-  let seed = trial || +qs.get('hseed') || 77;
-  if (!trial && !qs.has('test') && !qs.has('hseed')) {
-    try { seed = +localStorage.getItem('wl-house-seed') || 0; if (!seed) { seed = 1 + Math.floor(Math.random() * 1e6); localStorage.setItem('wl-house-seed', seed); } } catch (e) { seed = 1 + Math.floor(Math.random() * 1e6); }
-  }
+  const seed = trial || +qs.get('hseed') || 77;
   const R = rng(seed), pts = trails.flat(), houses = [];
   const trailDist = (x, z) => { let d = Infinity; for (const p of pts) d = Math.min(d, Math.hypot(p[0] - x, p[1] - z)); return d; };
   const nearTrail = (x, z) => { let nb = null, d = Infinity; for (const p of pts) { const e = Math.hypot(p[0] - x, p[1] - z); if (e < d) { d = e; nb = p; } } return nb; };

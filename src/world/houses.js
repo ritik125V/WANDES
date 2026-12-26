@@ -11,6 +11,7 @@
 // yards come from landscape.js (land.houses).
 // Lamplight: the two lamps nearest the wanderer light only the houses' own materials and the
 // wanderer (a few lines added to those shaders), so the rest of the world pays nothing for it.
+import { share } from '../core/share.js';
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
 import { weld } from '../core/weld.js';
@@ -745,11 +746,18 @@ export function interact(player, direct = false) {
     const d = n.d, sd = doorSide(n.h, d, player.pos), a = d.w - 0.3, [x, z] = toWorld(n.h, d.u + d.ex * a - d.ez * sd * 0.44, d.v + d.ez * a + d.ex * sd * 0.44), [hx, hz] = toWorld(n.h, d.u + d.ex * a, d.v + d.ez * a);
     if (Math.hypot(player.pos.x - x, player.pos.z - z) > 0.1) { player.walkTo(x, z, Math.atan2(hx - x, hz - z), () => interact(player, true)); return true; }
   }
-  n.d.target = n.d.target > 0.5 ? 0 : 1; n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
+  n.d.target = n.d.target > 0.5 ? 0 : 1; if (share.on) share.ev({ e: 'door', h: doorHouse(n.h), d: n.h.doors.indexOf(n.d), o: n.d.target }); n.d.wait = n.e < 1.5 && player.speed < 0.3 ? 0.4 : 0;   // (once the hand is on it)
   if (n.e < 1.5) houses.onTouch?.(v => n.d.grp.localToWorld(v.set(n.d.w - 0.16, 1.02, doorSide(n.h, n.d, player.pos) * 0.05)), { T: 1.1, grip: 0.6 });   // (a hand on the door as it swings)
   if (n.d.target) { if (!doorSound(false, 0.4, doorPt(n.d))) creak(0.1, 1.0, doorPt(n.d)); } else setTimeout(() => { if (!doorSound(true, 0.46, doorPt(n.d))) thud(0.25, doorPt(n.d)); }, 450);
   return true;
 }
+// (the houses by number, the same in everybody's game: the town's from 100)
+const doorHouse = h => { const i = houses.list.indexOf(h); return i >= 0 ? i : 100 + houses.homes.indexOf(h); }, houseBy = n => n < 100 ? houses.list[n] : houses.homes[n - 100];
+/** a door that a friend opened or shut; quiet: it was so before you came */
+export function doorIs(hi, di, open, quiet) { const d = houseBy(hi)?.doors[di], to = open ? 1 : 0; if (!d || d.target === to) return; d.target = to; d.wait = 0; if (quiet) return; if (to) { if (!doorSound(false, 0.4, doorPt(d))) creak(0.1, 1.0, doorPt(d)); } else setTimeout(() => { if (!doorSound(true, 0.46, doorPt(d))) thud(0.25, doorPt(d)); }, 450); }
+export const doorsOpen = () => { const o = []; for (const L of [houses.list, houses.homes]) for (const h of L) h.doors.forEach((d, i) => { if (d.target > 0.5) o.push([doorHouse(h), i]); }); return o; };
+/** exactly these stand open */
+export function doorsAre(l) { const on = new Set(l.map(([h, d]) => h + ':' + d)); for (const L of [houses.list, houses.homes]) for (const h of L) h.doors.forEach((d, i) => doorIs(doorHouse(h), i, on.has(doorHouse(h) + ':' + i), true)); }
 // which side of a door somebody stands: 1 its front, -1 the side it swings to
 const doorSide = (h, d, p) => { const [u, v] = toLocal(h, p.x, p.z); return (v - d.v) * d.ex - (u - d.u) * d.ez < 0 ? -1 : 1; };
 function nearestDoor(player) {

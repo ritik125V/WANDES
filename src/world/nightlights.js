@@ -82,8 +82,9 @@ export function updateNightLights(night, jeep, p, toast, dt = 1 / 60) {
   }
   for (let i = 0; i < 16; i++) { const s = groundSlots[i]; if (s.L) volLamps[i].set(s.L[0], s.L[1] - 0.2, s.L[2], 14 * n * s.w * (s.L[3] < 1 ? s.L[3] * 0.1 : 1)); else volLamps[i].w = 0; }
   // headlights: on by themselves the first night you drive (and say so); H after that
-  if (jeep && n > 0.5 && !autoDone) { autoDone = true; headOn = true; toast?.('Headlights on (H to switch them)'); }
-  const lit = !!jeep && headOn; jeeps.headOn = headOn;
+  if (jeep && !jeep.remote && n > 0.5 && !autoDone) { autoDone = true; headOn = true; toast?.('Headlights on (H to switch them)'); }
+  const lit = !!jeep && (jeep.remote ? !!jeep.lit : headOn);   // (a friend's jeep has its lights by their switch)
+  jeeps.headOn = headOn;
   if (lit) {
     const fx = Math.sin(jeep.yaw), fz = Math.cos(jeep.yaw);
     head.position.set(jeep.pos.x + fx * 1.9, jeep.y + 0.95, jeep.pos.z + fz * 1.9);

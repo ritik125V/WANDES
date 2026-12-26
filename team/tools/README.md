@@ -60,4 +60,7 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 
 - `rooms-check.mjs`: the rules of the rooms (codes, four players, cut off and back, floods). Starts its own room server.
 - `rooms-net.mjs`: two real games in one room: seen, how late, a jeep, the server gone and back. `RELAY=1`: no straight link. Port 8787 must be free.
+- `life-net.mjs`: One valley for two games in a room: people, animals, a fight, a death, a door, the chat. `PART=1`, `2`, or `3` (a third player); `RELAY=1`, `ONLINE=1`, `GAME=url`.
+- `jeep-net.mjs`: A friend drives, another rides beside them: the jeep in one place for both, and nobody hurt. `PVP=1`, `RELAY=1`.
+- `two.mjs`: Opens two games (or three) in one room, for the checks above.
 - The older two-window checks (`t5`, `t6-net`, `guns-net`, `t16-net`) need `npm run rooms` running.

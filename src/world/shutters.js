@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { shops } from './shops.js';
 import { sky } from './sky.js';
-import { days } from '../player/rest.js';
+import { roomDay } from '../player/rest.js';
 import { rng } from '../core/math.js';
 import { gunClick } from '../audio/nature.js';
 import { candleLit, houses } from './houses.js';
@@ -18,7 +18,7 @@ export function hoursOf(i, n) {
 }
 const clock = h => { const m = Math.round(h * 60), H = Math.floor(m / 60); return `${H % 12 || 12}:${String(m % 60).padStart(2, '0')} ${H < 12 ? 'am' : 'pm'}`; };
 /** shut now? { opens, today } or null */
-export function shutNow(i, tod = sky.tod, n = days.n) {
+export function shutNow(i, tod = sky.tod, n = roomDay()) {
   if (shops.list[i]?.keeper?.away) return { opens: null };
   const late = tod >= 12, H = hoursOf(i, late ? n : n - 1); if (!H) return null;
   return late ? tod >= H.shuts ? { opens: H.opens, today: false } : null : tod < H.opens ? { opens: H.opens, today: true } : null;

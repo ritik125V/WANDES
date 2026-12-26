@@ -7,6 +7,7 @@ export const input = {
   forward: () => (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y,
   strafe: () => (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x,
   run: () => !!(keys.ShiftLeft || keys.ShiftRight || touchRun),
+  release: () => { for (const k in keys) keys[k] = false; stick.x = stick.y = 0; },   // (nothing held any more: the hands are elsewhere)
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 

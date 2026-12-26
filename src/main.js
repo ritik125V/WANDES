@@ -51,7 +51,7 @@ import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { openStable, updateStable, stable, stableInteract } from './world/stable.js';
 import { blink, rest, restPrompt, sleep, restTick, restView, daysTick, days } from './player/rest.js';
 import { wife, updateWife, wifeSlept } from './world/wife.js';
-import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway } from './world/animals.js';
+import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway, hurtAnimal } from './world/animals.js';
 import { bindMenu, hideTabs, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
 import { A, initAudio, audioTick, saveAudio, applyAudio, getGust, thunder, templeBell } from './audio/ambience.js';
 import { loadSettings, toQuality, buildSettingsPanel, gpuName, gpuRaw, saveSettings, PRESETS, SOFTWARE_START } from './ui/settings.js';
@@ -63,6 +63,8 @@ import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
 import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
+import { bindChat, openChat, chat } from './ui/chat.js';
+import { lifeSeen } from './net/life.js';
 import { net, initNet, netTick, shareLook, createRoom, joinRoom, leaveRoom } from './net/multiplayer.js';
 import { bindPlayTogether, invited } from './ui/playTogether.js';
 import { seats, seatsTick, seatsInteract, leaveCarry, carryPrompt, benchSeat } from './net/seats.js';
@@ -227,10 +229,9 @@ async function boot() {
     status('Ready', 1); loadMs = performance.now();
     $('go').disabled = false;
     requestAnimationFrame(frame);
-    if (backTo?.story && !TEST) playStory();   // (the page was rebuilt in the middle of the story: straight back into it)
-    else if (!TEST) {
+    if (!TEST) {   // (the story is locked for now: the tests still play it, ?story)
       if (saved) { const z = zoneInfo(player.pos).name; $('go').textContent = 'Continue'; $('goSub').textContent = `${z ? z + ' \u00b7 ' : ''}${fmtTime(sky.tod)}`; $('goSub').hidden = false; $('fresh').hidden = false; }
-      showTitle({ story: playStory, play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
+      showTitle({ play: start, fresh: () => { saved = null; resumed = false; travel(0); setTime(7.5); start(); }, together: () => openMenu('mp'), character: () => openMenu('who'), settings: () => openMenu('pc'), credits: () => openMenu('credits') }, gpuNote());
       // like a game's first-run check: drawn in software, or a graphics card found idle, opens the fix by itself
       // (once for this graphics setup; it stays under Settings, Your computer)
       if (invited()) openMenu('mp');   // (came by a friend's link)
@@ -240,7 +241,7 @@ async function boot() {
         if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -283,7 +284,7 @@ async function playStory() {
     behaviour, finished: () => forget('story'), leave: () => { started = false; location.reload(); } }, st);
 }
 function start() {
-  if (started) return; started = true;
+  if (started) return; started = net.playing = true;
   closeMenu(); hideTitle();
   $('intro').classList.add('gone'); $('hud').classList.add('on');
   cam.tgt.copy(player.pos).y += 1.55; if (!resumed) cam.yaw = player.yaw + Math.PI;
@@ -401,6 +402,8 @@ function valleyFloor(rdt) {
   }
   return Math.min(floorY, here);
 }
+// a friend's jeep near you with its lights on (there is one pair of lamps: yours, or the nearest of theirs)
+function litJeep() { let b = null, bd = 120; for (const j of jeeps.list) if (j.remote && j.lit) { const d = Math.hypot(j.pos.x - player.pos.x, j.pos.z - player.pos.z); if (d < bd) { bd = d; b = j; } } return b; }
 function frame(now) {
   if (gone) return;
   requestAnimationFrame(frame);
@@ -452,7 +455,7 @@ function frame(now) {
   updateAnimals(dt, t, player, camera); updateStable(player); restPrompt(player); if (started) updateWife(dt, player, story.on); mark('animals');
   updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive, GEARS);
-  updateNightLights(sky.night, player.drive, player.pos, toast, rdt);
+  updateNightLights(sky.night, player.drive || litJeep(), player.pos, toast, rdt);
   if (started) { daysTick(sky.tod); combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
   const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || people.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
@@ -629,6 +632,7 @@ function standUpView() {
 }
 houses.onTouch = town.onTouch = animals.onTouch = touch;   // (a hand on the door, the bell, the dog)
 /* input + toolbar */
+bindChat(canvas);
 bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),
   onLook: (dx, dy, k) => wheel.open && !wheel.touch ? leanWheel(dx, dy) : look(dx, dy, k * gunSlow(), clock.elapsedTime),
@@ -652,6 +656,7 @@ bindInput({
     if (code === 'KeyZ') { nextGun(); return; }
     if (code === 'KeyX') { toggleEmotes(); return; }
     if (code === 'KeyY') { takeHand(); return; }
+    if (code === 'Enter' || code === 'NumpadEnter') { openChat(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
     if (code === 'KeyJ') { if (!travelToMarker()) toast('Set a marker on the map first (M)'); }
     if (/^Digit[0-9]$/.test(code) && !shops.open && !player.busy) travel((+code.slice(5) + 9) % 10);
@@ -753,6 +758,7 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Esc</kbd></dt><dd>Free the mouse (to click outside the game); click the view to take it back. Closes this menu when it is open</dd>
   <dt><kbd>G</kbd></dt><dd>Graphics settings</dd>
   <dt><kbd>N</kbd> / <kbd>U</kbd></dt><dd>Sound / music on or off</dd>
+  <dt><kbd>Enter</kbd></dt><dd>Write to the room (when you play together)</dd>
   <dt><kbd>F11</kbd></dt><dd>Fullscreen (also in Display)</dd>
   <dt><kbd>H</kbd></dt><dd>Hide the control hints</dd>
   <dt><kbd>F3</kbd></dt><dd>Frame rate and performance details</dd>

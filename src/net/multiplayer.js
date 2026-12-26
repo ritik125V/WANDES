@@ -1,7 +1,7 @@
 // Play together: anybody opens a room and gets a six-letter code; friends type it, or open the link, and are in the same
 // hills. Up to 4 players. Two ways between them:
-//   the room (server/rooms.js, a WebSocket)   who is in, looks, a blow, a hand held out, a jeep left standing: what must arrive
-//   the mesh (mesh.js, straight to each)      where everybody is, 20 times a second: what must be quick
+//   the room (server/rooms.js, a WebSocket)   who is in, looks, what is said, a blow, a hand held out, a jeep left standing, a death: what must arrive
+//   the mesh (mesh.js, straight to each)      where everybody is, 20 times a second, and the valley's people and animals (life.js): what must be quick
 // Where two cannot be linked straight, their states go through the room, 10 times a second. Nobody owns the room: the
 // keeper (net.state 'host': whoever has been in longest) gives it the time and the weather, and when they leave the next one does.
 import { Remote, links } from './remote.js';
@@ -11,13 +11,14 @@ import { player, character, cam } from '../player/player.js';
 import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
 import { sky, setTime } from '../world/sky.js';
 import { weather, setWeather, KINDS } from '../world/weather.js';
+import { lifeStarts, lifeEnds, lifeTick, lifeHeard, lifeEvent, lifeAll, lifeIs, lifeWithout } from './life.js';
 
 export { normCode };
 export const MAX = 4;
 const RATE = 20, FAR = 200, QUIET = 12;   // (states a second; m, beyond which fewer do; s without a word before a friend is taken from sight)
 const env = import.meta.env || {}, ROOMS = (env.VITE_ROOMS_URL || (env.DEV ? `ws://${location.hostname}:${+new URLSearchParams(location.search).get('roomsport') || 8787}` : '')).replace(/^http/, 'ws').replace(/\/+$/, '');
 // roster: everybody else in the room (id -> { id, name, look, color, lost }); remotes: those of them seen in the hills
-export const net = { onHit: null, onHand: null, onGoTo: null, state: 'off', code: '', myId: '', color: '#e9c46a', name: '', error: '', pvp: false, cut: false, roster: new Map(), remotes: new Map(), onChange: null, onToast: null, scene: null };
+export const net = { playing: false, onChat: null, onHit: null, onHand: null, onGoTo: null, state: 'off', code: '', myId: '', color: '#e9c46a', name: '', error: '', pvp: false, cut: false, roster: new Map(), remotes: new Map(), onChange: null, onToast: null, scene: null };
 try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
 let ws = null, mesh = null, token = '', keeper = '', sendT = 0, tickN = 0, lastTick = 0, worldT = 0, worldWas = '', relayWas = '', relayT = 0, wasDrive = null, left = null, retry = 0, retryT = 0, joinT = 0, unheard = 0;
 const forced = /[?&]relay\b/.test(location.search);   // (?relay: as if no straight link could be made, to test the way through the room)
@@ -73,7 +74,7 @@ export function leaveRoom(quiet) {
   for (const r of net.remotes.values()) r.dispose();
   net.remotes.clear(); net.roster.clear();
   net.state = 'off'; net.code = net.myId = keeper = ''; net.cut = net.pvp = false; lastTick = 0; left = wasDrive = null;
-  if (!quiet && was) toast('You left the room');
+  lifeEnds(); movedJeep.clear(); if (!quiet && was) toast('You left the room');
   changed();
 }
 
@@ -90,18 +91,22 @@ function heard(m) {
   else if (m.k === 'lost') { keeps(m.keeper); const p = net.roster.get(m.id); if (p) p.lost = true; changed(); }
   else if (m.k === 'sig') mesh?.hear(m.by, m.d);
   else if (m.k === 's') state(m.id, m);
+  else if (m.k === 'l') { if (net.roster.has(m.id)) lifeHeard(m.id, m); }
+  else if (m.k === 'ev') lifeEvent(m);
+  else if (m.k === 'chat') { const p = net.roster.get(m.id); if (p) net.onChat?.(p.name, p.color, String(m.text).slice(0, 200)); }
   else if (m.k === 'look') { const p = net.roster.get(m.id), r = net.remotes.get(m.id); if (p) { p.name = m.name; p.look = m.look; } if (r) { r.setName(m.name); r.setLook(m.look); } changed(); }
   else if (m.k === 'world') applyWorld(m, true);
-  else if (m.k === 'jeep') standJeep(m.i, m.s);
+  else if (m.k === 'jeep') { movedJeep.set(m.i, now()); standJeep(m.i, m.s, m.id); }
   else if (m.k === 'hit') { const d = Math.min(25, +m.dmg || 0); if (d > 0 && net.pvp) net.onHit?.(d, { x: m.from?.[0] ?? player.pos.x, z: m.from?.[1] ?? player.pos.z }); }
   else if (m.k === 'hand') net.onHand?.(m);
 }
 function welcome(m) {
   clearTimeout(joinT); const again = net.cut && net.myId === m.you.id;
-  if (!again) { mesh?.close(); for (const id of [...net.roster.keys()]) part(id, true); mesh = new Mesh({ me: m.you.id, signal: (to, d) => say({ k: 'sig', to, d }), data: (id, x) => { if (x.k === 's') state(id, x); }, changed }); }
+  if (!again) { mesh?.close(); for (const id of [...net.roster.keys()]) part(id, true); mesh = new Mesh({ me: m.you.id, signal: (to, d) => say({ k: 'sig', to, d }), data: (id, x) => { if (x.k === 's') state(id, x); else if (x.k === 'l' && net.roster.has(id)) lifeHeard(id, x); }, changed }); }
   net.myId = m.you.id; net.color = m.you.color; net.code = m.code; net.pvp = !!m.pvp; net.cut = false; retry = 0; relayWas = '';
   for (const id of [...net.roster.keys()]) if (!m.roster.some(p => p.id === id)) part(id);
   for (const p of m.roster) meet(p);
+  keeper = m.keeper || net.myId; if (!again) lifeStarts({ me: net.myId, keeper: () => keeper, players, send: sendLife, sure: e => say({ k: 'ev', ...e }), relayed: () => [...net.roster].some(([id, p]) => !p.lost && linkOf(id) !== 'direct'), jeeps: () => jeeps.list.map((j, i) => driven(j, i) ? null : jeepState(j)), jeepsAre: l => l.forEach((s, i) => { if (now() - (movedJeep.get(i) || -99) > 6) standJeep(i, s); }) });
   if (!again && m.world) applyWorld(m.world, true);
   net.state = 'guest'; keeps(m.keeper, true);
   if (again) toast('Back in the room');
@@ -119,7 +124,7 @@ function meet(p) {
 }
 function show(id) { const p = net.roster.get(id); if (!p || !net.scene) return null; const r = new Remote(net.scene, p); r.seen = now(); net.remotes.set(id, r); return r; }
 function hide(id) { const r = net.remotes.get(id); if (r) { r.dispose(); net.remotes.delete(id); } }
-function part(id, quiet) { const p = net.roster.get(id); if (!p) return; net.roster.delete(id); mesh?.remove(id); hide(id); if (!quiet) { toast(p.name + ' left'); changed(); } }
+function part(id, quiet) { const p = net.roster.get(id); if (!p) return; net.roster.delete(id); mesh?.remove(id); hide(id); lifeWithout(id); if (!quiet) { toast(p.name + ' left'); changed(); } }
 // a friend's state, by either way
 function state(id, s) {
   if (!net.roster.has(id) || !okState(s)) return;
@@ -129,19 +134,27 @@ function state(id, s) {
 
 /* ---------- the time, the weather and the jeeps ---------- */
 const world = () => ({ tod: +sky.tod.toFixed(3), kind: weather.to });
-function tellWorld(to) { worldT = 60; worldWas = weather.to; say({ k: 'world', to, ...world(), jeeps: jeeps.list.map(jeepState) }); }
+function tellWorld(to) { worldT = 60; worldWas = weather.to; say({ k: 'world', to, ...world(), jeeps: jeeps.list.map(jeepState), life: lifeAll() }); }
 function applyWorld(w, snap) {
   if (!w || !(w.tod >= 0 && w.tod <= 24)) return;
   const d = Math.abs(w.tod - sky.tod), off = Math.min(d, 24 - d);
   if (snap || off > 0.05) setTime(w.tod);   // (only when it has drifted: three minutes of game time)
   if (KINDS[w.kind] && weather.to !== w.kind) setWeather(w.kind, snap ? 0 : 40);
   if (Array.isArray(w.jeeps)) w.jeeps.forEach((s, i) => standJeep(i, s));
+  if (w.life) lifeIs(w.life);
 }
-// a jeep standing where somebody left it (one that is being driven goes by its driver)
-function standJeep(i, s) { const j = jeeps.list[i]; if (j && Array.isArray(s) && s.length === 8 && s.every(Number.isFinite) && player.drive !== j && ![...net.remotes.values()].some(r => r.latest?.m === 'drive' && r.latest.j === i)) poseJeep(j, ...s.slice(0, 7), 0, 0); }
+// the others, as the valley's life knows them: where they are, and whether their game is one that can move things
+const players = () => [...net.remotes.values()].filter(r => r.snaps.length).map(r => ({ id: r.id, pos: r.pos, active: !r.latest?.hid && now() - r.seen < 3 }));
+function sendLife(m) { const line = JSON.stringify(m), via = []; for (const [id, p] of net.roster) if (linkOf(id) === 'direct') mesh.send(id, line); else if (!p.lost) via.push(id); if (via.length) say({ ...m, to: via }); }
+// a jeep standing where somebody left it (one that is being driven goes by its driver; by: who got out of it just now)
+const movedJeep = new Map();   // (jeep -> when somebody last got out of it: what the keeper says of it may be older)
+const driven = (j, i, by) => player.drive === j || [...net.remotes.values()].some(r => r.id !== by && r.latest?.m === 'drive' && r.latest.j === i);
+function standJeep(i, s, by) { const j = jeeps.list[i]; if (j && Array.isArray(s) && s.length === 8 && s.every(Number.isFinite) && !driven(j, i, by) && jeepState(j).some((v, n) => n < 7 && Math.abs(v - s[n]) > 0.02)) poseJeep(j, ...s.slice(0, 7), 0, 0); }
 
 /* ---------- to one friend ---------- */
 export function sendHit(id, dmg) { if (net.pvp) say({ k: 'hit', to: id, dmg: Math.min(25, dmg), from: [+player.pos.x.toFixed(2), +player.pos.z.toFixed(2)] }); }
+/** something said to the room; false if it could not be sent */
+export const sendChat = text => inRoom() && say({ k: 'chat', text });
 // a hand held out, taken, let go
 export function sendHand(id, a) { say({ k: 'hand', to: id, a }); }
 
@@ -152,7 +165,8 @@ function localState() {
   const c = player.carry;
   const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : c ? (c.kind === 'jeep' ? 'jeep' : 'pillion') : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.kind || (player.vault.climb ? 'climb' : 'vault')) : player.landT > 0 ? 'land' : !player.ground && player.leap ? 'jump' : 'walk';   // (T16 F6: the move itself, hop, vault or climb; a jump; a hard landing)
   const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m, pu: player.punchSeq || 0, ps: player.punchSide || 'R' };
-  if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); }
+  if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); if (jeeps.headOn) s.hl = 1; }
+  if (document.hidden || !net.playing) s.hid = 1;   // (nobody's people and animals can be moved from here)
   // the seat held (see seats.js): which jeep and place in it, whose horse, which bench and which half
   if (c?.kind === 'jeep') { s.j = c.j; s.st = c.st; }
   if (c?.kind === 'pillion') s.on = c.on;
@@ -188,10 +202,11 @@ export function netTick(dt) {
     r.away = Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z); r.update(dt, t);
     if (t - r.seen > QUIET) { hide(r.id); changed(); }   // (a closed laptop: still in the room, but not in sight until they are heard again)
   }
+  lifeTick(dt, net.playing && !document.hidden);
   sendT -= dt; if (sendT <= 0) { sendT = Math.max(0, sendT + 1 / RATE); sendState(false); }
   // a jeep I got out of: where it stands, once at once and once when it has settled
   if (wasDrive && player.drive !== wasDrive) left = { j: wasDrive, at: [t, t + 1.5] }; wasDrive = player.drive || null;
-  if (left && t >= left.at[0]) { left.at.shift(); if (player.drive !== left.j && !left.j.remote) say({ k: 'jeep', i: jeeps.list.indexOf(left.j), s: jeepState(left.j) }); if (!left.at.length) left = null; }
+  if (left && t >= left.at[0]) { left.at.shift(); movedJeep.set(jeeps.list.indexOf(left.j), t); if (player.drive !== left.j && !left.j.remote) say({ k: 'jeep', i: jeeps.list.indexOf(left.j), s: jeepState(left.j) }); if (!left.at.length) left = null; }
   if (net.state === 'host') { worldT -= dt; if (worldT <= 0 || weather.to !== worldWas) tellWorld(); }
 }
 addEventListener('pagehide', () => leaveRoom(true));

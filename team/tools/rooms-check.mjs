@@ -26,6 +26,11 @@ try {
   a.got.length = b.got.length = c.got.length = 0;
   a.say({ k: 's', to: [b.id], t: 1, p: [1, 2, 3] }); const s = await b.hear('s'); ok('a state goes to those it is meant for', s?.id === a.id && s.p[2] === 3 && !s.to); ok('and to nobody else', !c.got.some(m => m.k === 's'));
   a.say({ k: 'sig', to: c.id, d: { n: 1 } }); const sg = await c.hear('sig'); ok('the first words of a link are passed on', sg?.by === a.id && sg.d.n === 1);
+  a.say({ k: 'chat', text: '  hello\n<b>all</b> ' }); const ch = await b.hear('chat'); ok('what is written goes to everybody', ch?.text === 'hello<b>all</b>' && ch.id === a.id && !!await c.hear('chat')); ok('and is not sent back', !a.got.some(m => m.k === 'chat'));
+  for (let i = 0; i < 12; i++) a.say({ k: 'chat', text: 'x'.repeat(500) }); await sleep(300); const many = b.got.filter(m => m.k === 'chat'); ok('no more of it than one can write, nor longer', many.length >= 3 && many.length <= 6 && many[0].text.length === 200, many.length); b.got.length = 0;
+  a.say({ k: 'ev', e: 'door', h: 1, d: 0, o: 1, id: 'nobody' }); const ev = await b.hear('ev'); ok('a door opened is told, and by whom', ev?.h === 1 && ev.o === 1 && ev.id === a.id); a.say({ k: 'ev', e: 'door', x: 'y'.repeat(900) }); ok('nothing long is', !await b.hear('ev', 250));
+  a.say({ k: 'l', to: [b.id], n: 1, P: [[1]] }); ok('the people one moves go to those they are meant for', (await b.hear('l'))?.id === a.id && !c.got.some(m => m.k === 'l'));
+  a.say({ k: 'world', tod: 17, kind: 'rain', life: { d: 3 }, to: c.id }); ok('the life of the valley is handed on', (await c.hear('world'))?.life?.d === 3);
   a.say({ k: 'hit', to: b.id, dmg: 20, from: [0, 0] }); ok('a blow is not passed on here', !await b.hear('hit', 300));
   b.say({ k: 'world', tod: 3, kind: 'clear' }); await sleep(100); b.ws.send('nonsense{'); b.ws.send('x'.repeat(20000)); b.ws.send('ping'); ok('the line is answered, and rubbish does no harm', !!await b.hear('pong'));
   a.ws.close(); const lost = await b.hear('lost'); ok('one cut off is known to be', lost?.id === a.id); ok('the next keeps the clock', lost.keeper === b.id);

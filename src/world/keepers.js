@@ -31,5 +31,8 @@ export function rouse(e) {
 export function rouseNear(at, r) { for (const e of keepers()) if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < r) rouse(e); }
 /** he is not there to sell anything */
 export const noKeeper = k => !!(k?.lent || k?.away);
+/** the dead among them, by name; and one whom a friend's ball has killed */
+export const keepersDead = () => { for (const e of list) if (e.m?.dead) gone.set(e.id, e.m.dead.day); return [...gone.keys()]; };
+export function keeperDies(id) { const e = all().find(e => e.id === id); if (!e || e.m?.dead || gone.has(id)) return; gone.set(id, days.n); if (!e.m) e.k.lent = e.k.away = true; else if (e.m.fight) e.m.fight.hp = 0; }
 on('dawn', ({ n }) => { for (const e of all()) { if (e.m?.dead) gone.set(e.id, e.m.dead.day); if (!e.m && gone.has(e.id) && n > gone.get(e.id) + 1) { gone.delete(e.id); e.k.lent = e.k.away = false; } } });
 part('keepers', { get: () => { for (const e of list) if (e.m?.dead) gone.set(e.id, e.m.dead.day); return [...gone]; }, set: l => { for (const [id, d] of l || []) { gone.set(id, d); const e = list.find(e => e.id === id); if (e) e.k.lent = e.k.away = true; } } });

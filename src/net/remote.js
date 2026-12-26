@@ -107,7 +107,7 @@ export class Remote {
     if (J && this.seatN === 0 && a.js && b.js) {
       const q = i => lerp(a.js[i], b.js[i], k), yaw = a.js[3] + wrap(b.js[3] - a.js[3]) * k;
       poseJeep(J, q(0), q(1), q(2), yaw, q(4), q(5), q(6), q(7), dt);
-      J.remote = this.id;
+      J.remote = this.id; J.lit = !!b.hl;
     }
     for (const o of jeeps.list) if (o.remote === this.id && o !== J) o.remote = null;   // (got out)
     if (!this.body) { this.tag.position.copy(this.pos).y += 2.1; return; }

@@ -26,6 +26,7 @@ import { townCollide, townSolid, townBlocked, townVaultScan, townClimbScan, town
 import { HorseLayer, restOf, marksOf, horseSkin } from './horseLayer.js';
 import { land, nearBuilt } from './landscape.js';
 import { people } from './people.js';
+import { share, mine, claim, follow as goAlong } from '../core/share.js';
 import { sky } from './sky.js';
 import { turn } from './calls.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
@@ -107,7 +108,8 @@ export async function buildAnimals(scene, places) {
   src.scene = scene;
 
   // flocks and bands on open grassy ground, well apart; one flock not far from the start
-  const R = rng(location.search.includes('test') ? 11 : (Math.random() * 1e6) | 0);
+  // (the same dice for everybody, so that friends who play together have the same beasts in the same places)
+  const R = dice = rng(11);
   const centres = [];
   const pick = (kind, r0, r1, ox = 0, oz = 0) => {
     for (let i = 0; i < 600; i++) {
@@ -157,7 +159,7 @@ export async function buildAnimals(scene, places) {
       d.root.traverse(o => { if (o.isSkinnedMesh && o.material) { o.material = o.material.clone(); o.material.color.multiply(new THREE.Color(...coat)); } });
     });
   });
-  animals.ready = true;
+  dice = Math.random; animals.list.forEach((a, i) => { a.nid = i; }); animals.ready = true;
 }
 
 // open ground an animal can stand on: dry, not too steep, not snow, not in a house's yard
@@ -169,16 +171,16 @@ function meadow(x, z, kind) {
   return !nearBuilt(x, z) && !land.houses.some(hs => Math.hypot(hs.x - x, hs.z - z) < 14);
 }
 
-let nextId = 0;
+let nextId = 0, dice = Math.random;
 function spawn(kind, variant, x, z, yaw) {
   const K = KIND[kind], S = src[kind];
   if (K.proc) {   // a still model with a skeleton made in code
-    const rg = S.rigs[variant], q = makeQuad(rg, rg.mat), sc = 0.93 + Math.random() * 0.14;
+    const rg = S.rigs[variant], q = makeQuad(rg, rg.mat), sc = 0.93 + dice() * 0.14;
     q.group.scale.setScalar(sc);
     const a = {
       id: nextId++, kind, K, root: q.group, mesh: q.mesh, quad: q, rig: rg, sc, prevYaw: yaw, turn: 0,
-      pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: Math.random() * 6, tgt: null,
-      idle: 'idle', flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + Math.random() * 20,
+      pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: dice() * 6, tgt: null,
+      idle: 'idle', flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + dice() * 20,
       torso: null, seat: new THREE.Vector3(), saddle: null, herd: null, called: 0,
     };
     a.lods = [ownLods(q.mesh)].filter(Boolean);
@@ -190,21 +192,21 @@ function spawn(kind, variant, x, z, yaw) {
   let mesh = old[0], tack = null;
   if (S.geos) {   // the horse: its coat, and its saddle put away till it is asked for
     for (const o of old) if (o.name === S.tack) tack = o; else mesh = o;
-    mesh.geometry = S.geos[variant] || S.geos.bay; mesh.material = horseSkin(S.mat, marksOf(variant, location.search.includes('test') ? nextId : Math.random() * 99)); tack.visible = false; tack.castShadow = true; tack.receiveShadow = true; tack.name = 'animals';
+    mesh.geometry = S.geos[variant] || S.geos.bay; mesh.material = horseSkin(S.mat, marksOf(variant, nextId)); tack.visible = false; tack.castShadow = true; tack.receiveShadow = true; tack.name = 'animals';
   }
   mesh.castShadow = true; mesh.receiveShadow = true; mesh.name = 'animals';
-  const sc = K.S * (kind === 'horse' ? 0.97 + Math.random() * 0.06 : 0.94 + Math.random() * 0.12); root.scale.setScalar(sc); root.rotation.order = 'YXZ';
+  const sc = K.S * (kind === 'horse' ? 0.97 + dice() * 0.06 : 0.94 + dice() * 0.12); root.scale.setScalar(sc); root.rotation.order = 'YXZ';
   const mixer = new THREE.AnimationMixer(root), acts = {};
   for (const c of S.gltf.animations) acts[c.name] = mixer.clipAction(c);
   const a = {
     id: nextId++, kind, K, root, mesh, mixer, acts, cur: null, curAct: null, sc, variant,
-    pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: Math.random() * 6, tgt: null,
-    idle: K.idles[0], flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + Math.random() * 20,
+    pos: new THREE.Vector3(x, hAt(x, z), z), yaw, pitch: 0, speed: 0, state: 'graze', timer: dice() * 6, tgt: null,
+    idle: K.idles[0], flee: 0, blocked: 0, acc: 0, tamed: false, calming: false, calm: 0, stepT: 0, callT: 5 + dice() * 20,
     torso: kind === 'horse' ? root.getObjectByName(S.seatBone) : null, seat: new THREE.Vector3(), saddle: null, tack, herd: null, called: 0,
   };
   if (kind === 'horse') Object.assign(a, { layer: new HorseLayer(root), hop: 0, vy: 0, plan: null, once: null, roll: 0, rp: 0, prevYaw: yaw, tilt: new THREE.Quaternion(), sweat: 0 });
   a.lods = [mesh, tack].filter(Boolean).map(ownLods).filter(Boolean);
-  play(a, K.idles[0]); a.curAct.time = Math.random() * 3;
+  play(a, K.idles[0]); a.curAct.time = dice() * 3;
   src.scene.add(root); animals.list.push(a);
   return a;
 }
@@ -282,10 +284,10 @@ function wild(a, dt, player) {
   if (scare && a.flee <= 0) { a.flee = 3 + Math.random() * 3; if (GRAZER(a.kind) && Math.random() < 0.5) voice(a, 0.1, panOf(a.pos)); if (a.kind === 'horse') snort(0.1, panOf(a.pos)); }
   if (a.flee > 0) {
     a.flee -= dt;
-    let ax = a.pos.x - player.pos.x, az = a.pos.z - player.pos.z; const l = Math.hypot(ax, az) || 1;
+    const S = a.src || player.pos; let ax = a.pos.x - S.x, az = a.pos.z - S.z; const l = Math.hypot(ax, az) || 1;
     if (a.blocked > 0.5) { const t = ax; ax = -az; az = t; }
     steer(a, a.pos.x + ax / l * 20, a.pos.z + az / l * 20, K.run * (GRAZER(a.kind) ? 0.95 : 1.05), dt);
-    if (a.flee <= 0 && a.herd) { a.herd.x = a.pos.x; a.herd.z = a.pos.z; }   // the flock settles where it ran to
+    if (a.flee <= 0) a.src = null; if (a.flee <= 0 && a.herd) { a.herd.x = a.pos.x; a.herd.z = a.pos.z; }   // the flock settles where it ran to
     return;
   }
   const H = a.herd;
@@ -482,7 +484,7 @@ function dogAI(a, dt, player, idx, camera) {
 
 /* ---------- tamed ---------- */
 function tame(a) {
-  a.tamed = true; a.calming = false; a.flee = 0;
+  claim(a);   a.tamed = true; a.calming = false; a.flee = 0;
   if (a.herd) { a.herd.members = a.herd.members.filter(m => m !== a); a.herd = null; }
   addSaddle(a); whinny(0.12, panOf(a.pos));
   animals.onToast?.('The horse trusts you now. F to ride it, C to call it. It has a stable by the cottage.');
@@ -589,7 +591,7 @@ export function setReins(a, hands) {
 /* ---------- drawing and sound ---------- */
 function voice(a, vol, pan) { if (a.kind === 'yak') grunt(vol * 1.4, pan); else bleat(vol, pan, a.kind === 'goat' ? 1.35 : 1); }
 // up on its hind legs, once
-export function rear(a) { a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip().duration / 1.15 }; a.speed = 0; snort(0.12, panOf(a.pos)); }
+export function rear(a) { a.rears = (a.rears || 0) + 1; a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip().duration / 1.15 }; a.speed = 0; snort(0.12, panOf(a.pos)); }
 /* a jump: over a wall or a fence in its way, or for the joy of it. The whole arc is measured before it leaves the ground
    (what stands under it, and where it comes down); it takes off where the arc fits, and will not jump what it cannot clear. */
 const HOP_G = 9.8;
@@ -737,12 +739,12 @@ export function rideStep(dt, player, f, s, run, camYaw, jump = false) {
 }
 function nearestHorse(player, r) {
   let best = null, bd = r;
-  for (const a of animals.list) { if (a.kind !== 'horse' || a.dead || a.flee > 0 || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
+  for (const a of animals.list) { if (a.kind !== 'horse' || a.dead || a.theirs || a.flee > 0 || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
   return best;
 }
 function nearestDog(player, r) {
   let best = null, bd = r;
-  for (const a of animals.list) { if (a.kind !== 'dog' || a.dead || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
+  for (const a of animals.list) { if (a.kind !== 'dog' || a.dead || a.theirs || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < bd && facing(a.pos.x, a.pos.z)) { bd = d; best = a; } }
   return best;
 }
 // E: get off, get on, or begin calming a wild horse; false when there is no horse at hand
@@ -761,7 +763,7 @@ export function animalInteract(player) {
   }
   const a = nearestHorse(player, 3);
   if (!a) {
-    const d = nearestDog(player, 2.6); if (!d) return false;
+    const d = nearestDog(player, 2.6); if (!d) return false; claim(d);
     { let hd = null; d.root.traverse(o => { if (!hd && o.isBone && /head/i.test(o.name)) hd = o; }); animals.onTouch?.(v => { if (hd) hd.getWorldPosition(v); else v.copy(d.pos).setY(d.pos.y + 0.5); v.y += 0.07; return v; }, { T: 1.9, low: 0.44 }); }
     if (d.tamed) { d.tamed = false; d.home = { x: d.pos.x, z: d.pos.z, r: 4 }; d.herd = null; d.state = 'sit'; d.timer = 30; animals.onToast?.('The dog will wait here'); }
     else { if (d.guide) endGuide(d, false); d.leaving = null; d.tamed = d.ours = true; d.state = 'wag'; d.timer = 3; bark(0.12, panOf(d.pos)); animals.onToast?.('The dog is coming with you. E on it again to make it stay.'); }
@@ -773,7 +775,7 @@ export function animalInteract(player) {
     if (animals.blink) animals.blink(up); else up();
     return true;
   }
-  if (!a.calming) { a.calming = true; a.calm = 0; snort(0.09, panOf(a.pos)); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
+  if (!a.calming) { claim(a); a.calming = true; a.calm = 0; snort(0.09, panOf(a.pos)); const nk = a.layer.b.neck; if (nk) animals.onTouch?.(v => nk.getWorldPosition(v), { T: 2.2 }); }
   return true;
 }
 
@@ -793,8 +795,10 @@ export function updateAnimals(dt, t, player, camera) {
     const far = dp > (a.quad ? 220 : 320) && (!a.tamed || a.tied || a.stay);   // (the detailed models are drawn nearer)
     a.root.visible = !far;
     if (far) continue;
+    if (a.ridden && !mine(a)) { a.root.visible = false; continue; }   // (a friend is on it: drawn under them, net/remote.js)
     if (a.dead) { fallen(a, dt, dp); lodAt(a, Math.hypot(a.pos.x - camera.position.x, a.pos.z - camera.position.z)); continue; }
-    if (a.hold > 0) { a.hold -= dt; brake(a, dt); }   // (someone is on their way to it: it stands)
+    if (!mine(a)) { if (a.net && share.now - a.net.at < 6) goAlong(a, dt); else brake(a, dt); if (a.net?.rear !== a.rearSeen) { if (a.rearSeen !== undefined && a.kind === 'horse') rear(a); a.rearSeen = a.net?.rear; } }
+    else if (a.hold > 0) { a.hold -= dt; brake(a, dt); }   // (someone is on their way to it: it stands)
     else if (a.kind === 'dog') dogAI(a, dt, player, a.tamed ? di++ : 0, camera); else if (a.tamed) follow(a, dt, player, ti++); else wild(a, dt, player);
     if (a.gone) { a.root.visible = false; continue; }
     // keep the wanderer from walking through them
@@ -808,12 +812,12 @@ export function updateAnimals(dt, t, player, camera) {
   chorus(dt, player);
   // flocks drift to new grass now and then; members keep a little apart
   for (const H of animals.herds) {
-    H.moveT -= dt;
+    if (!H.members.length || mine(H.members[0])) H.moveT -= dt;
     if (H.moveT <= 0) { const p = spotNear(H.x, H.z, 40, H.kind); if (p) { H.x = p[0]; H.z = p[1]; } H.moveT = 50 + Math.random() * 70; }
     const gap = KIND[H.kind].gap || 1.6, M = H.members;
     for (let i = 0; i < M.length; i++) for (let j = i + 1; j < M.length; j++) {
       const A = M[i].pos, B = M[j].pos, dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
-      if (d < gap && d > 1e-3) { const k = (gap - d) / d * 0.5; A.x -= dx * k; A.z -= dz * k; B.x += dx * k; B.z += dz * k; }
+      if (d < gap && d > 1e-3) { const k = (gap - d) / d * 0.5; if (mine(M[i])) { A.x -= dx * k; A.z -= dz * k; } if (mine(M[j])) { B.x += dx * k; B.z += dz * k; } }
     }
   }
   // what E would do here
@@ -857,13 +861,25 @@ const _rs = new THREE.Vector3();
 // The beasts of the hills can be hit; those that are yours (the horses that know you, a dog that has gone with you, or is showing
 // you the way now) cannot. One that lives through it runs; one that does not goes down on its side, and lies till the morning after.
 const LIVES = { horse: 130, yak: 170, sheep: 48, goat: 44, dog: 40 }, WIDE = { horse: 0.27, yak: 0.36, sheep: 0.19, goat: 0.13, dog: 0.05 };
-export const oursAlone = a => !!(a.tamed || a.ours || a.guide?.who === 'player' || a === animals.ridden || a.proxy || a.stay || a.tied);
+export const oursAlone = a => !!(a.theirs || a.tamed || a.ours || a.guide?.who === 'player' || a === animals.ridden || a.proxy || a.stay || a.tied);
 /** true if it died of it */
 export function hurtAnimal(a, dmg, from) {
-  if (oursAlone(a) || a.dead) return false; a.life = (a.life ?? LIVES[a.kind] ?? 50) - dmg; callOf(a, 5); a.calming = false; a.state = 'idle'; a.flee = 7 + Math.random() * 5;
+  if (oursAlone(a) || a.dead) return false; claim(a); a.life = (a.life ?? LIVES[a.kind] ?? 50) - dmg; callOf(a, 5); a.calming = false; a.state = 'idle'; a.flee = 7 + Math.random() * 5;
   if (a.life > 0) { if (a.kind === 'horse' && !a.once) rear(a); return false; }
-  const s = Math.sin(a.yaw), c = Math.cos(a.yaw), side = (a.pos.x - from.x) * c - (a.pos.z - from.z) * s > 0 ? -1 : 1; a.dead = { t: 0, side, day: days.n, herd: a.herd, bled: false }; a.once = null; a.speed = a.flee = 0; if (a.herd?.members) a.herd.members = a.herd.members.filter(q => q !== a); a.layer?.restore(); return true;
+  const s = Math.sin(a.yaw), c = Math.cos(a.yaw), side = (a.pos.x - from.x) * c - (a.pos.z - from.z) * s > 0 ? -1 : 1; falls(a, side); if (share.on) share.ev?.({ e: 'beast', i: a.nid, x: +a.pos.x.toFixed(2), z: +a.pos.z.toFixed(2), y: +a.yaw.toFixed(2), s: side }); return true;
 }
+function falls(a, side, day = days.n, t = 0) { a.dead = { t, side, day, herd: a.herd, bled: t > 0 }; a.once = null; a.speed = a.flee = 0; if (a.herd?.members) a.herd.members = a.herd.members.filter(q => q !== a); a.layer?.restore(); }
+/** one that was killed in a friend's game; and the dead among them, for a friend who comes: [which, x, z, yaw, side, days since, days since it was taken away or -1] */
+export function fallsToo(i, x, z, yaw, side) { const a = animals.list[i]; if (!a || a.nid !== i || a.dead || a.tamed) return; a.pos.set(x, hAt(x, z), z); a.yaw = yaw; a.net = null; falls(a, side < 0 ? -1 : 1); }
+export const beastsDead = () => animals.list.filter(a => a.dead && a.nid != null).map(a => [a.nid, +a.pos.x.toFixed(2), +a.pos.z.toFixed(2), +a.yaw.toFixed(2), a.dead.side, days.n - a.dead.day, a.dead.gone ? days.n - a.dead.gone : -1]);
+export function beastsAre(l) {
+  for (const a of animals.list) if (a.dead && a.nid != null && !l.some(d => d[0] === a.nid)) another(a);
+  for (const [i, x, z, yaw, side, ago, gone] of l) { fallsToo(i, x, z, yaw, side); const D = animals.list[i]?.dead; if (D) { D.day = days.n - ago; D.gone = gone >= 0 ? days.n - gone : 0; } }
+}
+// (another of its kind)
+function another(a) { wash(a); const H = a.dead.herd, p = H && spotNear(H.x, H.z, H.r || 8, a.kind) || (a.home ? [a.home.x, a.home.z] : [a.pos.x, a.pos.z]); a.dead = null; a.life = undefined; a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.state = 'graze'; a.herd = H; if (H?.members) H.members.push(a); }
+/** the saddled bay that is yours from the start (everybody has one; the others are shown it, net/life.js) */
+export const ownHorse = () => companion;
 function fallen(a, dt, dp) {
   const D = a.dead; if (D.gone) { a.root.visible = false; return; } if (D.t > 1.6) { if (!D.bled) { D.bled = true; bloodPool({ body: { root: a.root }, pos: a.pos }, { horse: 1.9, yak: 2.1 }[a.kind] || 1.1); } unjolt(a); if (a.jolts?.length) joltPose(a, a.root, dt); a.shove = null; return; }
   D.t += dt; const k = sm(0, 0.85, D.t), knee = sm(0, 0.35, D.t), roll = sm(0.18, 0.95, D.t); a.pos.y = hAt(a.pos.x, a.pos.z); const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), cx = sz, cz = -sx, L = a.K.L * 0.8, gx = hAt(a.pos.x + cx * 0.5, a.pos.z + cz * 0.5) - hAt(a.pos.x - cx * 0.5, a.pos.z - cz * 0.5), pitch = -Math.atan2(hAt(a.pos.x + sx * L, a.pos.z + sz * L) - hAt(a.pos.x - sx * L, a.pos.z - sz * L), 2 * L);
@@ -878,7 +894,7 @@ function fallen(a, dt, dp) {
 function limp(root, bones, k) { const at = []; root.updateMatrixWorld(true); for (const b of bones) if (b.children.length && b.parent?.isBone) at.push(b); at.forEach((b, i) => { const kids = b.children[0]; if (kids.position.y < -0.04 && Math.abs(kids.position.z) < Math.abs(kids.position.y)) bend(b, root, 1, 0, 0, k * [0.38, -0.3, 0.22, -0.42, 0.3][i % 5]); else if (kids.position.y > 0.03 && kids.position.z > 0.03) bend(b, root, 1, 0, 0, 0.4 * k); }); }
 on('dawn', ({ n }) => { for (const a of animals.list) if (a.dead) {
   if (!a.dead.gone && n > a.dead.day) { a.dead.gone = n; a.root.visible = false; wash(a); }
-  else if (a.dead.gone && n > a.dead.gone) { const H = a.dead.herd, p = H && spotNear(H.x, H.z, H.r || 8, a.kind) || (a.home ? [a.home.x, a.home.z] : [a.pos.x, a.pos.z]); a.dead = null; a.life = undefined; a.pos.set(p[0], hAt(p[0], p[1]), p[1]); a.state = 'graze'; a.herd = H; if (H?.members) H.members.push(a); }   // (another of its kind)
+  else if (a.dead.gone && n > a.dead.gone) another(a);
 } });
 /** a shot heard: whatever grazes or roams within r bolts; a horse of yours, or a dog, starts */
-export function scareAnimals(from, r) { for (const a of animals.list) { const d = Math.hypot(a.pos.x - from.x, a.pos.z - from.z); if (a.dead) continue; if (d > r || a === animals.ridden || a.tamed) { if (a.tamed && d < 25 && a.kind === 'horse' && a !== animals.ridden && !a.once) rear(a); continue; } a.flee = Math.max(a.flee, 4 + Math.random() * 4); if (d < 60 && Math.random() < 0.25) voice(a, 0.12, panOf(a.pos)); } }
+export function scareAnimals(from, r) { for (const a of animals.list) { const d = Math.hypot(a.pos.x - from.x, a.pos.z - from.z); if (a.dead || !mine(a)) continue; if (d > r || a === animals.ridden || a.tamed) { if (a.tamed && d < 25 && a.kind === 'horse' && a !== animals.ridden && !a.once) rear(a); continue; } a.src = share.on ? { x: from.x, z: from.z } : null; a.flee = Math.max(a.flee, 4 + Math.random() * 4); if (d < 60 && Math.random() < 0.25) voice(a, 0.12, panOf(a.pos)); } }

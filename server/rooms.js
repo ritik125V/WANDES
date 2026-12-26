@@ -85,24 +85,26 @@ export class Room extends DurableObject {
     const me = ws.deserializeAttachment() || {};
     if (!me.id) { if (m.k === 'hello' && this.room) await this.hello(ws, m); return; }
     const to = id => this.here(ws).find(([, a]) => a.id === id)?.[0];
-    if (m.k === 's') {   // (where they are, for those they cannot reach themselves)
+    if (m.k === 's' || m.k === 'l') {   // (where they are, and the people and animals they move, for those they cannot reach themselves)
       if (!Array.isArray(m.to)) return; const ids = m.to.slice(0, MAX); delete m.to; const s = JSON.stringify({ ...m, id: me.id });
       for (const [o, a] of this.here(ws)) if (ids.includes(a.id)) this.send(o, s);
     } else if (m.k === 'sig') { const o = to(m.to); if (o) this.send(o, { k: 'sig', by: me.id, d: m.d }); }
     else if (m.k === 'hit') { const o = this.room.pvp && num(m.dmg) && m.dmg > 0 && to(m.to); if (o) this.send(o, { k: 'hit', by: me.id, dmg: Math.min(25, m.dmg), from: Array.isArray(m.from) && m.from.length === 2 && m.from.every(num) ? m.from : null }); }
     else if (m.k === 'hand') { const o = to(m.to); if (o && /^(offer|take|drop)$/.test(m.a)) this.send(o, { k: 'hand', by: me.id, a: m.a }); }
-    else if (m.k === 'jeep') { if (okJeep(m.s) && num(m.i)) this.all({ k: 'jeep', i: m.i, s: m.s }, ws); }
+    else if (m.k === 'chat') { const t = text(m.text, 200); if (t && this.allowed(ws, 'chat', 6, 1)) this.all({ k: 'chat', id: me.id, text: t }, ws); }
+    else if (m.k === 'ev') { if (typeof m.e === 'string' && raw.length <= 600) this.all({ ...m, id: me.id }, ws); }   // (something that happened in the valley: a door, a death)
+    else if (m.k === 'jeep') { if (okJeep(m.s) && num(m.i)) this.all({ k: 'jeep', id: me.id, i: m.i, s: m.s }, ws); }
     else if (m.k === 'look') { me.name = text(m.name, 20) || 'Wanderer'; me.look = okLook(m.look); ws.serializeAttachment(me); this.all({ k: 'look', id: me.id, name: me.name, look: me.look }, ws); }
     else if (m.k === 'world') {   // the keeper's clock, weather and jeeps: kept for whoever comes, and sent to one who has just come
       if (this.keeper() !== me.id || !num(m.tod) || !/^[a-z]{1,12}$/.test(m.kind)) return;
-      this.world = { tod: m.tod, kind: m.kind, jeeps: (Array.isArray(m.jeeps) ? m.jeeps : []).slice(0, 8).map(s => okJeep(s) ? s : null) };
+      this.world = { tod: m.tod, kind: m.kind, jeeps: (Array.isArray(m.jeeps) ? m.jeeps : []).slice(0, 8).map(s => okJeep(s) ? s : null), life: m.life && typeof m.life === 'object' && !Array.isArray(m.life) ? m.life : null };   // (life: who is where in the valley, who is dead, which doors stand open)
       const o = m.to && to(m.to); if (o) this.send(o, { k: 'world', ...this.world }); await this.ctx.storage.put('world', this.world);
     } else if (m.k === 'bye') { await this.gone(ws, me, true); try { ws.close(1000, 'bye'); } catch (e) { /* closed */ } }
   }
   // 30 messages a second each, 90 at once: more than the game ever sends
-  allowed(ws) {
-    const t = Date.now(), r = this.rate.get(ws) || { t, n: 90 }; r.n = Math.min(90, r.n + (t - r.t) * 0.03) - 1; r.t = t; this.rate.set(ws, r);
-    if (r.n < -200) { try { ws.close(1008, 'too many messages'); } catch (e) { /* closed */ } } return r.n >= 0;
+  allowed(ws, what = 'all', most = 90, each = 30) {
+    const t = Date.now(), all = this.rate.get(ws) || {}, r = all[what] ||= { t, n: most }; r.n = Math.min(most, r.n + (t - r.t) * each / 1000) - 1; r.t = t; this.rate.set(ws, all);
+    if (what === 'chat') { r.n = Math.max(r.n, -1); return r.n >= 0; } if (r.n < -200) { try { ws.close(1008, 'too many messages'); } catch (e) { /* closed */ } } return r.n >= 0;
   }
   async webSocketClose(ws) { const me = ws.deserializeAttachment() || {}; try { ws.close(); } catch (e) { /* closed */ } if (me.id) await this.gone(ws, me, false); }
   async webSocketError(ws) { await this.webSocketClose(ws); }

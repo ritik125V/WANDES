@@ -52,6 +52,7 @@ export const weather = {
   l: { cloud: 0.3, rain: 0, snow: 0, storm: 0, wind: 0.4, fog: 0, over: 0 },   // local, at the player, smoothed
   wet: 0, flash: 0, windDir: 0.6, drift: new THREE.Vector2(),
   onThunder: null,                                // ({ x, y, z } of the strike, strength) => void, set by the audio side
+  led: false, shift: 0, clock: 0,                 // led: somebody else in the room keeps it (net/life.js); the clock its wind turns by
   heart: null,                                    // where the middle of the storm is now
 };
 try { const s = JSON.parse(localStorage.getItem('wl-weather') || '{}'); if (s.mode) weather.mode = s.mode; if (s.freq) weather.freq = s.freq; } catch (e) { /* ignore */ }
@@ -147,6 +148,16 @@ export function spawnShower(x, z, o = {}) {
   const c = { x, z, r: o.r ?? 110 + Math.random() * 130, peak, storm: o.storm ?? (peak > 0.78 && Math.random() < 0.55), age: o.age ?? 0, life: o.life ?? 240 + Math.random() * 360, lvl: 0, strikeT: 4 + Math.random() * 10, flash: 0, slot };
   showers.push(c); return c;
 }
+/** the sky as it is, for the others in the room: its clock, its drift, where the storm is, and each shower */
+let showerN = 0;
+export const skyState = () => { const r = v => Math.round(v * 100) / 100, w = weather; return [r(w.clock), r(w.drift.x), r(w.drift.y), w.heart ? [r(w.heart.x), r(w.heart.z)] : 0, w.mode === 'natural' ? showers.map(c => [c.n ||= ++showerN, r(c.x), r(c.z), r(c.r), r(c.peak), c.storm ? 1 : 0, r(c.age), r(c.life)]) : []]; };
+/** the same, as the one who keeps it says */
+export function skyIs([clock, dx, dy, heart, list], t = weather.clock - weather.shift) {
+  const w = weather, num = Number.isFinite; if (![clock, dx, dy].every(num) || !Array.isArray(list)) return; w.shift = clock - t; w.drift.set(dx, dy); if (Array.isArray(heart) && heart.every(num)) w.heart = { x: heart[0], z: heart[1] };
+  const ok = list.filter(s => Array.isArray(s) && s.length === 8 && s.every(num) && s[7] > 0).slice(0, MAX_SHOWERS);
+  for (const c of showers) if (!ok.some(s => s[0] === c.n)) c.age = c.life;   // (one of your own, or over)
+  for (const [n, x, z, r, peak, storm, age, life] of ok) { const c = showers.find(c => c.n === n) || spawnShower(x, z, { r, peak, storm: !!storm, age, life }); if (c) Object.assign(c, { n, x, z, age, life }); }
+}
 function showerSpot(px, pz) {
   let best = null, bs = -1;
   for (let k = 0; k < 28; k++) {
@@ -159,7 +170,7 @@ function showerSpot(px, pz) {
 }
 function updateShowers(dt, t, camera, wdx, wdz) {
   const w = weather;
-  if (w.mode === 'natural') {
+  if (w.mode === 'natural' && !w.led) {
     showerT -= dt;
     if (showerT <= 0) {
       const sp = showerSpot(camera.position.x, camera.position.z); if (sp && showers.length < MAX_SHOWERS) spawnShower(sp[0], sp[1]);
@@ -170,7 +181,7 @@ function updateShowers(dt, t, camera, wdx, wdz) {
   for (let i = showers.length - 1; i >= 0; i--) {
     const c = showers[i];
     c.age += dt; c.x += wdx * dt; c.z += wdz * dt;
-    const f = c.age / c.life; c.lvl = c.peak * sm(0, 0.18, f) * (1 - sm(0.7, 1, f)) * (w.mode === 'natural' ? 1 : 0);
+    const f = c.age / c.life; c.lvl = c.peak * sm(0, 0.18, f) * (1 - sm(0.7, 1, f)) * (w.mode === 'natural' || w.led ? 1 : 0);
     if (f >= 1 || Math.hypot(c.x, c.z) > 1100) { c.slot.used = false; c.slot.curtain.visible = c.slot.cap.visible = false; showers.splice(i, 1); continue; }
     // lightning in the thunder showers: a flash inside the cloud, thunder after it by distance
     const dist = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
@@ -327,12 +338,12 @@ export function updateWeather(dt, t, camera, player) {
   if (w.blend < 1) w.blend = Math.min(1, w.blend + dt / w.fade);
   const a = w.fromG, b = KINDS[w.to], k = sm(0, 1, w.blend);
   for (const f of FIELDS) w.g[f] = lerp(a[f], b[f], k);
-  if (w.blend >= 1 && w.mode === 'natural') {
+  if (w.blend >= 1 && w.mode === 'natural' && !w.led) {
     w.stay -= dt;
     if (w.stay <= 0) { w.fromG = { ...w.g }; w.to = pickNext(w.to); w.blend = 0; w.fade = 60 + Math.random() * 120; w.stay = minutes(w.to); }
   }
   // the wind turns slowly and carries the weather cells across the map
-  w.windDir = 0.6 + nz(t * 0.003, 7.7) * 1.4;
+  w.clock = t + w.shift; w.windDir = 0.6 + nz(w.clock * 0.003, 7.7) * 1.4;
   const wsp = 4 + 10 * w.g.wind;
   w.drift.x -= Math.cos(w.windDir) * wsp * dt; w.drift.y -= Math.sin(w.windDir) * wsp * dt;
   if (!showerMats.length) initShowers(rain.parent);

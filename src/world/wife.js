@@ -8,6 +8,7 @@ import { speak, preload, voiceReady } from '../audio/voice.js';
 import { person } from './names.js';
 import { weather } from './weather.js';
 import { sky } from './sky.js';
+import { claim } from '../core/share.js';
 
 export const wife = { m: null, line: '', said: 0 };
 let H = null, home = false, awayT = 1e9, voice = null, next = 0, slept = false, was = [], calls = null;
@@ -20,7 +21,7 @@ const WAY = { k: [[-0.9, 1.3], [-2.85, 1.3], [-3.2, -1.0]], l: [[0.6, 2.3]], b: 
 export function wifeSlept() { slept = true; }
 function build() {
   H = houses.home; if (!H?.spots || !people.ready) return; const s = H.spots.range;
-  const m = wife.m = castPerson({ who: 'wife', name: person('sudha'), x: s.x, z: s.z, yaw: s.yaw, onTalk: () => talk() }); m.home1 = true; m.own = step; m.at = null; m.pos.y = s.y; m.path = [];
+  const m = wife.m = castPerson({ who: 'wife', name: person('sudha'), x: s.x, z: s.z, yaw: s.yaw, onTalk: () => talk() }); m.home1 = true; m.g.nid = m.nid = 900; m.own = step; m.at = null; m.pos.y = s.y; m.path = [];
   voiceReady().then(() => preload(AT_HOME.map(([, t]) => ['wife', t]).slice(0, 24)));
 }
 /** a line that suits the moment, not one of the last few */
@@ -28,7 +29,7 @@ function talk(coming = false) {
   const h = sky.tod, part = h < 5 || h >= 21.5 ? 'night' : h < 11.5 ? 'morning' : h < 17 ? 'day' : 'evening', keys = [part];
   if (coming && slept) { keys.length = 0; keys.push('slept'); } else { if (weather.l.rain > 0.3) keys.push('rain'); if (coming && awayT > 240) keys.push('away'); if (!coming || Math.random() < 0.4) keys.push('any'); }
   let L = AT_HOME.filter(([k, t]) => keys.includes(k) && !was.includes(t)); if (!L.length) L = AT_HOME.filter(([k]) => keys.includes(k)); const [, text] = pick(L); was.push(text); if (was.length > 7) was.shift(); slept = false;
-  voice?.stop(); const m = wife.m, v = voice = speak('wife', text, { at: { f: m.pos, dy: m.clip === 'sit' ? 1.05 : 1.5 }, vol: 0.95 }), T = v.T || 1.2 + text.length * 0.055; m.sayT = T; m.turnT = T + 2.5; showWords(m, text, T + 1.2); wife.line = text; wife.said++;
+  claim(wife.m.g); voice?.stop(); const m = wife.m, v = voice = speak('wife', text, { at: { f: m.pos, dy: m.clip === 'sit' ? 1.05 : 1.5 }, vol: 0.95 }), T = v.T || 1.2 + text.length * 0.055; m.sayT = T; m.turnT = T + 2.5; showWords(m, text, T + 1.2); wife.line = text; wife.said++;
 }
 const seatOf = p => typeof PLACES[p][1] === 'number' ? H.sofas[PLACES[p][1]] : null;
 function go(m, name) {
@@ -50,6 +51,11 @@ function step(m, dt, player) {
   if (sits) { const ps = player.sit; if (ps && Math.hypot(ps.x - s.x, ps.z - s.z) < 0.5) { next = 0; } m.clip = 'sit'; m.pos.set(s.x - Math.sin(s.yaw) * 0.05, s.y + 0.08 - (m.body?.sitHip ?? 0.5), s.z - Math.cos(s.yaw) * 0.05); turn(s.yaw, 8); }
   else { m.pos.y = H.floor; m.clip = heed ? 'idle' : PLACES[m.at][2]; turn(heed ? toYou : s.yaw); }
   if (heed) return; next -= dt; if (next <= 0) { const L = BY_HOUR(sky.tod).filter(n => n !== m.at && !(player.sit && seatOf(n) && Math.hypot(player.sit.x - seatOf(n).x, player.sit.z - seatOf(n).z) < 0.5)); go(m, pick(L)); }
+}
+/** where she is and is going, for the others in the room; and the same, heard from them */
+export const wifeAt = () => [Object.keys(PLACES).indexOf(wife.m.at), wife.m.there ? 1 : 0];
+export function wifeIs(i, there) {
+  const m = wife.m, n = Object.keys(PLACES)[i]; if (!m || !n) return; if (m.at !== n || m.there !== !!there) { const s = seatOf(n) || H.spots[PLACES[n][1]]; m.at = n; m.there = !!there; m.path = there ? [] : [[s.x, s.z]]; next = 30; }
 }
 /** each frame; off: she is wanted elsewhere (the story) */
 export function updateWife(dt, player, off) {
