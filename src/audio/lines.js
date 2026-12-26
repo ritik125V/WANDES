@@ -8,9 +8,14 @@ export const CROWD = {   // public/assets/audio/folk/<voice>_<key>.mp3
     comeon: 'Come on, then!', take: 'Take that!', more: 'Had enough?', running: 'Where are you running to?',
     ah: 'Ah!', oof: 'Oof!', ow: 'Ow!', help: 'Help! Somebody, help!', goaway: 'Go on! And don\u2019t come back.', back: 'Oh, my back.',
     watch: 'Hey! Watch where you\u2019re driving!', blind: 'Are you blind?',
+    // a gun pointed at them; somebody lying dead; one who has a gun too
+    sorry: 'I\u2019m sorry! I\u2019m sorry!', dont: 'Please, don\u2019t shoot!', nothing: 'I\u2019ve done nothing, I swear!', easy: 'Easy now. Easy.', takeit: 'Take what you want. Just don\u2019t hurt me.', family: 'Please! I have a family.',
+    body: 'Is that\u2026 is that a body?', poor: 'Oh, no. The poor soul.', who: 'Who would do this?', heavens: 'Good heavens.', doctor: 'Somebody fetch a doctor!', away: 'Don\u2019t look. Come away.',
+    wrong: 'You picked the wrong one, friend!', asked: 'You asked for this!', drop: 'Drop it! Now!',
   },
   child: { mama: 'Mama! Mama!', help: 'Help!', hello: 'Hello! Hello!', bye: 'Bye bye!', hi: 'Hi!', ah: 'Ah!' },
 };
+export const FEEL = { sorry: 'afraid', dont: 'afraid', nothing: 'afraid', easy: 'afraid', takeit: 'afraid', family: 'distressed', body: 'sad', poor: 'sad', who: 'distressed', heavens: 'sad', doctor: 'distressed', away: 'sad', wrong: 'hard', asked: 'hard', drop: 'hard' };   // (how these are said; the rest calmly)
 export const GREET_KEY = { 'Good day to you!': 'goodday', 'Welcome, friend.': 'welcome', 'Hello there!': 'hello', 'Hello!': 'hello', 'Good morning!': 'morning', 'Good evening!': 'evening', 'Up we go!': 'upwego', 'Almost down!': 'almost', 'Keep going, it\u2019s worth it!': 'keepgoing', 'Hello! Hello!': 'hello', 'Bye bye!': 'bye', 'Hi!': 'hi' };
 export const CHAI = {   // public/assets/audio/chai/<key>.mp3
   greet1: 'Come, come. Sit down, have some tea.', greet2: 'Hot tea, friend? Fresh off the stove.', greet3: 'Cold today. A glass of tea will put that right.',

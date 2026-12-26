@@ -19,6 +19,7 @@ const stepsFile = args.find(a => a.endsWith('.mjs'));
 if (!stepsFile) { console.error('usage: node team/tools/drive.mjs <steps.mjs> [--url ...] [--out ...] [--size WxH] [--gpu]'); process.exit(1); }
 const url = opt('--url') || 'http://localhost:5173/?test', out = resolve(opt('--out') || 'team/reports/shots');
 const [W, H] = (opt('--size') || '1280x800').split('x').map(Number), hid = args.includes('--gpu-hidden'), gpu = args.includes('--gpu') || hid;   // (hidden: the graphics chip, but no window: several can run at once, none stops drawing because another covers it)
+const steps = (await import(pathToFileURL(resolve(stepsFile)).href)).default;   // (first of all: a file that will not load must not leave a browser behind)
 mkdirSync(out, { recursive: true });
 const profile = mkdtempSync(join(tmpdir(), 'wl-chrome-')), port = 9300 + Math.floor(Math.random() * 600);
 const flags = [`--remote-debugging-port=${port}`, '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, `--window-size=${W},${H}`];
@@ -56,6 +57,5 @@ for (let i = 0; i < 300 && !ready; i++) { await sleep(1000); ready = await ev('!
 if (!ready) { console.error('the game did not come up (is `npm run dev` running?)'); await done(1); }
 const shot = async name => { const s = await send('Page.captureScreenshot', { format: 'png' }); const f = join(out, name + '.png'); writeFileSync(f, Buffer.from(s.result.data, 'base64')); console.log('shot', f); return f; };
 const frames = n => ev(`new Promise(r => { const t = []; let last = performance.now(); const f = () => { const now = performance.now(); t.push(now - last); last = now; if (t.length < ${n}) requestAnimationFrame(f); else { t.shift(); const s = [...t].sort((a, b) => a - b), avg = t.reduce((a, b) => a + b, 0) / t.length; r({ fps: +(1000 / avg).toFixed(1), avgMs: +avg.toFixed(2), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(2) }); } }; requestAnimationFrame(f); })`);
-const steps = (await import(pathToFileURL(resolve(stepsFile)).href)).default;
 try { await steps({ ev, shot, sleep, log: (...a) => console.log(...a), frames }); await done(0); }
 catch (e) { console.error(e.message); await done(1); }

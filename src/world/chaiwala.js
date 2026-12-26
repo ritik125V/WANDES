@@ -163,7 +163,7 @@ export function updateChai(dt, t, player, camera) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
     s.root.visible = d < 160; s.cup.visible = s.cup.visible && d < 160;
     if (s.root.visible) s.far.update(Math.hypot(s.spot.x - camera.position.x, s.spot.z - camera.position.z));
-    if (d > 70) continue;
+    if (s.away) s.body.visible = false; if (d > 70 || s.lent) continue;   // (lent: keepers.js has him)
     s.mixer.update(dt);
     // the uncle turns his head to the wanderer when close
     if (s.head && d < 13) {
@@ -191,7 +191,7 @@ let camRef = null, oldNear = 0.3;
 function nearFix(on) { if (!camRef) return; if (on) { oldNear = camRef.near; camRef.near = 0.04; } else camRef.near = oldNear; camRef.updateProjectionMatrix(); }
 export function chaiInteract(player) {
   if (active || player.mount || player.sit) return false;
-  const s = chai.stalls.find(s => s.state === 'idle' && Math.hypot(s.spot.x - player.pos.x, s.spot.z - player.pos.z) < 3.2 && inView(s.root.position.x, s.root.position.z));
+  const s = chai.stalls.find(s => s.state === 'idle' && !s.lent && Math.hypot(s.spot.x - player.pos.x, s.spot.z - player.pos.z) < 3.2 && inView(s.root.position.x, s.root.position.z));
   if (!s) return false;
   if (A.ctx) loadVoices(LINES, BASE + 'audio/chai/');
   active = s; s.state = 'making'; s.t = 0; s.step = 0; nearFix(true);

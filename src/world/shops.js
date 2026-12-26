@@ -127,6 +127,7 @@ export function updateShops(dt, t, player, camera) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z);
     s.root.visible = d < 110 * VIEW.k * LOAD.far;
     const e = camera.position; s.far.update(Math.hypot(s.x - e.x, s.z - e.z));
+    if (s.keeper?.away) s.keeper.body.visible = false; if (s.keeper?.lent) continue;   // (keepers.js has him)
     if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.k; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);

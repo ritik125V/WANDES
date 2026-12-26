@@ -12,8 +12,9 @@ import { modeOf } from './modes.js';
 import { WEAPONS } from './weapons.js';
 import { Armed } from './armed.js';
 import { trace, meets } from '../world/ballistics.js';
-import { people, hitPerson, scarePeople } from '../world/people.js';
-import { animals, scareAnimals } from '../world/animals.js';
+import { people, hitPerson, scarePeople, aimedAt } from '../world/people.js';
+import { keepers, rouse, rouseNear } from '../world/keepers.js';
+import { animals, scareAnimals, hurtAnimal, oursAlone } from '../world/animals.js';
 import { untouchable } from '../characters/profiles.js';
 import { net, sendHit } from '../net/multiplayer.js';
 import { gunshot, gunClick, gunWork } from '../audio/nature.js';
@@ -59,18 +60,23 @@ function sightLine(camera) { camera.getWorldDirection(_d); _o.copy(camera.positi
 function living(o, d, from, far) {
   let best = null, t; const see = (t, w) => { if (t != null && t > from && t < far) { far = t; best = { t, ...w }; } };
   for (const m of people.list) if (m.body && m.fight?.mode !== 'down') see(meets(o, d, m.pos, 0.3, m.clip === 'sit' || m.role === 'child' ? 1.25 : 1.78), { m });
+  for (const k of keepers()) if (Math.abs(k.pos.x - o.x) < 90 && Math.abs(k.pos.z - o.z) < 90) see(meets(o, d, k.pos, 0.3, 1.78), { k });
   for (const r of net.remotes.values()) if (r.snaps.length && r.mode !== 'drive') see(meets(o, d, r.pos, 0.3, 1.78), { r });
-  for (const a of animals.list) { const [r, h] = LIFE[a.kind] || [0.4, 0.8]; if (a.root?.visible !== false) see(meets(o, d, a.pos, r, h), { a }); }
+  for (const a of animals.list) { const [r, h] = LIFE[a.kind] || [0.4, 0.8]; if (a.root?.visible !== false && !a.dead) see(meets(o, d, a.pos, r, h), { a }); }
   for (const c of guns.tins) if (!c.v) see(meets(o, d, c.pos, 0.07, 0.17), { c });
   return best;
 }
+// (a shop is solid from wall to wall as far as walking goes, but its front stands open: over the counter, from before it, a ball goes in)
+function openTo(w, wall, o) { const y = w.k?.yaw ?? (w.m?.lent ? w.m.lent.yaw : null), p = (w.k || w.m)?.pos; if (y == null || wall.kind === 'ground' || wall.y < p.y + 0.95 || wall.y > p.y + 2.5) return false; const dx = o.x - p.x, dz = o.z - p.z; return (dx * Math.sin(y) + dz * Math.cos(y)) / (Math.hypot(dx, dz) || 1) > 0.42; }
+// what the line meets first: { wall, who }
+function sight(o, d, from, far) { const wall = trace(o, d, from, far); let who = living(o, d, from, wall ? wall.t : far); if (wall && !who) { who = living(o, d, from, Math.min(far, wall.t + 3.2)); if (who && !openTo(who, wall, o)) who = null; } return { wall, who }; }
 export const barred = m => m.role === 'child' || m.cast || untouchable(m);
 
 export function fireGun(camera) {
   if (!guns.out || guns.load >= 0 || guns.cool > 0 || free() !== 'yes') return false; const G = GUNS[guns.id], at = { f: player.pos, dy: 1.4 };
   raise = 1.1;   // (from the hip: brought up as it fires, and kept up a moment)
   const from = sightLine(camera), seen = living(_o, _d, from, 60);
-  if (seen?.m && barred(seen.m)) { if (T - said > 3) { said = T; guns.onToast?.('You lower the gun.'); } raise = 0; guns.aiming = false; guns.cool = 0.5; seen.m.body.be?.react?.('startle'); return false; }
+  if (seen?.m && barred(seen.m) || seen?.a && oursAlone(seen.a)) { if (T - said > 3) { said = T; guns.onToast?.('You lower the gun.'); } raise = 0; guns.aiming = false; guns.cool = 0.5; seen.m?.body.be?.react?.('startle'); return false; }
   if (!guns.loaded[guns.id]) { guns.cool = 0.35; gunClick(at, 'dry'); if (T - said > 4) { said = T; guns.onToast?.('Empty: loading'); } reloadGun(); return false; }
   if (guns.aim < 0.5 && !guns.aiming) { guns.pending = 0.16; return true; }   // (up first)
   shoot(camera, G); return true;
@@ -81,20 +87,23 @@ function shoot(camera, G) {
   const hurt = new Map(), d0 = _d.clone(), cone = lerp(G.cone[1], G.cone[0], guns.aim) + bloom * 0.012, hits = guns.last = [];
   for (let i = 0; i < G.balls; i++) {
     const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * cone, d = d0.clone().addScaledVector(_r, Math.cos(a) * k).addScaledVector(_u, Math.sin(a) * k).normalize();
-    const wall = trace(_o, d, from, G.far), who = living(_o, d, from, wall ? wall.t : G.far);
-    if (who) { const at = _o.clone().addScaledVector(d, who.t); hits.push({ ...who, at }); if (who.c) knock(who.c, d, at); else { const o = who.m || who.r || who.a, e = hurt.get(o) || { ...who, n: 0 }; e.n++; (e.d ||= []).push(d); hurt.set(o, e); } }
+    const { wall, who } = sight(_o, d, from, G.far);
+    if (who) { const at = _o.clone().addScaledVector(d, who.t); hits.push({ ...who, at }); if (who.k) { who.m = rouse(who.k); if (!who.m) continue; } if (who.c) knock(who.c, d, at); else { const o = who.m || who.r || who.a, e = hurt.get(o) || { ...who, n: 0 }; e.n++; (e.d ||= []).push(d); hurt.set(o, e); } }
     else if (wall) { hits.push(wall); if (i < 5) strike(wall, d); }
   }
   bloom = Math.min(1, bloom + 0.45);
   for (const e of hurt.values()) {
-    if (e.m) { const was = e.m.dead, at = bleed(e.m, _o, e.d[0]) || e.at || _p.copy(e.m.pos).setY(e.m.pos.y + 1.2); for (const d of e.d.slice(1, 4)) bleed(e.m, _o, d); for (let i = 0; i < 3; i++) puff(at.clone(), _u.copy(e.d[0]).multiplyScalar(1.2 + i * 0.7).add({ x: 0, y: 0.35, z: 0 }), 0.05, 0.5, 0.45 + i * 0.12, '#6e0a08', 0.8); hitPerson(e.m, G.dmg * e.n * (at.y - e.m.pos.y > 1.52 && e.m.clip !== 'sit' ? 3 : 1), { x: player.pos.x, z: player.pos.z }, 'gun'); if (e.m.dead) e.m.dead.shot = true; guns.hitT = 0.28; guns.killed = !was && !!e.m.dead; }
+    if (e.m) { const was = e.m.dead, at = bleed(e.m, _o, e.d[0]) || e.at || _p.copy(e.m.pos).setY(e.m.pos.y + 1.2); for (const d of e.d.slice(1, 5)) bleed(e.m, _o, d, false); mist(at, e.d[0]); hitPerson(e.m, G.dmg * e.n * (at.y - e.m.pos.y > 1.52 && e.m.clip !== 'sit' ? 3 : 1), { x: player.pos.x, z: player.pos.z }, 'gun'); if (e.m.dead) e.m.dead.shot = true; guns.hitT = 0.28; guns.killed = !was && !!e.m.dead; }
+    else if (e.a) { if (oursAlone(e.a)) continue; const at = bleed({ body: { root: e.a.root }, pos: e.a.pos, beast: true }, _o, e.d[0]) || e.at; if (at) mist(at, e.d[0]); guns.killed = hurtAnimal(e.a, G.dmg * e.n * 1.25, player.pos); guns.hitT = 0.28; }
     else if (e.r) { for (let q = Math.min(75, G.dmg * e.n); q > 0; q -= 25) sendHit(e.r.id, Math.min(25, q)); e.r.flinch = 1; guns.hitT = 0.28; guns.killed = false; }
-    // (a beast is only frightened: nobody comes to these hills to kill what grazes there)
   }
   body?.updateMatrixWorld(true); const z = arms?.muzzle(_p.clone()) || _p.copy(player.pos).setY(player.pos.y + 1.4).clone(); flash(z, d0, G); report(z, G); if (guns.id === 'rifle' && guns.loaded.rifle) setTimeout(() => { if (guns.out && guns.id === 'rifle') gunWork({ f: player.pos, dy: 1.35 }, 'rifle', 'Bolt', 0.5); }, 330);
 }
 /** what everyone near makes of a shot: the sound of it, and who runs */
-export function report(at, G) { gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 130); scarePeople(at, 42); emit('gunshot', { x: at.x, y: at.y, z: at.z }); }
+export function report(at, G) { rouseNear(at, 24); gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 130); scarePeople(at, 42); emit('gunshot', { x: at.x, y: at.y, z: at.z }); }
+
+/** one of the valley's people has fired at you (people.js) */
+people.onShoot = (m, at, d, hit) => { const G = GUNS.revolver; flash(at, d, G); gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 90); scarePeople(at, 30); if (hit) return; const w = trace(at, d, 0.4, 60); if (w) strike(w, d); };
 
 /** a friend in the room has fired: seen and heard here, from their gun */
 export function friendShot(arms, id, pos, yaw, pitch) { const G = GUNS[id]; if (!G) return; const at = arms?.muzzle(new THREE.Vector3()) || new THREE.Vector3(pos.x, pos.y + 1.4, pos.z), cp = Math.cos(pitch); arms?.kicked(G.kick); flash(at, new THREE.Vector3(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp), G); report(at, G); }
@@ -110,6 +119,8 @@ export function buildGuns(sc, home) {
   if (home) buildTins(home);
 }
 function puff(at, v, size, grow, T, color, op) { const p = puffs[puffI++ % puffs.length]; p.s.position.copy(at); p.v.copy(v); p.size = size; p.grow = grow; p.t = 0; p.T = T; p.op = op; p.s.material.color.set(color); p.s.material.rotation = Math.random() * 6; p.s.visible = true; }
+// (a breath of it in the air, gone at once; what is seen of it is the drops: blood.js)
+const mist = (at, d) => { for (let i = 0; i < 2; i++) puff(at.clone ? at.clone() : new THREE.Vector3(at.x, at.y, at.z), _u.copy(d).multiplyScalar(1.6 + i).add({ x: 0, y: 0.2, z: 0 }), 0.03, 0.2, 0.14 + i * 0.05, '#4a0506', 0.5); };
 export function flash(at, d, G) {
   if (!flare) return; flare.position.copy(at).addScaledVector(d, 0.05); flare.scale.setScalar(0.42 * Math.sqrt(G.kick)); flare.material.rotation = Math.random() * 6; flare.visible = true; flashT = 0.045;
   for (let i = 0; i < 4; i++) puff(_p.copy(at).addScaledVector(d, 0.1 + i * 0.14), _u.copy(d).multiplyScalar(2.6 - i * 0.5).add({ x: 0, y: 0.25, z: 0 }), 0.12, 0.9 * G.kick, 1.3 + i * 0.25, '#d9d6cf', 0.3);
@@ -165,11 +176,7 @@ hooks.hands = (layer, model, dt) => {
 };
 /** after the camera is placed: over the shoulder, or to the sights; the telescope; what a shot leaves in the air; the marks on screen */
 export function gunsAfter(dt, camera) {
-  if (guns.pending > 0) { guns.pending -= dt; if (guns.pending <= 0 && guns.out && free() === 'yes' && guns.loaded[guns.id]) shoot(camera, GUNS[guns.id]); }
   kickV *= Math.exp(-9 * dt); cam.pitch = clamp(cam.pitch - kickV * dt * 0.55, cam.fpv ? -1.3 : -0.5, 1.25); cam.yaw += kickV * dt * 0.1;
-  // (held down, it goes on firing as fast as it can be fired)
-  if (guns.trigger && guns.out && guns.cool <= 0 && !(guns.pending > 0) && guns.load < 0) fireGun(camera);
-  guns.hitT = Math.max(0, guns.hitT - dt); overT -= dt; if (overT <= 0) { overT = 0.07; guns.over = null; if (guns.out && guns.aim > 0.3) { const from = sightLine(camera), w = living(_o, _d, from, GUNS[guns.id].far * 0.6); if (w && !w.c && !(w.m && barred(w.m)) && !(w.a) && !trace(_o, _d, from, w.t)) guns.over = w.m || w.r; } }
   const a = guns.aim, G = GUNS[guns.id], long = guns.id === 'rifle', cp = Math.cos(cam.pitch); scoped = !!(long && guns.out && guns.aiming && a > 0.86);
   if (a > 0 && G) {
     fovWas ||= camera.fov; _d.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp); _r.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -184,6 +191,11 @@ export function gunsAfter(dt, camera) {
   // first person: his own arms and the gun, the head left out of it
   const inView = cam.fpv && guns.out && !scoped, L = bodyLayer(); if (body && L?.head && !!L.head.userData.off !== inView) { L.head.userData.off = inView; L.head.scale.setScalar(inView ? 0.001 : 1); camera.near = inView ? 0.05 : 0.3; camera.updateProjectionMatrix(); } if (body && inView) body.visible = true;
   camera.updateMatrixWorld();
+  // (only now is the line that of the crosshair: before this the camera stood further back)
+  if (guns.pending > 0) { guns.pending -= dt; if (guns.pending <= 0 && guns.out && free() === 'yes' && guns.loaded[guns.id]) shoot(camera, GUNS[guns.id]); }
+  // (held down, it goes on firing as fast as it can be fired)
+  if (guns.trigger && guns.out && guns.cool <= 0 && !(guns.pending > 0) && guns.load < 0) fireGun(camera);
+  guns.hitT = Math.max(0, guns.hitT - dt); overT -= dt; if (overT <= 0) { overT = 0.07; guns.over = null; if (guns.out && guns.aim > 0.3) { const from = sightLine(camera), w = sight(_o, _d, from, GUNS[guns.id].far * 0.6).who; if (w && !w.c && !(w.m && barred(w.m)) && !(w.a && oursAlone(w.a))) { guns.over = w.m || w.r || w.a || w.k; const m = w.m || (w.k && guns.aim > 0.6 && w.t < 32 ? rouse(w.k) : null); if (m && guns.aim > 0.6) aimedAt(m, player, 0.07); } } }
   if (flashT > 0 && (flashT -= dt) <= 0) flare.visible = false;
   for (const p of puffs) if (p.t < p.T) { p.t += dt; const k = p.t / p.T; p.v.multiplyScalar(Math.exp(-3.2 * dt)); p.s.position.addScaledVector(p.v, dt); p.s.scale.setScalar(p.size + p.grow * Math.sqrt(k)); p.s.material.opacity = p.op * (1 - k) * Math.min(1, k * 12); if (k >= 1) p.s.visible = false; }
   tinTick(dt); draw();

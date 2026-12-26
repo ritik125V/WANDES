@@ -60,9 +60,9 @@ export function tryPunch() {
 export function hurtPlayer(dmg, from, kind = 'fist') {
   if (player.knockedOut || dmg <= 0) return;
   vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
-  if (kind !== 'fall') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
+  if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount) {
-    const dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.2 : 0.28;
+    const dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.2 : kind === 'gun' ? 0.1 : 0.28;
     player.pos.x += dx / l * push; player.pos.z += dz / l * push; townCollide(player.pos, 0.27);   // (T16 F7: never shoved into a wall for a frame) if (kind === 'car') { player.vy = 4; player.ground = false; }
   }
   cam.shake = Math.max(cam.shake || 0, kind === 'car' ? 0.6 : 0.25);
@@ -89,7 +89,7 @@ function blackout() {
 }
 
 // the people and friends hitting you
-people.onAttack = (m, dmg) => hurtPlayer(dmg, m.pos, 'fist');
+people.onAttack = (m, dmg, kind = 'fist') => hurtPlayer(dmg, m.pos, kind);
 net.onHit = (dmg, from) => hurtPlayer(dmg, from, 'fist');
 // a hard landing (the speed you hit the ground at, m/s): more than a jump down a step hurts
 hooks.land = v => { if (v > 12) hurtPlayer((v - 12) * 7, null, 'fall'); };
