@@ -17,12 +17,13 @@ export const PEOPLE = [
   { id: 'Male_Adult_14', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_18', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_15', group: 'Adults', g: 'm', role: 'village' },
-  { id: 'Wood_Male_01', group: 'Professions', g: 'm', role: 'porter' },
+  { id: 'Wood_Male_01', group: 'Professions', g: 'm', role: 'porter', lid: [0.105, 0.028] },
   { id: 'Female_Adult_09', group: 'Adults', g: 'f', role: 'town' },
   { id: 'Female_Adult_11', group: 'Adults', g: 'f', role: 'village' },
   { id: 'Female_Adult_14', group: 'Adults', g: 'f', role: 'town' },
   { id: 'Female_Adult_15', group: 'Adults', g: 'f', role: 'town' },
-  // (added with the moving faces, 2026-12: more of the towns, a man of the terraced fields, a road worker, two children)
+  // (added with the moving faces, 2026-12: more of the towns, a man of the terraced fields, two children)
+  // (lid: scanned with a hat of today on: how far below its top the brow and the real crown are; clothes.js takes it off)
   { id: 'Male_Adult_01', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_06', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_09', group: 'Adults', g: 'm', role: 'town' },
@@ -30,7 +31,6 @@ export const PEOPLE = [
   { id: 'Female_Adult_02', group: 'Adults', g: 'f', role: 'town' },
   { id: 'Female_Adult_05', group: 'Adults', g: 'f', role: 'town' },
   { id: 'Gardener_Male_01', group: 'Professions', g: 'm', role: 'village' },
-  { id: 'Construction_Male_02', group: 'Professions', g: 'm', role: 'town' },
   { id: 'Female_Child_01', group: 'Children', g: 'f', role: 'child' },
   { id: 'Male_Child_02', group: 'Children', g: 'm', role: 'child' },
   { id: 'Female_Child_02', group: 'Children', g: 'f', role: 'child' },

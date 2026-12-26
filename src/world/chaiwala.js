@@ -16,6 +16,7 @@ import { cam } from '../player/player.js';
 import { CHAI } from '../audio/lines.js';
 import { stallSound, pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { wear, outfitFor } from './clothes.js';
 
 export const chai = { prompt: '', stalls: [], ready: false };
 const BASE = import.meta.env.BASE_URL + 'assets/';
@@ -122,6 +123,7 @@ export function buildChai(scene) {
     set(prop('metal_stool_01', 0.68), cx + 0.5, D / 2 + 0.35, 0, 0.8);
     // the uncle, behind the counter, facing out
     const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+    wear(body, outfitFor({ g: 'm', role: 'town', seed: 11 + chai.stalls.length * 9, job: 'tea' }, { cold: 0.6 }));
     put(body, cx - 0.1, 0, cz - 0.62, 0);
     const mixer = new THREE.AnimationMixer(body), acts = {};
     for (const c of man.animations) { acts[c.name] = mixer.clipAction(c); }

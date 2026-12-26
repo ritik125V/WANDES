@@ -83,6 +83,13 @@ const SURFACE = {
       vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.5, fine.rg * 0.3, sk);
       normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
     #endif`,
+  // (clothes put over the body by clothes.js, which says what is still skin and how rough the rest is)
+  dressed: /* glsl */`
+    float sk = dressSkin; roughnessFactor = mix(dressRough, 0.58, sk);
+    #ifdef USE_NORMALMAP_TANGENTSPACE
+      vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.6 * step(0.7, dressRough), fine.rg * 0.3, sk);
+      normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
+    #endif`,
   // (a lead's own clothes: nothing here is skin but the places named; the picture says how rough each thing is)
   lead: /* glsl */`
     float sk = leadSkin(vMapUv);
@@ -141,4 +148,4 @@ export function humanShade(mat, kind, bare = []) {
   });
   return mat;
 }
-export const shadeKind = name => /_head$/i.test(name) ? 'head' : /_opacity$/i.test(name) ? 'hair' : 'body';
+export const shadeKind = name => /(^|_)head$/i.test(name) ? 'head' : /_opacity$|^hair$/i.test(name) ? 'hair' : 'body';

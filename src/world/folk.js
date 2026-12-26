@@ -1,13 +1,12 @@
 // The people's bodies: Rocketbox avatars (public/assets/people/<id>.glb) and the clips they share
-// (clips.glb, one Bip01 skeleton for all), loaded once and copied for each person. Also the hiking
-// gear (a rucksack, a cap, a pole), put on the bones, and a bend for any limb about the body's own axes.
+// (clips.glb, one Bip01 skeleton for all), loaded once and copied for each person. Also a bend
+// for any limb about the body's own axes. (What they wear: clothes.js.)
 import { takeLods, ownLods } from '../core/lodmesh.js';
 import * as THREE from 'three';
 import { humanShade, shadeKind } from './humanShade.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PEOPLE } from './peopleData.js';
 import { candleLit } from './houses.js';
 
@@ -148,63 +147,6 @@ export function cloneFolk(body) {
   return { root: o, setLod(n) { for (const set of sets) set(n); } };
 }
 export function findBone(root, re) { let b = null; root.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }
-
-/* ---- the hiking gear: put on in the rest pose (the T pose), so it moves with its bone ---- */
-const GEAR = (() => {
-  const std = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-  return {
-    packs: [0xb3402a, 0x2f5d8a, 0x4f6b35, 0xd49a2a, 0x37373b, 0x7a2f55].map(std),
-    trim: std(0x1c1c1e), mat: [std(0x3f8f8c), std(0xc9a13a), std(0x8a3b3b)].map(m => m),
-    caps: [0x24364f, 0x9a2b2b, 0x3c3c3c, 0xc7b48c, 0x6b4b8a, 0x2e6b4a].map(std),
-    pole: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.6, roughness: 0.4 }),
-    box: new THREE.BoxGeometry(1, 1, 1), cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
-    dome: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-  };
-})();
-const _m = new THREE.Matrix4(), _p = new THREE.Vector3(), _pm = new THREE.Matrix4();
-const VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
-// the pieces, placed in the body's space (rest pose), become one mesh on the bone (one draw, coloured per vertex)
-function bake(bone, parts, root, shadow = true) {
-  if (!bone || !parts.length) return;
-  root.updateMatrixWorld(true);
-  _m.copy(bone.matrixWorld).invert().multiply(root.matrixWorld);   // body space -> bone space
-  const geos = parts.map(m => {
-    m.updateMatrix(); const g = m.geometry.clone().applyMatrix4(_pm.multiplyMatrices(_m, m.matrix));
-    const c = m.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
-  });
-  const mesh = new THREE.Mesh(mergeGeometries(geos), VC); mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.gear = true; mesh.userData.noShadow = !shadow;
-  bone.add(mesh); geos.forEach(g => g.dispose());
-}
-const part = (geo, mat, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz); return m; };
-// seed picks the colours and which pieces
-export function addGear(root, seed = 0, { pack = true, cap = true, pole = true } = {}) {
-  const r = k => ((Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1;
-  const spine = findBone(root, /Spine2$/) || findBone(root, /Spine1$/), head = findBone(root, /Head$/), hand = findBone(root, /R_Hand$|RightHand$/);
-  root.updateMatrixWorld(true);
-  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), at = b => _p.setFromMatrixPosition(b.matrixWorld).applyMatrix4(inv).clone();
-  if (pack && spine) {   // behind the shoulders: the bag, its lid and pocket, a rolled mat under it on some
-    const c = at(spine), mat = GEAR.packs[r(1) * GEAR.packs.length | 0], P = [];
-    P.push(part(GEAR.box, mat, c.x, c.y - 0.07, c.z - 0.17, 0.28, 0.42, 0.16));
-    P.push(part(GEAR.box, mat, c.x, c.y + 0.15, c.z - 0.165, 0.26, 0.06, 0.15, 0.12));
-    P.push(part(GEAR.box, GEAR.trim, c.x, c.y - 0.14, c.z - 0.255, 0.19, 0.17, 0.03));
-    if (r(2) < 0.6) P.push(part(GEAR.cyl, GEAR.mat[r(3) * 3 | 0], c.x, c.y - 0.32, c.z - 0.17, 0.055, 0.32, 0.055, 0, 0, Math.PI / 2));
-    bake(spine, P, root, true);
-  }
-  if (cap && head) {   // a cap with its peak, or a woollen beanie
-    const c = at(head), top = c.y + 0.11, mat = GEAR.caps[r(4) * GEAR.caps.length | 0];
-    bake(head, r(5) < 0.55 ? [part(GEAR.dome, mat, c.x, top, c.z + 0.015, 0.108, 0.085, 0.118), part(GEAR.cyl, mat, c.x, top + 0.004, c.z + 0.115, 0.085, 0.008, 0.065)]
-      : [part(GEAR.dome, mat, c.x, top - 0.005, c.z + 0.01, 0.11, 0.11, 0.118), part(GEAR.cyl, mat, c.x, top, c.z + 0.01, 0.112, 0.03, 0.12)], root, false);
-  }
-  if (pole && hand && r(6) < 0.7) {   // a trekking pole in the right fist, along the arm and a little forward (down by the side when walking)
-    const c = at(hand), d = new THREE.Vector3(c.x < 0 ? -0.82 : 0.82, 0, 0.57).normalize(), L = 1.05;
-    const m = part(GEAR.cyl, GEAR.pole, c.x + d.x * L * 0.42, c.y - 0.02, c.z + 0.04 + d.z * L * 0.42, 0.011, L, 0.011);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-    const grip = part(GEAR.cyl, GEAR.trim, c.x + d.x * 0.03, c.y - 0.02, c.z + 0.04 + d.z * 0.03, 0.02, 0.13, 0.02); grip.quaternion.copy(m.quaternion);
-    bake(hand, [m, grip], root, false);
-  }
-}
 
 // bend a bone about an axis of the body (x: across, z: forward), after the clip has posed it
 const _q = new THREE.Quaternion(), _a = new THREE.Vector3(), _bq = new THREE.Quaternion();

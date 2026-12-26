@@ -18,6 +18,7 @@ import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from 
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { money, thing } from './names.js';
+import { wear, outfitFor } from './clothes.js';
 
 export const shops = { prompt: '', list: [], open: false, onToast: null };
 
@@ -77,7 +78,7 @@ function fillShop(k, s, R) {
 
 /* ---- setting them up ---- */
 export function buildShops(scene) {
-  const man = keeperModel(), R = rng(4242);
+  const man = keeperModel(), R = rng(4242); let nth = 0;
   for (const s of town.shops) {
     const root = new THREE.Group(); root.position.set(s.x, s.y, s.z); root.rotation.y = s.yaw; scene.add(root);
     const k = new Kit(); fillShop(k, s, R); const goods = k.build(); root.add(goods);
@@ -89,6 +90,7 @@ export function buildShops(scene) {
     let keeper = null;
     if (man) {
       const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+      wear(body, outfitFor({ g: 'm', role: 'town', seed: 31 + nth++ * 5, job: s.tapri ? 'tea' : 'shop' }, {}));
       const kx = s.tapri ? 0.25 : clamp(s.sw * 0.12, -0.5, 0.5), kz = s.tapri ? -0.45 : zf - 1.05;
       body.position.set(kx, s.B, kz); body.scale.setScalar(0.96 + R() * 0.08); root.add(body);
       const mixer = new THREE.AnimationMixer(body), acts = {};

@@ -13,7 +13,8 @@ import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
 import { SHOP_KINDS } from './shopData.js';
-import { loadClips, loadBody, cloneFolk, clipsFor, addGear } from './folk.js';
+import { loadClips, loadBody, cloneFolk, clipsFor } from './folk.js';
+import { wear, outfitFor } from './clothes.js';
 import { fightPose, fightBones, PUNCH_T, STRIKE_T } from './fight.js';
 import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
@@ -223,16 +224,16 @@ const _look = new THREE.Vector3();
 /* ---------- bodies ---------- */
 function acquire(m) {
   const b = bodies[m.id]; if (!b) return false;
-  let inst = pool[m.id]?.pop();
+  let inst = pool[m.id]?.pop(), inst0 = false;
   if (!inst) {
     const own = b.made ? { root: b.made, setLod: () => { } } : cloneFolk(b), root = own.root;
-    if (m.role === 'hiker') addGear(root, m.seed, { pole: true });
-    if (m.role === 'porter') addLoad(root);
+    if (!b.made) inst0 = wear(root, fitOf(m));   // (before any clip moves it: the clothes are measured in the rest pose)
     const mixer = new THREE.AnimationMixer(root);
-    inst = { root, setLod: own.setLod, mixer, acts: {}, clips: ownClips(clipsFor(clips, b), b.brought, PROFILES[m.profile], b), sitHip: 0.5, face: faceRig(root), lead: root.userData.lead || null };
+    inst = { root, setLod: own.setLod, mixer, acts: {}, clips: ownClips(clipsFor(clips, b), b.brought, PROFILES[m.profile], b), sitHip: 0.5, dressed: inst0, face: faceRig(root), lead: root.userData.lead || null };
     const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
   }
   if (m.profile && inst.beP !== m.profile) { inst.be = new Behaviour(inst.root, m.profile); inst.beP = m.profile; if (!inst.be.ok) inst.be = null; }   // (their own way of being: characters/)
+  if (inst.dressed) wear(inst.root, fitOf(m));   // (a body used again: another person, or the same one in other weather)
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
   sceneRef.add(inst.root); people.live++;
   play(m, m.clip, 0); return true;
@@ -241,13 +242,9 @@ function release(m) {
   const inst = m.body; if (!inst) return;
   sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
 }
-function addLoad(root) {   // a sack on the porter's back
-  const sack = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.62, 9), new THREE.MeshStandardMaterial({ color: 0x8a7a56, roughness: 1 }));
-  sack.rotation.z = Math.PI / 2; sack.scale.set(1, 1, 0.8); sack.castShadow = true;
-  root.updateMatrixWorld(true); let sp = null; root.traverse(o => { if (!sp && o.isBone && /Spine2$/.test(o.name)) sp = o; }); if (!sp) return;
-  const p = new THREE.Vector3().setFromMatrixPosition(sp.matrixWorld); sack.position.set(p.x, p.y + 0.12, p.z - 0.24);
-  sack.updateMatrix(); sack.matrix.premultiply(new THREE.Matrix4().copy(sp.matrixWorld).invert()); sack.matrix.decompose(sack.position, sack.quaternion, sack.scale); sp.add(sack);
-}
+// what somebody has on: by who they are, and by the weather and the height of the place as they come out of doors
+const COLD = m => clamp(Math.max(0, (m.pos.y - 70) / 170) + sky.night * 0.25 + (weather.l?.snow || 0) * 0.8, 0, 1);
+const fitOf = m => { const cold = Math.round(COLD(m) * 4) / 4, wet = (weather.l?.rain || 0) > 0.25 ? 0.6 : 0; return outfitFor({ lid: m.info?.lid, g: m.info?.g || 'm', role: m.role, seed: m.seed ?? 1 }, { cold, wet, sun: wet ? 0 : 1 - cold }); };
 function play(m, name, fade = 0.35, once = false) {
   const inst = m.body; if (!inst) return;
   const clip = inst.clips[name] || inst.clips.idle; if (!clip) return;

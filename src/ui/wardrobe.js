@@ -91,14 +91,14 @@ export function bindWardrobe({ character, setCharacter, setLook }) {
         <div class="wfaces" role="radiogroup" aria-label="Face and hair">${FACES[g].map((id, i) => `<button role="radio" data-k="face" data-v="${id}" aria-checked="${look.face === id}" aria-label="Face ${i + 1}"><img src="${portraitUrl(id)}" alt="" loading="lazy"></button>`).join('')}</div>
         <h4>Hair colour</h4>${swatches('hair', PALETTE.hair, look.hair, { none: 'Natural' })}`, true) +
       section('Outfit', `<div class="woutfits" role="radiogroup" aria-label="Outfit">${OUTFITS[g].map(([id, name]) => `<button role="radio" data-k="outfit" data-v="${id}" aria-checked="${look.outfit === id}"><img src="${outfitUrl(id)}" alt="" loading="lazy"><small>${esc(name)}</small></button>`).join('')}</div>
-        <h4>Top</h4>${swatches('top', PALETTE.cloth, look.top, { none: 'As made' })}
-        <h4>Trousers</h4>${swatches('legs', PALETTE.cloth, look.legs, { none: 'As made' })}
-        <h4>Shoes</h4>${swatches('shoes', PALETTE.cloth, look.shoes, { none: 'As made' })}`) +
+        <h4>Top</h4>${swatches('top', PALETTE.cloth, look.top, { none: 'As sewn' })}
+        <h4>Trousers</h4>${swatches('legs', PALETTE.cloth, look.legs, { none: 'As sewn' })}
+        <h4>Shoes</h4>${swatches('shoes', PALETTE.cloth, look.shoes, { none: 'As sewn' })}`) +
       section('Hat', `<div class="seg wwrap" role="group" aria-label="Hat">${HATS.map(([id, name]) => `<button data-k="hat" data-v="${id}" aria-pressed="${look.hat === id}">${name}</button>`).join('')}</div>
         ${look.hat !== 'none' ? `<h4>Hat colour</h4>${swatches('hatCol', PALETTE.hat, look.hatCol)}` : ''}`) +
       section('Gear', `<h4>Backpack</h4>${swatches('pack', PALETTE.cloth, look.pack, { none: 'None' })}
         <h4>Scarf</h4>${swatches('scarf', PALETTE.cloth, look.scarf, { none: 'None' })}
-        <div class="seg wglass" role="group" aria-label="Sunglasses"><button data-k="glasses" data-v="0" aria-pressed="${!look.glasses}">No sunglasses</button><button data-k="glasses" data-v="1" aria-pressed="${look.glasses}">Sunglasses</button></div>`);
+        <div class="seg wglass" role="group" aria-label="Glasses"><button data-k="glasses" data-v="0" aria-pressed="${!look.glasses}">No glasses</button><button data-k="glasses" data-v="1" aria-pressed="${look.glasses}">Dark glasses</button></div>`);
     opts.querySelectorAll('details').forEach((d, i) => { if (openNow.length) d.open = openNow[i]; });
     const custom = character.id === 'custom';
     el.querySelectorAll('.wkind button').forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === character.id));
