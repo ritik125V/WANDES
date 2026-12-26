@@ -15,13 +15,14 @@ import { takeLods, ownLods, shareLods } from '../core/lodmesh.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, lerp, rng, sm } from '../core/math.js';
 import { hAt, waterAt, mask } from './data.js';
-import { treeColliders, rockCollide } from './flora.js';
+import { treeColliders, rockCollide, rockFloor, rockClimbScan } from './flora.js';
+import { unjolt, joltPose } from './jolt.js';
 import { pool as bloodPool, wash } from './blood.js';
 import { bend } from './folk.js';
 import { on } from '../core/events.js';
 import { days } from '../player/rest.js';
 import { houseCollide, houseFloor } from './houses.js';
-import { townCollide, townSolid, townBlocked, townVaultScan } from './town.js';
+import { townCollide, townSolid, townBlocked, townVaultScan, townClimbScan, townTop } from './town.js';
 import { HorseLayer, restOf, marksOf, horseSkin } from './horseLayer.js';
 import { land, nearBuilt } from './landscape.js';
 import { people } from './people.js';
@@ -222,21 +223,31 @@ function play(a, name, ts = 1) {
 
 /* ---------- moving ---------- */
 const _f = new THREE.Vector3();
+// A tamed horse steps up on what is no higher than its knee and a bit (a ledge, a step, a low wall, a rock), and stands on what it
+// has jumped up to. up: how much higher than y the next footing may be
+const CLIMB = 0.75, climbs = a => a.kind === 'horse' && (a.tamed || a.proxy);
+const footing = (a, x, z, y, up = CLIMB) => { const g = hAt(x, z); return climbs(a) ? Math.max(g, townTop(x, z, y, up) ?? -1e9, rockFloor(x, z, y, up) ?? -1e9) : g; };
 // one step forward along the heading; refuses deep water, cliffs and house floors
 function move(a, dt) {
   if (a.speed < 0.01) return true;
   const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), nx = a.pos.x + sx * a.speed * dt, nz = a.pos.z + sz * a.speed * dt;
   const h0 = hAt(a.pos.x, a.pos.z), ahead = hAt(a.pos.x + sx * 1.2, a.pos.z + sz * 1.2), h1 = hAt(nx, nz);
-  const fly = a.hop > 0, deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;   // (in a jump: over what it was measured to clear)
-  if ((deep && !fly) || (steep && !fly) || houseFloor(nx, nz, h1 + 1) != null || (!fly && !a.plan && townSolid(nx, nz)) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
+  const cl = climbs(a), y0 = a.pos.y, fly = a.hop > 0, deep = waterAt(nx, nz) - h1 > (a.kind === 'horse' ? 0.95 : 0.3), steep = ahead - h0 > 1.0;   // (in a jump: over what it was measured to clear)
+  if ((deep && !fly) || (steep && !fly) || houseFloor(nx, nz, h1 + 1) != null || (!fly && !a.plan && (cl ? townBlocked(nx, nz, a.pos.y + CLIMB - 0.29, 0.45) : townSolid(nx, nz))) || Math.hypot(nx, nz) > 880) { a.speed *= 0.4; a.blocked += dt; return false; }
   a.blocked = Math.max(0, a.blocked - dt);
   // substeps (<= 0.15 m) so a galloping horse cannot pass through a wall in one frame
   const ox = a.pos.x, oz = a.pos.z, nSub = Math.max(1, Math.ceil(a.speed * dt / 0.15));
   for (let i = 1; i <= nSub; i++) {
     a.pos.x += (nx - ox) / nSub; a.pos.z += (nz - oz) / nSub;
-    treeColliders(a.pos, a.K.r); if (a.kind === 'horse' && !fly) rockCollide(a.pos, a.K.r); houseCollide(a.pos, a.K.r); if (!fly) townCollide(a.pos, a.K.r);
+    treeColliders(a.pos, a.K.r); if (a.kind === 'horse' && !fly) rockCollide(a.pos, a.K.r, cl ? CLIMB : 0.5); houseCollide(a.pos, a.K.r); if (!fly) townCollide(a.pos, a.K.r, cl ? CLIMB : 0);
+    if (cl && !fly) a.pos.y = footing(a, a.pos.x, a.pos.z, a.pos.y);
   }
-  a.pos.y = hAt(a.pos.x, a.pos.z);
+  if (!cl) a.pos.y = hAt(a.pos.x, a.pos.z);
+  else {
+    a.pos.y = footing(a, a.pos.x, a.pos.z, fly ? a.airY : y0, fly ? 0.15 : CLIMB); const by = a.pos.y - y0, slope = Math.abs(hAt(a.pos.x, a.pos.z) - h0) + 0.05;
+    if (!fly && a === animals.ridden && by < -0.55 - slope) { a.hop = 1e-3; a.airY = y0; a.vy = 0; }   // (off the edge of something high: it comes down)
+    else if (!fly && Math.abs(by) > slope) a.lift = (a.lift || 0) - by;   // (up or down a step: taken by the legs, over a moment)
+  }
   return true;
 }
 function steer(a, tx, tz, want, dt) {
@@ -582,18 +593,29 @@ export function rear(a) { a.once = { name: 'Rear', t: 0, T: a.acts.Rear.getClip(
 /* a jump: over a wall or a fence in its way, or for the joy of it. The whole arc is measured before it leaves the ground
    (what stands under it, and where it comes down); it takes off where the arc fits, and will not jump what it cannot clear. */
 const HOP_G = 9.8;
-export function hopNow(a) {
+const ledgeAhead = a => { const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), l = [townClimbScan(a.pos.x, a.pos.z, a.pos.y, sx, sz, 1.75, 2.4, 4), rockClimbScan(a.pos.x, a.pos.z, a.pos.y, sx, sz, 2.4)].filter(w => w && w.top - a.pos.y < 1.75); return l.sort((p, q) => p.enter - q.enter)[0] || null; };
+export function hopNow(a, quiet = false) {
   if (a.hop > 0 || a.plan || a.once) return;
-  if (a.speed < 1) { rear(a); return; }
-  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), v = Math.max(a.speed, 4.6), y0 = a.pos.y, look = Math.max(5, v * 1.5), W = townVaultScan(a.pos.x, a.pos.z, y0, sx, sz, look, look);
+  // (standing before something it can get up on or over: from where it stands)
+  const still = a.speed < 1 ? ledgeAhead(a) : null; if (a.speed < 1 && !still) { if (!quiet) rear(a); return; }
+  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), v = Math.max(a.speed, 4.6), y0 = a.pos.y, look = still ? 2.6 : Math.max(5, v * 1.5), W = still || townVaultScan(a.pos.x, a.pos.z, y0, sx, sz, look, look) || townClimbScan(a.pos.x, a.pos.z, y0, sx, sz, 1.75, look, look + 1.5) || rockClimbScan(a.pos.x, a.pos.z, y0, sx, sz, look);
   const clear = (D, h) => {
     const vy = Math.sqrt(2 * HOP_G * h), T = 2 * vy / HOP_G, L = v * T;
-    for (let s = 0; s <= D + L + 0.5; s += 0.2) { const t = clamp((s - D) / v, 0, T), y = y0 + vy * t - HOP_G * t * t / 2; if (townBlocked(a.pos.x + sx * s, a.pos.z + sz * s, y - 0.28, 0.45)) return 0; }
-    const ex = a.pos.x + sx * (D + L), ez = a.pos.z + sz * (D + L); return Math.abs(hAt(ex, ez) - y0) < 2.2 && waterAt(ex, ez) - hAt(ex, ez) < 0.6 ? vy : 0;
+    for (let s = 0; s <= D + L + 4; s += 0.2) {
+      const t = Math.max(0, (s - D) / v), y = y0 + vy * t - HOP_G * t * t / 2, x = a.pos.x + sx * s, z = a.pos.z + sz * s;
+      if (s <= D) { if (townBlocked(x, z, y0 + 0.4, 0.45)) return 0; continue; }
+      const f = footing(a, x, z, Math.max(y, hAt(x, z)), 0.15);
+      if (t > T / 2 && y <= f + 0.03) {   // (down: on the ground, or on top of something with room for all four feet)
+        const on = f - hAt(x, z) > 0.2, level = k => Math.abs(footing(a, x + sx * k, z + sz * k, f, 0.4) - f) < 0.45;
+        return f - y0 > -2.4 && waterAt(x, z) - f < 0.6 && (!on || (level(0.7) && level(-0.5))) && !townBlocked(x, z, f + 0.4, 0.45) ? vy : 0;
+      }
+      if (townBlocked(x, z, y - 0.28, 0.45) || (rockFloor(x, z, 1e9) ?? -1e9) > y + 0.12) return 0;
+    }
+    return 0;
   };
   if (!W) { const vy = clear(0, 0.8); if (vy) a.plan = { D: 0, vy, v }; return; }
-  for (const h of [0.85, 1.1, 1.35, 1.6]) for (let D = Math.max(0, W.enter - 5); D < W.enter; D += 0.2) { const vy = clear(D, h); if (vy) { a.plan = { D, vy, v }; return; } }
-  a.speed *= 0.2; rear(a);   // (too high, or too near: it refuses)
+  for (const h of [0.85, 1.1, 1.35, 1.6, 1.95]) for (let D = Math.max(0, W.enter - 5); D < W.enter; D += 0.2) { const vy = clear(D, h); if (vy) { a.plan = { D, vy, v }; return; } }
+  a.speed *= 0.2; if (!quiet) rear(a);   // (too high, or too near: it refuses)
 }
 function hopStep(a, dt) {
   if (a.plan) { a.speed = lerp(a.speed, a.plan.v, 1 - Math.exp(-6 * dt)); a.plan.D -= a.speed * dt; if (a.plan.D <= 0) { a.speed = a.plan.v; a.vy = a.plan.vy; a.airY = a.pos.y; a.hop = 1e-3; a.plan = null; snort(0.05, 0); } }
@@ -630,13 +652,16 @@ function animate(a, dt, upd) {
   else if (a.speed > 0.12) play(a, a.kind === 'sheep' && a.state === 'graze' && a.speed < 0.4 ? K.graze : K.walkClip, clamp(a.speed / (a.kind === 'sheep' && a.speed < 0.4 ? 0.3 : K.walk), 0.5, 2.3));
   else play(a, a.state === 'graze' && a.kind === 'horse' && !a.calming ? K.graze : a.idle, 1);
   // lean with the ground
-  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), hf = hAt(a.pos.x + sx * K.L, a.pos.z + sz * K.L), hb = hAt(a.pos.x - sx * K.L, a.pos.z - sz * K.L);
+  const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), onto = a.hop > 0 ? 0.1 : CLIMB, hf = footing(a, a.pos.x + sx * K.L, a.pos.z + sz * K.L, a.pos.y, onto), hb = footing(a, a.pos.x - sx * K.L, a.pos.z - sz * K.L, a.pos.y, onto);
+  // (its forefeet up on something and its hind feet not yet: the body is half way)
+  if (climbs(a)) { const t = Math.max(Math.abs(hf - hAt(a.pos.x + sx * K.L, a.pos.z + sz * K.L)), Math.abs(hb - hAt(a.pos.x - sx * K.L, a.pos.z - sz * K.L)), Math.abs(a.pos.y - hAt(a.pos.x, a.pos.z))) > 0.06 && !(a.hop > 0) ? clamp((hf + hb) / 2 - a.pos.y, -0.7, 0.7) : 0; a.lift = lerp(a.lift || 0, t, 1 - Math.exp(-7.5 * dt)); if (Math.abs(a.lift) < 0.002 && !t) a.lift = 0; }
   a.pitch = lerp(a.pitch, -Math.atan2(hf - hb, 2 * K.L), 1 - Math.exp(-6 * dt));
   a.root.position.copy(a.pos); a.root.rotation.set(a.pitch, a.yaw, 0);
+  if (a.lift) a.root.position.y += a.lift;
   a.acc += dt;
   if (a.layer) {
     const L = a.layer, d = viewer ? Math.hypot(viewer.pos.x - a.pos.x, viewer.pos.z - a.pos.z) : 0, mine = a === animals.ridden;
-    if (a.proxy) { const up = a.pos.y - hAt(a.pos.x, a.pos.z); a.vy = a.hop > 0 ? lerp(a.vy, (up - a.hop) / Math.max(dt, 1e-3), 0.4) : 2; a.hop = up > 0.12 ? up : 0; }   // (a friend's: its jump is read from its height)
+    if (a.proxy) { const up = a.pos.y - footing(a, a.pos.x, a.pos.z, a.pos.y, 0.2); a.vy = a.hop > 0 ? lerp(a.vy, (up - a.hop) / Math.max(dt, 1e-3), 0.4) : 2; a.hop = up > 0.12 ? up : 0; }   // (a friend's: its jump is read from its height)
     else a.root.position.y += a.hop;
     a.roll = L.body(a, dt, wrap(a.yaw - a.prevYaw)); a.prevYaw = a.yaw; a.hopPitch = lerp(a.hopPitch || 0, a.hop > 0 ? clamp(-Math.atan2(a.vy, Math.max(a.speed, 3)) * 0.62, -0.42, 0.42) : 0, 1 - Math.exp(-11 * dt));
     a.root.rotation.set(a.pitch + a.hopPitch, a.yaw, a.roll); a.root.position.y -= L.drop;
@@ -685,18 +710,21 @@ export function rideStep(dt, player, f, s, run, camYaw, jump = false) {
   let want = 0;
   if (mag > 0.01) {
     const dx = -Math.sin(camYaw) * f + Math.cos(camYaw) * s, dz = -Math.cos(camYaw) * f - Math.sin(camYaw) * s;
-    const to = Math.atan2(dx, dz), dy = wrap(to + goRound(a.round ||= {}, { x: a.pos.x, y: a.pos.y, z: a.pos.z, r: 0.85, speed: a.speed, leap: run, rocks: false, far: 8 }, to, dt) - a.yaw), rate = 2.3 - Math.min(1.1, a.speed * 0.1);
+    const to = Math.atan2(dx, dz), dy = wrap(to + goRound(a.round ||= {}, { x: a.pos.x, y: a.pos.y, z: a.pos.z, r: 0.85, speed: a.speed, leap: true, leapTo: 1.7, up: CLIMB, far: 8 }, to, dt) - a.yaw), rate = 2.3 - Math.min(1.1, a.speed * 0.1);
     a.yaw += clamp(dy, -rate * dt, rate * dt);
     want = mag * (run ? 10.5 : 3.3) * Math.max(0.25, Math.cos(dy));
     const rise = hAt(a.pos.x + Math.sin(a.yaw) * 1.5, a.pos.z + Math.cos(a.yaw) * 1.5) - a.pos.y;
     if (rise > 0.6) want *= Math.max(0.25, 1 - (rise - 0.6));
+    const ex = a.pos.x + Math.sin(a.yaw) * 1.6, ez = a.pos.z + Math.cos(a.yaw) * 1.6, ledge = footing(a, ex, ez, a.pos.y) - hAt(ex, ez) - (a.pos.y - hAt(a.pos.x, a.pos.z)); if (Math.abs(ledge) > 0.3) want = Math.min(want, 4.2);   // (up a ledge at a trot at most)
+    // held up against something a little higher: it gathers itself and goes up by itself
+    a.push = !held && a.speed < 1.1 && mag > 0.6 && Math.abs(dy) < 0.6 && ledgeAhead(a) ? (a.push || 0) + dt : 0; if (a.push > 0.45) { a.push = -0.8; hopNow(a, true); }
   }
   if (waterAt(a.pos.x, a.pos.z) - a.pos.y > 0.4) want *= 0.5;
   if (!held) a.speed = lerp(a.speed, want, 1 - Math.exp(-(want > a.speed ? 1.5 : 2.6) * dt)); else if (a.once) a.speed *= Math.exp(-8 * dt);
   a.state = a.speed < 0.1 && mag < 0.01 ? 'idle' : 'walk'; if (a.hop > 0) a.blocked = 0;
   hopStep(a, dt); const v0 = a.speed; if (!move(a, dt) && a.hop > 0) a.speed = Math.min(v0, 1); hopLand(a);
   animate(a, dt, true);
-  player.pos.copy(a.pos); player.pos.y += a.hop; player.yaw = a.yaw; player.speed = a.speed; player.dir.set(Math.sin(a.yaw), Math.cos(a.yaw));
+  player.pos.copy(a.pos); player.pos.y += a.hop + (a.lift || 0); player.yaw = a.yaw; player.speed = a.speed; player.dir.set(Math.sin(a.yaw), Math.cos(a.yaw));
   player.vy = 0; player.ground = true; player.swimming = false;
 }
 function nearestHorse(player, r) {
@@ -715,9 +743,12 @@ export function animalInteract(player) {
     if (player.mount.hop > 0 || player.mount.once) return true;
     if (Math.abs(player.mount.speed) > 1.5) { animals.onToast?.('Slow the horse to a walk to get off'); return true; }
     const a = player.mount, lx = Math.cos(a.yaw), lz = -Math.sin(a.yaw);
-    let x = a.pos.x + lx * 1.2, z = a.pos.z + lz * 1.2;
-    if (waterAt(x, z) > hAt(x, z) + 0.3) { x = a.pos.x - lx * 1.2; z = a.pos.z - lz * 1.2; }
-    player.pos.set(x, hAt(x, z), z); player.speed = 0; player.mount = null; animals.ridden = null; setReins(a, null); a.speed = 0; a.state = 'idle'; a.timer = 5;
+    // (to the side with ground to stand on, clear of walls and water; the eyes close a moment, as in getting on)
+    const down = () => {
+      if (player.mount !== a) return; let best = null; for (const k of [1.2, -1.2]) { const x = a.pos.x + lx * k, z = a.pos.z + lz * k, y = footing(a, x, z, a.pos.y, 0.4), bad = (waterAt(x, z) > y + 0.3 ? 4 : 0) + (townBlocked(x, z, y, 0.3) ? 8 : 0) + Math.max(0, a.pos.y - y - 0.6) + (k < 0 ? 0.1 : 0); if (!best || bad < best.bad) best = { x, y, z, bad }; }
+      player.pos.set(best.x, best.y, best.z); player.speed = 0; player.mount = null; animals.ridden = null; setReins(a, null); a.speed = 0; a.state = 'idle'; a.timer = 5; player.atOnce = true; snort(0.06, 0);
+    };
+    a.speed = 0; if (animals.blink) animals.blink(down); else down();
     return true;
   }
   const a = nearestHorse(player, 3);
@@ -826,12 +857,14 @@ export function hurtAnimal(a, dmg, from) {
   const s = Math.sin(a.yaw), c = Math.cos(a.yaw), side = (a.pos.x - from.x) * c - (a.pos.z - from.z) * s > 0 ? -1 : 1; a.dead = { t: 0, side, day: days.n, herd: a.herd, bled: false }; a.once = null; a.speed = a.flee = 0; if (a.herd?.members) a.herd.members = a.herd.members.filter(q => q !== a); a.layer?.restore(); return true;
 }
 function fallen(a, dt, dp) {
-  const D = a.dead; if (D.gone) { a.root.visible = false; return; } if (D.t > 1.6) { if (!D.bled) { D.bled = true; bloodPool({ body: { root: a.root }, pos: a.pos }, { horse: 1.9, yak: 2.1 }[a.kind] || 1.1); } return; }
+  const D = a.dead; if (D.gone) { a.root.visible = false; return; } if (D.t > 1.6) { if (!D.bled) { D.bled = true; bloodPool({ body: { root: a.root }, pos: a.pos }, { horse: 1.9, yak: 2.1 }[a.kind] || 1.1); } unjolt(a); if (a.jolts?.length) joltPose(a, a.root, dt); a.shove = null; return; }
   D.t += dt; const k = sm(0, 0.85, D.t), knee = sm(0, 0.35, D.t), roll = sm(0.18, 0.95, D.t); a.pos.y = hAt(a.pos.x, a.pos.z); const sx = Math.sin(a.yaw), sz = Math.cos(a.yaw), cx = sz, cz = -sx, L = a.K.L * 0.8, gx = hAt(a.pos.x + cx * 0.5, a.pos.z + cz * 0.5) - hAt(a.pos.x - cx * 0.5, a.pos.z - cz * 0.5), pitch = -Math.atan2(hAt(a.pos.x + sx * L, a.pos.z + sz * L) - hAt(a.pos.x - sx * L, a.pos.z - sz * L), 2 * L);
   const dog = a.kind === 'dog'; a.root.position.copy(a.pos); a.root.position.y += WIDE[a.kind] * a.sc * roll - (dog ? 0 : 0.1 * a.K.L * Math.sin(knee * Math.PI)); a.root.rotation.set(pitch + 0.2 * Math.sin(k * Math.PI), a.yaw, (dog ? 0.35 : 1.5) * -D.side * roll + Math.atan(gx) * roll);
+  unjolt(a);
   if (a.quad) { poseQuad(a.rig, a.quad, dt, 0, a.K.walkAt, a.K.runAt, 0, 0, 0, true); limp(a.quad.group, a.quad.bones, k); }
   else if (dog) { play(a, a.K.lie, 1.5); a.mixer.update(dt * 1.6); }
   else { play(a, a.K.idles[0]); a.mixer.update(dt); const l = a.layer; if (l) { l.legs.forEach((g, i) => { bend(g[0], a.root, 1, 0, 0, [-0.5, 0.15, 0.4, -0.2][i] * k); bend(g[1], a.root, 1, 0, 0, [0.7, 0.3, -0.35, 0.15][i] * k); }); if (l.b.neck) bend(l.b.neck, a.root, 1, 0, 0, 0.42 * k); } }
+  joltPose(a, a.root, dt);
 }
 // the legs of a small beast folded a little, no two alike, and the neck let go
 function limp(root, bones, k) { const at = []; root.updateMatrixWorld(true); for (const b of bones) if (b.children.length && b.parent?.isBone) at.push(b); at.forEach((b, i) => { const kids = b.children[0]; if (kids.position.y < -0.04 && Math.abs(kids.position.z) < Math.abs(kids.position.y)) bend(b, root, 1, 0, 0, k * [0.38, -0.3, 0.22, -0.42, 0.3][i % 5]); else if (kids.position.y > 0.03 && kids.position.z > 0.03) bend(b, root, 1, 0, 0, 0.4 * k); }); }

@@ -3,6 +3,7 @@
 // mouse button aims, the left fires (held: again and again), R loads, and an empty gun is loaded by itself. How it sits in the
 // hands is armed.js; what a bullet meets, world/ballistics.js; what it does to somebody, world/people.js and world/blood.js.
 // Children, the story's people and whoever else is kept out of fights cannot be shot at: the gun is lowered instead.
+import { jolt, meetsBody } from '../world/jolt.js';
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
 import { emit } from '../core/events.js';
@@ -59,10 +60,11 @@ function sightLine(camera) { camera.getWorldDirection(_d); _o.copy(camera.positi
 // the first living thing on the line, before `far`
 function living(o, d, from, far) {
   let best = null, t; const see = (t, w) => { if (t != null && t > from && t < far) { far = t; best = { t, ...w }; } };
-  for (const m of people.list) if (m.body && m.fight?.mode !== 'down') see(meets(o, d, m.pos, 0.3, m.clip === 'sit' || m.role === 'child' ? 1.25 : 1.78), { m });
+  // (one who is down is hit where the body lies: each limb of it)
+  for (const m of people.list) if (m.body && m.fight?.mode === 'down') { if (Math.abs(m.pos.x - o.x) < 120 && Math.abs(m.pos.z - o.z) < 120 && !m.dead?.gone) see(meetsBody(m.body, m.pos, o, d), { m }); } else if (m.body) see(meets(o, d, m.pos, 0.3, m.clip === 'sit' || m.role === 'child' ? 1.25 : 1.78), { m });
   for (const k of keepers()) if (Math.abs(k.pos.x - o.x) < 90 && Math.abs(k.pos.z - o.z) < 90) see(meets(o, d, k.pos, 0.3, 1.78), { k });
   for (const r of net.remotes.values()) if (r.snaps.length && r.mode !== 'drive') see(meets(o, d, r.pos, 0.3, 1.78), { r });
-  for (const a of animals.list) { const [r, h] = LIFE[a.kind] || [0.4, 0.8]; if (a.root?.visible !== false && !a.dead) see(meets(o, d, a.pos, r, h), { a }); }
+  for (const a of animals.list) { const [r, h] = LIFE[a.kind] || [0.4, 0.8]; if (a.root?.visible !== false && !a.dead?.gone) see(a.dead ? meetsBody(a.body ||= { root: a.root }, a.pos, o, d, 1.5) : meets(o, d, a.pos, r, h), { a }); }
   for (const c of guns.tins) if (!c.v) see(meets(o, d, c.pos, 0.07, 0.17), { c });
   return best;
 }
@@ -93,8 +95,8 @@ function shoot(camera, G) {
   }
   bloom = Math.min(1, bloom + 0.45);
   for (const e of hurt.values()) {
-    if (e.m) { const was = e.m.dead, at = bleed(e.m, _o, e.d[0]) || e.at || _p.copy(e.m.pos).setY(e.m.pos.y + 1.2); for (const d of e.d.slice(1, 5)) bleed(e.m, _o, d, false); mist(at, e.d[0]); hitPerson(e.m, G.dmg * e.n * (at.y - e.m.pos.y > 1.52 && e.m.clip !== 'sit' ? 3 : 1), { x: player.pos.x, z: player.pos.z }, 'gun'); if (e.m.dead) e.m.dead.shot = true; guns.hitT = 0.28; guns.killed = !was && !!e.m.dead; }
-    else if (e.a) { if (oursAlone(e.a)) continue; const at = bleed({ body: { root: e.a.root }, pos: e.a.pos, beast: true }, _o, e.d[0]) || e.at; if (at) mist(at, e.d[0]); guns.killed = hurtAnimal(e.a, G.dmg * e.n * 1.25, player.pos); guns.hitT = 0.28; }
+    if (e.m) { const was = e.m.dead, at = bleed(e.m, _o, e.d[0]) || e.at || _p.copy(e.m.pos).setY(e.m.pos.y + 1.2); for (const d of e.d.slice(1, 5)) bleed(e.m, _o, d, false); mist(at, e.d[0]); jolt(e.m, e.m.body, at, e.d[0], Math.min(1.7, 0.8 + 0.16 * e.n)); hitPerson(e.m, G.dmg * e.n * (at.y - e.m.pos.y > 1.52 && e.m.clip !== 'sit' ? 3 : 1), { x: player.pos.x, z: player.pos.z }, 'gun'); if (e.m.dead) e.m.dead.shot = true; guns.hitT = 0.28; guns.killed = !was && !!e.m.dead; }
+    else if (e.a) { if (oursAlone(e.a)) continue; const at = bleed({ body: { root: e.a.root }, pos: e.a.pos, beast: true }, _o, e.d[0]) || e.at; if (at) { mist(at, e.d[0]); jolt(e.a, e.a.body ||= { root: e.a.root }, at, e.d[0], 0.6); } guns.killed = hurtAnimal(e.a, G.dmg * e.n * 1.25, player.pos); guns.hitT = 0.28; }
     else if (e.r) { for (let q = Math.min(75, G.dmg * e.n); q > 0; q -= 25) sendHit(e.r.id, Math.min(25, q)); e.r.flinch = 1; guns.hitT = 0.28; guns.killed = false; }
   }
   body?.updateMatrixWorld(true); const z = arms?.muzzle(_p.clone()) || _p.copy(player.pos).setY(player.pos.y + 1.4).clone(); flash(z, d0, G); report(z, G); if (guns.id === 'rifle' && guns.loaded.rifle) setTimeout(() => { if (guns.out && guns.id === 'rifle') gunWork({ f: player.pos, dy: 1.35 }, 'rifle', 'Bolt', 0.5); }, 330);

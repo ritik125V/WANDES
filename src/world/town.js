@@ -6,6 +6,7 @@
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills). The parts are in
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
+import { home, shareOut } from './homes.js';
 import { BEDS } from './beds.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,7 +26,7 @@ import { place, named } from './names.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
 import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge } from './frontier.js';
 
-export const town = { prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
+export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
@@ -227,12 +228,13 @@ const postL = (u, v, h, r = 0.06) => { const y = F.elements[13]; solidL(u, v, r,
 // a street lamp at local (u, y, v) in the current frame: for the night lights (pools on the ground, real lights near you)
 function lampAt(u, y, v, k = 1) { const e = F.elements; town.lamps.push([e[12] + u * e[0] + v * e[8], e[13] + y, e[14] + u * e[2] + v * e[10], k]); }   // (k: its share of a street lamp's light)
 function solidL(u, v, hw, hd, yawL = 0, y0, y1, noVault, top, stand) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; return solid(x, z, Math.atan2(e[8], e[10]) + yawL, hw, hd, y0, y1, noVault, top ?? y1, stand); }
-export function townCollide(p, r) {
+// (lift: what is no higher than this over the feet is stepped up on, not run into: a horse)
+export function townCollide(p, r, lift = 0) {
   const l = COLL.get(Math.floor(p.x / CG) + ',' + Math.floor(p.z / CG)); if (!l) return;
   for (const o of l) {
     if (p.y < o.y0 - 0.3 || p.y > o.y1) continue;
     const dx = p.x - o.x, dz = p.z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
-    if (o.stand && p.y >= topAt(o, v) - (o.step || 0.05)) continue;   // (on top of it: not in the way)
+    if ((o.stand || lift) && p.y >= topAt(o, v) - Math.max(o.step || 0.05, lift)) continue;   // (on top of it: not in the way)
     const cu = clamp(u, -o.hw, o.hw), cv = clamp(v, -o.hd, o.hd), ex = u - cu, ez = v - cv, d = Math.hypot(ex, ez);
     let nu = u, nv = v;
     if (d > 1e-4) { if (d >= r) continue; nu = cu + ex / d * r; nv = cv + ez / d * r; }
@@ -275,6 +277,13 @@ export function townVaultScan(x, z, y, dx, dz, far = 2.4, reach = 1.0) {
     if (enter < 0 && s > reach) return null;   // (nothing close enough to put a hand on, or to reach in a stride or two)
   }
   return null;
+}
+// the highest thing to stand on at (x, z) that is no more than `up` over y, of any kind; null where there is only the ground
+export function townTop(x, z, y, up) {
+  let best = null; const k = Math.floor(x / CG) + ',' + Math.floor(z / CG), l = FLOORS.get(k), c = COLL.get(k);
+  if (l) for (const o of l) { if (o.y > y + up || (best != null && o.y <= best)) continue; const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.cs - dz * o.sn) < o.hw && Math.abs(dx * o.sn + dz * o.cs) < o.hd) best = o.y; }
+  if (c) for (const o of c) { const dx = x - o.x, dz = z - o.z, v = dx * o.sn + dz * o.cs; if (Math.abs(dx * o.cs - dz * o.sn) > o.hw + 0.05 || Math.abs(v) > o.hd + 0.05) continue; const tp = topAt(o, v); if (tp <= y + up && (best == null || tp > best)) best = tp; }
+  return best;
 }
 // something standing at (x, z), within r, between the feet at y and head height (for a landing spot)
 export function townBlocked(x, z, y, r = 0.27) {
@@ -327,13 +336,15 @@ export function colliderDebug(scene, on) {
 /* ---------- what heritage.js builds with ---------- */
 const put = (mat, g, m, c) => K.detail.add(mat, g, m, c);
 const putBase = (mat, g, m, c) => K.base.add(mat, g, m, c);
-const TOOLS = { putBase, box, bbox, cyl, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
+const TOOLS = { at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
   solidL: (...a) => solidL(...a), floorL: (...a) => floorL(...a), seat: (u, y, v, hw, hd, ry, top) => solidL(u, v, hw, hd, ry, F.elements[13] + y - 0.5, F.elements[13] + y + top) };
 /* ---------- a hill-town house ---------- */
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
 function house(p, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35, SD = 2.3, K1 = p.shop && SHOP_KINDS[p.shop], e = F.elements, X = e[12], Z = e[14], ax = [e[0], e[2]], az = [e[8], e[10]];
   if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
+  // (a home: one of eight kinds, hollow, with a door that opens: homes.js; what is inside is made when somebody comes near: homesIn.js)
+  if (!K1) { const o = home(TOOLS, p, { gAt: (u, v) => hAt(X + u * ax[0] + v * az[0], Z + u * ax[1] + v * az[1]) }); town.homes.push({ ...o, x: X, z: Z, y: p.y, yaw: p.yaw, town: p.town }); return; }
   // (Hollowford's oldest corner has houses of its own, laced with beams: heritage.js)
   if (isOld(p)) return oldHouse(TOOLS, p, { W, D, FH, B, SD, K: K1 });
   return dwelling(TOOLS, p, { W, D, FH, B, SD, K: K1, gAt: (u, v) => hAt(X + u * ax[0] + v * az[0], Z + u * ax[1] + v * az[1]) });
@@ -958,7 +969,7 @@ export function buildTown(scene, lite, renderer) {
   hl.plots.filter(p => p.shop && p.town === 'Nainital').forEach((p, i) => { p.shop = NAINITAL_SHOPS[i % NAINITAL_SHOPS.length]; });
   hl.plots.filter(p => p.shop && p.town === 'Meghtal').forEach((p, i) => { p.shop = MEGHTAL_SHOPS[i] || false; });
   if (thPad) hl.plots.filter(p => p.town === 'Sankri').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
-  for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, p.town === 'Sankri'); }
+  town.homes.length = 0; shareOut(hl.plots); for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, p.town === 'Sankri'); }
   if (chowkPad) chowk(chowkPad, R);
   if (flatsPad) chowk(flatsPad, R, '{Meghtal}', '{The Flats}');
   if (hl.roads[2]) meghtalMall(hl.roads[2]);

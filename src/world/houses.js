@@ -26,7 +26,7 @@ import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock
 import { inView } from '../core/facing.js';
 import { buildHome } from './home.js';
 
-export const houses = { list: [], haunted: null, home: null, inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
+export const houses = { list: [], haunted: null, home: null, homes: [], inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
 
 /* ---------- textures painted at load ---------- */
 export function canvasTex(w, h, paint, repeat = true) {
@@ -635,8 +635,9 @@ export function buildHouses(scene) {
   for (const k in mats) if (k !== 'glass' && k !== 'glassH' && k !== 'lampGlass') candleLit(mats[k]);
   // lit windows glow only toward the outside: from inside, the glass shows the dark beyond
   patchMaterial(mats.glass, 'glowOut', sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  if (!gl_FrontFacing) totalEmissiveRadiance = vec3(0.0);'); });
-  houses.mats = mats;
+  houses.mats = mats; houses.pics = T;
   const flameMat = new THREE.SpriteMaterial({ map: T.flame, color: new THREE.Color(3, 2.4, 1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
+  houses.flameMat = flameMat;
   for (const h of land.houses) {
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw);
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : h.kind === 'home' ? buildHome(h, mats, flameMat) : buildCabin(h, mats, flameMat);
@@ -666,14 +667,17 @@ export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
   }
   return z;
 }
-function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(r, h.reach || 0); if (Math.abs(x - h.x) < R && Math.abs(z - h.z) < R) return h; }; return null; }
+function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(r, h.reach || 0); if (Math.abs(x - h.x) < R && Math.abs(z - h.z) < R) return h; }
+  // (the town's homes stand close together: the nearest one)
+  let best = null, bd = r * r; for (const h of houses.homes) { const dx = x - h.x, dz = z - h.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = h; } } return best;
+}
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
 /** the room of a house a wanderer standing at p is in, or undefined */
 export const roomNow = (h, p) => { const [u, v] = toLocal(h, p.x, p.z); return roomAt(h, u, v, p.y - h.floor + 0.1); };
 // between two points, how much of a house: its shell when only one of them is inside (an open door lets most of it through),
 // a floor when one is upstairs. For the ears
-const houseAt = p => { for (const h of houses.list) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
+const houseAt = p => { for (const L of [houses.list, houses.homes]) for (const h of L) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
 const outer = (h, d) => { const u = d.u + d.ex * d.w / 2, v = d.v + d.ez * d.w / 2, r = s => h.rooms.some(q => u - d.ez * s > q[0] && u - d.ez * s < q[1] && v + d.ex * s > q[2] && v + d.ex * s < q[3]); return !(r(0.6) && r(-0.6)); };   // (a door to the open air, not between two rooms)
 export function shellBetween(a, b) {
   const A = houseAt(a), B = houseAt(b); if (A === B) return A && Math.abs(a.y - b.y) > 2.1 ? 0.45 : 0; let w = 0;
@@ -696,7 +700,7 @@ export function houseCollide(p, r) {
   let [u, v] = toLocal(h, p.x, p.z);
   const ry = p.y - h.floor;
   const segs = h.walls.slice();
-  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : h.upper ? 2.4 : 50]);
+  for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : h.upper || h.airy ? 2.4 : 50]);
   for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50] of segs) {
     if (ry < y0 - 0.2 || ry > y1) continue;
     const ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez, t = clamp(((u - x0) * ex + (v - z0) * ez) / l2, 0, 1);
@@ -769,7 +773,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   for (const k of ['log', 'plank', 'slate', 'stoneW', 'stone', 'slateH', 'plankH', 'stoneH', 'logH']) houses.mats[k].roughness = 0.9 - 0.45 * weather.wet;
   for (const h of houses.list) h.far.update(Math.hypot(h.x - camera.position.x, h.z - camera.position.z));
   // doors swing toward where they were told to go
-  for (const h of houses.list) for (const d of h.doors) {
+  for (const L of [houses.list, houses.homes]) for (const h of L) for (const d of h.doors) {
     if (d.wait > 0) { d.wait -= dt; continue; }
     const sp = d.slam > 0 ? 9 : 2.2; if (d.slam > 0) d.slam -= dt;
     d.open += (d.target - d.open) * Math.min(1, dt * sp); d.grp.rotation.y = d.ry + d.open * 1.55;
@@ -782,11 +786,12 @@ export function updateHouses(dt, t, player, camera, scene) {
   if (near) { const [u, v] = toLocal(near, player.pos.x, player.pos.z); inside = !!roomAt(near, u, v, player.pos.y - near.floor + 0.1); }
   houses.hall = inside && near === houses.haunted;
   houses.inside += ((inside ? 1 : 0) - houses.inside) * Math.min(1, dt * 2);
-  scene.environmentIntensity = 1 - (near && near === houses.home ? 0.5 : 0.75) * houses.inside;   // (the cottage has good windows)
+  scene.environmentIntensity = 1 - (near && (near === houses.home || near.airy) ? 0.5 : 0.75) * houses.inside;   // (the cottage has good windows)
   if (houses.haunted) updateHaunted(houses.haunted, dt, t, player, camera, inside && near === houses.haunted);
   // lamps: flicker; the two nearest to the wanderer light the house materials
   const cand = [];
-  for (const h of houses.list) {
+  for (const L of [houses.list, houses.homes]) for (const h of L) {
+    if (!h.group || h.group.visible === false && h.airy) continue;
     if (Math.abs(player.pos.x - h.x) > 45 || Math.abs(player.pos.z - h.z) > 45) continue;
     for (const L of h.lights) {
       let fl = 0;

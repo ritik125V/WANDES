@@ -19,6 +19,7 @@ import { hAt } from './data.js';
 import { W as WORLD_W } from './layout.js';
 import { sky } from './sky.js';
 import { terrainU } from './terrain.js';
+import { MOST, coverNear } from './cover.js';
 import { land } from './landscape.js';
 
 export const KINDS = {
@@ -202,8 +203,10 @@ export function buildWeather(scene, quality) {
   rain = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
     uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uSnow: { value: 0 }, uBox: { value: new THREE.Vector3(30, 20, 30) },
-      uWind: { value: new THREE.Vector2() }, uCol: { value: new THREE.Color() }, uFlash: { value: 0 } },
+      uWind: { value: new THREE.Vector2() }, uCol: { value: new THREE.Color() }, uFlash: { value: 0 }, uRa: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uRb: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uRn: { value: 0 } },
     vertexShader: /* glsl */`
+      uniform vec4 uRa[${MOST}], uRb[${MOST}]; uniform int uRn;
+      bool under(vec3 q){ for (int i = 0; i < ${MOST}; i++) { if (i >= uRn) break; vec4 a = uRa[i], b = uRb[i]; vec2 e = q.xz - a.xy; if (q.y > b.z && q.y < b.w && abs(e.x * b.x - e.y * b.y) < a.z && abs(e.x * b.y + e.y * b.x) < a.w) return true; } return false; }
       uniform float uTime, uAmount, uSnow; uniform vec3 uBox; uniform vec2 uWind;
       attribute vec4 aOff; varying vec2 vUv; varying float vA;
       void main(){
@@ -216,6 +219,7 @@ export function buildWeather(scene, quality) {
         p.xz += uSnow * vec2(sin(uTime * 1.1 + r * 40.0), cos(uTime * 0.9 + r * 31.0)) * 0.45;   // flakes drift
         vec3 lo = cameraPosition - uBox * vec3(0.5, 0.35, 0.5);
         p = lo + mod(p - lo, uBox);                                   // wrap into the box around the camera
+        if (uRn > 0 && (under(p) || under(p + normalize(vel) * mix(0.7, 0.05, uSnow)))) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // none under a roof (cover.js)
         vec3 V = p - cameraPosition; float d = length(V);
         vA = smoothstep(0.6, 2.0, d) * (1.0 - smoothstep(10.0, 15.0, d)) * mix(1.0, 0.8, r);
         vec3 dir = normalize(vel);
@@ -386,7 +390,7 @@ export function updateWeather(dt, t, camera, player) {
   ru.uTime.value = t; ru.uAmount.value = sm(0.02, 1, precip); ru.uSnow.value = L.snow;
   ru.uWind.value.set(Math.cos(w.windDir), Math.sin(w.windDir)).multiplyScalar((0.6 + 2.6 * L.wind) * (1 - 0.5 * L.snow));
   ru.uCol.value.copy(sky.horizon).multiplyScalar((0.6 + 0.4 * sky.day) * dark); ru.uFlash.value = fl;
-  rain.visible = precip > 0.02;
+  rain.visible = precip > 0.02; if (rain.visible) ru.uRn.value = coverNear(camera.position, t, ru.uRa.value, ru.uRb.value);
 }
 
 export function weatherLabel() {

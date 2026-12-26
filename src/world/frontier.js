@@ -12,8 +12,8 @@ import { sprig } from './sprig.js';
 import { borrow, beam, jit, props, painted, shopFront, WOOD as OLDWOOD } from './heritage.js';
 
 // timber out of doors: weathered brown and silver, not the near-black of the carved old houses
-const WOOD = { ...OLDWOOD, dark: '#7f776b', mid: '#9c9282', grey: '#a5a19a', pale: '#b9ae9a' };
-const STONES = ['#c4bcae', '#b5ab9b', '#a9a69e', '#c2b096', '#9f978a'], LIMES = ['#e9e0cc', '#dccba6', '#e2d3b4', '#d9c9b0', '#e6dfd2', '#cfc0a2'], PAINTS = ['#6f948b', '#7d95a6', '#a8664a', '#8f4f44', '#87966a', '#b8a276', '#9a7f66', '#5c7c92', '#c9bb98', '#6d7f5c'];
+export const WOOD = { ...OLDWOOD, dark: '#7f776b', mid: '#9c9282', grey: '#a5a19a', pale: '#b9ae9a' };
+export const STONES = ['#c4bcae', '#b5ab9b', '#a9a69e', '#c2b096', '#9f978a'], LIMES = ['#e9e0cc', '#dccba6', '#e2d3b4', '#d9c9b0', '#e6dfd2', '#cfc0a2'], PAINTS = ['#6f948b', '#7d95a6', '#a8664a', '#8f4f44', '#87966a', '#b8a276', '#9a7f66', '#5c7c92', '#c9bb98', '#6d7f5c'];
 // what each town leans to: [stone, lime, frame, log], the roof's pitch, storeys above the street [1, 2, 3], shingles for slates
 const TOWNS = {
   Nainital: { walls: [2, 4, 5, 0], pitch: [0.66, 0.86], up: [2, 6, 3], shingle: 0.2, gable: 0.45, balcony: 0.35 },   // the lake town: tall, limed, framed in timber
@@ -21,9 +21,10 @@ const TOWNS = {
   Meghtal: { walls: [2, 2, 1, 6], pitch: [0.6, 0.78], up: [4, 6, 0], shingle: 0.75, gable: 0.55, balcony: 0.5 },   // high up: logs and shingles
 };
 let T = null, R = Math.random;
-const pick = a => a[Math.min(a.length - 1, R() * a.length | 0)], weigh = w => { let r = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return i; return w.length - 1; };
-const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
-const BX = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.9) => T.box(mat, c, w, h, d, x, y, z, ry, rx, rz, s);
+export const pick = a => a[Math.min(a.length - 1, R() * a.length | 0)];
+export const weigh = w => { let r = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < w.length; i++) if ((r -= w[i]) < 0) return i; return w.length - 1; };
+export const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
+export const BX = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.9) => T.box(mat, c, w, h, d, x, y, z, ry, rx, rz, s);
 
 /** a slab of roof or awning from four corners (A, B along the eaves; C, D along the ridge, C over B), t thick */
 export function slab(tools, mat, c, A, B, C, D, t, s = 0.7, far = true) {
@@ -37,7 +38,7 @@ export function slab(tools, mat, c, A, B, C, D, t, s = 0.7, far = true) {
 
 /* ---- openings ---- */
 // a small-paned window in a deep frame, its shutters folded back (one may be missing)
-function pane(x, y, z, ry, { w = 0.72, h = 1.0, lit = false, paint, frame = WOOD.dark, box = false, shut = true }) {
+export function pane(x, y, z, ry, { w = 0.72, h = 1.0, lit = false, paint, frame = WOOD.dark, box = false, shut = true }) {
   const c = Math.cos(ry), s = Math.sin(ry), put = (mat, col, bw, bh, bd, u, v, d, a = 0) => BX(mat, col, bw, bh, bd, x + c * u + s * d, y + v, z - s * u + c * d, ry + a);
   put('wood', frame, w + 0.2, h + 0.2, 0.09, 0, 0, 0.01); put(lit ? 'glassLit' : 'glass', '#ffffff', w, h, 0.03, 0, 0, 0.05);
   put('wood', frame, 0.045, h, 0.04, 0, 0, 0.075); put('wood', frame, w, 0.035, 0.036, 0, h * 0.17, 0.075); put('stone', '#a9a294', w + 0.36, 0.08, 0.2, 0, -h / 2 - 0.13, 0.08); put('wood', frame, w + 0.4, 0.13, 0.12, 0, h / 2 + 0.15, 0.05);
@@ -52,15 +53,17 @@ function doorway(z, B, paint, kind) {
   else if (kind === 1) for (const s of [-1, 1]) { slab(T, 'slate', '#8f8c86', [s * 0.95, B + h + 0.3, z], [s * 0.95, B + h + 0.3, z + 0.8], [0, B + h + 0.85, z + 0.8], [0, B + h + 0.85, z], 0.06, 0.7, false); beam(WOOD.dark, 0.09, 0.09, 0.85, s * 0.72, B + h + 0.1, z + 0.36, 0, -0.75); }
   props.lantern(w / 2 + 0.34, B + 1.72, z + 0.2, 0.42); BX('metal', '#3a3830', 0.02, 0.02, 0.24, w / 2 + 0.34, B + 2.03, z + 0.1);
 }
-function gallery(bw, z, y, h) {   // a plain balcony: a deck on beam ends, a rail, posts to the eaves
+export function gallery(bw, z, y, h) {   // a plain balcony: a deck on beam ends, a rail, posts to the eaves
   const c = jit(WOOD.dark), n = Math.max(2, Math.round(bw / 1.7)); T.bbox('wood', WOOD.mid, bw, 0.08, 0.98, 0, y, z + 0.49, 0, 0, 0, 0.8); for (let k = 0; k <= n; k++) { const x = -bw / 2 + 0.06 + k * (bw - 0.12) / n; beam(c, 0.12, 0.14, 1.05, x, y - 0.1, z + 0.52); beam(c, 0.1, h, 0.1, x, y + h / 2, z + 0.92); }
   beam(c, bw, 0.08, 0.1, 0, y + 0.94, z + 0.92); beam(c, bw, 0.05, 0.06, 0, y + 0.16, z + 0.92); const kind = R(); for (let k = 0, st = kind < 0.5 ? 0.2 : 0.3; k < bw / st; k++) BX('wood', WOOD.mid, kind < 0.5 ? 0.09 : 0.05, 0.74, 0.025, -bw / 2 + 0.1 + k * st, y + 0.55, z + 0.92); for (const e of [-1, 1]) for (const v of [0.94, 0.5]) beam(c, 0.06, 0.06, 0.9, e * (bw / 2 - 0.05), y + v, z + 0.47);
 }
 
 /* ---- the roof ---- */
 let age = 0;
+/** (homes.js builds with these parts too: its tools, its dice, how old the house is) */
+export const lendParts = (tools, dice, old) => { T = tools; R = dice; age = old; borrow(tools, dice); };
 // u runs along the ridge, v across it; gable: the ridge runs out to the street
-function roofOver(W, D, H, { pitch, gable, mat, wall, wmat, frame, stack = true }) {
+export function roofOver(W, D, H, { pitch, gable, mat, wall, wmat, frame, stack = true }) {
   const LU = gable ? D : W, LV = gable ? W : D, ov = 0.55, ou = 0.45, rise = LV / 2 * Math.tan(pitch), at = (u, y, v) => gable ? [v, y, u] : [u, y, v], c = mat === 'slate' ? jit(mix('#8f8c86', '#6f7660', age * 0.5), 0.12) : jit(mix('#918a7c', '#73756c', age * 0.6), 0.14), m = mat === 'slate' ? 'slate' : 'wood', drop = ov * Math.tan(pitch), top = H + rise + 0.06;
   for (const s of [1, -1]) {
     const lo = [H - drop + 0.06, s * (LV / 2 + ov)], A = at(-LU / 2 - ou, ...lo), B = at(LU / 2 + ou, ...lo), C = at(LU / 2 + ou, top, 0), E = at(-LU / 2 - ou, top, 0); slab(T, m, c, A, B, C, E, 0.09, mat === 'slate' ? 0.75 : 1.2);
@@ -143,7 +146,7 @@ export function stairs(p, W, stone) {
   const up = p.y - p.road; if (up <= 0.3) return; const n = Math.ceil(up / 0.2), sx = W / 2 - 0.2, st = Math.min(0.3, (W - 1) / n);
   for (let k = 0; k < n; k++) { const hk = (k + 1) * up / n + 0.3, u = sx - (n - 1 - k) * st - st / 2; T.bbox('vstone', mix(stone, '#a8a094', 0.4), st, hk - 0.06, 0.75, u, -up - 0.33 + hk / 2, p.hd + 0.975, 0, 0, 0, 0.45); BX('slate', jit('#b0aca2', 0.16), st + 0.05, 0.06, 0.82, u - 0.02, -up - 0.33 + hk, p.hd + 0.99, 0, 0, 0, 0.8); T.floorL(u, p.hd + 0.975, st / 2 + 0.02, 0.375, p.y - up + (k + 1) * up / n); }
   T.bbox('vstone', mix(stone, '#a8a094', 0.3), W + 0.5, up + 0.3, 0.6, 0, -(up + 0.3) / 2, p.hd + 0.3, 0, 0, 0, 0.42); BX('slate', '#aaa69c', W + 0.6, 0.07, 0.72, 0, 0.035, p.hd + 0.3, 0, 0, 0, 0.8);
-  T.solidL(0, p.hd + 0.3, (W + 0.5) / 2, 0.3, 0, p.y - up - 1, p.y - 0.12);
+  T.solidL(0, p.hd + 0.3, (W + 0.5) / 2, 0.3, 0, p.y - up - 1, p.y - 0.12); T.floorL(0, p.hd + 0.32, (W + 0.6) / 2, 0.36, p.y + 0.07);   // (its flags: a step below the doorstep. Without them the plinth could not be stepped up on)
 }
 
 /* ---- what stands along the roads and in the squares ---- */

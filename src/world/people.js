@@ -4,6 +4,7 @@
 // out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
+import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
 import { hAt, mask } from './data.js';
@@ -101,9 +102,15 @@ const crowd = () => Math.max(4, Math.round(people.max * LOAD.crowd));
 /* ---------- build ---------- */
 // (bodies: the wanderer is pushed out of anyone standing, walking or sitting; not out of someone knocked down)
 bodySources.push((px, pz, fn) => { for (const m of people.list) if (m.body && Math.abs(m.pos.x - px) < 2 && Math.abs(m.pos.z - pz) < 2 && m.fight?.mode !== 'down') fn(m.pos.x, m.pos.z, m.role === 'child' ? 0.2 : 0.26); });
+// How many more people this computer can carry: 0, 1 or 2. By its processor (each body is moved by it), its memory, the room the
+// browser has for the files, and the graphics chosen for its card. (Should the frames come late all the same, the governor draws fewer.)
+export function strong(q) {
+  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory ?? 8, room = people.room ?? 4e9;
+  return q < 1 || cores < 8 || mem < 8 || room < 2e9 ? 0 : q >= 2 && cores >= 12 ? 2 : 1;
+}
 export function buildPeople(scene, q = 1) {
   sceneRef = scene; const hl = land.hills; if (!hl) return;
-  people.max = [6, 10, 14, 16][q] ?? 10; shadowsNear = q === 0 ? 22 : 35;
+  const more = people.more = strong(q); people.max = ([6, 10, 14, 16][q] ?? 10) + [0, 5, 10][more]; shadowsNear = q === 0 ? 22 : 35;
   avoid = new Set();
   const roads = hl.roads.map(r => r.pts.map(p => [p[0], p[1], p[2]]));
   const plots = hl.plots, near = (pts, town_) => pts.map((p, i) => plots.some(q => q.town === town_ && Math.hypot(q.x - p[0], q.z - p[1]) < 34) ? i : -1).filter(i => i >= 0);
@@ -204,6 +211,11 @@ export function buildPeople(scene, q = 1) {
       if (n > 1) g.members.forEach(m => { m.from = g.members[0].from; });
     }
   });
+  // a strong computer: more of them about, last in the list so that the others keep their places in it
+  if (more) {
+    const role = ['town', 'town', 'village', 'town']; if (nTown) walk(nTown, 3 * more, 'Nainital', role, more); if (mTown) walk(mTown, 3 * more, 'Meghtal', role, more); if (sTown) walk(sTown, more, 'Sankri', ['village'], 1); walk(nOut, more, 'road', role); walk(sOut, more, 'road', role);
+    if (ch) for (let i = 0; i < more; i++) { const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.85)); if (s) pairAt('Nainital', s[0], s[1], 'town'); }
+  }
   people.ready = true;
 }
 function addShopStops(g) {
@@ -308,10 +320,10 @@ on('dawn', ({ n }) => {
   for (const m of people.list) if (m.dead && !m.dead.gone && n > m.dead.day) { m.dead.gone = n; if (m.body) release(m); m.g.away = true; m.dist = 1e9; }
   washGround();
   for (const m of people.list.filter(m => m.lent && m.dead?.gone && n > m.dead.gone)) { uncast(m); m.lent.back(true); }   // (a new face behind the counter)
-  for (const m of people.list) if (m.dead?.gone && n > m.dead.gone) {   // (somebody new)
+  for (const m of people.list) if (m.dead?.gone && n > m.dead.gone && !m.home) {   // (somebody new)
     const { g, k } = m.dead; people.groups.splice(people.groups.indexOf(m.g), 1); if (!g.members.length) people.groups.push(g); g.members.splice(Math.min(k, g.members.length), 0, m); m.g = g; m.dead = m.fight = m.act = m.pool = null; m.placed = false; m.clip = m.rest = 'idle'; m.seed += 7; if (!m.fixedName) m.name = pick(NAMES[m.info?.g === 'f' ? 'f' : 'm'] || [m.name]); }
 });
-part('dead', { get: () => people.list.map((m, i) => m.dead && !m.lent ? [i, m.id, +m.pos.x.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.dead.day, m.dead.gone || 0, m.dead.shot ? 1 : 0] : null).filter(Boolean),
+part('dead', { get: () => people.list.map((m, i) => m.dead && !m.lent && !m.home ? [i, m.id, +m.pos.x.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.dead.day, m.dead.gone || 0, m.dead.shot ? 1 : 0] : null).filter(Boolean),
   set: l => { for (const [i, id, x, z, yaw, day, gone, shot] of l) { const m = people.list[i]; if (!m || m.dead || m.cast || m.role === 'child') continue; m.id = id; m.info = PEOPLE.find(p => p.id === id) || m.info; m.pos.set(x, hAt(x, z), z); m.yaw = yaw; die(m, day); m.dead.shot = !!shot; if (gone) { m.dead.gone = gone; m.g.away = true; } } } });
 const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;   // seconds after it starts
 
@@ -382,7 +394,7 @@ export function updatePeople(dt, t, player, camera) {
     m.mixT += dt;
     const every = F || m.dist < 25 ? 1 : !inView(m.pos.x, m.pos.z) ? 8 : m.dist < 50 ? 2 : m.dist < 100 ? 4 : 8;
     if (every === 1 || (frame + m.seed) % every === 0) {
-      inst.rig ||= humanRig(inst.root); restore(inst.rig); if (m.profile) inst.be?.before();
+      inst.rig ||= humanRig(inst.root); unjolt(m); restore(inst.rig); if (m.profile) inst.be?.before();
       const lived = m.mixT; inst.mixer.update(m.mixT); m.mixT = 0;
       if (m.profile && inst.be) live(m, inst, lived, walking, player);
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
@@ -399,6 +411,7 @@ export function updatePeople(dt, t, player, camera) {
         if (m.lookW > 0.01) { if (m.lookAt) _look.set(m.lookAt.x, F?.b?.pos.y ?? m.pos.y, m.lookAt.z); else _look.set(player.pos.x, player.pos.y + 1.6, player.pos.z); lookToward(inst.rig, inst.root, _look, m.lookW * (walking ? 0.6 : 1), m.yaw); }
       }
     }
+    if (m.jolts?.length || m.shove) joltPose(m, inst.root, dt);   // (struck by a ball, alive or dead)
     // the face, near enough to see one
     if (m.sayT > 0) m.sayT -= dt;
     if (inst.face) {
@@ -611,6 +624,7 @@ function sayIt(m, key, vol, camera) {
 const FIGHT_R = 22;
 let lastCam = null;
 export function hitPerson(m, dmg, from, kind = 'fist') {
+  if (m.body && m.dead && kind === 'gun') punchHit(0.2, panOf(m, lastCam), false);   // (one already dead: the ball is felt all the same, jolt.js)
   if (!m.body || m.dead) return false;
   // the story's people, and whoever's profile keeps them out of it (the daughter): nothing lands, nothing is counted, no fight begins
   if (m.role !== 'child' && untouchable(m) || m.cast || m.profile && untouchable(m)) { m.body.be?.react('startle'); return false; }
@@ -911,6 +925,11 @@ export function lend(o) {
   const mixer = new THREE.AnimationMixer(o.root); o.root.scale.setScalar(o.root.scale.x); m.body = { root: o.root, setLod: () => { }, mixer, acts: {}, clips: clipsFor(clips, { info, hip }), sitHip: 0.5, dressed: false, face: faceRig(o.root), lead: null };
   bodies[o.id] = { made: o.root, info, hip }; sceneRef.add(o.root); people.live++; g.members.push(m); people.list.push(m); play(m, 'idle', 0); return m;
 }
+/** somebody at home in a house of the town (residents.js): a person like any other, but kept to their room, with steps of their own */
+export function resident({ role, where, x, z, y, yaw, room, not = [] }) {
+  const g = group('fixed', null, { where }), m = person(role, g, where, not); m.fx = { x, z, yaw, y }; m.pos.set(x, y, z); m.yaw = yaw; m.room = room; m.home = true; g.away = true; return m;
+}
+export function greetIn(m) { const h = hour(); say(m, h >= 17 && h < 22 && R() < 0.5 ? 'evening' : R() < 0.6 ? 'welcome' : 'hello', 0.8, lastCam); m.greetT = clock; }
 export function uncast(m) { release(m); if (m.lent) { delete pool[m.id]; delete bodies[m.id]; } people.list.splice(people.list.indexOf(m), 1); people.groups.splice(people.groups.indexOf(m.g), 1); if (people.near === m) people.near = null; }
 export function castClip(m, name, secs) { if (m.body?.clips[name]) { m.rest = name; if (secs) setTimeout(() => { if (m.rest === name) m.rest = 'idle'; }, secs * 1000); } }
 export function peopleInteract(player) {

@@ -43,6 +43,8 @@ import { storyLook } from './characters/cast.js';
 import { STATS as BESTATS } from './characters/behaviour.js';
 import { player, behaviour, playerContext, bodyLayer, cam, loadCharacter, setCharacter, setLook, character, playerBodies, updatePlayer, updateCamera, motionDebug, ik, hooks, ARMS, teleport, look, sitDown, sitView, standUp, touch, toggleView } from './player/player.js';
 import { bindInput, input } from './ui/input.js';
+import { cover, roofed } from './world/cover.js';
+import { buildHomes, updateHomes } from './world/homesIn.js';
 import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
@@ -185,10 +187,10 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
-    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
+    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildCover(); shops.onToast = toast; await buildJeeps(scene); jeeps.onToast = toast;
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || people.talking); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
-    vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; buildPeople(scene, Q.trees);
+    vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees);
     // what is always sounding, where it is: the cottage's hearth, the camp fires, water off the eaves, other people's jeeps
     { const h = houses.home, at = (h, [u, y, v]) => { const [x, z] = toWorld(h, u, v); return { x, y: h.floor + y, z }; }; if (h?.hearth) fireAt(at(h, h.hearth.local), 1.1); for (const f of town.fires) fireAt(f, 1.2); for (const h of houses.list) eavesAt(at(h, [2, 2.6, HOUSE_SIZE[h.kind]?.[1] ?? 5])); for (const s of town.shops) eavesAt({ x: s.x, y: s.y + 2.6, z: s.z }); for (const j of jeeps.list) motorAt(j); }
     { const b = houses.home?.spots?.bench; if (b) town.seats.push({ x: b.x, z: b.z, y: b.y + 0.49, yaw: b.yaw, name: 'the porch', home: true }); for (const s of houses.home?.sofas || []) town.seats.push({ ...s, home: true }); openStable(scene, houses.home); animals.blink = blink; rest.onToast = toast; }   // (the bench at the cottage door)
@@ -439,7 +441,7 @@ function frame(now) {
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
-  updateShops(dt, t, player, camera); updateShutters(dt, player);
+  updateShops(dt, t, player, camera); updateShutters(dt, player);  updateHomes(dt, player, camera);
   updatePeople(dt, t, player, camera);
   updateNav(dt, t, player, scene);
   // the marker's distance, on screen while one is set
@@ -517,6 +519,18 @@ const LADDER = [
   { s: 0.72, god: 1, refl: 0, shadow: 3, ao: 1 },
   { s: 0.62, god: 1, refl: 0, shadow: 4, ao: 1 },
 ];
+// every roof there is, for the rain (cover.js): the old houses and their porches, the town's houses, the tea stalls, the horses' shed, the covered jeeps
+function buildCover() {
+  for (const h of houses.list) {
+    const at = (u0, u1, v0, v1, lo, top) => { const [x, z] = toWorld(h, (u0 + u1) / 2, (v0 + v1) / 2); roofed(x, z, h.yaw, (u1 - u0) / 2, (v1 - v0) / 2, h.floor + lo, h.floor + top); }, all = i => h.rooms.map(r => r[i]);
+    at(Math.min(...all(0)) - 0.25, Math.max(...all(1)) + 0.25, Math.min(...all(2)) - 0.25, Math.max(...all(3)) + 0.25, -0.6, Math.max(...all(5)) + 0.3); const f = h.floors[0]; at(f[0], f[1], f[2], f[3], -0.5, 2.3);
+  }
+  for (const p of land.hills?.plots || []) roofed(p.x, p.z, p.yaw, p.hw - 0.2, p.hd - 0.2, p.y - 1, p.y + 3.2);
+  for (const s of town.stalls) if (s.W) roofed(s.ox, s.oz, s.yaw, s.W / 2, s.D / 2, s.y - 1, s.y + 2.3);
+  const st = houses.home?.stable; if (st) { const [x, z] = toWorld(houses.home, 12, -7.85), y = hAt(x, z); roofed(x, z, houses.home.yaw, 2.6, 1.85, y - 1, y + 2.2); }   // (stable.js: from X0 to X1, Z0 to Z1)
+  for (const j of jeeps.list) if (j.covered) { const o = {}; cover.live.push(p => { if (Math.abs(j.pos.x - p.x) > 25 || Math.abs(j.pos.z - p.z) > 25) return null; o.x = j.pos.x; o.z = j.pos.z; o.cs = Math.cos(j.yaw); o.sn = Math.sin(j.yaw); o.hw = 0.8; o.hd = 1.75; o.lo = j.pos.y - 0.5; o.top = j.pos.y + 1.95; return o; }); }
+}
+
 // and for the processor, whose time goes into preparing draws: the far shadows less often (each is a pass over the whole
 // scene), then small details, full models and moving bodies kept nearer. Nobody is taken out of the world: those beyond
 // go on with their day unseen (people.js), and whoever matters to the story is always drawn.
