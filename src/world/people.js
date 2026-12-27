@@ -31,6 +31,7 @@ import { inView } from '../core/facing.js';
 import { share, mine, claim, follow } from '../core/share.js';
 import { humanRig, restore, plantFeet, seatFeet, lookToward, crouch } from './humanIK.js';
 import { packs, fierce, pickFierce, toughness, lame, doorNear, coverAt, leapOver } from './wits.js';
+import { atWork, working, workPose, WORDS as JOB_WORDS } from './jobs.js';
 import { goRound } from '../core/steer.js';
 import { doorSound } from '../audio/ambience.js';
 import { faceRig, updateFace, restFace, faceEvery } from './face.js';
@@ -224,6 +225,14 @@ export function buildPeople(scene, q = 1) {
     const n0 = people.groups.length, role = ['town', 'town', 'village', 'town']; if (nTown) walk(nTown, 3, 'Nainital', role, 1); if (mTown) walk(mTown, 3, 'Meghtal', role, 1); if (sTown) walk(sTown, 1, 'Sankri', ['village'], 1); walk(nOut, 1, 'road', role); walk(sOut, 1, 'road', role);
     if (ch) { const s = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.85)); if (s) pairAt('Nainital', s[0], s[1], 'town'); }
     for (const g of people.groups.slice(n0)) { g.extra = lv; if (lv > more) g.away = true; }
+  }
+  // at work: by the shops of each town (at the side where nobody stands), and in the villages
+  const busy = [['sweep', 'hawk', 'mend', 'sweep'], ['hawk', 'sweep', 'mend', 'chop', 'sweep'], ['chop', 'mend']], placed = [0, 0, 0];
+  for (const sh of town.shops.filter(s => s.spot && !s.tapri)) {
+    const where = sh.village ? 'Sankri' : fl && Math.hypot(sh.x - fl.x, sh.z - fl.z) < 420 ? 'Meghtal' : 'Nainital', w = ['Nainital', 'Meghtal', 'Sankri'].indexOf(where), kind = busy[w][placed[w]]; if (!kind) continue;
+    const ox = sh.spot.x - sh.x, oz = sh.spot.z - sh.z, l = Math.hypot(ox, oz) || 1, fx = ox / l, fz = oz / l, big = kind !== 'sweep'; let at = null;
+    for (const [a, o] of [[-3.4, 0.6], [3.4, 0.6], [-4.4, 1.2], [4.4, 1.2], [-5.5, 0.4], [5.5, 0.4]]) { const x = sh.spot.x + fz * a + fx * o, z = sh.spot.z - fx * a + fz * o, yw = Math.atan2(fx, fz) + (big ? 0 : 0.8); if (townSolid(x, z) || big && townSolid(x + Math.sin(yw) * 1.1, z + Math.cos(yw) * 1.1) || taken(x, z) || counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 2.6) || Math.abs(hAt(x, z) - hAt(x + Math.sin(yw), z + Math.cos(yw))) > 0.14 || Math.abs(hAt(x, z) - sh.spot.y) > 0.7) continue; at = [x, z, yw]; break; }
+    if (!at) continue; placed[w]++; mark(at); const m = fixed(where, at[0], at[1], at[2], 'idle', w === 2 ? 'village' : 'town'); atWork(scene, m, kind);
   }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
   pickFierce(people.list);
@@ -433,6 +442,7 @@ export function updatePeople(dt, t, player, camera) {
       const lived = m.mixT; inst.mixer.update(m.mixT); m.mixT = 0;
       if (m.profile && inst.be) live(m, inst, lived, walking, player);
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
+      if (m.job && !F && !m.act && m.speed < 0.05 && m !== people.talking && working(m)) { inst.arms ||= armsOf(inst.root); workPose(m, inst.arms, inst.root, t); }
       if (F?.up > 0.01 && !down) { inst.arms ||= armsOf(inst.root); handsUp(inst.arms, inst.root, F.up, t, m.seed); }
       if (F?.low > 0.01 && !down) { inst.arms ||= armsOf(inst.root); crouch(inst.rig, inst.root, F.low, inst.arms.spine); }
       if (inst.gunOn && inst.armed) { const f = F?.mode === 'shoot' && !m.act ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead) { inst.gunOn = false; inst.armed.wear(null); } }
@@ -944,6 +954,7 @@ const km = m => m >= 950 ? (m / 1000).toFixed(1).replace(/\.0$/, '') + ' km' : M
 function makeLines(m) {
   const h = hour(), w = weather.to, wet = weather.l.rain > 0.2 || /rain|storm/.test(w), snow = weather.l.snow > 0.2 || /snow/.test(w), fog = weather.l.fog > 0.3 || /fog|mist/.test(w);
   const L = [];
+  if (m.job) { L.push(...JOB_WORDS[m.job], pick(['Well, this won\u2019t do itself. Good day!', 'Right. Back to it.'])); return L; }
   if (m.role === 'hiker') {
     const g = m.g, r = g.route, left = Math.max(0, r.len - g.s), up = climbLeft(r, g.s), top = place(r.top) || 'the top';
     const first = g.members.length > 1 ? 'we' : 'I', our = g.members.length > 1 ? 'Our' : 'My';

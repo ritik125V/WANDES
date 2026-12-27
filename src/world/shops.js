@@ -13,21 +13,29 @@ import { input } from '../ui/input.js';
 import { cam } from '../player/player.js';
 import { keeperModel } from './chaiwala.js';
 import { part, slot } from '../core/save.js';
-import { SHOP_KINDS, TASTE } from './shopData.js';
+import { SHOP_KINDS, TASTE, GOODS, WANTS } from './shopData.js';
+import { OUTFITS } from '../player/look.js';
+import { days, blink } from '../player/rest.js';
 import { biteSound, sipSound, coinSound, bagSound, pourSound, clinkSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { money, thing } from './names.js';
 import { wear, outfitFor } from './clothes.js';
 
-export const shops = { prompt: '', list: [], open: false, onToast: null };
+export const shops = { prompt: '', list: [], open: false, onToast: null, look: null, wear: null };   // (look(): what you have on; wear(look): put it on)
+const START = 120, FULL = 60;   // (enough for a few meals and a haircut; the rest is earned)
 
 /* ---- the purse and the bag (kept between visits) ---- */
-const purse = (() => { try { const p = JSON.parse(localStorage.getItem('wl-purse')); if (p && typeof p.money === 'number') return { money: Math.max(p.money, 300), bag: p.bag || [] }; } catch (e) { } return { money: 1500, bag: [] }; })();
-const savePurse = () => { if (slot.name !== 'free') return; try {   /* (the story's purse is its own, in its own save) */ localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
+const purse = (() => { try { const p = JSON.parse(localStorage.getItem('wl-purse')); if (p && typeof p.money === 'number') return { money: p.money, bag: p.bag || [] }; } catch (e) { } return { money: START, bag: [] }; })();
+export const savePurse = () => { if (slot.name !== 'free') return; try {   /* (the story's purse is its own, in its own save) */ localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
 export const getPurse = () => purse;
 /** a fresh purse, for a mode of its own (the story); the valley's stays where it is kept */
-export function newPurse() { purse.money = 1500; purse.bag = []; }
+export function newPurse() { purse.money = START; purse.bag = []; }
+/** what a thing fetches: at its best, or at this kind of shop (0: not wanted there) */
+export function worth(name, at = null) {
+  const n = thing(name); if (GOODS[n]) { const w = WANTS[/meat|beef|Mutton/.test(n) ? 'meat' : 'hide']; return Math.round(GOODS[n] * (at ? w[at] ?? (/kirana|fruits/.test(at) ? 0.6 : 0) : 1)); }
+  let best = 0; for (const [k, K] of Object.entries(SHOP_KINDS)) { const it = K.items.find(i => i[0] === n && i[2] === 'bag'); if (it && (!at || at === k || /kirana/.test(at))) best = Math.max(best, Math.floor(it[1] * 0.4)); } return best || (at ? 0 : 1);
+}
 part('purse', { get: () => ({ money: purse.money, bag: purse.bag }), set: v => { purse.money = v.money; purse.bag = v.bag || []; savePurse(); } });
 
 /* ---- materials, shared by every shop ---- */
@@ -142,7 +150,7 @@ export function updateShops(dt, t, player, camera) {
     if (d < nd && inView(s.root.position.x, s.root.position.z)) { nd = d; near = s; }
   }
   if (near && (nd > 1.9 || Math.abs(p.y - near.y - near.B) > 1.4)) near = null;
-  if (near && !shops.open && !order && !player.mount && !player.sit) shops.prompt = near.kind === 'tapri' ? 'Order at the tea stall' : 'Buy at ' + near.name;
+  if (near && !shops.open && !order && !player.mount && !player.sit) shops.prompt = near.kind === 'tapri' ? 'Order at the tea stall' : (near.kind === 'barber' ? 'Sit down at ' : near.kind === 'butcher' ? 'Buy or sell at ' : 'Buy at ') + near.name;
   if (order) runOrder(dt, t, player, camera);
 }
 
@@ -154,19 +162,34 @@ function buildMenu() {
   document.getElementById('hud')?.appendChild(el) || document.body.appendChild(el);
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.i != null) buy(+b.dataset.i); else if (b.classList.contains('x')) closeMenu();
+    if (b.dataset.tab) { selling = b.dataset.tab === 'sell'; render(); } else if (b.dataset.all) sellAll(); else if (b.dataset.i != null) (selling ? sell : buy)(+b.dataset.i); else if (b.classList.contains('x')) closeMenu();
   });
 }
-function render(msg = '') {
-  const s = cur, K = s.K;
-  el.innerHTML = `<header><div><b>${K.name}</b><small>${K.sub || 'Tea \u00b7 snacks'}</small></div><button class="x" aria-label="Close">\u2715</button></header>
-  <ol>${K.items.map(([n, pr, kind], i) => `<li><button data-i="${i}" ${purse.money < pr ? 'aria-disabled="true"' : ''}><kbd>${i + 1}</kbd><span>${n}<i>${kind === 'eat' ? 'eat here' : kind === 'drink' ? 'drink here' : 'take away'}</i></span><em>${pr} <small>cr</small></em></button></li>`).join('')}</ol>
-  <footer><span>Purse <b>${money(purse.money)}</b></span><span>${purse.bag.length ? 'Bag: ' + bagText() : 'Bag: empty'}</span></footer>${msg ? `<p class="msg">${msg}</p>` : ''}`;
+// the tailor's rail: five suits of clothes, others after a day or two; and never the one you have on
+const PRICE = { 'Winter coat': 160, 'Long winter coat': 160, 'Shepherd\u2019s coat': 140, 'Walking tweeds': 150, 'Sunday tweed': 150, 'Town coat': 130, 'Walking coat and skirt': 150 };
+function goods(s) {
+  if (s.kind !== 'tailor') return s.K.items; const L = shops.look?.() || { g: 'm' }, l = OUTFITS[L.g].filter(o => o[0] !== L.outfit), k = days.n >> 1;
+  return l.map((o, i) => l[(i + k) % l.length]).slice(0, 5).map(o => [o[1], PRICE[o[1]] || 80 + o[1].length * 2, 'wear', o[0]]).concat(L.hat === 'none' ? [['Flat cap, to go with it', 40, 'hat', 'topi']] : [['Felt hat, to go with it', 55, 'hat', L.hat === 'bucket' ? 'topi' : 'bucket']]);
 }
-const bagText = () => { const n = {}; for (const b of purse.bag.map(thing)) n[b] = (n[b] || 0) + 1; return Object.entries(n).map(([k, v]) => v > 1 ? `${k} \u00d7${v}` : k).join(', '); };
+let selling = false;
+const sells = s => { const n = new Map(); for (const b of purse.bag) { const w = worth(b, s.kind); if (w > 0) { const k = thing(b); n.set(k, [(n.get(k)?.[0] || 0) + 1, w]); } } return [...n]; };
+const KIND = { eat: 'eat here', drink: 'drink here', bag: 'take away', trim: 'in the chair', hair: 'in the chair', wear: 'try it on, and keep it', hat: 'put it on' };
+function render(msg = '') {
+  const s = cur, K = s.K, S = sells(s), rows = selling ? S.map(([n, [c, w]], i) => [n, w, `\u00d7${c} in your bag`]) : goods(s).map(([n, pr, kind]) => [n, pr, KIND[kind], purse.money < pr]);
+  el.innerHTML = `<header><div><b>${K.name}</b><small>${K.sub || 'Tea \u00b7 snacks'}</small></div><button class="x" aria-label="Close">\u2715</button></header>
+  <div class="tabs" role="group"><button data-tab="buy" aria-pressed="${!selling}">Buy</button><button data-tab="sell" aria-pressed="${selling}">Sell${S.length ? ` (${S.reduce((a, q) => a + q[1][0], 0)})` : ''}</button><small><kbd>R</kbd></small></div>
+  <ol>${rows.map(([n, pr, sub, no], i) => `<li><button data-i="${i}" ${no ? 'aria-disabled="true"' : ''}><kbd>${i < 9 ? i + 1 : '\u00b7'}</kbd><span>${n}<i>${sub}</i></span><em>${selling ? '+' : ''}${pr} <small>cr</small></em></button></li>`).join('') || '<li class="none">Nothing in your bag that they would buy</li>'}${selling && S.length ? `<li><button data-all="1"><kbd>0</kbd><span>Sell all of it</span><em>+${S.reduce((a, q) => a + q[1][0] * q[1][1], 0)} <small>cr</small></em></button></li>` : ''}</ol>
+  <footer><span>Purse <b>${money(purse.money)}</b></span><span>Bag: ${purse.bag.length} of ${FULL}</span></footer>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}`;
+}
+function sell(i) {
+  const s = cur, q = sells(s)[i]; if (!q) return; const [n, [, w]] = q; purse.bag.splice(purse.bag.findIndex(b => thing(b) === n), 1); purse.money += w; savePurse(); coinSound(0.8); if (s.keeper && s.keeper.cur !== 'offer') { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); } render(`${n}: sold for ${money(w)}.`);
+}
+function sellAll() { let sum = 0, n = 0; purse.bag = purse.bag.filter(b => { const w = worth(b, cur.kind); if (w <= 0) return true; sum += w; n++; return false; }); if (!n) return; purse.money += sum; savePurse(); coinSound(1); render(`${n} ${n === 1 ? 'thing' : 'things'} sold for ${money(sum)}. A pleasure.`); }
 function onKey(e) {
   if (!shops.open) return;
-  if (/^Digit[1-9]$/.test(e.code)) { buy(+e.code.slice(5) - 1); }
+  if (/^Digit[1-9]$/.test(e.code)) { (selling ? sell : buy)(+e.code.slice(5) - 1); }
+  else if (e.code === 'Digit0' && selling) sellAll();
+  else if (e.code === 'KeyR') { selling = !selling; render(); }
   else if (e.code === 'Escape' || e.code === 'KeyE' || e.code === 'KeyQ') closeMenu();
   else if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) { closeMenu(); return; }
   else return;
@@ -175,7 +198,7 @@ function onKey(e) {
 let playerRef = null;
 export function shopInteract(player) {
   if (shops.open || order || !near || player.mount || player.sit) return false;
-  cur = shops.at = near; playerRef = player; shops.open = true; render(); el.hidden = false;
+  cur = shops.at = near; playerRef = player; shops.open = true; selling = false; render(); el.hidden = false;
   window.addEventListener('keydown', onKey, true);
   player.busy = { cancel: () => closeMenu() };
   if (cur.keeper) play(cur.keeper, 'talk', 0.3);
@@ -188,14 +211,21 @@ function closeMenu() {
   if (cur?.keeper && !order) play(cur.keeper, 'idle', 0.5);
 }
 function buy(i) {
-  const s = cur, it = s?.K.items[i]; if (!it) return;
-  const [name, price, kind] = it;
+  const s = cur, it = s && goods(s)[i]; if (!it) return;
+  const [name, price, kind, what] = it;
   if (purse.money < price) { render(`Not enough money for the ${name.toLowerCase()}.`); return; }
+  if (kind === 'bag' && purse.bag.length >= FULL) { render('Your bag is full. Sell something first.'); return; }
+  // the chair and the fitting room: the eyes close a moment, and it is done. (One of the leads, made whole, only has a trim)
+  if (/hair|wear|hat|trim/.test(kind)) {
+    const L = shops.look?.(); if (kind !== 'trim' && (!L || L.lead || !shops.wear)) { render('That would not suit you. Choose a wanderer of your own in the menu first.'); return; } if (kind === 'hair' && L.hair === what) { render('It is that colour already.'); return; }
+    purse.money -= price; savePurse(); coinSound(0.8); closeMenu(); if (s.keeper) { play(s.keeper, 'work', 0.4); setTimeout(() => play(s.keeper, 'idle', 0.6), 3200); }
+    blink(() => { if (kind !== 'trim') shops.wear({ ...L, ...(kind === 'hair' ? { hair: what } : kind === 'hat' ? { hat: what } : { outfit: what, top: null, legs: null, shoes: null }) }); }, 900); shops.onToast?.(kind === 'trim' ? 'A trim, a hot towel, a splash of bay rum. A new person.' : kind === 'hair' ? 'The barber turns the mirror. It suits you.' : `${name.split(',')[0]}. It fits as if it were made for you.`); return;
+  }
   purse.money -= price; savePurse(); coinSound(0.8);
   if (kind === 'bag') {
     purse.bag.push(name); savePurse(); bagSound(0.8);
     if (s.keeper) { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); }
-    render(`${name}: in your bag. Dhanyavaad!`); return;
+    render(`${name}: in your bag. Thank you!`); return;
   }
   // food and drink: he makes it, hands it over, and you have it right there, in first person
   closeMenu(); startOrder(s, name, kind);

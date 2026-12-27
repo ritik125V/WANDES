@@ -17,11 +17,11 @@ export const SHOP_KINDS = {
   },
   woollens: {
     name: 'Northfold Woollens', sub: 'Shawls \u00b7 Sweaters \u00b7 Caps', board: ['#5a3a62', '#f6e2b0'], icon: '\ud83e\uddf6', hello: 'Pure wool. Feel it for yourself.',
-    items: [['Woollen cap', 250, 'bag'], ['Hill cap', 180, 'bag'], ['Muffler', 350, 'bag'], ['Woollen gloves', 200, 'bag'], ['Thick socks', 120, 'bag'], ['Hill shawl', 1200, 'bag']],
+    items: [['Woollen cap', 60, 'bag'], ['Hill cap', 45, 'bag'], ['Muffler', 70, 'bag'], ['Woollen gloves', 40, 'bag'], ['Thick socks', 25, 'bag'], ['Hill shawl', 220, 'bag']],
   },
   bakery: {
     name: 'Miller & Daughter, Bakers', sub: 'Bread \u00b7 Buns \u00b7 Rusks', board: ['#e0b43a', '#3a1a0a'], icon: '\ud83e\udd50', hello: 'Fresh buns, just out.',
-    items: [['Rusk, a packet', 40, 'bag'], ['Sweet bun', 15, 'eat'], ['Cream roll', 20, 'eat'], ['Plum cake slice', 30, 'eat'], ['Wheat biscuits, 250 g', 60, 'bag'], ['Fan (puff pastry)', 10, 'eat']],
+    items: [['Loaf of bread', 12, 'bag'], ['Rusk, a packet', 40, 'bag'], ['Sweet bun', 15, 'eat'], ['Cream roll', 20, 'eat'], ['Plum cake slice', 30, 'eat'], ['Wheat biscuits, 250 g', 60, 'bag'], ['Fan (puff pastry)', 10, 'eat']],
   },
   books: {
     name: 'Lake Road Books', sub: 'Stationery \u00b7 Newspapers \u00b7 Post', board: ['#efebe0', '#a8322a'], icon: '\ud83d\udcf0', hello: 'Today\u2019s paper is in.',
@@ -34,6 +34,18 @@ export const SHOP_KINDS = {
   kirana2: {
     name: 'Barlow & Sons', sub: 'Flour \u00b7 Lentils \u00b7 Rice \u00b7 Lamp oil', board: ['#3a6a42', '#f4f0e4'], icon: '\ud83d\uded2', hello: 'Going up the mountain? I have all you need.',
     items: [['Glucose biscuits', 10, 'eat'], ['Dried apricots, 100 g', 120, 'bag'], ['Rock salt', 15, 'bag'], ['Lamp oil, a bottle', 40, 'bag'], ['Woollen socks', 25, 'bag'], ['Brown sugar, a lump', 20, 'eat']],
+  },
+  // (hair: a new colour for it; trim: cut and shaved; wear: a suit of clothes; the tailor's rail changes with the days: shops.js)
+  barber: {
+    name: 'Alder & Son, Barbers', sub: 'Cuts \u00b7 Shaves \u00b7 Colour', board: ['#7a2430', '#f4ead0'], icon: '\u2702', hello: 'Take a seat. The usual?', look: 'chemist',
+    items: [['Haircut and shave', 18, 'trim'], ['Hair dyed black', 30, 'hair', '#151110'], ['Hair dyed brown', 30, 'hair', '#4a2f1d'], ['Hair dyed chestnut', 34, 'hair', '#6e4628'], ['Hair dyed fair', 38, 'hair', '#d8b26a'], ['Hair dyed auburn', 38, 'hair', '#7a2e1e'], ['Leave it grey', 20, 'hair', '#9a9a98']],
+  },
+  tailor: {
+    name: 'Fenwick Outfitters', sub: 'Suits \u00b7 Frocks \u00b7 Coats, off the rail', board: ['#c98a2e', '#2a1a10'], icon: '\ud83e\udde5', hello: 'New in from the city this week. Try one on.', look: 'woollens', items: [],
+  },
+  butcher: {
+    name: 'Garrick & Daughters, Butchers', sub: 'Meat bought and sold \u00b7 Hides', board: ['#8a2a22', '#f6ecd4'], icon: '\ud83e\udd69', hello: 'Anything from the hills? I pay fair for it.', look: 'mithai',
+    items: [['Smoked sausage', 22, 'bag'], ['Pork pie', 18, 'bag'], ['Hot roast roll', 16, 'eat'], ['Beef dripping, a pot', 12, 'bag']],
   },
   // Meghtal's own (look: which shop's shelves and counter it is built like)
   momos: {
@@ -62,12 +74,16 @@ export const SHOP_KINDS = {
   },
 };
 // which kind goes in which plot: Nainital's shops in plot order, and Sankri's two by the road head
-export const NAINITAL_SHOPS = ['kirana', 'mithai', 'chemist', 'woollens', 'bakery', 'books'];
+export const NAINITAL_SHOPS = ['kirana', 'butcher', 'barber', 'tailor', 'bakery', 'mithai'];
 export const SANKRI_SHOPS = ['dhaba', 'kirana2'];
 // Meghtal's, in plot order along the Mall
-export const MEGHTAL_SHOPS = ['momos', 'woollens', 'curio', 'cafe', 'mithai', 'fruits', 'candles', 'bakery', 'chemist', 'kirana'];
+export const MEGHTAL_SHOPS = ['momos', 'tailor', 'curio', 'cafe', 'barber', 'fruits', 'butcher', 'books', 'chemist', 'woollens'];
 // what eating or drinking each thing feels like
+// what the hunt brings, and what it fetches where there is a use for it; and which shops have one
+export const GOODS = { Mutton: 24, Fleece: 38, 'Goat meat': 22, 'Goat hide': 30, 'Yak beef': 20, 'Yak hide': 70, 'Horse meat': 12, 'Horse hide': 48, 'Rough pelt': 10 };
+export const WANTS = { meat: { butcher: 1, dhaba: 0.85, momos: 0.8, cafe: 0.6 }, hide: { tailor: 1, woollens: 1, curio: 0.8, butcher: 0.65 } };
 export const TASTE = {
+  'Hot roast roll': 'Hot beef in a floury roll, the gravy down your sleeve.',
   'Glucose biscuits': 'Dunked nowhere, eaten anyway. Five biscuits gone before you notice.',
   'Savoury mix, small packet': 'Salty, crunchy, gone in a minute.',
   'Toffees, a handful': 'A toffee in the cheek for the next hairpin.',

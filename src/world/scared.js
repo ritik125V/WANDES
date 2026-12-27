@@ -10,7 +10,7 @@ export function armsOf(root) {
   return { L: [f(/_L_UpperArm$/), f(/_L_Forearm$/), f(/_L_Hand$/)], R: [f(/_R_UpperArm$/), f(/_R_Forearm$/), f(/_R_Hand$/)], spine: f(/_Spine1$/), head: f(/_Head$/), fingers };
 }
 // a bone turned so that it points (to its child) along a direction given in the body's own axes
-function point(bone, child, x, y, z, root, w) { bone.getWorldPosition(_a); child.getWorldPosition(_b); _b.sub(_a).normalize(); _d.set(x, y, z).normalize().applyQuaternion(root.quaternion); _q.setFromUnitVectors(_b, _d); turnWorld(bone, _i.identity().slerp(_q, w)); }
+export function point(bone, child, x, y, z, root, w) { bone.getWorldPosition(_a); child.getWorldPosition(_b); _b.sub(_a).normalize(); _d.set(x, y, z).normalize().applyQuaternion(root.quaternion); _q.setFromUnitVectors(_b, _d); turnWorld(bone, _i.identity().slerp(_q, w)); }
 /** w: 0..1 how far up; t: seconds, for the shaking; k: this one's own number, so no two hold them alike */
 export function handsUp(A, root, w, t, k = 0) {
   if (!A.L[2] || !A.R[2] || w < 0.01) return; root.updateMatrixWorld(true);
