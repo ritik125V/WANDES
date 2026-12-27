@@ -45,7 +45,7 @@ function take(a) {
 
 /* ---- the panel (B): everything you have, each with its picture; what can be eaten or taken in hand, with a click ---- */
 let el = null, who = null, pick = 0, list = [];
-const ARMS = ['revolver', 'rifle', 'shotgun'];
+const ARMS = ['revolver', 'rifle', 'shotgun', 'smg'];
 function gather() {
   const L = stacks(), of = f => L.filter(([k]) => f(k)).sort((a, b) => a[0] < b[0] ? -1 : 1), S = [['To hand', ARMS.map(id => ({ gun: id, name: WEAPONS[id].name, n: `${guns.loaded[id]} / ${GUNS[id].rounds}` }))], ['Food and first aid', of(k => FOOD[k])], ['From the hunt', of(k => GOODS[k])], ['Everything else', of(k => !FOOD[k] && !GOODS[k])]];
   list = []; return S.map(([t, q]) => [t, q.map(o => { const it = Array.isArray(o) ? { name: o[0], n: '\u00d7' + o[1], c: o[1] } : o; it.i = list.length; list.push(it); return it; })]).filter(q => q[1].length);

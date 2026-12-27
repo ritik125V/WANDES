@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { takeLods, ownLods } from '../core/lodmesh.js';
 
-export const WEAPONS = { revolver: { name: 'Service revolver', slot: 'holster', hands: 1, file: 'revolver' }, rifle: { name: 'Hunting rifle with telescope', slot: 'back', hands: 2, file: 'rifle' }, shotgun: { name: 'Hammer shotgun', slot: 'back', hands: 2, file: 'shotgun' } };
+export const WEAPONS = { revolver: { name: 'Service revolver', slot: 'holster', hands: 1, file: 'revolver' }, rifle: { name: 'Hunting rifle with telescope', slot: 'back', hands: 2, file: 'rifle' }, shotgun: { name: 'Hammer shotgun', slot: 'back', hands: 2, file: 'shotgun' }, smg: { name: 'Submachine gun', slot: 'back', hands: 2, file: 'smg' } };
 // where each place is: the bone, and the gun's stow (or grip) point and its turn, in the body's own axes (y up, z ahead, metres) as it
 // stands at rest: so a place fits any body on the Bip01 skeleton, whichever way its bones happen to lie
 const PLACES = {
@@ -47,6 +47,6 @@ export async function carry(root, id, slot = WEAPONS[id].slot, atRest = null) {
   else { z.set(...P.aim).normalize(); y.set(...P.up); y.addScaledVector(z, -y.dot(z)).normalize(); at.add(new THREE.Vector3(...P.at)); }
   M.makeBasis(new THREE.Vector3().crossVectors(y, z), y, z); const p = src.getObjectByName(id + '_at_' + P.point)?.position || new THREE.Vector3(), q = new THREE.Quaternion().setFromRotationMatrix(M); at.sub(p.clone().applyQuaternion(q));
   M.compose(at, q, new THREE.Vector3(1, 1, 1)).premultiply(root.matrixWorld).premultiply(on.matrixWorld.clone().invert()); M.decompose(obj.position, obj.quaternion, obj.scale); on.add(obj); back?.();
-  const part = n => obj.getObjectByName(id + '_part_' + n), parts = Object.fromEntries(['barrel', 'cylinder', 'hammer', 'hammerL', 'hammerR', 'trigger', 'triggerL', 'triggerR', 'bolt'].map(n => [n, part(n)]).filter(q => q[1])); for (const n in parts) parts[n].userData.home = parts[n].position.clone();
+  const part = n => obj.getObjectByName(id + '_part_' + n), parts = Object.fromEntries(['barrel', 'cylinder', 'hammer', 'hammerL', 'hammerR', 'trigger', 'triggerL', 'triggerR', 'bolt', 'mag', 'slide'].map(n => [n, part(n)]).filter(q => q[1])); for (const n in parts) parts[n].userData.home = parts[n].position.clone();
   return { obj, id, parts, at: n => obj.getObjectByName(id + '_at_' + n), setLod: n => sets.forEach(s => s(n)), remove() { obj.removeFromParent(); obj.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } };
 }

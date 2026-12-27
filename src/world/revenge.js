@@ -14,7 +14,9 @@ import { part } from '../core/save.js';
 
 export const NEAR = 260;   // (m: about the place where it was done, or where they live: a whole town)
 const FAR = 80;   // (m: shot from further off than this, nobody can say who it was)
-export const feuds = { list: [], onToast: null };
+export const feuds = { list: [], onToast: null, quiet: {} };
+/** a gang that has lost you leaves you be for so long, s (hurt one of them, and it does not) */
+export const lull = (name, s) => { feuds.quiet['gang:' + name] = s; }, quiet = name => (feuds.quiet['gang:' + name] || 0) > 0;
 const GANGS = ['Harlow', 'Crossley', 'Ravensby', 'Tanner Street', 'Blackwater', 'Mill Lane'], tell = (t, wait = 900) => setTimeout(() => feuds.onToast?.(t, 5200), wait);
 const WORDS = ['blood', 'found', 'pay', 'forthem'], soon = (a, b) => a + Math.random() * (b - a);
 
@@ -41,7 +43,7 @@ function rouse(m) {
   if (n && fresh) { tell(`${m.name || 'That'}${m.name ? ' was' : ' was one'} of the ${m.gang} gang. All of them are coming for you`); emit('gang', { name: m.gang }); }
 }
 function raise(m, gang, more) {
-  const id = 'gang:' + gang, t = soon(12, 30); let n = 0;
+  const id = 'gang:' + gang, t = soon(12, 30); let n = 0; delete feuds.quiet[id];
   for (const k of people.list) { if (k.gang !== gang || k.dead || k.home) continue; if (k.grudge) { k.grudge.until = Math.max(k.grudge.until, days.n + more); n++; continue; } if (k === m && m.fight || feuds.list.length >= MOST) continue; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + more, t: t + n++ * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); }
   return n;
 }
@@ -64,9 +66,11 @@ function end(f) { const m = byNid(f.nid); if (m?.grudge) m.grudge = null; feuds.
 let T = 0;
 export function updateFeuds(dt, player) {
   if ((T -= dt) > 0) return; T = 0.3; const o0 = feuds.list.find(f => /^(stalk|shoot)$/.test(byNid(f.nid)?.fight?.mode)); let out = o0 ? o0.gang || o0.nid : null;
+  for (const id in feuds.quiet) if ((feuds.quiet[id] -= 0.3) <= 0) delete feuds.quiet[id];
   for (const f of feuds.list) {
     const m = byNid(f.nid); if (!m) { end(f); continue; } if (m.dead) continue; m.grudge = f;
     if (m.fight?.feud && m.fight.mode !== 'return') { f.busy = true; continue; } if (f.busy) { f.busy = false; f.t = soon(20, 50); }   // (lost you: another time)
+    if (feuds.quiet[f.gang]) continue;
     if (player.knockedOut || player.busy || Math.min(Math.hypot((f.x ?? 1e9) - player.pos.x, (f.z ?? 1e9) - player.pos.z), m.g.away ? 1e9 : Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z)) > NEAR) continue;
     if ((f.t -= 0.3) > 0 || out && out !== f.gang || f.gang && player.drive && Math.abs(player.drive.speed) > 4 || houseFloor(player.pos.x, player.pos.z, player.pos.y) !== null) continue;   // (one at a time, or one gang, and they wait for you to come out of the house)
     if (avenge(m, player, f.gang ? ['found', 'pay'][Math.random() * 2 | 0] : WORDS[f.met ? 1 + Math.random() * 3 | 0 : 0], !!f.gang)) { out = f.gang || f.nid; f.met = f.busy = true; } else f.t = 2;

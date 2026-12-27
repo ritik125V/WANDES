@@ -937,3 +937,11 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **They take Lana** only once they know the house and you are well away from it. You are told who has her and where; E beside her sets her free. It is in the save.
 - **Y is the vision** (`ui/vision.js`): 3 seconds, then 2 minutes of real time (5 at first; too long, said the owner) (`SECS`, `REST`). Y still takes a hand that a friend holds out; Lana's hand is on her own wheel.
 - Check: `gang-check.mjs` (PART=look, bridge, blackout, vision, chase, raid, kidnap, over; PICS=1).
+
+## Tougher, a chase you can get away from, a submachine gun, safe indoors (December 2026, asked for by the owner)
+
+- **The wanderer stands 2.2 times as much** (`vitals.TOUGH` in `combat.js`; the bar stays in hundredths, what hurts is divided), mends after 5 s at 5 a second, and runs nearly twice as long on one breath.
+- **A chase has limits** (`CHASE` in `gangs.js`): two jeeps in all, the second later; 48 km/h on a road and 32 off it, where yours does 60 and 40 with Shift. 90 m ahead for a few seconds, or 110 s of it, and they give up; then `lull()` keeps the whole gang off you for four minutes, unless you hurt one of them again. Whoever rides in their jeep keeps their body however far off (else the chase ended by itself, unannounced).
+- **The submachine gun** (`smg`; model by `scripts/weapons/make.mjs smg`): 32 rounds, ten a second while the button is held. `climb` keeps its kick from throwing the view up. It sounds with the revolver's recording, lighter. The wheel has five places, worked out from `ITEMS`; the shotgun is still to the left.
+- **Indoors you are safe from whoever is outside** (`indoors` in `houses.js`, `safe` in `people.js`): nobody hunting you comes in, and nobody outside can hit you. They wait at the door some 25 s and go. Men in a room of their own (a gang's house) still shoot.
+- Checks: `auto-check.mjs`; `gang-check.mjs` PART=escape, safe.

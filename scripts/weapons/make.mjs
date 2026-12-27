@@ -1,6 +1,6 @@
-// Three guns of the hills about 1970, original models made here: node scripts/weapons/make.mjs
+// Four guns of the hills about 1970, original models made here: node scripts/weapons/make.mjs [id]
 //   revolver  a break-top six-shot service pattern, worn blueing, wooden grips    rifle  a bolt-action with a short telescope
-//   shotgun   a side-by-side hammer gun, as farmers keep against boar
+//   shotgun   a side-by-side hammer gun, as farmers keep against boar    smg  a submachine gun left over from a war: a slotted jacket, a long magazine, a wooden stock
 // Metres; the barrel along +z, up +y, the origin where the right hand closes. Empty nodes mark where things go: grip, support
 // (the left hand), muzzle, sight, stow (what lies in the holster or against the back). What moves is a node of its own at its hinge, <id>_part_<name>: the barrels
 // that tip, the cylinder, bolt, hammers, trigger. _wear marks narrow faces (edges), rubbed bright; the grain, the blueing and the
@@ -63,12 +63,29 @@ const GUNS = {
     loft('wood', [[-0.385, -0.055, 0.018, 0.06], [-0.377, -0.054, 0.021, 0.0635], [-0.3, -0.036, 0.0215, 0.053], [-0.2, -0.012, 0.02, 0.037], [-0.12, 0.008, 0.0172, 0.0235], [-0.06, 0.022, 0.0175, 0.021], [-0.045, 0.026, 0.018, 0.021]]); loft('steel', [[-0.389, -0.055, 0.0205, 0.063], [-0.383, -0.055, 0.021, 0.064]]);
     return { support: [0, 0.018, 0.17], muzzle: [0, 0.05, 0.76], sight: [0, 0.0655, -0.03], stow: [0, 0.02, 0.12] };
   },
+  smg() {
+    const Y = 0.052; turn('steel', [[0, -0.1], [0.0185, -0.1], [0.0185, 0.17], [0, 0.17]], 0, Y, 26); turn('worn', [[0, -0.114], [0.015, -0.114], [0.0198, -0.109], [0.0198, -0.095], [0, -0.095]], 0, Y, 26);
+    // the barrel, and round it the jacket: rings and strips, open between them
+    turn('steel', [[0.0046, 0.405], [0.0085, 0.405], [0.0092, 0.403], [0.0092, 0.17], [0, 0.17]], 0, Y, 18); turn('steel', [[0.0046, 0.405], [0.0046, 0.375], [0, 0.375]], 0, Y, 14); turn('worn', [[0.0092, 0.372], [0.0178, 0.372], [0.0178, 0.38], [0.0092, 0.384]], 0, Y, 24);
+    for (let k = 0; k < 6; k++) { const z = 0.17 + k * 0.0395; turn('steel', [[0.0148, z], [0.0172, z], [0.0172, z + 0.0135], [0.0148, z + 0.0135], [0.0148, z]], 0, Y, 24); } for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.2; add('steel', new THREE.BoxGeometry(0.0062, 0.0022, 0.205), Math.sin(a) * 0.016, Y + Math.cos(a) * 0.016, 0.273, 0, 0, -a); }
+    // the housing of the magazine, and the magazine: long, curved a little forward
+    slab('steel', [[0.09, 0.046], [0.142, 0.046], [0.14, 0.006], [0.094, 0.006]], 0.031, 0.002, 0, false); slab('worn', [[0.086, 0.02], [0.094, 0.02], [0.094, -0.004], [0.088, -0.004]], 0.012, 0.001, 0, false);
+    part = 'mag:0,0.02,0.117'; slab('steel', [[0.099, 0.03], [0.135, 0.03], [0.138, -0.04], [0.145, -0.1], [0.157, -0.158], [0.121, -0.164], [0.109, -0.104], [0.101, -0.042]], 0.0215, 0.002, 0, false); slab('worn', [[0.159, -0.156], [0.16, -0.163], [0.118, -0.17], [0.117, -0.163]], 0.0245, 0.001, 0, false); for (const s of [-1, 1]) slab('worn', [[0.114, 0.0], [0.118, 0.0], [0.121, -0.06], [0.133, -0.145], [0.129, -0.146], [0.117, -0.06]], 0.0016, 0.0004, s * 0.011, false);
+    part = 'slide:0,0.058,0.05'; add('worn', new THREE.CylinderGeometry(0.0036, 0.0042, 0.026, 12), -0.03, 0.058, 0.055, 0, 0, Math.PI / 2); add('worn', new THREE.SphereGeometry(0.0066, 12, 9), -0.044, 0.058, 0.055);
+    part = 'trigger:0,0,0.008'; slab('worn', [[0.006, 0], [0.011, 0], [0.009, -0.016], [0.001, -0.025], [0, -0.022], [0.005, -0.012]], 0.006, 0.0008); part = ''; guard(0.004, -0.004, 0.033, 0.03); slab('steel', [[-0.03, 0.012], [0.086, 0.014], [0.084, -0.002], [0.0, -0.01], [-0.02, -0.004]], 0.022, 0.002, 0, false);
+    slab('steel', [[-0.02, 0.0585], [0.075, 0.0585], [0.075, 0.0565], [-0.02, 0.0565]], 0.0385, 0.0008, 0, false);   // (the slot its handle runs in)
+    slab('worn', [[-0.072, 0.066], [-0.046, 0.066], [-0.048, 0.0755], [-0.054, 0.0845], [-0.06, 0.0845], [-0.062, 0.0755]], 0.012, 0.001, 0, false); slab('worn', [[0.352, 0.066], [0.368, 0.066], [0.364, 0.084], [0.359, 0.084]], 0.0028, 0.0004, 0, false); for (const s of [-1, 1]) slab('steel', [[0.35, 0.064], [0.37, 0.064], [0.366, 0.083], [0.357, 0.083]], 0.0018, 0.0004, s * 0.0072, false);
+    loft('wood', [[-0.352, -0.034, 0.017, 0.054], [-0.343, -0.033, 0.0205, 0.059], [-0.27, -0.02, 0.0212, 0.05], [-0.18, -0.003, 0.02, 0.037], [-0.105, 0.008, 0.0175, 0.026], [-0.055, 0.012, 0.017, 0.0215], [-0.015, 0.019, 0.019, 0.0215], [0.035, 0.026, 0.021, 0.019], [0.078, 0.028, 0.0205, 0.0165], [0.086, 0.029, 0.015, 0.011]]); loft('steel', [[-0.358, -0.034, 0.0205, 0.0595], [-0.35, -0.034, 0.021, 0.0605]]);
+    sling([[0.33, 0.03], [0.2, -0.045], [-0.05, -0.105], [-0.22, -0.115], [-0.29, -0.074]]); for (const s of [-1, 1]) screw(s * 0.0188, 0.024, 0.02);
+    return { support: [0, 0.033, 0.245], muzzle: [0, Y, 0.405], sight: [0, 0.0838, -0.057], stow: [0, 0.02, 0.06] };
+  },
 };
 function sling(pts) { const c = new THREE.CatmullRomCurve3(pts.map(([z, y]) => new THREE.Vector3(0, y, z))), p = c.getPoints(26); for (let i = 0; i < 26; i++) { const a = p[i], b = p[i + 1], l = a.distanceTo(b); add('leather', new THREE.BoxGeometry(0.024, 0.003, l + 0.002), 0, (a.y + b.y) / 2, (a.z + b.z) / 2, -Math.atan2(b.y - a.y, b.z - a.z)); } }
 // a face narrower than 1.4 mm is a bevel, an edge, a small part: where hands, holsters and cloth rub the blueing off
 function edges(g) { const p = g.attributes.position, n = p.count, w = new Float32Array(n), A = [0, 1, 2].map(() => new THREE.Vector3()), X = new THREE.Vector3(), Y = new THREE.Vector3(); for (let i = 0; i < n; i += 3) { A.forEach((a, k) => a.fromBufferAttribute(p, i + k)); const area = X.subVectors(A[1], A[0]).cross(Y.subVectors(A[2], A[0])).length(), l = Math.max(A[0].distanceTo(A[1]), A[1].distanceTo(A[2]), A[2].distanceTo(A[0])); w[i] = w[i + 1] = w[i + 2] = area / Math.max(l, 1e-6) < 0.0014 ? 1 : 0; } g.setAttribute('_wear', new THREE.BufferAttribute(w, 1)); }
 const rows = [];
 for (const [id, make] of Object.entries(GUNS)) {
+  if (process.argv[2] && process.argv[2] !== id) continue;
   P = {}; const at = make(), doc = new Document(), buf = doc.createBuffer(), scene = doc.createScene(id), root = doc.createNode(id), nodes = { '': [root, [0, 0, 0]] }; scene.addChild(root); let v = 0; const T = [0, 0, 0];
   for (const [key, list] of Object.entries(P)) {
     const [name, k] = key.split('|'), [path, piv] = name.split(':'), up = path.includes('/') ? path.split('/')[0] : '';

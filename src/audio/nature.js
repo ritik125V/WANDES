@@ -76,20 +76,20 @@ function roll(s, now) {
   }
 }
 // how each gun sounds: the crack's tone (Hz) and length, the thump under it, how much of each
-const SHOTS = { revolver: { hz: 6200, len: 0.32, lo: 150, thump: 0.9, crack: 1.25 }, shotgun: { hz: 3600, len: 0.5, lo: 105, thump: 1.6, crack: 1.3 }, rifle: { hz: 9000, len: 0.42, lo: 125, thump: 1.15, crack: 1.5 } };
+const SHOTS = { revolver: { hz: 6200, len: 0.32, lo: 150, thump: 0.9, crack: 1.25 }, shotgun: { hz: 3600, len: 0.5, lo: 105, thump: 1.6, crack: 1.3 }, rifle: { hz: 9000, len: 0.42, lo: 125, thump: 1.15, crack: 1.5 }, smg: { hz: 5400, len: 0.2, lo: 165, thump: 0.8, crack: 1.1 } }; let burst = 0;
 /** a shot in the open: the crack, the thump under it, and what the hills send back, each from its own side and as late as it is far */
 export function gunshot(at, vol = 1, kind = 'rifle') {
-  if (!A?.ctx || !A.sound) return; const S = SHOTS[kind] || SHOTS.rifle, d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'shot'); if (!h.chain) return;
+  if (!A?.ctx || !A.sound) return; const S = SHOTS[kind] || SHOTS.rifle, d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'shot'); if (!h.chain) return; const auto = kind === 'smg', hills = !auto || burst++ % 5 === 0, up = auto ? 1.16 : 1; if (auto && hasTake('guns', 'revolver')) kind = 'revolver';   // (the submachine gun fires what the revolver does, lighter; the hills answer one in five, or it would be a roar)
   // a real one, if it has come: the shot itself while you are near it, the same gun from further off for its tail and for what the hills send back
   if (hasTake('guns', kind)) {
-    const late = d / 343, close = Math.max(0, 1 - d / 160); if (close > 0) takeOne('guns', kind, h.in, 2.6 * vol * Math.sqrt(close), { at: late, rate: 0.97 + Math.random() * 0.06 }); takeOne('guns', kind + 'Far', h.in, (0.8 + 1.8 * (1 - close)) * vol, { at: late + 0.012, rate: 0.96 + Math.random() * 0.07 }); setTimeout(() => h.close(2), (late + 3) * 1000);
-    if (d < 700) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, r = 140 + i * 120 + Math.random() * 90, p = { x: at.x + Math.cos(a) * r, y: at.y + 25, z: at.z + Math.sin(a) * r }, q = hold(p, 0.9, 'shot'); if (!q.chain) continue; const w = (r + distTo(p)) / 343; takeOne('guns', kind + 'Far', q.in, (1.3 - i * 0.28) * vol, { at: w, rate: 0.9 - i * 0.05, lp: 1100 - i * 260 }); setTimeout(() => q.close(2), (w + 3) * 1000); }
+    const late = d / 343, close = Math.max(0, 1 - d / 160); if (close > 0) takeOne('guns', kind, h.in, 2.6 * vol * Math.sqrt(close), { at: late, rate: up * (0.97 + Math.random() * 0.06), len: auto ? 0.35 : 9 }); if (hills || close < 0.5) takeOne('guns', kind + 'Far', h.in, (0.8 + 1.8 * (1 - close)) * vol, { at: late + 0.012, rate: up * (0.96 + Math.random() * 0.07) }); setTimeout(() => h.close(2), (late + 3) * 1000);
+    if (hills && d < 700) for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, r = 140 + i * 120 + Math.random() * 90, p = { x: at.x + Math.cos(a) * r, y: at.y + 25, z: at.z + Math.sin(a) * r }, q = hold(p, 0.9, 'shot'); if (!q.chain) continue; const w = (r + distTo(p)) / 343; takeOne('guns', kind + 'Far', q.in, (1.3 - i * 0.28) * vol, { at: w, rate: 0.9 - i * 0.05, lp: 1100 - i * 260 }); setTimeout(() => q.close(2), (w + 3) * 1000); }
     return;
   }
   const w = A.ctx.createBufferSource(), e = g_(0), b = A.ctx.createOscillator(), bg = g_(0), k = S.crack * vol; w.buffer = A.white; e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(k, t + 0.0008); e.gain.exponentialRampToValueAtTime(0.16 * k, t + 0.035); e.gain.exponentialRampToValueAtTime(0.02 * k, t + S.len * 0.4); e.gain.exponentialRampToValueAtTime(0.0001, t + S.len);
   const lp = f_('lowpass', S.hz); lp.frequency.setValueAtTime(S.hz, t); lp.frequency.exponentialRampToValueAtTime(700, t + S.len); run(w, lp, e, h.in); w.start(t, Math.random()); w.stop(t + S.len + 0.05);
   b.frequency.setValueAtTime(S.lo, t); b.frequency.exponentialRampToValueAtTime(34, t + 0.18); bg.gain.setValueAtTime(0.0001, t); bg.gain.linearRampToValueAtTime(S.thump * vol, t + 0.004); bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.34); run(b, bg, h.in); b.start(t); b.stop(t + 0.4); b.onended = () => h.close(2);
-  if (d < 500) for (let i = 0; i < 3; i++) {   // the hills: softer, duller, drawn out
+  if (hills && d < 500) for (let i = 0; i < 3; i++) {   // the hills: softer, duller, drawn out
     const a = Math.random() * 6.283, r = 130 + i * 110 + Math.random() * 90, p = { x: at.x + Math.cos(a) * r, y: at.y + 25, z: at.z + Math.sin(a) * r }, q = hold(p, 0.9, 'shot'), n = A.ctx.createBufferSource(), g = g_(0), t1 = t + (r + distTo(p) - d) / 343, v = (0.95 - i * 0.2) * vol; if (!q.chain) continue;
     n.buffer = A.white; g.gain.setValueAtTime(0.0001, t1); g.gain.linearRampToValueAtTime(v, t1 + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.9 + i * 0.35); run(n, f_('lowpass', 900 - i * 200), g, q.in); n.start(t1, Math.random()); n.stop(t1 + 1.8); n.onended = () => q.close(2);
   }

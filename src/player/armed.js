@@ -11,11 +11,11 @@ const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _g = V(), _s = V(), _q = Q(), _q2 = Q(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
 const look = (d, up, out) => { _e.crossVectors(up, d).normalize(); _g.crossVectors(d, _e); return out.setFromRotationMatrix(_m.makeBasis(_e, _g, d)); };
 // held ready, from the right shoulder: [ahead, up, to the right] and where the barrel points
-const READY = { revolver: [[0.2, -0.43, 0.03], [1, -0.75, -0.12]], rifle: [[0.17, -0.37, -0.03], [0.72, -0.12, -0.72]], shotgun: [[0.17, -0.37, -0.03], [0.72, -0.12, -0.72]] };
+const READY = { revolver: [[0.2, -0.43, 0.03], [1, -0.75, -0.12]], rifle: [[0.17, -0.37, -0.03], [0.72, -0.12, -0.72]], shotgun: [[0.17, -0.37, -0.03], [0.72, -0.12, -0.72]], smg: [[0.19, -0.35, -0.03], [0.78, -0.1, -0.62]] };
 // the same as one sees it oneself: higher, further out, the barrel ahead
-const OWN = { revolver: [[0.5, -0.06, -0.07], [1, 0.16, -0.12]], rifle: [[0.36, -0.13, -0.06], [1, 0.05, -0.2]], shotgun: [[0.36, -0.13, -0.06], [1, 0.05, -0.2]] };
+const OWN = { revolver: [[0.5, -0.06, -0.07], [1, 0.16, -0.12]], rifle: [[0.36, -0.13, -0.06], [1, 0.05, -0.2]], shotgun: [[0.36, -0.13, -0.06], [1, 0.05, -0.2]], smg: [[0.36, -0.12, -0.06], [1, 0.05, -0.2]] };
 // opened to load
-const OPEN = { revolver: [[0.33, -0.2, -0.1], [1, 0.12, -0.35]], rifle: [[0.2, -0.27, -0.06], [0.9, 0.12, -0.45]], shotgun: [[0.24, -0.29, -0.06], [0.88, 0.16, -0.5]] };
+const OPEN = { revolver: [[0.33, -0.2, -0.1], [1, 0.12, -0.35]], rifle: [[0.2, -0.27, -0.06], [0.9, 0.12, -0.45]], shotgun: [[0.24, -0.29, -0.06], [0.88, 0.16, -0.5]], smg: [[0.26, -0.2, -0.06], [0.88, 0.3, -0.42]] };
 
 export class Armed {
   constructor(layer, root) { this.layer = layer; this.root = root; this.gun = null; this.id = null; this.slot = null; this.w = 0; this.aim = 0; this.kick = 0; this.kv = 0; this.sh = null; this.spin = 0; this.rest = null; this.n = 0; }
@@ -76,6 +76,8 @@ export class Armed {
     if (P.cylinder) { P.cylinder.userData.a = lerp(P.cylinder.userData.a ?? this.spin, this.spin, 0.35); P.cylinder.rotation.z = P.cylinder.userData.a; }
     if (P.hammer) P.hammer.rotation.x = -0.75 * Math.max(cock, open); for (const [n, k] of [['hammerL', 0], ['hammerR', 1]]) if (P[n]) P[n].rotation.x = -0.6 * Math.max(open, cock > k * 0.01 ? Math.min(1, cock * 1.4) : 0);
     if (P.bolt) { const b = load >= 0 ? open : cock > 0 ? Math.sin(clamp(cock, 0, 1) * Math.PI) : 0, lift = Math.min(1, b * 3.2); P.bolt.rotation.z = -lift * 1.05; P.bolt.position.z = P.bolt.userData.home.z - Math.max(0, b * 1.45 - 0.45) * 0.09; }
+    // (the submachine gun: its handle jumps back with every shot; the magazine is drawn out, and a full one pushed up)
+    if (P.slide) P.slide.position.z = P.slide.userData.home.z - 0.055 * clamp(this.kick * 5, 0, 1); if (P.mag) { const o = load >= 0 ? smooth(0.12, 0.24, load) * (1 - smooth(0.62, 0.76, load)) : 0; P.mag.position.y = P.mag.userData.home.y - 0.2 * o; P.mag.visible = !(load > 0.3 && load < 0.54); }
     for (const n of ['trigger', 'triggerL', 'triggerR']) if (P[n]) P[n].rotation.x = this.kick > 0.15 ? 0.3 : 0;
   }
   muzzle(out) { return this.gun ? this.gun.at('muzzle').getWorldPosition(out) : null; }

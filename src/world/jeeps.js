@@ -211,7 +211,7 @@ function save() { if (slot.name !== 'free') return; try {   /* (where the story 
 
 /* ---------- on the ground ---------- */
 const local = (j, u, v) => { const c = Math.cos(j.yaw), s = Math.sin(j.yaw); return [j.pos.x + u * c + v * s, j.pos.z - u * s + v * c]; };
-function onRoad(x, z) { if (deckAt(x, z) !== null) return true; const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2); return (land.road && land.road[r] > 110) || (land.paved && land.paved[r] > 110); }
+export function onRoad(x, z) { if (deckAt(x, z) !== null) return true; const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2); return (land.road && land.road[r] > 110) || (land.paved && land.paved[r] > 110); }
 // Four wheels on springs. The ground under a tyre is taken over the tyre's own length, so a stone's height is not a kick; the
 // body is drawn to the ground by a spring damped just enough that it never swings past; and the wheels reach down a hand's
 // breadth, so over a crest it stays on the road. Only where the ground really drops away does it fly, and it lands without a bounce.

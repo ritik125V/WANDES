@@ -674,6 +674,12 @@ function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(
   // (the town's homes stand close together: the nearest one)
   let best = null, bd = r * r; for (const L of [houses.homes, houses.shops]) for (const h of L) { const dx = x - h.x, dz = z - h.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = h; } } return best;
 }
+/** the house (not a shop) whose walls stand round this point, stairs and all, or null; `out`: so much further out counts too, m */
+export function indoors(x, z, y, out = 0) {
+  const h = nearHouse(x, z, 16); if (!h?.rooms?.length || houses.shops.includes(h)) return null;
+  const b = h.bounds ||= h.rooms.reduce((b, r) => [Math.min(b[0], r[0]), Math.max(b[1], r[1]), Math.min(b[2], r[2]), Math.max(b[3], r[3]), Math.max(b[4], r[5])], [1e9, -1e9, 1e9, -1e9, -1e9]), [u, v] = toLocal(h, x, z), ry = y - h.floor;
+  return u > b[0] - out && u < b[1] + out && v > b[2] - out && v < b[3] + out && ry > -1.5 && ry < b[4] ? h : null;
+}
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
 /** the room of a house a wanderer standing at p is in, or undefined */
