@@ -7,6 +7,7 @@
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
 import { home, shareOut } from './homes.js';
+import { paneOfBox } from './glass.js';
 import { BEDS } from './beds.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -170,6 +171,7 @@ const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.c
 // a box in the current frame; detail = drawn only near
 let DRAWN = null;   // (the animation lab asks for every box and post as drawn, to measure how far a body goes into them)
 function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { DRAWN?.push({ m: L(x, y, z, rx, ry, rz).clone(), h: [w / 2, h / 2, d / 2] }); if (mat === 'glassLit' || mat === 'bulb') detail = false;   // (lit windows and lamps: seen from far off at night)
+  if (mat === 'glass' || mat === 'glassLit') paneOfBox(L(x, y, z, rx, ry, rz).clone(), w, h, d);
   (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
 const bbox = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5) => box(mat, c, w, h, d, x, y, z, ry, rx, rz, s, false);
 function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0) {

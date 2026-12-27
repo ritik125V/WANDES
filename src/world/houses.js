@@ -25,6 +25,7 @@ import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
 import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { addPane } from './glass.js';
 import { buildHome } from './home.js';
 
 export const houses = { list: [], haunted: null, home: null, homes: [], shops: [], inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
@@ -275,8 +276,9 @@ export function windowIn(kit, frame, glass, cx, cy, cz, ry, w, h, depth, style, 
   if (style === 'boards') { for (let i = 0; i < 3; i++) kit.box(frame, w + 0.35, 0.16, 0.05, ...at(0, -h / 3 + i * h / 3, depth / 2 + 0.03), 0, ry, (R() - 0.5) * 0.6, 0.8); return; }
   if (style === 'broken') { kit.box(frame, 0.04, h, 0.05, ...at(0.1, 0, 0), 0, ry, 0.3); return; }
   kit.box(frame, 0.04, h, 0.05, ...at(0, 0, 0), 0, ry, 0); kit.box(frame, w, 0.04, 0.05, ...at(0, 0, 0), 0, ry, 0);
-  kit.add(glass, new THREE.PlaneGeometry(w, h), ...at(0, 0, 0.005), 0, ry, 0);
+  kit.add(glass, new THREE.PlaneGeometry(w, h), ...at(0, 0, 0.005), 0, ry, 0); PANES.push([new THREE.Matrix4().makeRotationY(ry).setPosition(cx, cy, cz), w, h, glass === 'pane']);
 }
+const PANES = [];   // (of the house just being built, by its own measure)
 export function chair(k, mat, x, y0, z, ry, fallen = false) {
   const c = Math.cos(ry), s = Math.sin(ry);
   const parts = [[0.45, 0.05, 0.45, 0, 0.46, 0], [0.45, 0.55, 0.05, 0, 0.75, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, -0.2], [0.04, 0.46, 0.04, 0.2, 0.23, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, 0.2], [0.04, 0.46, 0.04, 0.2, 0.23, 0.2]];
@@ -643,7 +645,7 @@ export function buildHouses(scene) {
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw);
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : h.kind === 'home' ? buildHome(h, mats, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
-    scene.add(g); houses.list.push(h);
+    scene.add(g); houses.list.push(h); g.updateMatrixWorld(true); for (const [m, w, hh, see] of PANES.splice(0)) addPane(m.premultiply(g.matrixWorld), w, hh, 0.03, see);
     h.far = farCopy(g, { at: 90 * VIEW.k });   // (core/hlod.js: 41 to 90 draws each, at any distance)
     if (h.kind === 'haunted') houses.haunted = h; if (h.kind === 'home') houses.home = h;
   }
@@ -722,7 +724,7 @@ export function houseNear(x, z, r, fn) {
   for (const [px, pz, pr, y0 = -5, y1 = 50] of h.posts) { const [wx, wz] = toWorld(h, px, pz); fn({ x: wx, z: wz, cs: ux, sn: -uz, hw: pr, hd: pr, y0: h.floor + y0, y1: h.floor + y1 }); }
 }
 // (on the cottage's stairs neither floor's room will do: the well itself, both floors high, and less of the room at its foot the higher one is)
-const stairRoom = (h, u, v, ry) => { const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
+const stairRoom = (h, u, v, ry) => { const q = h.flight; if (q && (u - q.u) * q.s > 0 && v < q.hole && v > q.vt - 0.25) { const k = Math.floor(ry / q.FH + 1e-3); if (ry - k * q.FH > 0.15 && k < q.n - 1) return [-q.X, q.X, -q.Z, q.Z, -0.5, q.n * q.FH - 0.1]; } const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
 // indoors the camera stays in the room: it slides in along its line to the wanderer
 export function houseCamera(camera, target) {
   if (houses.inside < 0.5) return;

@@ -82,7 +82,7 @@ function afoot(T, m, dt, p) {
 /* ---- each of them, each frame ---- */
 export function buildTraffic(toast) {
   traffic.onToast = toast; ways = makeWays(); if (!ways.length) return;
-  jeeps.list.filter(j => j.other).forEach((j, i) => { const W = ways[j.cart ? (i * 2 + 1) % ways.length : i % ways.length], T = { i, j, way: W, dir: i % 2 ? -1 : 1, s: W.len * ((i * 0.37 + 0.18) % 0.8 + 0.1), v: 0, m: null, hit: null }; Object.assign(T, { hit: (d, k) => struck(T, d, k), aimed: () => aimed(T), scared: () => scared(T) }); traffic.list.push(T); if (!j.stolen) { lane(T, T.s); standAt(j, _o.x, _o.z, Math.atan2(_o.tx * T.dir, _o.tz * T.dir)); } });
+  jeeps.list.filter(j => j.other).forEach((j, i) => { const W = ways[i % ways.length], T = { i, j, way: W, dir: i % 2 ? -1 : 1, s: W.len * ((i * 0.37 + 0.18) % 0.8 + 0.1), v: 0, m: null, hit: null }; Object.assign(T, { hit: (d, k) => struck(T, d, k), aimed: () => aimed(T), scared: () => scared(T) }); traffic.list.push(T); if (!j.stolen) { lane(T, T.s); standAt(j, _o.x, _o.z, Math.atan2(_o.tx * T.dir, _o.tz * T.dir)); } });
 }
 function ahead(T, j, v) {   // how far to the nearest thing in the way, bumper to it
   const s = Math.sin(j.yaw), c = Math.cos(j.yaw), n = (j.nose ?? 1.65), far = 5 + v * 1.7; let best = 99, who = null; const see = (x, z, y, wide, k, len = 0) => { const dx = x - j.pos.x, dz = z - j.pos.z, f = dx * s + dz * c - n - len, u = dx * c - dz * s; if (f > -0.6 && f < far && Math.abs(u - f * Math.tan(j.steer) * 0.35) < wide && Math.abs(y - j.pos.y) < 2.5 && f < best) { best = f; who = k; } };

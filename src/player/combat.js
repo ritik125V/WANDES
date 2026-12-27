@@ -3,6 +3,7 @@
 // out when health runs out (you come to at the nearest place, with the fight over).
 // Energy: running, jumping and punching spend it; it comes back when you stop. Run out and you can only walk.
 // Health: comes back slowly once nobody has hurt you for a while.
+import { glassStruck } from '../world/glass.js';
 import { clamp } from '../core/math.js';
 import { player, cam, character, hooks, playMove, stopMove, hasMove } from './player.js';
 import { people, hitPerson, jeepHits } from '../world/people.js';
@@ -110,6 +111,7 @@ export function combatTick(dt) {
       const o = inFront(player.yaw, REACH, 0.75), dmg = 13 + Math.random() * 7;
       if (o?.m) hitPerson(o.m, dmg, { x: player.pos.x, z: player.pos.z });
       else if (o?.r) { sendHit(o.r.id, Math.round(dmg)); o.r.flinch = 1; punchHit(0.32, 0); }
+      else glassStruck(player.pos, player.yaw);   // (a window in front of him)
     }
     if (punch.t > punch.len) punch.t = -1;
   }

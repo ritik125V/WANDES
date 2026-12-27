@@ -106,3 +106,9 @@ export function gunWork(at, id, what, vol = 0.5) {
   if (!A?.ctx || !A.sound) return; if (!hasTake('works', id + what)) { const k = { Open: 'open', Round: 'round', Shut: 'shut', Bolt: 'open' }[what]; if (k) gunClick(at, k); return; }
   const h = hold(at, 0.12, 'near'); if (!h.chain) return; takeOne('works', id + what, h.in, vol, { rate: 0.97 + Math.random() * 0.06 }); setTimeout(() => h.close(0.5), 1500);
 }
+
+/** a pane of glass going: the crack of it, and the pieces landing */
+export function glassSound(at, vol = 1) {
+  if (!A?.ctx || !A.sound) return; const h = hold(at, 0.3, 'near'); if (!h.chain) return; const t0 = A.ctx.currentTime + distTo(at) / 343 + 0.005, n = A.ctx.createBufferSource(), g = g_(0); n.buffer = A.white; g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.5 * vol, t0 + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.28); run(n, f_('highpass', 2600), g, h.in); n.start(t0, Math.random()); n.stop(t0 + 0.3);
+  for (let i = 0; i < 16; i++) { const o = A.ctx.createOscillator(), e = g_(0), t = t0 + (i < 5 ? Math.random() * 0.05 : 0.12 + Math.random() * 0.75), len = 0.05 + Math.random() * 0.16; o.type = 'sine'; o.frequency.value = 2300 + Math.random() * 5200; e.gain.setValueAtTime(0.0001, t); e.gain.linearRampToValueAtTime(0.11 * vol * (0.4 + Math.random()), t + 0.002); e.gain.exponentialRampToValueAtTime(0.0001, t + len); run(o, e, h.in); o.start(t); o.stop(t + len + 0.02); } h.close(1.4);
+}

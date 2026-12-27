@@ -900,3 +900,10 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **C crouches, Q takes cover** (`player/shelter.js`). Cover is found by looking round for what is solid at half a metre up, so it works with trunks, rocks, walls, jeeps and stalls alike; free at 1.55 m it is low cover. In cover, shots and eyes from beyond it are stopped by `guarded`, because `trace` knows nothing of jeeps.
 - **E with nothing before you is a wheel** (`openActs` in `main.js`), and Lana's list is the same wheel (`ui/emoteWheel.js`, now for anything). The horse is called from it, no longer with C; a gun is drawn from it or with Tab, no longer with Q.
 - Check: `night-check.mjs` (PART=night, up, moves, wheel; `lie` only takes pictures).
+
+## Glass, stairs, carts (December 2026)
+
+- **Every pane is known by its place** (`world/glass.js`): the towns' panes are recorded as `town.box()` draws them, the cottage's and the old house's by `windowIn`, and those of the rooms by `buildHomes`. A new kind of window needs nothing more if it goes through one of these. A broken pane is an overlay (a dark hole and teeth of glass), since the walls are drawn in one mesh; the pane inside goes with the one outside.
+- **Houses are hollow all the way up** (`flightOf` in `homes.js`, `storey` in `homesIn.js`): all but the farm and the lodge have a stair along the wall away from the door, the same in every storey. The steps are floors only, not solids: with a box to each tread he walked round the stair as round anything in his way. The outer walls and bands are rings (`band`), or they are seen through the stair's hole.
+- **A cart is one of the jeeps** (`cart.js`, `cart: true` in `KINDS`): standing, being taken, being yours and traffic are the same code. Its bench is where a jeep's front seat is. `j.nose` is the horse's nose, `j.wr` its wheel.
+- Checks: `floors-check.mjs` (PART=climb with KIND=, glass), `traffic-check.mjs` (PART=roads, take, gang, cart), `opening-check.mjs` (PART=open, skip, town, scope).

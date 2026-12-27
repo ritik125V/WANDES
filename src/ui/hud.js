@@ -233,7 +233,7 @@ function jeepIcons(g, proj, k, turn, labels, S) {
     g.fillStyle = 'rgba(20,24,28,.85)'; g.fillRect(-3.4 * k, -2.6 * k, 6.8 * k, 1.6 * k);    // the windscreen
     g.fillStyle = '#fff6d0'; g.fillRect(-3.6 * k, -7.4 * k, 1.6 * k, 1.2 * k); g.fillRect(2 * k, -7.4 * k, 1.6 * k, 1.2 * k);   // the lamps
     g.restore();
-    if (labels) lab(g, k, 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
+    if (labels) lab(g, k, j.cart ? 'Your cart' : 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
   }
 }
 // the friends in the room: a dot in their colour, pointing the way they face, their name on the big map

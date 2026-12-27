@@ -583,7 +583,7 @@ export function setReins(a, hands) {
   a.root.updateMatrixWorld(true);
   a.reins.forEach((m, i) => {
     _ra.copy(src.horse.bit[i]).applyMatrix4(a.headBone.matrixWorld);
-    _rb.subVectors(hands[i], _ra); const l = _rb.length(); m.visible = a.root.visible && l < 3;
+    _rb.subVectors(hands[i], _ra); const l = _rb.length(); m.visible = a.root.visible && l < (a.longReins ? 5.5 : 3);
     m.position.copy(_ra).addScaledVector(_rb, 0.5); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(_ry, _rb.divideScalar(l));
   });
 }

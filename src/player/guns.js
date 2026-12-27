@@ -13,6 +13,7 @@ import { modeOf } from './modes.js';
 import { WEAPONS } from './weapons.js';
 import { Armed } from './armed.js';
 import { trace, meets, solidAt } from '../world/ballistics.js';
+import { glassShot } from '../world/glass.js';
 import { people, hitPerson, scarePeople, aimedAt } from '../world/people.js';
 import { keepers, rouse, rouseNear } from '../world/keepers.js';
 import { animals, scareAnimals, hurtAnimal, oursAlone } from '../world/animals.js';
@@ -136,6 +137,7 @@ export function flash(at, d, G) {
   for (let i = 0; i < 4; i++) puff(_p.copy(at).addScaledVector(d, 0.1 + i * 0.14), _u.copy(d).multiplyScalar(2.6 - i * 0.5).add({ x: 0, y: 0.25, z: 0 }), 0.12, 0.9 * G.kick, 1.3 + i * 0.25, '#d9d6cf', 0.3);
 }
 function strike(h, d) {
+  if (h.t < 400 && glassShot(h, d)) return;   // (a window: the glass goes, and the ball with it)
   const at = _p.set(h.x, h.y, h.z).clone(), C = { ground: ['#8a7455', 3], stone: ['#a9a59c', 2.2], wood: ['#8b6a45', 1.6], water: ['#dfeaf0', 3.4] }[h.kind], n = h.kind === 'ground' ? new THREE.Vector3(hAt(h.x - 0.4, h.z) - hAt(h.x + 0.4, h.z), 0.8, hAt(h.x, h.z - 0.4) - hAt(h.x, h.z + 0.4)).normalize() : h.kind === 'water' ? new THREE.Vector3(0, 1, 0) : d.clone().negate();
   const far = Math.sqrt(Math.max(1, h.t / 25));   // (a long way off, enough of it to be seen by)
   for (let i = 0; i < 3; i++) puff(at, _u.copy(n).multiplyScalar(C[1] * (0.35 + 0.35 * i)).add({ x: (Math.random() - 0.5) * 0.5, y: 0.2, z: (Math.random() - 0.5) * 0.5 }), 0.06 * far, 0.75 * far, 0.7 + i * 0.25, C[0], 0.55);

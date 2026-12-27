@@ -4,6 +4,7 @@
 //   what is near them (NEAR)   8 times a second (4 through the room); what stands still, once a second
 //   everything else            a few at a time, all of it in about four seconds
 // and once, surely, through the room: a death, a door. The keeper of the room tells of the sky and the jeeps left standing too.
+import { breakPane } from '../world/glass.js';
 import { share, yields } from '../core/share.js';
 import { people, byNid, diesToo, deadNow, deadAre } from '../world/people.js';
 import { animals, fallsToo, beastsDead, beastsAre, ownHorse, proxyHorse } from '../world/animals.js';
@@ -126,6 +127,7 @@ export function lifeEvent(m) {
   else if (m.e === 'dead' && nums([m.x, m.z, m.y], 3)) { const p = byNid(m.i); if (p) diesToo(p, m.x, m.z, m.y, m.s); if (m.i >= 1000) { const h = houses.homes[(m.i - 1000) >> 1]; if (h) h.mourn = days.n + 1; } }
   else if (m.e === 'beast' && nums([m.x, m.z, m.y, m.s], 4)) fallsToo(m.i, m.x, m.z, m.y, m.s);
   else if (m.e === 'keeper') keeperDies(String(m.i));
+  else if (m.e === 'glass' && Number.isInteger(m.i)) breakPane(m.i, null, true);
 }
 /** all of it, for one who comes and for the room to keep; and the same, taken as it is */
 export const lifeAll = () => ({ d: days.n, dead: deadNow(), beasts: beastsDead(), keepers: keepersDead(), mourn: houses.homes.map((h, i) => h.mourn >= days.n - 1 ? [i, h.mourn - days.n] : 0).filter(Boolean), doors: doorsOpen(), G: people.groups.filter(g => g.nid < 900 && g.members.length).map(g => tellGroup(g)), A: animals.list.filter(a => a.nid != null && !a.dead).map(a => tellBeast(a)), W: skyState() });
