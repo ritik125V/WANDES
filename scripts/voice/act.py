@@ -6,6 +6,7 @@
 On the processor, a line at a time (some seconds to a minute each); only what is not yet acted is made (acted.json keeps the list).
     ~/.cache/wanderlust-tts/qwen/bin/python    scripts/voice/act.py crowd [part/parts]
     ~/.cache/wanderlust-tts/chatter/bin/python scripts/voice/act.py leads [part/parts]
+A line that came out slurred: take it out of acted.json, and run this again with another SEED=.
 Then bake.py once more: it leaves these alone, and writes the index of lengths."""
 import json, os, subprocess, sys, tempfile, time, glob, fcntl
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..', '..'); OUT = os.path.join(ROOT, 'public', 'assets', 'audio'); DONE = os.path.join(HERE, 'acted.json')
@@ -57,7 +58,7 @@ def main():
     for l in todo:
         t = time.time(); most = 1.6 + 0.115 * len(l['text'])
         for seed in range(4):   # (one that rambles on, or says nothing, is asked again)
-            torch.manual_seed(7 + seed * 31 + len(l['text'])); x, sr = say(l); d = len(x) / sr
+            torch.manual_seed(7 + int(os.environ.get('SEED', 0)) + seed * 31 + len(l['text'])); x, sr = say(l); d = len(x) / sr
             if 0.25 < d < most and float(np.abs(x).max()) > 0.03: break
         finish(x, sr, os.path.join(OUT, l['file']), {'scream': 2, 'fury': 1, 'pain': 1, 'sad': -3, 'threat': -1, 'sleepy': -3, 'whisper': -4}.get(l['mood'], 0)); note(l['file'], what)
         print(l['voice'], l['mood'], l['text'][:40], round(d, 1), 's in', round(time.time() - t), 's, try', seed + 1, flush=True)
