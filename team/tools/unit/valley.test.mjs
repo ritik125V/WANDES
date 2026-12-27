@@ -11,3 +11,8 @@ test('what is hunted can be sold in every town; barber, outfitter, butcher and b
   const all = [...NAINITAL_SHOPS, ...MEGHTAL_SHOPS, ...SANKRI_SHOPS]; for (const k of ['barber', 'tailor', 'butcher', 'bakery']) assert.ok(all.includes(k), k); for (const k of all) assert.ok(SHOP_KINDS[k], k);
   for (const L of [NAINITAL_SHOPS, MEGHTAL_SHOPS, SANKRI_SHOPS]) assert.ok(L.some(k => WANTS.meat[k]), 'meat: ' + L); for (const n of Object.keys(GOODS)) assert.ok(GOODS[n] > 0); const t = src('player/bag.js'); for (const n of Object.keys(GOODS)) assert.ok(t.includes(`'${n}'`), n);
 });
+test('some are well-off, never those at work, and only they are worth a gang', async () => {
+  const w = src('world/wits.js'), cut = n => w.match(new RegExp(`export const ${n} = (.*?);\n`, 's'))[1], { rich, pocket } = new Function(`const hash = m => (m.seed * 7919 + 13) % 200, grown = m => !!m && !m.lent && m.role !== 'child' && !m.cast && !m.profile, fierce = m => grown(m) && (m.fierce ?? hash(m) < 3), rich = ${cut('rich')}, pocket = ${cut('pocket')}; return { rich, pocket }`)();
+  const L = Array.from({ length: 1000 }, (_, seed) => ({ role: 'town', seed, fierce: false })), n = L.filter(rich).length; assert.ok(n > 150 && n < 350, n);
+  for (const m of L) { const p = pocket(m); assert.ok(rich(m) ? p >= 90 && p <= 200 : p > 0 && p < 60, p); } assert.ok(!L.some(m => rich({ ...m, job: 'sweep' }))); assert.equal(pocket({ role: 'child', seed: 1 }), 0); assert.ok(L.every(m => pocket({ ...m, lent: true }) < 60));
+});

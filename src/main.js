@@ -6,7 +6,7 @@ import { scarePeople } from './world/people.js';
 import { bag, hunt, bagInteract, toggleBag } from './player/bag.js';
 import { jobsTick } from './world/jobs.js';
 import * as tg from './world/together.js';
-import { feuds, updateFeuds } from './world/revenge.js';
+import { feuds, updateFeuds, hunters } from './world/revenge.js';
 import { trace } from './world/ballistics.js';
 import { capTextures, texLimit } from './core/texcap.js';
 import * as THREE from 'three';
@@ -76,7 +76,7 @@ import { combatTick, tryPunch, vitals, hurtPlayer } from './player/combat.js';
 import { toggleEmotes, takeHand, emotesTick, emoteUi, playEmote, emotesOpen } from './player/emotes.js';
 import { hitPerson } from './world/people.js';
 import { FIGHT } from './world/fight.js';
-import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, CREDITS, rename } from './ui/hud.js';
+import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, marks, CREDITS, rename } from './ui/hud.js';
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
@@ -210,7 +210,7 @@ async function boot() {
     bindPlayTogether($('mp'));
     net.onGoTo = r => { if (noTravel()) return; closeMenu(); teleport(r.pos.x + 2, r.pos.z + 1.5); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast('You are with ' + r.name); };
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
-    buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
+    marks.hunters = () => hunters(player.pos); buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
@@ -299,6 +299,7 @@ async function lookRound() {
   if (TEST) { const L = window.__wlLook = []; let l = performance.now(); (function f() { requestAnimationFrame(() => { const n = performance.now(); L.push(Math.round(n - l)); l = n; if (looking != null) f(); }); })(); }
   for (let i = 0; i < 8; i++) { looking = i * Math.PI / 4; for (let k = 0; k < 2; k++) await nextFrame(); }
   capTextures(scene, renderer, params.has('fulltex') ? null : texLimit(Q));   // (those the look round has brought in)
+  drawMap(player.pos, player.yaw, cam.yaw);   // (the corner map's first piece of land)
   looking = 0; const t0 = performance.now(); let good = 0, last = t0;
   while (good < 12 && performance.now() - t0 < 2500) { const n = await nextFrame(); good = n - last < 45 ? good + 1 : 0; last = n; }
   looking = null; gov.rest();
@@ -502,9 +503,8 @@ function frame(now) {
   if (infoT < 0) {
     infoT = 0.4; const z = zoneInfo(player.pos); info = { ...z, day: sky.day, tod: sky.tod };
     if (started) showZone(z.name, sky.tod, trekInfo(player.pos)); if (z.name !== placeWas) { placeWas = z.name; emit('place', { name: z.name }); }
-    drawMap(player.pos, player.yaw, cam.yaw);
   }
-  hudTick(dt); mark('hud');
+  if (started) drawMap(player.pos, player.yaw, cam.yaw); hudTick(dt); mark('hud');
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind, inside: houses.inside, village: villageNear(player.pos), soaked: weather.wet, rainAt, hall: houses.hall, perch, loose: !!(TEST && window.__wlEye) }); mark('audio');
   { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
     if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }

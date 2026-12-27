@@ -1,5 +1,4 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
-import { SHOP_KINDS } from '../world/shopData.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL, HILL, hillLakeD } from '../world/layout.js';
@@ -92,49 +91,59 @@ export function showZone(name, tod, trek) {
 export function resetZone() { lastZone = ''; }
 export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('place').style.opacity = 0.7; } }
 
-/* maps: one shaded-relief picture of the land, drawn once. The corner map is a close view that
-   follows the wanderer and turns with the camera (as in most open-world games); M opens the
-   whole map, where a click sets a marker to walk to (a route is planned along the roads and
-   paths) and F travels straight there. */
-const MR = 800, BS = 1280, MINI_STEPS = [60, 120, 240];   // map half-size, base picture size, corner-map reaches (m)
-let MINI_R = 120;
-// the big map's view: zoom 1..8 about a centre (world metres)
-const view = { z: 1, cx: 0, cz: 0 };
-const clampView = () => { const m = MR - MR / view.z; view.cx = clamp(view.cx, -m, m); view.cz = clamp(view.cz, -m, m); };
+/* maps: flat and few in colour, like the road map in a glovebox. The areas (woods, heights, snow, water) are one small picture
+   painted once; roads, paths and houses are lines and boxes drawn sharp at any size. The corner map follows the wanderer and turns
+   with the camera, every frame; M opens the whole map, where a click sets a marker to walk to (a route is planned along the roads
+   and paths) and F travels straight there. */
+const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base picture size, corner-map reaches (m)
+const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
+let MINI_R = 120, miniR = 120, lastT = 0;
+/** who is after you, and about: main.js sets it (revenge.js) */
+export const marks = { hunters: null };
+// the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
+const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
+const clampView = () => { const m = MR - MR / view.z * 0.9; const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(MR - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
 let base, mctx, bctx, bigOpen = false, onTravelTo = null;
 export const isBigMapOpen = () => bigOpen;
-const toMap = (v, size) => (v / MR + 1) / 2 * size;
+const step01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function paintBase() {
   base = document.createElement('canvas'); base.width = base.height = BS;
-  const g = base.getContext('2d'), img = g.createImageData(BS, BS), px = BS / 900;
+  const g = base.getContext('2d'), img = g.createImageData(BS, BS), D = img.data;
   for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) {
-    const wx = (x / BS * 2 - 1) * MR, wz = (y / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
-    const sl = mask(wx, wz, 7) / 100, snow = mask(wx, wz, 3) / 255, forest = mask(wx, wz, 5) / 255, fl = gardenAt(wx, wz) * 1.6;
-    let r = 0.36, gg = 0.5, b = 0.22;
-    r += 0.15 * clamp(h / 150, 0, 1); gg -= 0.05 * clamp(h / 150, 0, 1);
-    r = r * (1 - forest * 0.45); gg = gg * (1 - forest * 0.3); b = b * (1 - forest * 0.3);
-    r += fl * 0.12; b += fl * 0.1;
-    const rock = clamp((sl - 0.6) * 2 + (h - 170) / 60, 0, 1); r = r + (0.5 - r) * rock; gg = gg + (0.48 - gg) * rock; b = b + (0.45 - b) * rock;
-    r += (0.95 - r) * snow; gg += (0.96 - gg) * snow; b += (0.98 - b) * snow;
-    if (waterAt(wx, wz) > h) { r = 0.22; gg = 0.42; b = 0.55; }
-    const hs = clamp(1 + (hAt(wx - 3, wz - 3) - hAt(wx + 3, wz + 3)) * 0.06, 0.55, 1.45);
-    img.data[o] = r * 255 * hs; img.data[o + 1] = gg * 255 * hs; img.data[o + 2] = b * 255 * hs; img.data[o + 3] = 255;
+    const wx = ((x + 0.5) / BS * 2 - 1) * MR, wz = ((y + 0.5) / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
+    const high = step01(88, 96, h) * 0.6 + step01(165, 175, h) * 0.4, wood = step01(70, 120, mask(wx, wz, 5)), snow = step01(100, 150, mask(wx, wz, 3)), wet = step01(-0.12, 0.12, waterAt(wx, wz) - h);
+    for (let c = 0; c < 3; c++) { let v = INK.land[c]; v += (INK.high[c] - v) * high; v += (INK.wood[c] - v) * wood * (1 - high * 0.5); v += (INK.snow[c] - v) * snow; v += (INK.water[c] - v) * wet; D[o + c] = v; } D[o + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  g.strokeStyle = 'rgba(232,206,160,.85)'; g.lineJoin = 'round';
-  const hl = land.hills, trekPts = new Set(hl ? hl.treks.map(t => t.pts.length) : []);
-  const line = pts => { g.beginPath(); pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](toMap(x, BS), toMap(z, BS))); g.stroke(); };
-  for (const t of land.trails) { if (t.narrow && trekPts.has(t.length)) continue; g.lineWidth = (t.narrow ? 1.4 : 2.6) * px; line(t); }
-  if (!hl) return;
-  // roads: a dark casing and a pale top, like a road map
-  g.lineCap = 'round';
-  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.9)'; g.lineWidth = 5 * px; line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = 2.6 * px; line(r.pts); }
-  // the houses of the town and the village
-  g.fillStyle = 'rgba(150,70,50,.95)';
-  for (const p of hl.plots) { g.save(); g.translate(toMap(p.x, BS), toMap(p.z, BS)); g.rotate(-p.yaw); g.fillRect(-p.hw * BS / MR / 2, -p.hd * BS / MR / 2, p.hw * BS / MR, p.hd * BS / MR); g.restore(); }
-  // the treks: a dashed red line, as on a trekking map
-  g.setLineDash([5 * px, 4 * px]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4 * px; for (const t of hl.treks) line(t.pts);
-  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2 * px; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
+}
+// the lines and boxes, in metres, made once
+let W = null;
+function ways() {
+  if (W) return W; W = { roads: [], wide: new Path2D(), narrow: new Path2D(), treks: new Path2D(), house: new Path2D(), shop: new Path2D() };
+  const hl = land.hills, trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []), line = (P, pts) => pts.forEach(([x, z], i) => P[i ? 'lineTo' : 'moveTo'](x, z));
+  for (const t of land.trails) if (!(t.narrow && trekN.has(t.length))) line(t.narrow ? W.narrow : W.wide, t);
+  if (!hl) return W; for (const t of hl.paths || []) line(W.narrow, t); for (const t of hl.treks) line(W.treks, t.pts); for (const r of hl.roads) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
+  for (const p of hl.plots) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
+  return W;
+}
+/** the land on a canvas w by h: (cx, cz) in the middle, sc canvas points to a metre; k: how thick a thin line is */
+function ground(g, w, h, cx, cz, sc, k) {
+  const L = ways(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK.edge; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.setTransform(sc, 0, 0, sc, w / 2 - cx * sc, h / 2 - cz * sc); g.drawImage(base, -MR, -MR, 2 * MR, 2 * MR); g.lineJoin = g.lineCap = 'round'; const px = k / sc;
+  g.strokeStyle = INK.path; g.lineWidth = Math.max(px, 1.1); g.stroke(L.narrow); g.lineWidth = Math.max(1.5 * px, 2); g.stroke(L.wide);
+  g.setLineDash([5 * px, 4 * px]); g.strokeStyle = '#d9692a'; g.lineWidth = Math.max(1.6 * px, 1); g.stroke(L.treks); g.setLineDash([]);
+  g.strokeStyle = INK.rim; for (const [P, r] of L.roads) { g.lineWidth = Math.max(4.6 * px, r + 1.6); g.stroke(P); } g.strokeStyle = INK.road; for (const [P, r] of L.roads) { g.lineWidth = Math.max(2.8 * px, r); g.stroke(P); }
+  g.lineWidth = 0.8 * px; g.strokeStyle = INK.rim; g.fillStyle = INK.house; g.fill(L.house); g.fillStyle = INK.shop; g.fill(L.shop); if (sc > 1) { g.stroke(L.house); g.stroke(L.shop); }
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+// somebody who is after you: a red mark that beats
+function hunterIcons(g, proj, k, w, h, held) {
+  const L = marks.hunters?.() || [], b = (performance.now() / 900) % 1;
+  for (const m of L) {
+    let [x, y] = proj(m.pos.x, m.pos.z), q = 1; if (held) { const dx = x - w / 2, dy = y - h / 2, f = Math.max(Math.abs(dx), Math.abs(dy)) / (w / 2 - 14); if (f > 1) { x = w / 2 + dx / f; y = h / 2 + dy / f; q = 0.7; } }
+    g.strokeStyle = `rgba(230,40,30,${0.8 * (1 - b)})`; g.lineWidth = 2 * k; g.beginPath(); g.arc(x, y, (6 + 9 * b) * k * q, 0, 7); g.stroke();
+    g.fillStyle = '#e8281e'; g.strokeStyle = '#2a0806'; g.lineWidth = 1.6 * k; g.beginPath(); g.arc(x, y, 6 * k * q, 0, 7); g.fill(); g.stroke();
+  }
 }
 // the old house: a crooked black house with one lit window, in a red glow
 function hauntIcon(g, x, y, k, t) {
@@ -149,7 +158,7 @@ function hauntIcon(g, x, y, k, t) {
   g.fillStyle = '#ffb347'; g.fillRect(-1.5 * k, 0, 3 * k, 3 * k);              // one lit window
   g.restore();
 }
-const lab = (g, k, t, x, y, c = '#f6f3ee', size = 12) => { g.font = `700 ${Math.round(size * k / 1.5)}px Manrope, sans-serif`; g.textAlign = 'center'; g.lineWidth = 3.5 * k / 1.5; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+const lab = (g, k, t, x, y, c = '#f6f3ee', size = 12) => { g.font = `700 ${Math.round(size * k / 1.5)}px 'Barlow Condensed', Manrope, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 3.5 * k / 1.5; g.strokeStyle = 'rgba(28,18,16,.8)'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
 // the hill country on the maps: stalls (a steaming cup), the trek start (a flag), the summit and
 // the viewpoint (a peak), with names; proj(x, z) gives the point on the canvas
 function hillIcons(g, proj, k, labels) {
@@ -204,7 +213,7 @@ function friendIcons(g, proj, k, turn, labels, S) {
 }
 function arrow(g, x, y, yaw, k) {
   g.save(); g.translate(x, y); g.rotate(-yaw + Math.PI);
-  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
+  g.fillStyle = '#f6ecd0'; g.strokeStyle = '#1c1210'; g.lineWidth = 2.4 * k; g.lineJoin = 'round'; g.beginPath(); g.moveTo(0, -11 * k); g.lineTo(7 * k, 8 * k); g.lineTo(0, 4 * k); g.lineTo(-7 * k, 8 * k); g.closePath(); g.stroke(); g.fill(); g.restore();
 }
 // the marker: a gold pin
 function pin(g, x, y, k) {
@@ -216,7 +225,7 @@ function pin(g, x, y, k) {
 // passing showers: a grey-blue patch with falling rain, a bolt in the thunder ones
 function showerIcons(g, proj, k, scale) {
   for (const c of showers) {
-    if (c.lvl < 0.05) continue;
+    if (c.lvl < 0.05 || Math.abs(c.x) > MR || Math.abs(c.z) > MR) continue;
     const [x, y] = proj(c.x, c.z), r = c.r * scale;
     const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(70,90,120,${0.55 * c.lvl})`); rg.addColorStop(1, 'rgba(70,90,120,0)');
     g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
@@ -241,28 +250,28 @@ export function buildMap(onTeleport) {
   const bc = $('bmap'); bctx = bc.getContext('2d');
   // a click sets the marker (on a named place: that place); a click on the marker clears it
   let drag = null, moved = 0;
-  const pts = new Map();
-  bc.addEventListener('pointerdown', e => { bc.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY }; moved = 0; });
+  const pts = new Map(), k = () => bc.width / bc.clientWidth / bigScale(view.z), where = e => { const r = bc.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };   // (metres to a point of the screen; and where on it, from the middle)
+  bc.addEventListener('pointerdown', e => { bc.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = { x: e.clientX, y: e.clientY, t: performance.now() }; moved = 0; fling.x = fling.z = 0; });
   bc.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return;
-    const r = bc.getBoundingClientRect();
     if (pts.size === 2) {   // pinch
       const [a, b] = [...pts.values()], d0 = Math.hypot(a[0] - b[0], a[1] - b[1]);
       pts.set(e.pointerId, [e.clientX, e.clientY]);
       const [c, d] = [...pts.values()], d1 = Math.hypot(c[0] - d[0], c[1] - d[1]);
-      if (d0 > 10) zoomAt(d1 / d0, ((c[0] + d[0]) / 2 - r.left) / r.width, ((c[1] + d[1]) / 2 - r.top) / r.height);
+      if (d0 > 10) zoomAt(d1 / d0, ...where({ clientX: (c[0] + d[0]) / 2, clientY: (c[1] + d[1]) / 2 }));
       moved = 99; return;
     }
     pts.set(e.pointerId, [e.clientX, e.clientY]);
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = { x: e.clientX, y: e.clientY }; moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 4) { view.cx -= dx / r.width * 2 * MR / view.z; view.cz -= dy / r.height * 2 * MR / view.z; clampView(); bc.style.cursor = 'grabbing'; }
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y, now = performance.now(), gap = Math.max(8, now - drag.t) / 1000; drag = { x: e.clientX, y: e.clientY, t: now }; moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 4) { const m = k(), a = Math.min(1, gap * 25); view.cx -= dx * m; view.cz -= dy * m; eye.cx -= dx * m; eye.cz -= dy * m; fling.x += (-dx * m / gap - fling.x) * a; fling.z += (-dy * m / gap - fling.z) * a; clampView(); bc.style.cursor = 'grabbing'; }
   });
-  const up = e => { pts.delete(e.pointerId); bc.style.cursor = ''; };
+  const up = e => { pts.delete(e.pointerId); bc.style.cursor = ''; if (performance.now() - (drag?.t || 0) > 70 || moved <= 4) fling.x = fling.z = 0; };   // (let go while moving: it glides on a little)
   bc.addEventListener('pointerup', up); bc.addEventListener('pointercancel', up);
-  bc.addEventListener('wheel', e => { e.preventDefault(); const r = bc.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }, { passive: false });
+  bc.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0018), ...where(e)); }, { passive: false });
   // keys: + / - zoom and 0 resets while the big map is open; otherwise - / = change the corner map's reach
+  addEventListener('keyup', e => held.delete(e.code), true); addEventListener('blur', () => held.clear());
   addEventListener('keydown', e => {
-    const c = e.code;
+    const c = e.code; if (bigOpen && PAN[c]) { e.preventDefault(); e.stopImmediatePropagation(); held.add(c); return; }
     if (!['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Digit0', 'Numpad0'].includes(c) || e.target.tagName === 'INPUT') return;
     if (bigOpen) { e.preventDefault(); e.stopImmediatePropagation(); if (c === 'Equal' || c === 'NumpadAdd') zoomAt(1.5); else if (c === 'Minus' || c === 'NumpadSubtract') zoomAt(1 / 1.5); else mapReset(); }
     else if (c === 'Equal' || c === 'Minus') miniReach(c === 'Equal' ? -1 : 1);
@@ -272,7 +281,7 @@ export function buildMap(onTeleport) {
   $('bigmap').appendChild(zb);
   bc.onclick = e => {
     if (moved > 4) return;   // that was a drag
-    const r = bc.getBoundingClientRect(), x = view.cx + ((e.clientX - r.left) / r.width * 2 - 1) * MR / view.z, z = view.cz + ((e.clientY - r.top) / r.height * 2 - 1) * MR / view.z, snap = 18 / r.width * 2 * MR / view.z;
+    const m = bc.width / bc.clientWidth / bigScale(eye.z), [u, v] = where(e), x = eye.cx + u * m, z = eye.cz + v * m, snap = 18 * m; if (Math.abs(x) > MR || Math.abs(z) > MR) return;
     if (nav.target && Math.hypot(nav.target.x - x, nav.target.z - z) < snap) { clearTarget(); return; }
     let best = null, bd = snap;
     for (const pl of namedSpots()) { const d = Math.hypot(pl.x - x, pl.z - z); if (d < bd) { bd = d; best = pl; } }
@@ -282,7 +291,7 @@ export function buildMap(onTeleport) {
   travelBtn = document.createElement('button'); travelBtn.className = 'glass travelto'; travelBtn.hidden = true;
   travelBtn.onclick = () => travelToMarker();
   $('bigmap').appendChild(travelBtn);
-  $('bigmap').querySelector('p').innerHTML = 'Scroll or pinch to zoom, drag to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to the marker <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
+  $('bigmap').querySelector('p').innerHTML = 'Scroll to zoom, drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to it <span>\u00b7</span> <i class="hunt"></i> after you <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
 }
 // places with names, for snapping the marker to
 function namedSpots() {
@@ -301,114 +310,91 @@ export function travelToMarker() {
 }
 export function openBigMap() {
   if (bigOpen) return;
-  bigOpen = true; $('bigmap').classList.add('open'); clampView();
+  bigOpen = true; $('bigmap').classList.add('open'); held.clear(); fling.x = fling.z = 0;
   if (document.pointerLockElement) document.exitPointerLock();
-  const c = $('bmap'), px = Math.floor(Math.min(innerWidth * 0.92, innerHeight * 0.8)), dpr = Math.min(devicePixelRatio || 1, 2);
-  c.style.width = c.style.height = px + 'px'; c.width = c.height = Math.round(px * dpr);
+  // (it opens on where you stand, and draws back a little)
+  view.z = 2.6; view.cx = me.p?.x || 0; view.cz = me.p?.z || 0; sizeBig(); clampView(); Object.assign(eye, view, { z: 4.5 }); bigT = performance.now(); requestAnimationFrame(bigFrame);
   $('bigmap').querySelector('.x').focus();
 }
-export function closeBigMap() { if (!bigOpen) return; bigOpen = false; $('bigmap').classList.remove('open'); $('c').focus(); }
+export function closeBigMap() { if (!bigOpen) return; bigOpen = false; held.clear(); $('bigmap').classList.remove('open'); $('c').focus(); }
+const PAN = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] }, me = { p: null, yaw: 0 }; let bigT = 0;
+function sizeBig() { const c = $('bmap'), d = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
+const bigScale = z => Math.min($('bmap').width, $('bmap').height) / (2 * MR) * z;   // (canvas points to a metre)
+// the big map has frames of its own, at the screen's rate: the valley behind it is drawn seldom
+function bigFrame(now) {
+  if (!bigOpen) return; requestAnimationFrame(bigFrame); const dt = clamp((now - bigT) / 1000, 0, 0.1); bigT = now; sizeBig();
+  if (held.size) { let x = 0, z = 0; for (const c of held) { x += PAN[c][0]; z += PAN[c][1]; } const l = Math.hypot(x, z) || 1, v = 900 / view.z; fling.x += (x / l * v - fling.x) * (1 - Math.exp(-10 * dt)); fling.z += (z / l * v - fling.z) * (1 - Math.exp(-10 * dt)); }
+  if (fling.x || fling.z) { view.cx += fling.x * dt; view.cz += fling.z * dt; clampView(); if (!held.size) { const f = Math.exp(-5 * dt); fling.x *= f; fling.z *= f; if (Math.hypot(fling.x, fling.z) < 1) fling.x = fling.z = 0; } }
+  // (one over the zoom goes evenly, with the centre: so what is under the pointer stays under it)
+  const a = 1 - Math.exp(-11 * dt), i = 1 / eye.z; eye.z = 1 / (i + (1 / view.z - i) * a); eye.cx += (view.cx - eye.cx) * a; eye.cz += (view.cz - eye.cz) * a; drawBig(me.p, me.yaw);
+}
+let tile = null;   // the land round about, drawn once every hundred metres or so and only moved and turned in between
+function landTile(p) {
+  const T = tile ||= { c: Object.assign(document.createElement('canvas'), { width: 1400, height: 1400 }), sc: 0, x: 1e9, z: 0 }, sc = Math.min(3, 216 / MINI_R);
+  if (T.sc !== sc || Math.hypot(p.x - T.x, p.z - T.z) > 700 / sc - miniR * 1.42 - 2) { T.sc = sc; T.x = p.x; T.z = p.z; ground(T.c.getContext('2d'), 1400, 1400, p.x, p.z, sc, 1.7); } return T;
+}
 export function drawMap(p, yaw, camYaw = 0) {
-  if (!base) return;
-  // the corner map: centred on the wanderer, turned so the camera's view points up
-  const S = 360, g = mctx, k = S / (2 * MINI_R), cs = Math.cos(camYaw), sn = Math.sin(camYaw);
+  me.p = p; me.yaw = yaw; if (!base || bigOpen || $('mapbox').hidden) return;
+  // the corner map: centred on the wanderer, turned so the camera's view points up; at speed it reaches further
+  const now = performance.now(), dt = clamp((now - lastT) / 1000, 0, 0.2); lastT = now; const far = Math.hypot(p.x - (me.x ?? p.x), p.z - (me.z ?? p.z)) / Math.max(dt, 0.004); me.x = p.x; me.z = p.z; if (far < 60) me.v = (me.v || 0) + (far - (me.v || 0)) * (1 - Math.exp(-2 * dt));
+  miniR += (MINI_R * (1 + 0.5 * clamp(((me.v || 0) - 6) / 12, 0, 1)) - miniR) * (1 - Math.exp(-2.5 * dt));
+  const S = 360, g = mctx, k = S / (2 * miniR), cs = Math.cos(camYaw), sn = Math.sin(camYaw), T = landTile(p);
   const proj = (x, z) => { const dx = (x - p.x) * k, dz = (z - p.z) * k; return [S / 2 + dx * cs - dz * sn, S / 2 + dx * sn + dz * cs]; };
-  g.fillStyle = '#2a3a2a'; g.fillRect(0, 0, S, S);
-  g.save(); g.translate(S / 2, S / 2); g.rotate(camYaw);
-  const sc = k / (BS / (2 * MR)); g.scale(sc, sc); g.translate(-toMap(p.x, BS), -toMap(p.z, BS));
-  g.imageSmoothingEnabled = true; g.drawImage(base, 0, 0);
-  g.restore();
+  g.setTransform(1, 0, 0, 1, S / 2, S / 2); g.rotate(camYaw); g.scale(k / T.sc, k / T.sc); g.drawImage(T.c, -700 - (p.x - T.x) * T.sc, -700 - (p.z - T.z) * T.sc); g.setTransform(1, 0, 0, 1, 0, 0);
   showerIcons(g, proj, 1.4, k);
-  routeLine(g, proj, 1);
-  const now = performance.now() / 1000;
+  routeLine(g, proj, 1.5);
   for (const pl of places) {
     const [x, y] = proj(pl.x, pl.z); if (x < -20 || y < -20 || x > S + 20 || y > S + 20) continue;
-    if (pl.haunted) { hauntIcon(g, x, y, 1.1, now); continue; }
-    g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2; g.stroke();
-    lab(g, 1.4, pl.name, x, y - 12, '#ffffff', 13);
+    if (pl.haunted) { hauntIcon(g, x, y, 1.1, now / 1000); continue; } spot(g, x, y, 6.5, pl.col);
   }
-  hillIcons(g, proj, 1.4, true);
+  hillIcons(g, proj, 1.4, false);
   jeepIcons(g, proj, 1.5, camYaw, false, S);
   friendIcons(g, proj, 1.4, camYaw, false, S);
+  hunterIcons(g, proj, 1.5, S, S, true);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
   if (nav.target) {
     let [x, y] = proj(nav.target.x, nav.target.z); const dx = x - S / 2, dy = y - S / 2, m = S / 2 - 22, f = Math.max(Math.abs(dx), Math.abs(dy)) / m;
     if (f > 1) { x = S / 2 + dx / f; y = S / 2 + dy / f; }
     pin(g, x, y + 9, 1.5);
-    lab(g, 1.4, fmtDist(routeLength()), x, y + 26, '#ffd870', 12);
+    lab(g, 2, fmtDist(routeLength()), x, y + 28, '#f3c65a', 14);
   }
   // north, on the rim
   const nx = S / 2 + sn * (S / 2 - 18), ny = S / 2 - cs * (S / 2 - 18);
-  g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(nx, ny, 13, 0, 7); g.fill(); lab(g, 1.5, 'N', nx, ny + 6, '#ffffff', 13);
-  arrow(g, S / 2, S / 2, yaw - camYaw, 1.2);
-  if (bigOpen) drawBig(p, yaw);
+  g.fillStyle = 'rgba(28,18,16,.8)'; g.beginPath(); g.arc(nx, ny, 13, 0, 7); g.fill(); lab(g, 1.5, 'N', nx, ny + 6, '#f1e0b9', 17);
+  arrow(g, S / 2, S / 2, yaw - camYaw, 1.35);
 }
+const spot = (g, x, y, r, col) => { g.fillStyle = col; g.strokeStyle = '#f1e0b9'; g.lineWidth = r * 0.34; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); };
 export const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m';
 function drawBig(p, yaw) {
-  const c = $('bmap'), S = c.width, k = S / 900, g = bctx, sc = S / (2 * MR) * view.z;
-  const proj = (x, z) => [S / 2 + (x - view.cx) * sc, S / 2 + (z - view.cz) * sc];
-  // the ground picture: the part of it in view
-  const half = MR / view.z, bx = (view.cx - half + MR) / (2 * MR) * BS, by = (view.cz - half + MR) / (2 * MR) * BS, bw = BS / view.z;
-  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.drawImage(base, bx, by, bw, bw, 0, 0, S, S);
-  if (view.z > 1.4) vectorLayer(g, proj, sc, k);
+  const c = $('bmap'), S = c.width, H = c.height, k = Math.min(S, H) / 800, g = bctx, sc = bigScale(eye.z);
+  const proj = (x, z) => [S / 2 + (x - eye.cx) * sc, H / 2 + (z - eye.cz) * sc], out = (x, y) => x < -40 || y < -40 || x > S + 40 || y > H + 40;
+  ground(g, S, H, eye.cx, eye.cz, sc, 1.15 * k);
+  if (eye.z > 5) for (const q of land.hills?.plots || []) if (q.shopName) { const [x, y] = proj(q.x, q.z); if (!out(x, y)) lab(g, 1.5 * k, q.shopName, x, y - q.hd * sc - 5 * k, '#f3cf94', 13); }
+  if (eye.z > 5) for (const b of land.hills?.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.fillRect(x - 3 * k, y - 1.2 * k, 6 * k, 2.4 * k); }
   showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
-  g.font = `600 ${Math.round(14 * k)}px Manrope, sans-serif`; g.textAlign = 'center';
-  const label = (t, x, y) => { g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(t, x, y); g.fillStyle = '#f6f3ee'; g.fillText(t, x, y); };
-  places.forEach((pl, i) => {
-    const [x, y] = proj(pl.x, pl.z); if (x < -40 || y < -40 || x > S + 40 || y > S + 40) return;
-    if (pl.haunted) {
-      hauntIcon(g, x, y, 1.6 * k, performance.now() / 1000);
-      g.lineWidth = 4 * k; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k); g.fillStyle = '#ff6a5a'; g.fillText(`${(i + 1) % 10}  ${pl.name}`, x, y - 20 * k);
-      return;
-    }
-    g.fillStyle = pl.col; g.beginPath(); g.arc(x, y, 8 * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 2 * k; g.stroke();
-    label(`${(i + 1) % 10}  ${pl.name}`, x, y - 13 * k);
+  hillIcons(g, proj, 1.4 * k, eye.z > 1.8);
+  const put = [];
+  places.forEach(pl => {
+    const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);
+    // (a name that would lie across another goes below its place)
+    const w = pl.name.length * 3.9 * k, up = y - (pl.haunted ? 19 : 12) * k, hit = v => put.some(q => Math.abs(q[1] - v) < 17 * k && Math.abs(q[0] - x) < q[2] + w), ty = hit(up) ? y + 23 * k : up; put.push([x, ty, w]);
+    lab(g, 1.5 * k, pl.name, x, ty, pl.haunted ? '#e8604c' : '#f6ecd0', 18);
   });
-  hillIcons(g, proj, 1.5 * k, true);
-  jeepIcons(g, proj, 1.9 * k, 0, true);
+  jeepIcons(g, proj, 1.5 * k, 0, eye.z > 1.8);
   friendIcons(g, proj, 1.7 * k, 0, true);
-  if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#ffd870', 13); }
-  if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target) travelBtn.innerHTML = `<kbd>F</kbd> Travel to ${nav.target.name}`; }
-  // north, and the scale bar
-  g.fillStyle = '#f6f3ee'; g.font = `700 ${Math.round(16 * k)}px Manrope, sans-serif`; label('N', 26 * k, 34 * k);
-  g.beginPath(); g.moveTo(26 * k, 40 * k); g.lineTo(21 * k, 54 * k); g.lineTo(31 * k, 54 * k); g.closePath(); g.fill();
-  const bar = [500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, bxp = S - 24 * k - bar * sc, byp = S - 26 * k;
-  g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bxp - 2 * k, byp - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f6f3ee'; g.fillRect(bxp, byp - 1 * k, bar * sc, 3 * k);
-  lab(g, 1.4 * k, bar + ' m', bxp + bar * sc / 2, byp - 8 * k, '#f6f3ee', 11);
-  if (view.z > 1.01) lab(g, 1.4 * k, view.z.toFixed(1) + '\u00d7', S - 40 * k, 34 * k, '#f6f3ee', 13);
-  arrow(g, ...proj(p.x, p.z), yaw, 1.6 * k);
+  hunterIcons(g, proj, 1.4 * k, S, H, false);
+  if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#f3c65a', 17); }
+  if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target && travelBtn.to !== nav.target.name) { travelBtn.to = nav.target.name; travelBtn.innerHTML = '<kbd>F</kbd> '; travelBtn.append('Travel to ' + nav.target.name); } }
+  // the scale
+  const bar = [500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, x0 = 28 * k, y0 = H - 66 * k;
+  g.fillStyle = INK.edge; g.fillRect(x0 - 2 * k, y0 - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f1e0b9'; g.fillRect(x0, y0 - 1 * k, bar * sc, 3 * k); lab(g, 1.5 * k, bar + ' m', x0 + bar * sc / 2, y0 - 8 * k, '#f1e0b9', 14);
+  if (p) { const [x, y] = proj(p.x, p.z); arrow(g, x, y, yaw, 1.5 * k); }
 }
-// zoomed in: roads, paths, treks and houses drawn sharp at true scale on top of the picture
-function vectorLayer(g, proj, sc, k) {
-  const hl = land.hills;
-  const line = pts => { g.beginPath(); pts.forEach(([x, z], i) => { const [a, b] = proj(x, z); g[i ? 'lineTo' : 'moveTo'](a, b); }); g.stroke(); };
-  g.lineJoin = 'round'; g.lineCap = 'round';
-  g.strokeStyle = 'rgba(232,206,160,.9)';
-  const trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []);
-  for (const t of land.trails) { if (t.narrow && trekN.has(t.length)) continue; g.lineWidth = Math.max(1.2 * k, (t.narrow ? 1.2 : 2.2) * sc); line(t); }
-  if (!hl) return;
-  for (const pth of hl.paths || []) { g.lineWidth = Math.max(1 * k, 1.4 * sc); g.strokeStyle = 'rgba(232,206,160,.85)'; line(pth); }
-  for (const r of hl.roads) { g.strokeStyle = 'rgba(40,36,32,.95)'; g.lineWidth = Math.max(4 * k, (r.w + 1.2) * sc); line(r.pts); g.strokeStyle = '#f4ecd8'; g.lineWidth = Math.max(2.4 * k, r.w * sc); line(r.pts); }
-  g.setLineDash([5 * k, 4 * k]); g.strokeStyle = 'rgba(40,10,0,.6)'; g.lineWidth = 3.4 * k; for (const t of hl.treks) line(t.pts);
-  g.strokeStyle = '#ff6a2a'; g.lineWidth = 2 * k; for (const t of hl.treks) line(t.pts); g.setLineDash([]);
-  for (const p of hl.plots) {
-    const [x, y] = proj(p.x, p.z);
-    g.save(); g.translate(x, y); g.rotate(-p.yaw);
-    g.fillStyle = p.shop ? 'rgba(200,110,50,.95)' : 'rgba(150,70,50,.95)'; g.strokeStyle = 'rgba(30,15,10,.8)'; g.lineWidth = 1 * k;
-    g.fillRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc); g.strokeRect(-p.hw * sc, -p.hd * sc, 2 * p.hw * sc, 2 * p.hd * sc);
-    g.restore();
-    if (view.z >= 3 && p.shopName) lab(g, 1.3 * k, (SHOP_KINDS[p.shop]?.icon ? SHOP_KINDS[p.shop].icon + ' ' : '') + p.shopName, x, y - p.hd * sc - 6 * k, '#ffe0a0', 10);
-  }
-  if (view.z >= 3) for (const b of hl.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.strokeStyle = '#2a1a0a'; g.lineWidth = 1 * k; g.fillRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); g.strokeRect(x - 3 * k, y - 1.5 * k, 6 * k, 3 * k); }
-}
-// zoom about a point on the canvas (fx, fy as 0..1), keeping the world point under it still
-function zoomAt(f, fx = 0.5, fy = 0.5) {
-  const before = { x: view.cx + (fx - 0.5) * 2 * MR / view.z, z: view.cz + (fy - 0.5) * 2 * MR / view.z };
-  view.z = clamp(view.z * f, 1, 8);
-  view.cx = before.x - (fx - 0.5) * 2 * MR / view.z; view.cz = before.z - (fy - 0.5) * 2 * MR / view.z;
-  clampView();
+// zoom about a point of the screen (from its middle), keeping the world point under it still
+function zoomAt(f, u = 0, v = 0) {
+  const r = $('bmap'), q = r.width / r.clientWidth, a = q / bigScale(view.z), z = clamp(view.z * f, 1, 10), b = q / bigScale(z); fling.x = fling.z = 0;
+  view.cx += u * (a - b); view.cz += v * (a - b); view.z = z; clampView();
 }
 export function mapZoom(f) { zoomAt(f); }
 export function mapReset() { view.z = 1; view.cx = view.cz = 0; }

@@ -86,5 +86,7 @@ input[type=range]{accent-color:var(--orange)}
 @media (max-width:900px){#menu{grid-template-columns:minmax(0,1fr);padding:0 12px}#menu.info #mInfo{display:none}#menu.info .row>small:not(.warn){display:block;grid-column:1/-1}.mside{flex-direction:initial;border:0;overflow:visible;padding:26px 0 0}.mside h2{display:block}.mstat{display:none}.mside .resume{grid-column:3}}
 @media (max-width:560px){#menu .row{grid-template-columns:1fr}#menu .row small.warn{grid-column:1}}
 /* the rest of the game keeps to the same paper */
-#bigmap{background:var(--night);backdrop-filter:none;-webkit-backdrop-filter:none}#bmap{border-radius:4px}
+#bigmap{background:var(--night);backdrop-filter:none;-webkit-backdrop-filter:none}#bmap{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:0;box-shadow:none;cursor:grab}
+#bigmap p{position:absolute;left:0;right:0;bottom:0;padding:12px 16px;text-align:center;background:var(--night);color:var(--cream)}#bigmap .hunt{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e8281e;vertical-align:0}
+#bigmap .travelto{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);background:var(--mustard);color:var(--night);border:0;border-radius:4px}#bigmap .travelto:hover{background:var(--cream)}#bigmap .x,#bigmap .zoombtns button{background:var(--night);color:var(--cream);border-radius:4px}#bigmap .x:hover,#bigmap .zoombtns button:hover{background:var(--wood)}
 #vitals .vb{backdrop-filter:none;border-radius:4px}#emotes{backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:6px}

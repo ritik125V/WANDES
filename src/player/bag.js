@@ -3,6 +3,8 @@
 // (shops.js), where the price is better with whoever has a use for the thing.
 import { getPurse, savePurse, worth } from '../world/shops.js';
 import { animals } from '../world/animals.js';
+import { people } from '../world/people.js';
+import { pocket, rich } from '../world/wits.js';
 import { bagSound, biteSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { money, thing } from '../world/names.js';
@@ -22,10 +24,15 @@ let near = null, work = 0;
 export function hunt(dt, player) {
   bag.prompt = ''; near = null; if (player.mount || player.drive || player.sit || player.carry) return; let bd = 1e9;
   for (const a of animals.list) { if (!a.dead || a.dead.taken || a.dead.gone || a.dead.t < 1.2 || !a.root.visible) continue; const d = Math.hypot(a.pos.x - player.pos.x, a.pos.z - player.pos.z); if (d < (a.kind === 'horse' || a.kind === 'yak' ? 2.9 : 2.1) && d < bd && Math.abs(a.pos.y - player.pos.y) < 2 && inView(a.pos.x, a.pos.z)) { bd = d; near = a; } }
-  if (work > 0) { work -= dt; if (!near || player.speed > 0.6) { work = 0; return; } bag.prompt = 'Skinning\u2026'; if (work <= 0) take(near); return; }
-  if (near) bag.prompt = near.kind === 'dog' ? 'Take the pelt' : 'Take the meat and hide';
+  // (and people: what is in their pockets, once)
+  for (const m of people.list) { const D = m.dead; if (!D || D.robbed || D.gone || !m.body || m.fight?.t < 1.6 || !pocket(m) || Math.abs(m.pos.y - player.pos.y) > 1.6) continue; const d = Math.min(Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z), m.pool ? Math.hypot(m.pool.x - player.pos.x, m.pool.z - player.pos.z) : 9); if (d < 1.9 && d < bd) { bd = d; near = m; } }
+  if (work > 0) { work -= dt; if (!near || player.speed > 0.6) { work = 0; return; } bag.prompt = near.role ? 'Going through the pockets\u2026' : 'Skinning\u2026'; if (work <= 0) near.role ? rob(near) : take(near); return; }
+  if (near) bag.prompt = near.role ? rich(near) ? 'Rob the body' : 'Search the body' : near.kind === 'dog' ? 'Take the pelt' : 'Take the meat and hide';
 }
 export function bagInteract() { if (!near || work > 0) return !!near; work = 1.6; bagSound(0.5); return true; }
+function rob(m) {
+  const n = pocket(m); m.dead.robbed = true; getPurse().money += n; savePurse(); bagSound(0.7); bag.onToast?.(`You took ${money(n)}`, 3200); people.onRob?.(m, n);
+}
 function take(a) {
   const got = []; for (const [n, k] of CARCASS[a.kind] || []) { let c = 0; while (c < k && room() > 0) { getPurse().bag.push(n); c++; } if (c) got.push(c > 1 ? `${n} \u00d7${c}` : n); }
   if (!got.length) { bag.onToast?.('The bag is full. Sell something first'); return; } a.dead.taken = true; savePurse(); bagSound(0.9); bag.onToast?.(`In the bag: ${got.join(', ')}. A butcher pays best for meat, a tailor for hides`, 4600);

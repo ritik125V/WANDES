@@ -30,7 +30,7 @@ import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '
 import { inView } from '../core/facing.js';
 import { share, mine, claim, follow } from '../core/share.js';
 import { humanRig, restore, plantFeet, seatFeet, lookToward, crouch } from './humanIK.js';
-import { packs, fierce, pickFierce, toughness, lame, doorNear, coverAt, leapOver } from './wits.js';
+import { packs, fierce, rich, pickFierce, toughness, lame, doorNear, coverAt, leapOver } from './wits.js';
 import { atWork, working, workPose, WORDS as JOB_WORDS } from './jobs.js';
 import { goRound } from '../core/steer.js';
 import { doorSound } from '../audio/ambience.js';
@@ -284,7 +284,10 @@ function release(m) {
 const COLD = m => clamp(Math.max(0, (m.pos.y - 70) / 170) + sky.night * 0.25 + (weather.l?.snow || 0) * 0.8, 0, 1);
 // (the dangerous ones go in black, with a red scarf: whoever looks can tell)
 const DARK = { over: 2, outer: '#17171a', tails: { col: '#17171a', hem: 'knee' }, legs: '#1d1c1b', boots: '#0f0d0c', bootsHigh: true, hat: { kind: 'felt', col: '#121214', band: '#5a1512' }, scarf: true, accent: '#7a1f1a' };
-const fitOf = m => { const F = fitBy(m); return fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
+// (and the well-off dress like it: a pale or a coloured suit with a hat to match, a good frock with a gold hem)
+const SUITS = [['#d8c59a', '#8c2f22'], ['#74303a', '#d9b45a'], ['#7f9aa8', '#3a2a20'], ['#b9803a', '#4a1f1a']], FROCKS = [['#9c2f35', '#d9b45a'], ['#2f6b5c', '#e2c878'], ['#c98a2e', '#6a2a22'], ['#5a3f78', '#dcc38a']];
+const fineOf = (m, F) => { const [c, a] = (m.info?.g === 'f' ? FROCKS : SUITS)[m.seed % 4], f = { ...F, over: 2, outer: c, shirt: '#f6eedb', accent: a, boots: '#4e2414', legs: c, tails: { col: c, hem: 'hip' }, hat: { kind: 'felt', col: c, band: a }, scarf: false, braces: false, breeches: false, bootsHigh: false, apron: null, shawl: false, pack: null, sack: null, basket: null }; return m.info?.g === 'f' ? { ...f, over: 3, tails: null, skirt: { col: c, long: 0.5, flare: 0.1, band: a } } : f; };
+const fitOf = m => { const F = fitBy(m); return rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
 const fitBy = m => { const cold = Math.round(COLD(m) * 4) / 4, wet = (weather.l?.rain || 0) > 0.25 ? 0.6 : 0; return outfitFor({ lid: m.info?.lid, g: m.info?.g || 'm', role: m.role, seed: m.seed ?? 1 }, { cold, wet, sun: wet ? 0 : 1 - cold }); };
 function play(m, name, fade = 0.35, once = false) {
   const inst = m.body; if (!inst) return;
@@ -332,9 +335,9 @@ function move(m, name, end) {
 // cannot be hurt: hitPerson.)
 function die(m, day = days.n, told = false) {
   if (share.on && !told) setTimeout(() => share.ev?.(m.lent ? { e: 'keeper', i: m.id.slice(7) } : { e: 'dead', i: m.nid, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.yaw.toFixed(2), s: m.dead?.shot ? 1 : 0 }), 0);
-  const g = m.g; m.dead = { day, g, k: g.members.indexOf(m), shot: false, seen: new Set() }; g.members.splice(m.dead.k, 1); if (!g.members.length) { const i = people.groups.indexOf(g); if (i >= 0) people.groups.splice(i, 1); }
+  const sat = m.clip === 'sit' || !!m.seat || !!m.seatWas, g = m.g; m.dead = { at: clock, day, g, k: g.members.indexOf(m), shot: false, seen: new Set() }; g.members.splice(m.dead.k, 1); if (!g.members.length) { const i = people.groups.indexOf(g); if (i >= 0) people.groups.splice(i, 1); }
   m.g = group('dead', null); m.g.members.push(m); m.seat = m.seatWas = null; m.speed = 0; (m.fight ||= { hp: 0, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, guard: 0, p: -1, side: 'R', flinch: 0, t: 0, lineT: 9 }).mode = 'down';
-  if (people.talking === m) people.talking = null;
+  if (people.talking === m) people.talking = null; if (sat && !told) tryMove(m, Math.sin(m.yaw) * 0.55, Math.cos(m.yaw) * 0.55);   // (off the seat, on to the floor before it)
 }
 // already lying (come back to, or from a saved game)
 function lieDown(m, still) { m.fight.fall = 1; if (!hasMoves(m.body)) return; move(m, 'knockedOut'); if (still) m.act.at = 1e9; }
@@ -362,8 +365,8 @@ export function deadAre(l) {
   for (const [i, x, z, yaw, ago, shot, gone] of l) { const m = byNid(i); diesToo(m, x, z, yaw, shot, days.n - ago, true); if (m?.dead && gone >= 0 && !m.dead.gone) { m.dead.gone = days.n - gone; if (m.body) release(m); m.g.away = true; m.dist = 1e9; } }
 }
 export const byNid = i => people.list[i]?.nid === i ? people.list[i] : people.list.find(m => m.nid === i);
-part('dead', { get: () => people.list.map((m, i) => m.dead && !m.lent && !m.home ? [i, m.id, +m.pos.x.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.dead.day, m.dead.gone || 0, m.dead.shot ? 1 : 0] : null).filter(Boolean),
-  set: l => { for (const [i, id, x, z, yaw, day, gone, shot] of l) { const m = people.list[i]; if (!m || m.dead || m.cast || m.role === 'child') continue; m.id = id; m.info = PEOPLE.find(p => p.id === id) || m.info; m.pos.set(x, hAt(x, z), z); m.yaw = yaw; die(m, day); m.dead.shot = !!shot; if (gone) { m.dead.gone = gone; m.g.away = true; } } } });
+part('dead', { get: () => people.list.map((m, i) => m.dead && !m.lent && !m.home ? [i, m.id, +m.pos.x.toFixed(2), +m.pos.z.toFixed(2), +m.yaw.toFixed(2), m.dead.day, m.dead.gone || 0, m.dead.shot ? 1 : 0, m.dead.robbed ? 1 : 0] : null).filter(Boolean),
+  set: l => { for (const [i, id, x, z, yaw, day, gone, shot, robbed] of l) { const m = people.list[i]; if (!m || m.dead || m.cast || m.role === 'child') continue; m.id = id; m.info = PEOPLE.find(p => p.id === id) || m.info; m.pos.set(x, hAt(x, z), z); m.yaw = yaw; die(m, day); m.pos.set(x, hAt(x, z), z); m.dead.shot = !!shot; m.dead.robbed = !!robbed; if (gone) { m.dead.gone = gone; m.g.away = true; } } } });
 const moveHitAt = name => (MOVES[name].hit - MOVES[name].from) / MOVES[name].ts;   // seconds after it starts
 
 /* ---------- each frame ---------- */
@@ -767,14 +770,14 @@ function drawGun(m) {
   Object.assign(F, { mode: 'shoot', t: 0, up: 0, gaim: 0, cool: F.feud ? 0.55 + R() * 0.25 : fierce(m) ? 0.45 : 0.9 + R() * 0.5, left: 6, load: -1, lost: 0, guard: 0, p: -1 }); if (!F.feud) say(m, pick(['wrong', 'asked', 'drop']), 0.95, lastCam);   // (an avenger says why with the first shot, not before)
 }
 /** somebody who has a score to settle with you sets out (revenge.js): from somewhere near that you do not see, and without a word */
-export function avenge(m, player, says) {
+export function avenge(m, player, says, gang = false) {
   const F0 = m.fight, d0 = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (m.dead || m.room || m === people.talking || !mine(m.g) || F0 && !/^(flee|look|return)$/.test(F0.mode)) return false;
   const seen = m.body && !m.hid && !unseen(m.pos.x, m.pos.z, player);
   if (seen ? d0 > 70 : d0 > 45 || d0 < 18 || m.hid || m.g.away) { if (seen) return false; const at = hidingBy(player); if (!at) return false;
     if (m.g.away) { if (!m.g.members.every(q => q === m || unseen(q.pos.x, q.pos.z, player))) return false; m.g.away = false; for (const q of m.g.members) q.placed = false; }
     F0 && (m.fight = null); m.hid = null; m.pos.set(at[0], hAt(at[0], at[1]), at[1]); m.placed = true; m.yaw = Math.atan2(player.pos.x - at[0], player.pos.z - at[1]); }
   m.dist = m.g.near = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (!m.body && !acquire(m)) return false;
-  const home = m.fx && !m.seat ? { x: m.fx.x, z: m.fx.z, yaw: m.fx.yaw } : null; newFight(m, 'stalk', player, { says, feud: true, sightT: 0, ...(home && { home }) }); return true;
+  const home = m.fx && !m.seat ? { x: m.fx.x, z: m.fx.z, yaw: m.fx.yaw } : null; newFight(m, 'stalk', player, { says, feud: true, gang, sightT: 0, ...(home && { home }) }); return true;
 }
 // a place to come from: round you, 28 to 60 m off, not where you are looking, the likelier behind something
 function hidingBy(player) {
@@ -815,10 +818,10 @@ function shootStep(m, F, dt, player, d, face, toward) {
   const go = !m.room && (!F.clear || d > (F.feud ? 24 : 19)) ? lame(m) ? 1.9 : 3.2 : 0; if (go) { if (closeIn(m, F, dt, player, go, toward)) return; } else if (d < 4 && !m.room) { tryMove(m, (m.pos.x - player.pos.x) / d * dt, (m.pos.z - player.pos.z) / d * dt); }
   F.gaim += ((go || F.load >= 0 ? 0 : 1) - F.gaim) * (1 - Math.exp(-6 * dt)); F.cool -= dt;
   if (F.cool > 0 || F.load >= 0 || F.gaim < 0.9 || !F.clear) return;
-  if (F.left <= 0) { F.load = 0; return; } F.left--; F.cool = F.feud ? 0.55 + R() * 0.45 : (0.85 + R() * 0.9) * (fierce(m) ? 0.6 : 1); if (F.says) { say(m, F.says, 0.95, lastCam); F.says = null; } const muz = inst.armed?.muzzle(new THREE.Vector3()) || _g.clone(); inst.armed?.kicked(1);
+  if (F.left <= 0) { F.load = 0; return; } F.left--; F.cool = F.gang ? 1 + R() * 0.9 : F.feud ? 0.55 + R() * 0.45 : (0.85 + R() * 0.9) * (fierce(m) ? 0.6 : 1); if (F.says) { say(m, F.says, 0.95, lastCam); F.says = null; } const muz = inst.armed?.muzzle(new THREE.Vector3()) || _g.clone(); inst.armed?.kicked(1);
   // (good at a few steps, poor across a square, and worse at somebody running)
-  // (whoever comes to avenge somebody knows how to shoot: running, or a jeep, helps you less)
-  const p = (F.feud ? clamp(0.96 - d * 0.009, 0.5, 0.9) : clamp(0.62 - d * 0.02 + (fierce(m) ? 0.2 : 0), 0.1, 0.72)) * (player.speed > 2.6 ? F.feud ? 0.75 : 0.5 : 1) * (player.drive ? F.feud ? 0.65 : 0.45 : 1) * (lame(m) ? 0.75 : 1), hit = R() < p, dir = new THREE.Vector3(player.pos.x - muz.x, ty - muz.y, player.pos.z - muz.z).normalize(); if (!hit) { const a = R() * 6.28, k = 0.035 + R() * 0.05; dir.x += Math.cos(a) * k; dir.y += Math.sin(a) * k * 0.7; dir.z -= Math.sin(a) * k; dir.normalize(); }
+  // (whoever comes to avenge somebody knows how to shoot: running, or a jeep, helps you less. A gang has numbers instead)
+  const p = (F.gang ? clamp(0.68 - d * 0.009, 0.3, 0.62) : F.feud ? clamp(0.96 - d * 0.009, 0.5, 0.9) : clamp(0.62 - d * 0.02 + (fierce(m) ? 0.2 : 0), 0.1, 0.72)) * (player.speed > 2.6 ? F.feud ? 0.75 : 0.5 : 1) * (player.drive ? F.feud ? 0.65 : 0.45 : 1) * (lame(m) ? 0.75 : 1), hit = R() < p, dir = new THREE.Vector3(player.pos.x - muz.x, ty - muz.y, player.pos.z - muz.z).normalize(); if (!hit) { const a = R() * 6.28, k = 0.035 + R() * 0.05; dir.x += Math.cos(a) * k; dir.y += Math.sin(a) * k * 0.7; dir.z -= Math.sin(a) * k; dir.normalize(); }
   people.onShoot?.(m, muz, dir, hit); if (hit) people.onAttack?.(m, F.feud ? 11 + R() * 7 : 8 + R() * 7, 'gun'); if (R() < 0.2) say(m, pick(['asked', 'drop']), 0.9, lastCam);
 }
 // Somebody lies dead: once the shooting has stopped, whoever is about comes over, one by one, to stand round and look, and after

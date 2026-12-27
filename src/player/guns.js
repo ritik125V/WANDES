@@ -12,7 +12,7 @@ import { player, cam, hooks, moveName, bodyLayer, character } from './player.js'
 import { modeOf } from './modes.js';
 import { WEAPONS } from './weapons.js';
 import { Armed } from './armed.js';
-import { trace, meets } from '../world/ballistics.js';
+import { trace, meets, solidAt } from '../world/ballistics.js';
 import { people, hitPerson, scarePeople, aimedAt } from '../world/people.js';
 import { keepers, rouse, rouseNear } from '../world/keepers.js';
 import { animals, scareAnimals, hurtAnimal, oursAlone } from '../world/animals.js';
@@ -20,7 +20,7 @@ import { untouchable } from '../characters/profiles.js';
 import { net, sendHit } from '../net/multiplayer.js';
 import { gunshot, gunClick, gunWork } from '../audio/nature.js';
 import { bleed } from '../world/blood.js';
-import { townSolid } from '../world/town.js';
+import { town, townSolid } from '../world/town.js';
 import { toWorld } from '../world/houses.js';
 
 // (what somebody stands: wits.js. Two or three balls of the revolver, one in the head; one of the rifle anywhere)
@@ -71,8 +71,15 @@ function living(o, d, from, far) {
 }
 // (a shop is solid from wall to wall as far as walking goes, but its front stands open: over the counter, from before it, a ball goes in)
 function openTo(w, wall, o) { const y = w.k?.yaw ?? (w.m?.lent ? w.m.lent.yaw : null), p = (w.k || w.m)?.pos; if (y == null || wall.kind === 'ground' || wall.y < p.y + 0.95 || wall.y > p.y + 2.5) return false; const dx = o.x - p.x, dz = o.z - p.z; return (dx * Math.sin(y) + dz * Math.cos(y)) / (Math.hypot(dx, dz) || 1) > 0.42; }
+// (what they sit on or at does not save them: a bench, a chair or a table is a solid block for whoever walks, and lower than it for a ball)
+function overLow(w, wall, d) { const m = w.m; if (!m || wall.kind === 'ground' || wall.kind === 'water' || m.clip !== 'sit' && !m.room || w.t - wall.t > (m.room ? 1.5 : 1.1)) return false; const y = m.pos.y + 1.75; for (let s = 0; s <= w.t - wall.t; s += 0.15) { const x = wall.x + d.x * s, z = wall.z + d.z * s; if (solidAt(x, y, z, y - hAt(x, z))) return false; } return true; }
+// (a tea stall is boards at the back only: over its counter, from any other side, whoever sits or stands at it can be hit)
+function acrossStall(w, wall, o) {
+  const m = w.m || w.k; if (!m || wall.kind === 'ground' || wall.y < m.pos.y + 0.8) return false;
+  const s = town.shops.find(s => s.tapri && s.spot && Math.abs(s.x - wall.x) < 2.6 && Math.abs(s.z - wall.z) < 2.6); if (!s) return false; const fx = s.spot.x - s.x, fz = s.spot.z - s.z, l = Math.hypot(fx, fz) || 1, side = p => ((p.x - s.x) * fx + (p.z - s.z) * fz) / l; return side(o) > -0.4 && side(m.pos) > -0.6;
+}
 // what the line meets first: { wall, who }
-function sight(o, d, from, far) { const wall = trace(o, d, from, far); let who = living(o, d, from, wall ? wall.t : far); if (wall && !who) { who = living(o, d, from, Math.min(far, wall.t + 3.2)); if (who && !openTo(who, wall, o)) who = null; } return { wall, who }; }
+function sight(o, d, from, far) { const wall = trace(o, d, from, far); let who = living(o, d, from, wall ? wall.t : far); if (wall && !who) { who = living(o, d, from, Math.min(far, wall.t + 3.2)); if (who && !openTo(who, wall, o) && !overLow(who, wall, d) && !acrossStall(who, wall, o)) who = null; } return { wall, who }; }
 export const barred = m => m.role === 'child' || m.cast || untouchable(m);
 
 export function fireGun(camera) {
