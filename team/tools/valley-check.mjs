@@ -1,4 +1,4 @@
-// The living valley: how much somebody stands, how they limp, run, hide and get indoors, who comes to avenge them (PART=people); the
+// The living valley: how much somebody stands, how they limp, run, hide and get indoors, (PART=people); who comes to avenge them (PART=revenge); the
 // purse, what is hunted and sold, the shops and their services (PART=trade); Lana: walking along, hand in hand, in the jeep, and at
 // night (PART=lana).
 // Set up on purpose, since a crowd does it only now and then: over a low wall, and in at a door and out again (PART=smart).
@@ -18,17 +18,27 @@ export default async ({ ev, sleep, log, shot }) => {
     ok('somebody about', await ev(`find(m=>!PP.packs(m)&&m.role==='town').then(m=>!!m)`));
     await ev(`PP.hitPerson(M,38,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')`); ok('one round: hit, alive', await ev('!M.dead&&!!M.hurt||[!!M.dead,M.hurt]')); ok('and limping as they run', await wait(`/Hurt/.test(M.cur)`, 5) || await ev('[M.cur,M.speed,M.fight?.mode]')); await see('limp', 'look(M.pos,3,1.6,M.yaw+.7,1)', 300);
     const n = await ev(`(()=>{let n=1;while(!M.dead&&n<9){n++;PP.hitPerson(M,38,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')}return n})()`); ok('dead of the second or the third', n === 2 || n === 3 || n);
-    ok('somebody has sworn to avenge them', await ev('__wl.feuds.list.length===1&&!!PP.byNid(__wl.feuds.list[0].nid).grudge')); log('  ' + await ev('JSON.stringify(__wl.feuds.list[0])'));
+    ok('somebody means to avenge them', await ev('__wl.feuds.list.length===1&&!!PP.byNid(__wl.feuds.list[0].nid).grudge')); log('  ' + await ev('JSON.stringify(__wl.feuds.list[0])'));
     ok('one with the rifle: at once', await ev(`find(m=>!m.grudge&&!PP.fierce(m)).then(m=>{PP.hitPerson(m,170,{x:0,z:0},'gun');return !!m.dead})`));
-    // the avenger
-    await ev(`(async()=>{const w=__wl,f=w.feuds.list[0],k=window.K=PP.byNid(f.nid);f.t=0;w.feuds.list.length=1;BA.vitals.hp=100;window.H0=100;k.fight=null;k.hid=null;w.teleport(k.pos.x+16,k.pos.z+10,k.pos.x,k.pos.z)})()`); ok('near them: they come for you, gun out', await wait(`K.fight?.mode==='shoot'`, 8) || await ev('[!!K.body,K.dist,K.fight?.mode,K.g.away]')); await sleep(1500); await see('avenger', 'look(K.pos,3,1.6,K.yaw+.5,1.2)', 400); ok('and shoot', await wait('BA.vitals.hp<100', 25)); await ev('BA.vitals.hp=100');
-    const day = await ev(`(()=>{const f=__wl.feuds.list[0];return f.until-(window.D0=1)})()`); log('  until day', day + 1);
-    await ev(`PP.hitPerson(K,400,{x:0,z:0},'gun')`); ok('dead in their turn: it is over', await ev('__wl.feuds.list.length===0'));
+    await ev('__wl.feuds.list.length=0;for(const m of __wl.people.list)m.grudge=null');
     // a crowd, and a shot
     log('  about:', await ev('town()')); await sleep(800); await ev(`window.C=__wl.people.list.filter(m=>m.body&&!m.dead&&!m.cast&&m.dist<40);PP.hitPerson(M,170,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun');PP.scarePeople(__wl.player.pos,42)`); let seen = { run: 0, hid: 0, door: 0, plan: 0 }; const from = await ev('C.map(m=>[m.pos.x,m.pos.z])');
     for (let i = 0; i < 60; i++) { await sleep(250); const s = await ev(`({run:C.filter(m=>m.speed>2).length,hid:C.filter(m=>m.fight?.hid).length,door:C.filter(m=>m.hid).length,plan:C.filter(m=>m.fight?.plan).length})`); for (const k in s) seen[k] = Math.max(seen[k], s[k]); if (i === 6) await see('panic', 'look(M.pos,11,5,2,.8)', 200); if (s.hid && !seen.pic) { seen.pic = 1; await see('cover', '{const m=C.find(m=>m.fight?.hid);if(m)look(m.pos,3,1.5,m.yaw+.6,.6)}', 900); } }
     log('  the crowd:', JSON.stringify(seen), 'leaps', await ev('__wl.people.leaps||0')); ok('they run', seen.run >= 2 || seen); ok('and some hide, behind things or indoors', seen.hid + seen.door >= 1 || seen); ok('nobody is stuck in a wall', await ev(`(async()=>{const t=await own('world/town.js'),b=C.filter(m=>m.body&&!m.dead&&!m.hid&&!m.fight?.leap&&t.townBlocked(m.pos.x,m.pos.z,m.pos.y,.05));return !b.length||b.map(m=>[m.nid,m.fight?.mode,m.fight?.hid,m.pos])})()`));
     ok('they come out again', await ev(`(async()=>{for(const m of C)if(m.hid)m.hid.till=0;__wl.teleport(__wl.player.pos.x+60,__wl.player.pos.z,0,0);await S(1500);return C.every(m=>!m.hid)})()`));
+  }
+  // the avenger (PART=revenge): not a word of warning, out of somewhere you were not looking, and a good shot
+  if (part === 'revenge') {
+    await ev(`(()=>{window.SAID=[];const t=document.getElementById('toast');new MutationObserver(()=>SAID.push(t.textContent)).observe(t,{childList:true,characterData:true,subtree:true});window.HITS=[];const a=PP.people.onAttack,s=PP.people.onShoot;window.SHOTS=0;PP.people.onAttack=(m,d,k)=>{HITS.push(+d.toFixed(1));BA.vitals.hp=100};PP.people.onShoot=(...q)=>{if(q[0]===window.K)SHOTS++;s(...q)}})()`);
+    await ev('town()'); await sleep(600); await ev(`PP.hitPerson(M,400,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')`); ok('somebody means to avenge them', await ev('__wl.feuds.list.length===1')); await sleep(5000);
+    const heard = await ev('SAID.filter(t=>/aveng|sworn|pay|seen you|days/i.test(t))'); ok('nothing tells you so', !heard.length || heard);
+    for (let n = 0; n < 3; n++) {
+      await ev(`(async()=>{const w=__wl,f=w.feuds.list[0],k=window.K=PP.byNid(f.nid);BA.vitals.hp=100;k.fight=null;k.hurt=null;f.busy=false;f.t=1e9;w.teleport(f.x+${[70, -45, 20][n]},f.z+${[30, 60, -80][n]},f.x,f.z);await S(1500);f.t=0;HITS.length=0;SHOTS=0})()`);
+      const came = await wait(`K.fight?.mode==='stalk'`, 8), a = await ev(`(()=>{const p=__wl.player.pos;return{d:+Math.hypot(K.pos.x-p.x,K.pos.z-p.z).toFixed(1),gun:!!K.body?.gunOn}})()`); ok(`${n + 1}: about the place, and they come out of somewhere`, came && a.d > 14 && a.d < 72 && !a.gun || { came, ...a }); const t0 = Date.now(); await sleep(1200); if (!n) await see('stalk', 'look(K.pos,4,1.7,K.yaw+.5,1.1)', 300);
+      const fired = await wait('SHOTS>0', 32); const t = ((Date.now() - t0) / 1000).toFixed(1), at = await ev('+K.dist.toFixed(1)'); if (!n) await see('avenger', 'look(K.pos,3,1.6,K.yaw+.5,1.2)', 300); await sleep(7000); const q = await ev('({shots:SHOTS,hits:HITS.length,dmg:HITS,mode:K.fight?.mode})'); log('  ', JSON.stringify({ from: a.d, fired: t, at, ...q })); ok(`${n + 1}: gun out near you, and most of them hit`, fired && q.hits / q.shots >= 0.5 || q);
+    }
+    ok('not a word on the screen', await ev(`(()=>{const L=SAID.filter(t=>/aveng|sworn|pay|seen you|days/i.test(t));return !L.length&&![...document.querySelectorAll('.bubble')].some(b=>/blood|pay for|family/i.test(b.textContent))||L})()`));
+    await ev(`PP.hitPerson(K,400,{x:0,z:0},'gun')`); ok('dead in their turn: it is over', await ev('__wl.feuds.list.length===0'));
   }
   if (part === 'trade') {
     await ev(`(()=>{const w=__wl;w.getPurse().money=120;w.getPurse().bag=[];window.key=(c)=>window.dispatchEvent(new KeyboardEvent('keydown',{code:c,bubbles:true}));window.go=k=>{const s=window.SH=w.shops.list.find(s=>s.kind===k);if(!s)return false;w.teleport(s.spot.x,s.spot.z,s.x,s.z);return true}})()`);

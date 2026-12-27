@@ -3,7 +3,6 @@ export const TIPS = [
   'Ask Lana along with E, and take her hand with Y. She gets into the jeep with you, too.',
   'Money has to be earned. Hunt, skin what you shoot, carry it in your bag (I) and sell it to the butcher.',
   'A revolver takes two or three rounds. A rifle takes one.',
-  'Kill somebody, and one of theirs will look for you for two or three days.',
   'A new haircut, a new coat: the barber and the outfitter are in Alderwick.',
   'Sit on a bench (E) and the game draws the view at its best. V switches between first and third person.',
   'A friend can sit on the other half of a bench, ride behind you on a horse, or climb into your jeep: up to four in one.',

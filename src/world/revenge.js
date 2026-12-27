@@ -1,18 +1,16 @@
-// Blood for blood. Whoever you kill had somebody: a brother, a cousin, a daughter, one of the people of the same place. They swear to
-// make you pay, and for two or three days they mean it: come near where they are and they come for you, with a gun. It ends when the
-// days are over, or when they are dead too (that death is not avenged in its turn: nobody is left who would).
-import { people, byNid, avenge, showWords } from './people.js';
+// Blood for blood. Whoever you kill had somebody: a brother, a cousin, a daughter, one of the people of the same place. For two or
+// three days they mean to make you pay. Nothing tells you so: while you are anywhere about the place, they come out of somewhere you
+// were not looking, walk up like anybody else, and shoot, and they shoot well. It ends when the days are over, or when they are dead
+// too (that death is not avenged in its turn: nobody is left who would).
+import { people, byNid, avenge } from './people.js';
+import { houseFloor } from './houses.js';
 import { days } from '../player/rest.js';
 import { on, emit } from '../core/events.js';
 import { part } from '../core/save.js';
-import { place } from './names.js';
 
-export const NEAR = 48;   // (m: this near, they have seen you)
-export const feuds = { list: [], onToast: null };
-const KIN = { m: ['brother', 'cousin', 'son', 'father', 'uncle', 'old friend'], f: ['sister', 'cousin', 'daughter', 'mother', 'aunt', 'old friend'] };
-const WORDS = [['blood', 'You killed my own blood!'], ['found', 'There you are. I\u2019ve been looking for you.'], ['pay', 'You\u2019ll pay for what you did!'], ['forthem', 'This is for my family!']];
-const first = n => String(n || '').split(' ')[0], whereOf = m => !m.where || /road/i.test(m.where) ? 'the road' : place(m.where);
-export const daysLeft = f => f.until - days.n;
+export const NEAR = 260;   // (m: about the place where it was done, or where they live: a whole town)
+export const feuds = { list: [] };
+const WORDS = ['blood', 'found', 'pay', 'forthem'], soon = (a, b) => a + Math.random() * (b - a);
 
 /** who takes it up: somebody grown, of the same place if there is anybody, the nearer the likelier */
 export function kinOf(dead, list = people.list) {
@@ -25,20 +23,21 @@ export function kinOf(dead, list = people.list) {
 }
 people.onKill = m => {
   emit('killed', { x: m.pos.x, z: m.pos.z });
-  const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); feuds.onToast?.(`${f.name} is dead. Nobody is left to avenge ${f.dead}.`); return; }
+  const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); return; }
   if (feuds.list.length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
-  const g = k.info?.g === 'f' ? 'f' : 'm', o = { nid: k.nid, name: k.name, rel: KIN[g][(k.seed + m.seed) % KIN[g].length], dead: m.name ? first(m.name) : 'the shopkeeper', until: days.n + 2 + (k.seed + m.seed) % 2, where: whereOf(k), t: 14 };
-  k.grudge = o; feuds.list.push(o); setTimeout(() => feuds.onToast?.(`${o.name}, ${o.dead}\u2019s ${o.rel}, has sworn to make you pay. Keep away from ${o.where} for ${daysLeft(o)} days.`), 3500);
+  const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 2 + (k.seed + m.seed) % 2, t: soon(25, 90) }; k.grudge = o; feuds.list.push(o);
 };
 function end(f) { const m = byNid(f.nid); if (m?.grudge) m.grudge = null; feuds.list = feuds.list.filter(q => q !== f); }
 let T = 0;
 export function updateFeuds(dt, player) {
-  if ((T -= dt) > 0) return; T = 0.3;
+  if ((T -= dt) > 0) return; T = 0.3; let out = feuds.list.some(f => /^(stalk|shoot)$/.test(byNid(f.nid)?.fight?.mode));
   for (const f of feuds.list) {
-    const m = byNid(f.nid); if (!m) { end(f); continue; } if (!m.dead) m.grudge = f; f.t -= 0.3; if (m.dead || f.t > 0 || !m.body || m.fight || m.hid || player.knockedOut) continue;
-    const d = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (d > NEAR || Math.abs(m.pos.y - player.pos.y) > 14) continue;
-    const [key, words] = WORDS[f.met ? 1 + Math.random() * 3 | 0 : 0]; if (avenge(m, player, key)) { f.t = 25; showWords(m, words, 3.5); if (!f.met) feuds.onToast?.(`${f.name} has seen you. Shoot back, or run!`); f.met = true; }
+    const m = byNid(f.nid); if (!m) { end(f); continue; } if (m.dead) continue; m.grudge = f;
+    if (m.fight?.feud && m.fight.mode !== 'return') { f.busy = true; continue; } if (f.busy) { f.busy = false; f.t = player.knockedOut ? soon(120, 240) : soon(20, 50); }   // (lost you, or left you lying: another time)
+    if (player.knockedOut || player.busy || Math.min(Math.hypot((f.x ?? 1e9) - player.pos.x, (f.z ?? 1e9) - player.pos.z), m.g.away ? 1e9 : Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z)) > NEAR) continue;
+    if ((f.t -= 0.3) > 0 || out || houseFloor(player.pos.x, player.pos.z, player.pos.y) !== null) continue;   // (one at a time, and they wait for you to come out of the house)
+    if (avenge(m, player, WORDS[f.met ? 1 + Math.random() * 3 | 0 : 0])) out = f.met = f.busy = true; else f.t = 2;
   }
 }
-on('dawn', ({ n }) => { for (const f of [...feuds.list]) if (n > f.until) { end(f); feuds.onToast?.(`${f.name} has let it go. You can show yourself in ${f.where} again.`); } });
-part('feuds', { get: () => feuds.list.map(({ nid, name, rel, dead, until, where, met }) => ({ nid, name, rel, dead, until, where, met: !!met })), set: l => { for (const f of [...feuds.list]) end(f); feuds.list = (Array.isArray(l) ? l : []).filter(f => Number.isInteger(f?.nid) && Number.isFinite(f.until)).slice(0, 6).map(f => ({ ...f, t: 3 })); } });
+on('dawn', ({ n }) => { for (const f of [...feuds.list]) if (n > f.until) end(f); });
+part('feuds', { get: () => feuds.list.map(({ nid, x, z, until, met }) => ({ nid, x, z, until, met: !!met })), set: l => { for (const f of [...feuds.list]) end(f); feuds.list = (Array.isArray(l) ? l : []).filter(f => Number.isInteger(f?.nid) && Number.isFinite(f.until)).slice(0, 6).map(({ nid, x, z, until, met }) => ({ nid, x, z, until, met, t: soon(20, 60) })); } });

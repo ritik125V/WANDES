@@ -853,7 +853,7 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **What a person stands** (`world/wits.js`) is settled by their seed: a revolver takes two or three rounds, a rifle one. Hit once, they go lame. About one in seven carries a revolver; one or two in the valley are dangerous (`fierce`), in black, and there is always at least one.
 - **Whoever sees it** cries out and runs, hides behind something, vaults what is low or goes indoors, and comes out again later.
 - **Whoever hunts you gets over a wall or goes round it** (`shootStep`): they used to run against it for ever.
-- **A death is avenged** (`world/revenge.js`) by one who belonged to them, for two or three days, whenever you come near. Saved. It is over when they die.
+- **A death is avenged** (`world/revenge.js`) by one who belonged to them, for two or three days. Nothing on the screen says so, and nobody shouts first (asked for by the owner): while you are anywhere about the place they are put somewhere you do not see, walk up with the gun hidden (`stalk`) and shoot, and most of it hits. They wait while you are indoors. Saved. It is over when they die.
 - **Money has to be earned**: you start with 120. Hunt, skin, carry it in the bag (I, 60 at most), sell it over a counter. Who buys what: `WANTS` in `world/shopData.js`; every town has somebody who buys meat (`unit/valley.test.mjs`).
 - **Barber, outfitter and butcher**, of about 1970 like all the shops. The candle shop is no longer placed. People at work: `world/jobs.js`.
 - **The wife is Lana** (she was Clara). Her frock is a prototype, like her face: the final one comes from the owner.

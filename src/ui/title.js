@@ -13,7 +13,7 @@ const POSTERS = [
   ['road', 'The long way round', 'Forty miles of bad road, and somebody to drive it with.'],
   ['lana', 'Lana', 'She remembers everything you do.'],
   ['walk', 'Give me your hand', 'Ask her along. The bread can wait.'],
-  ['feud', 'Somebody always comes', 'Kill a man in this valley, and for three days his people look for you.'],
+  ['feud', 'Somebody always comes', 'Everybody in this valley belongs to somebody.'],
 ];
 // (and between them the player's own postcards, once there are some)
 loadPostcards().slice(0, 3).forEach((p, i) => POSTERS.splice(2 + i * 2, 0, ['', String(p.caption || 'Your postcard'), 'From your own travels.', p.img]));
