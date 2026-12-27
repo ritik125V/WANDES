@@ -5,6 +5,7 @@
 //
 // look = { g, outfit, face, top, legs, shoes, hair, hat, hatCol, pack, scarf, glasses }
 //   colours are '#rrggbb', or null for the outfit's own; pack and scarf null for none.
+import { clamp } from '../core/math.js';
 import { person } from '../world/names.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -58,11 +59,15 @@ export function cleanLook(l) {
   for (const k of ['top', 'legs', 'shoes', 'hair', 'pack', 'scarf']) if (o[k] != null && !HEX.test(o[k])) o[k] = null;
   if (!HEX.test(o.hatCol || '')) o.hatCol = DEFAULT_LOOK.hatCol;
   if (!HATS.some(h => h[0] === o.hat)) o.hat = 'none';
-  o.glasses = !!o.glasses;
+  o.glasses = !!o.glasses; if (o.cut !== 'short' && o.cut !== 'crop') delete o.cut;   // (at the barber's: what hangs is taken off, or nearly all of it)
   return o;
 }
+// the hair that is modelled on the head itself, taken in: towards the middle of the head, what stands out furthest the most
+function shear(geo, fi, cut) {
+  const [off, cap] = cut === 'crop' ? [0.021, 1.0] : [0.011, 1.1], G = geo.attributes.position; for (let i = 0; i < G.count; i++) { const k = fi.full[i]; if (k < 0.02) continue; const r = fi.far[i], to = Math.max(0.075, Math.min(r - off, fi.usual * cap)), f = 1 - (1 - to / r) * k; for (let a = 0; a < 3; a++) G.setComponent(i, a, fi.raw[a] + (G.getComponent(i, a) - fi.raw[a]) * f); } G.needsUpdate = true;
+}
 // which changes need a new body (the rest are colours, changed in place)
-export const SHAPE_KEYS = ['lead', 'role', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses', 'top'];
+export const SHAPE_KEYS = ['lead', 'role', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses', 'top', 'cut'];
 
 /* ---------- reading the avatars once: which part of the outfit is what, the colours of skin and hair ---------- */
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -143,11 +148,17 @@ function readFace(id, head, hair) {
     const s = d < 0.1 || (z < 0.0 && d < 0.2) || (z < 0.04 && d < 0.13) ? 1 : 0; scalp[i] = s;
     if (s) { const c = tex.at(uv.getX(i), uv.getY(i)); if (!isSkin(c, skin)) { hs += lum(c); hc++; } }
   }
+  // (for the barber: how much each point of the head is hair, soft at its edges; and the middle of the head)
+  const full = new Float32Array(n), mid = [0, 0, 0], raw = [0, 0, 0], G = g.attributes.position; let mn = 0;
+  for (let i = 0; i < n; i++) { if (scalp[i]) full[i] = isSkin(tex.at(uv.getX(i), uv.getY(i)), skin) ? 0 : 1; if (top - P[i * 3 + 1] < 0.2) { mn++; for (let a = 0; a < 3; a++) { mid[a] += P[i * 3 + a]; raw[a] += G.getComponent(i, a); } } } for (let a = 0; a < 3; a++) { mid[a] /= mn; raw[a] /= mn; }
+  { const at = new Map(), same = new Int32Array(n); for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 5e3)},${Math.round(P[i * 3 + 1] * 5e3)},${Math.round(P[i * 3 + 2] * 5e3)}`; if (!at.has(k)) at.set(k, i); same[i] = at.get(k); full[same[i]] = Math.max(full[same[i]], full[i]); }
+    const ix = g.index?.array; if (ix) for (let r = 0; r < 4; r++) { const s = new Float32Array(n), c = new Float32Array(n); for (let i = 0; i < ix.length; i += 3) for (let q = 0; q < 3; q++) { const a = same[ix[i + q]], b = same[ix[i + (q + 1) % 3]]; s[a] += full[b]; c[a]++; s[b] += full[a]; c[b]++; } for (let i = 0; i < n; i++) if (c[i]) full[i] = full[i] * 0.4 + s[i] / c[i] * 0.6; } for (let i = 0; i < n; i++) full[i] = full[same[i]] * (1 - clamp((P[i * 3 + 2] - cz - 0.02) / 0.03, 0, 1) * clamp((top - P[i * 3 + 1] - 0.05) / 0.025, 0, 1)); }   // (never the brow)
+  const far = new Float32Array(n); for (let i = 0; i < n; i++) far[i] = Math.hypot(P[i * 3] - mid[0], P[i * 3 + 1] - mid[1], P[i * 3 + 2] - mid[2]); const R0 = [...far].filter((r, i) => full[i] > 0.7).sort((a, b) => a - b); const usual = R0[R0.length >> 1] || 0.11;
   let cards = null, cardL = 0.15;
   if (hair) {   // group the cards: lashes (tiny), top (above the hat's band) and hanging
     const hg = hair.geometry, hn = hg.attributes.position.count, HP = restPositions(hair), isl = islands(hg), box = new Map();
     for (let i = 0; i < hn; i++) { const b = box.get(isl[i]) || [1e9, -1e9, 1e9, -1e9, 1e9, -1e9, 0]; for (let a = 0; a < 3; a++) { b[a * 2] = Math.min(b[a * 2], HP[i * 3 + a]); b[a * 2 + 1] = Math.max(b[a * 2 + 1], HP[i * 3 + a]); } box.set(isl[i], b); }
-    const kind = new Map(); for (const [r, b] of box) { const ext = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]); kind.set(r, ext < 0.05 ? 0 : b[3] > top - 0.11 ? 1 : 2); }
+    const kind = new Map(); for (const [r, b] of box) { const ext = Math.max(b[1] - b[0], b[3] - b[2], b[5] - b[4]); kind.set(r, ext < 0.05 && b[3] < top - 0.06 ? 0 : b[3] > top - 0.11 ? 1 : 2); }
     const tri = hg.index.array, lists = [[], [], []];
     for (let i = 0; i < tri.length; i += 3) lists[kind.get(isl[tri[i]])].push(tri[i], tri[i + 1], tri[i + 2]);
     cards = lists;
@@ -155,7 +166,7 @@ function readFace(id, head, hair) {
     for (let i = 0; i < hn; i++) { if (kind.get(isl[i]) === 0) continue; const p = ct.at(huv.getX(i), huv.getY(i)); if (p[3] > 0.5) { s += lum(p); c++; } }
     if (c) cardL = Math.max(0.01, s / c);
   }
-  const out = { skin, scalp, hairL: hc ? Math.max(0.01, hs / hc) : 0.08, cardL, cards }; faceCache.set(id, out); return out;
+  const out = { full, far, raw, usual, skin, scalp, hairL: hc ? Math.max(0.01, hs / hc) : 0.08, cardL, cards }; faceCache.set(id, out); return out;
 }
 
 
@@ -291,7 +302,7 @@ export async function buildLook(look) {
   // own copies of what is changed (the people about share the originals)
   own.body.geometry = own.body.geometry.clone(); own.body.geometry.setAttribute('aRegion', new THREE.BufferAttribute(bi.region, 1));
   own.body.material = bodyMaterial(own.body.material, bi); hdMap(own.body.material, L.outfit, 'body');
-  if (head) { head.geometry = head.geometry.clone(); head.geometry.setAttribute('aScalp', new THREE.BufferAttribute(fi.scalp, 1)); head.material = headMaterial(head.material, fi); hdMap(head.material, L.face, 'head'); }
+  if (head) { head.geometry = head.geometry.clone(); if (L.cut) shear(head.geometry, fi, L.cut); head.geometry.setAttribute('aScalp', new THREE.BufferAttribute(fi.scalp, 1)); head.material = headMaterial(head.material, fi); hdMap(head.material, L.face, 'head'); }
   let cardMats = null;
   if (hair) {
     const cm = cardMaterial(hair.material, fi); hdMap(cm, L.face, 'hair'); hair.geometry = hair.geometry.clone();
@@ -299,7 +310,7 @@ export async function buildLook(look) {
       const all = [...fi.cards[0], ...fi.cards[1], ...fi.cards[2]]; hair.geometry.setIndex(all);
       hair.geometry.clearGroups(); let s = 0; fi.cards.forEach((l, i) => { hair.geometry.addGroup(s, l.length, i); s += l.length; });
       const hidden = new THREE.MeshBasicMaterial({ visible: false });
-      cardMats = [cm, L.hat === 'none' ? cm : hidden, cm]; hair.material = cardMats;
+      cardMats = [cm, L.hat === 'none' && !L.cut ? cm : hidden, L.cut ? hidden : cm]; hair.material = cardMats;
     } else hair.material = cm;
   }
   if (HERO.hd) for (const m of [own.body, head]) if (m) { const g = m.geometry; m.geometry = smoothSkin(g); g.dispose(); }   // rounder outlines

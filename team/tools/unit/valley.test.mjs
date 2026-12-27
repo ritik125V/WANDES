@@ -16,3 +16,7 @@ test('some are well-off, never those at work, and only they are worth a gang', a
   const L = Array.from({ length: 1000 }, (_, seed) => ({ role: 'town', seed, fierce: false })), n = L.filter(rich).length; assert.ok(n > 150 && n < 350, n);
   for (const m of L) { const p = pocket(m); assert.ok(rich(m) ? p >= 90 && p <= 200 : p > 0 && p < 60, p); } assert.ok(!L.some(m => rich({ ...m, job: 'sweep' }))); assert.equal(pocket({ role: 'child', seed: 1 }), 0); assert.ok(L.every(m => pocket({ ...m, lent: true }) < 60));
 });
+test('every kind of shop has a sign on the map, and a room of its own', () => {
+  const hud = src('ui/hud.js'), T = hud.slice(hud.indexOf('const TRADES'), hud.indexOf('function badge')), inn = src('world/shopsIn.js');
+  for (const k of new Set([...NAINITAL_SHOPS, ...MEGHTAL_SHOPS, ...SANKRI_SHOPS])) { assert.ok(T.includes(`'${k}'`), 'sign: ' + k); if (k !== 'tapri') assert.ok(new RegExp(`\\b${k}\\b`).test(inn), 'room: ' + k); }
+});

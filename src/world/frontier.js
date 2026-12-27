@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { rng } from '../core/math.js';
 import { sprig } from './sprig.js';
-import { borrow, beam, jit, props, painted, shopFront, WOOD as OLDWOOD } from './heritage.js';
+import { solids } from './homes.js';
+import { borrow, beam, jit, props, painted, shopFront, shopShell, WAY, WOOD as OLDWOOD } from './heritage.js';
 
 // timber out of doors: weathered brown and silver, not the near-black of the carved old houses
 export const WOOD = { ...OLDWOOD, dark: '#7f776b', mid: '#9c9282', grey: '#a5a19a', pale: '#b9ae9a' };
@@ -118,8 +119,7 @@ export function dwelling(tools, p, { W, D, FH, B, SD, K, gAt }) {
   // the ground floor: stone under timber and log, and open in front for a shop
   const low = kind === 1 && R() < 0.5 ? 1 : 0, lowMat = low ? 'lime' : 'vstone', lowCol = low ? wall : stone;
   if (K) {
-    const sw = W - 0.8; T.bbox('vstone', stone, W, B, D, 0, B / 2, 0, 0, 0, 0, 0.42); T.bbox(lowMat, lowCol, W, FH, D - SD, 0, B + FH / 2, -SD / 2, 0, 0, 0, 0.42); for (const s of [-1, 1]) T.bbox(lowMat, lowCol, 0.4, FH, SD, s * (W / 2 - 0.2), B + FH / 2, z - SD / 2, 0, 0, 0, 0.42);
-    T.bbox(lowMat, lowCol, sw, FH - 2.45, 0.3, 0, B + 2.45 + (FH - 2.45) / 2, z - 0.15, 0, 0, 0, 0.42); T.box('stone', '#a89c88', sw, 0.04, SD - 0.05, 0, B + 0.02, z - SD / 2, 0, 0, 0, 0.9);
+    T.bbox('vstone', stone, W, B, D, 0, B / 2, 0, 0, 0, 0, 0.42); shopShell(T, lowMat, lowCol, W, D, B, FH);
   } else { T.bbox('vstone', stone, W, B, D, 0, B / 2, 0, 0, 0, 0, 0.42); walls(low, W, D, B, FH, wall, stone, true); }
   for (let f = 1; f < storeys; f++) { walls(kind, W, D, B + f * FH, FH, wall, stone, false); const c = jit(WOOD.dark, 0.2); for (const s of [1, -1]) { beam(c, W + 0.18, 0.18, 0.12, 0, B + f * FH, s * (z + 0.01)); beam(c, 0.12, 0.18, D + 0.18, s * (W / 2 + 0.01), B + f * FH, 0); } }
   const gable = W < D * 1.35 && R() < C.gable, pitch = (C.pitch[0] + R() * (C.pitch[1] - C.pitch[0])) * (gable ? 0.95 : 1), rise = roofOver(W, D, H, { pitch, gable, mat: R() < C.shingle ? 'shingle' : 'slate', wall: wcol, wmat, frame: kind === 2 && storeys > 1 });
@@ -138,7 +138,7 @@ export function dwelling(tools, p, { W, D, FH, B, SD, K, gAt }) {
     if (R() < 0.3) climber(-s * (W / 2 - 0.35), z, 2 + R() * (H - 3)); if (R() < 0.35) for (let k = 0; k < 3; k++) props.string(-s * (0.95 + k * 0.4), B + FH - 0.3, z + (balc ? 0.9 : 0.12), 4, k % 2 ? 'chilli' : 'corn');
   }
   stairs(p, W, stone);
-  T.solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3, false, undefined, false);
+  if (K) solids(T, p, W, D, 0, WAY.w, WAY.h, H, { y0 }); else T.solidL(0, 0, W / 2 + 0.12, D / 2 + 0.12, 0, p.y + y0 - 3, p.y + H + 3, false, undefined, false);
   return H;
 }
 // steps up from the road, and the terrace they climb

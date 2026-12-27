@@ -99,7 +99,7 @@ const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base
 const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
 let MINI_R = 120, miniR = 120, lastT = 0;
 /** who is after you, and about: main.js sets it (revenge.js) */
-export const marks = { hunters: null };
+export const marks = { hunters: null, shops: null };
 // the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
 const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
 const clampView = () => { const m = MR - MR / view.z * 0.9; const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(MR - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
@@ -136,14 +136,52 @@ function ground(g, w, h, cx, cz, sc, k) {
   g.lineWidth = 0.8 * px; g.strokeStyle = INK.rim; g.fillStyle = INK.house; g.fill(L.house); g.fillStyle = INK.shop; g.fill(L.shop); if (sc > 1) { g.stroke(L.house); g.stroke(L.shop); }
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
-// somebody who is after you: a red mark that beats
-function hunterIcons(g, proj, k, w, h, held) {
-  const L = marks.hunters?.() || [], b = (performance.now() / 900) % 1;
-  for (const m of L) {
-    let [x, y] = proj(m.pos.x, m.pos.z), q = 1; if (held) { const dx = x - w / 2, dy = y - h / 2, f = Math.max(Math.abs(dx), Math.abs(dy)) / (w / 2 - 14); if (f > 1) { x = w / 2 + dx / f; y = h / 2 + dy / f; q = 0.7; } }
-    g.strokeStyle = `rgba(230,40,30,${0.8 * (1 - b)})`; g.lineWidth = 2 * k; g.beginPath(); g.arc(x, y, (6 + 9 * b) * k * q, 0, 7); g.stroke();
-    g.fillStyle = '#e8281e'; g.strokeStyle = '#2a0806'; g.lineWidth = 1.6 * k; g.beginPath(); g.arc(x, y, 6 * k * q, 0, 7); g.fill(); g.stroke();
-  }
+// Somebody about the place is out for revenge: a red zone round your own arrow, that breathes. It tells you there is danger, and by how
+// strong it is how near; not who, nor from where.
+let danger = 0, dangerT = 0;
+function dangerZone(g, x, y, r) {
+  const now = performance.now(), dt = Math.min(0.1, (now - dangerT) / 1000), p = me.p; dangerT = now; let d = 1e9; if (p) for (const m of marks.hunters?.() || []) d = Math.min(d, Math.hypot(m.pos.x - p.x, m.pos.z - p.z));
+  const want = d > 1e8 ? 0 : clamp(1.1 - d / 260, 0.45, 1); danger += (want - danger) * (1 - Math.exp(-3 * dt)); if (danger < 0.02) return;
+  const b = 0.5 + 0.5 * Math.sin(now / (danger > 0.8 ? 190 : 420)), R = r * (0.96 + 0.06 * b), G = g.createRadialGradient(x, y, 0, x, y, R); G.addColorStop(0, `rgba(226,34,26,${0.2 * danger})`); G.addColorStop(1, `rgba(226,34,26,${(0.38 + 0.14 * b) * danger})`);
+  g.fillStyle = G; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); g.strokeStyle = `rgba(255,70,54,${(0.6 + 0.35 * b) * danger})`; g.lineWidth = r * 0.035; g.stroke();
+}
+// The shops, each with the sign of its trade. Where they stand too close for the size of the map, the rarer trades come first, and
+// the others show as you come nearer.
+const TRADES = [   // [name, the kinds of shop, colour, the sign on a square of 24]
+  ['Barber', ['barber'], '#a8322a', 'M7 4L16.500 16.500M17 4L7.500 16.500M4 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0M15 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0'],
+  ['Clothes', ['tailor'], '#3a6a8c', 'M8 4L3 8l2.500 3.500L7.500 10v10h9V10l2 1.500L21 8l-5-4a4 3.500 0 0 1-8 0z'],
+  ['Butcher', ['butcher'], '#8a2a4a', 'M3 6h12v9H7a4 4 0 0 1-4-4zM15 8.500h6M6.500 9.300h.1'],
+  ['Groceries', ['kirana', 'kirana2'], '#4a7a3a', 'M3.500 10h17l-2 9.500h-13zM8 10l3-6M16 10l-3-6'],
+  ['Chemist', ['chemist'], '#2e8a6a', 'M12 4.500v15M4.500 12h15'],
+  ['Baker', ['bakery'], '#b8762a', 'M4 10a4 4 0 0 1 4-4h8a4 4 0 0 1 2 7.400V19H6v-5.600A4 4 0 0 1 4 10z'],
+  ['Fruit', ['fruits'], '#4a7a3a', 'M12 8c-5-3-8 1-7 6 1 4 4 6 7 4.500 3 1.500 6-.5 7-4.500 1-5-2-9-7-6zM12 8c0-2 1-4 3-4.500'],
+  ['Woollens', ['woollens'], '#6a4a8c', 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M6 7c5 1 9 5 11 11M11 4.200c4 2 7 5 8.600 9M4.300 13c3 1 5 3 6 6.500'],
+  ['Meals', ['dhaba', 'momos'], '#c8582a', 'M3 12h18a9 8 0 0 1-18 0zM9 8.500c-1.200-1.500 1.200-2.500 0-4M14.500 8.500c-1.200-1.500 1.200-2.500 0-4'],
+  ['Tea and coffee', ['cafe', 'tapri'], '#8a5a34', 'M5 9.500h11v5.500a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10.500h1.500a2.500 2.500 0 0 1 0 5H16M8.500 6.500c-1-1.200 1-2.200 0-3.500M12.500 6.500c-1-1.200 1-2.200 0-3.500'],
+  ['Sweets', ['mithai'], '#c04a7a', 'M8.500 12a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M8.500 12L4 8.500v7zM15.500 12L20 8.500v7z'],
+  ['Books and post', ['books'], '#4a5a7a', 'M12 6.500c-2-1.500-5-2-8-1.500v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13'],
+  ['Gifts', ['curio'], '#7a5a2a', 'M5 11.500h14V20H5zM4 7.500h16v4H4zM12 7.500V20M12 7.500C8 7 7.500 3.500 10 3.500s2 4 2 4c0 0-.5-4 2-4s2 3.500-2 4'],
+  ['Candles', ['candles'], '#8a6a2a', 'M9 11.500h6V20H9zM12 11.500V9.500M12 9c-2.200-1.600-1-3.600 0-5.500 1 1.900 2.200 3.900 0 5.500z'],
+];
+function badge(T) {   // (a round sign, drawn once)
+  if (T.c) return T.c; const c = T.c = Object.assign(document.createElement('canvas'), { width: 72, height: 72 }), g = c.getContext('2d'); g.fillStyle = T[2]; g.strokeStyle = '#f6ecd0'; g.lineWidth = 5; g.beginPath(); g.arc(36, 36, 31, 0, 7); g.fill(); g.stroke();
+  g.translate(16, 16); g.scale(40 / 24, 40 / 24); g.lineWidth = 2.3; g.lineCap = g.lineJoin = 'round'; g.stroke(new Path2D(T[3])); return c;
+}
+const spread = new Map();   // how far apart (m) -> which shops
+function shopsShown(gap) {
+  const n = marks.shops?.length || 0, key = Math.round(Math.log2(Math.max(gap, 0.5)) * 6), was = spread.get(key); if (was?.n === n) return was.L; const d = 2 ** (key / 6), L = [];
+  for (const T of TRADES) for (const s of marks.shops || []) if (T[1].includes(s.kind) && !L.some(o => Math.hypot(o.s.x - s.x, o.s.z - s.z) < d)) L.push({ s, T }); spread.set(key, { n, L }); return L;
+}
+function shopIcons(g, proj, r, sc, w, h, names) {
+  const L = shopsShown(r * 1.9 / sc), put = [];
+  for (const { s, T } of L) { const [x, y] = proj(s.x, s.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; g.drawImage(badge(T), x - r, y - r, 2 * r, 2 * r); if (names) put.push([s.name, x, y]); }
+  const had = []; for (const [t, x, y] of put) { const hw = t.length * r * 0.3; if (had.some(q => Math.abs(q[1] - y) < r * 1.2 && Math.abs(q[0] - x) < q[2] + hw)) continue; had.push([x, y, hw]); lab(g, r / 9, t, x, y - r * 1.35, '#f3cf94', 13); }
+}
+/** the key beside the big map: what is sold where; a click marks the nearest */
+function shopKey() {
+  const el = document.createElement('div'); el.className = 'shopkey'; el.innerHTML = '<b>Shops</b>'; const has = TRADES.filter(T => (marks.shops || []).some(s => T[1].includes(s.kind)));
+  for (const T of has) { const b = document.createElement('button'), i = new Image(); i.src = badge(T).toDataURL(); i.alt = ''; b.append(i, T[0]); b.title = 'Mark the nearest'; b.onclick = () => { const p = me.p; if (!p) return; let best = null, bd = 1e9; for (const s of marks.shops) if (T[1].includes(s.kind)) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = s; } } if (!best) return; const q = best.spot || best; setTarget(q.x, q.z, best.name); view.z = Math.max(view.z, 6.5); view.cx = best.x; view.cz = best.z; clampView(); }; el.append(b); }
+  $('bigmap').appendChild(el);
 }
 // the old house: a crooked black house with one lit window, in a red glow
 function hauntIcon(g, x, y, k, t) {
@@ -285,13 +323,13 @@ export function buildMap(onTeleport) {
     if (nav.target && Math.hypot(nav.target.x - x, nav.target.z - z) < snap) { clearTarget(); return; }
     let best = null, bd = snap;
     for (const pl of namedSpots()) { const d = Math.hypot(pl.x - x, pl.z - z); if (d < bd) { bd = d; best = pl; } }
-    if (best) setTarget(best.x, best.z, best.name); else setTarget(x, z, 'Marker');
+    if (best) setTarget((best.at || best).x, (best.at || best).z, best.name); else setTarget(x, z, 'Marker');
   };
   $('bigmap').querySelector('.x').onclick = closeBigMap;
   travelBtn = document.createElement('button'); travelBtn.className = 'glass travelto'; travelBtn.hidden = true;
   travelBtn.onclick = () => travelToMarker();
-  $('bigmap').appendChild(travelBtn);
-  $('bigmap').querySelector('p').innerHTML = 'Scroll to zoom, drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to it <span>\u00b7</span> <i class="hunt"></i> after you <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
+  $('bigmap').appendChild(travelBtn); shopKey();
+  $('bigmap').querySelector('p').innerHTML = 'Scroll to zoom, drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to it <span>\u00b7</span> <i class="hunt"></i> danger: somebody is after you <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
 }
 // places with names, for snapping the marker to
 function namedSpots() {
@@ -302,6 +340,7 @@ function namedSpots() {
     else if ((p.kind === 'summit' || p.kind === 'viewpoint') && t) out.push({ x: p.x, z: p.z, name: place(t.top) });
     else if (p.kind === 'jetty') out.push({ x: p.x, z: p.z, name: named('Boating, {Naini Lake}') });
   }
+  const r = (eye.z > 1.8 ? 15 : 10.5) * Math.min($('bmap').width, $('bmap').height) / 800; for (const { s } of shopsShown(r * 1.9 / bigScale(eye.z))) out.push({ x: s.x, z: s.z, name: s.name, at: s.spot });   // (those you can see; the marker stands before the door)
   return out;
 }
 export function travelToMarker() {
@@ -347,10 +386,9 @@ export function drawMap(p, yaw, camYaw = 0) {
     const [x, y] = proj(pl.x, pl.z); if (x < -20 || y < -20 || x > S + 20 || y > S + 20) continue;
     if (pl.haunted) { hauntIcon(g, x, y, 1.1, now / 1000); continue; } spot(g, x, y, 6.5, pl.col);
   }
-  hillIcons(g, proj, 1.4, false);
+  hillIcons(g, proj, 1.4, false); shopIcons(g, proj, 17, k, S, S, false);
   jeepIcons(g, proj, 1.5, camYaw, false, S);
   friendIcons(g, proj, 1.4, camYaw, false, S);
-  hunterIcons(g, proj, 1.5, S, S, true);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
   if (nav.target) {
     let [x, y] = proj(nav.target.x, nav.target.z); const dx = x - S / 2, dy = y - S / 2, m = S / 2 - 22, f = Math.max(Math.abs(dx), Math.abs(dy)) / m;
@@ -361,7 +399,7 @@ export function drawMap(p, yaw, camYaw = 0) {
   // north, on the rim
   const nx = S / 2 + sn * (S / 2 - 18), ny = S / 2 - cs * (S / 2 - 18);
   g.fillStyle = 'rgba(28,18,16,.8)'; g.beginPath(); g.arc(nx, ny, 13, 0, 7); g.fill(); lab(g, 1.5, 'N', nx, ny + 6, '#f1e0b9', 17);
-  arrow(g, S / 2, S / 2, yaw - camYaw, 1.35);
+  dangerZone(g, S / 2, S / 2, Math.max(50 * k, 58)); arrow(g, S / 2, S / 2, yaw - camYaw, 1.35);
 }
 const spot = (g, x, y, r, col) => { g.fillStyle = col; g.strokeStyle = '#f1e0b9'; g.lineWidth = r * 0.34; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); };
 export const fmtDist = d => d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.max(10, Math.round(d / 10) * 10) + ' m';
@@ -369,11 +407,11 @@ function drawBig(p, yaw) {
   const c = $('bmap'), S = c.width, H = c.height, k = Math.min(S, H) / 800, g = bctx, sc = bigScale(eye.z);
   const proj = (x, z) => [S / 2 + (x - eye.cx) * sc, H / 2 + (z - eye.cz) * sc], out = (x, y) => x < -40 || y < -40 || x > S + 40 || y > H + 40;
   ground(g, S, H, eye.cx, eye.cz, sc, 1.15 * k);
-  if (eye.z > 5) for (const q of land.hills?.plots || []) if (q.shopName) { const [x, y] = proj(q.x, q.z); if (!out(x, y)) lab(g, 1.5 * k, q.shopName, x, y - q.hd * sc - 5 * k, '#f3cf94', 13); }
   if (eye.z > 5) for (const b of land.hills?.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.fillRect(x - 3 * k, y - 1.2 * k, 6 * k, 2.4 * k); }
   showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
   hillIcons(g, proj, 1.4 * k, eye.z > 1.8);
+  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5);
   const put = [];
   places.forEach(pl => {
     const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);
@@ -383,13 +421,12 @@ function drawBig(p, yaw) {
   });
   jeepIcons(g, proj, 1.5 * k, 0, eye.z > 1.8);
   friendIcons(g, proj, 1.7 * k, 0, true);
-  hunterIcons(g, proj, 1.4 * k, S, H, false);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#f3c65a', 17); }
   if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target && travelBtn.to !== nav.target.name) { travelBtn.to = nav.target.name; travelBtn.innerHTML = '<kbd>F</kbd> '; travelBtn.append('Travel to ' + nav.target.name); } }
   // the scale
   const bar = [500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, x0 = 28 * k, y0 = H - 66 * k;
   g.fillStyle = INK.edge; g.fillRect(x0 - 2 * k, y0 - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f1e0b9'; g.fillRect(x0, y0 - 1 * k, bar * sc, 3 * k); lab(g, 1.5 * k, bar + ' m', x0 + bar * sc / 2, y0 - 8 * k, '#f1e0b9', 14);
-  if (p) { const [x, y] = proj(p.x, p.z); arrow(g, x, y, yaw, 1.5 * k); }
+  if (p) { const [x, y] = proj(p.x, p.z); dangerZone(g, x, y, Math.max(50 * sc, 40 * k)); arrow(g, x, y, yaw, 1.5 * k); }
 }
 // zoom about a point of the screen (from its middle), keeping the world point under it still
 function zoomAt(f, u = 0, v = 0) {

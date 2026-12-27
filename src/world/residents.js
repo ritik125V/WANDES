@@ -48,7 +48,7 @@ export function updateResidents(h, dt, player, open) {
   for (let i = h.folk.length - 1; i >= 0; i--) { const m = h.folk[i]; if (m.dead) { h.mourn = m.dead.day + 1; if (m.dead.gone) { uncast(m); h.folk.splice(i, 1); continue; } }
     // (behind a shut door nobody is drawn, so they take nobody's place in the street)
     m.g.away = !(open || h.within || (m.fight && !m.dead)); if (m.g.away) m.dist = 1e9; }
-  if (h.within && !h.was && !player.gunOut) { const m = h.folk.find(m => !m.dead && !m.fight); if (m && !(h.greeted > 0)) { h.greetIn = 0.7; h.greeted = 60; } for (const q of h.folk) q.heed = 7; }
+  if (h.within && !h.was && !player.gunOut) { const m = h.folk.find(m => !m.dead && !m.fight && !m.scar); if (m && !(h.greeted > 0)) { h.greetIn = 0.7; h.greeted = 60; } for (const q of h.folk) q.heed = 7; }
   h.was = h.within; if (h.greeted > 0) h.greeted -= dt;
-  if (h.greetIn > 0 && (h.greetIn -= dt) <= 0) { const m = h.folk.find(m => !m.dead && !m.fight && m.body); if (m && h.within) greetIn(m); else if (h.within) h.greetIn = 0.4; }
+  if (h.greetIn > 0 && (h.greetIn -= dt) <= 0) { const m = h.folk.find(m => !m.dead && !m.fight && !m.scar && m.body); if (m && h.within) greetIn(m); else if (h.within) h.greetIn = 0.4; }
 }

@@ -474,6 +474,11 @@ export function clinkSound(vol, pan = 0) {
   const ctx = A.ctx, t = ctx.currentTime, o0 = out(pan, 0.2, 'small', 1);
   for (const [f, a, d] of [[2630, 1, 0.5], [4170, 0.6, 0.35], [6020, 0.35, 0.2]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f * (0.97 + Math.random() * 0.06); o.connect(g); g.connect(o0); env(g, t, 0.002, vol * a * 0.12, d); o.start(t); o.stop(t + d + 0.05); }
 }
+/** the barber's scissors: two blades, twice */
+export function snipSound(vol, pan = 0) {
+  if (!A.ctx || !A.sound) return; const ctx = A.ctx, o0 = out(pan, 0.2, 'small', 1);
+  for (const [at, f0, k] of [[0, 5200, 0.7], [0.075, 6900, 1]]) { const t = ctx.currentTime + at, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = A.white; f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.value = f0 * (0.92 + Math.random() * 0.16); s.connect(f); f.connect(g); g.connect(o0); env(g, t, 0.004, vol * k * 0.35, 0.05); s.start(t, Math.random()); s.stop(t + 0.1); }
+}
 export function sipSound(vol) {
   if (!A.ctx || !A.sound) return;
   const ctx = A.ctx, t = ctx.currentTime, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();

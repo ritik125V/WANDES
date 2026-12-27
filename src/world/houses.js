@@ -27,7 +27,7 @@ import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock
 import { inView } from '../core/facing.js';
 import { buildHome } from './home.js';
 
-export const houses = { list: [], haunted: null, home: null, homes: [], inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
+export const houses = { list: [], haunted: null, home: null, homes: [], shops: [], inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
 
 /* ---------- textures painted at load ---------- */
 export function canvasTex(w, h, paint, repeat = true) {
@@ -670,7 +670,7 @@ export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
 }
 function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(r, h.reach || 0); if (Math.abs(x - h.x) < R && Math.abs(z - h.z) < R) return h; }
   // (the town's homes stand close together: the nearest one)
-  let best = null, bd = r * r; for (const h of houses.homes) { const dx = x - h.x, dz = z - h.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = h; } } return best;
+  let best = null, bd = r * r; for (const L of [houses.homes, houses.shops]) for (const h of L) { const dx = x - h.x, dz = z - h.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = h; } } return best;
 }
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
@@ -678,7 +678,7 @@ const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[
 export const roomNow = (h, p) => { const [u, v] = toLocal(h, p.x, p.z); return roomAt(h, u, v, p.y - h.floor + 0.1); };
 // between two points, how much of a house: its shell when only one of them is inside (an open door lets most of it through),
 // a floor when one is upstairs. For the ears
-const houseAt = p => { for (const L of [houses.list, houses.homes]) for (const h of L) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
+const houseAt = p => { for (const L of [houses.list, houses.homes, houses.shops]) for (const h of L) { if (Math.abs(p.x - h.x) > 14 || Math.abs(p.z - h.z) > 14) continue; const [u, v] = toLocal(h, p.x, p.z), y = p.y - h.floor; if (h.rooms.some(r => u > r[0] - 0.2 && u < r[1] + 0.2 && v > r[2] - 0.2 && v < r[3] + 0.2 && y > r[4] - 0.3 && y < r[5] + 0.3)) return h; } return null; };
 const outer = (h, d) => { const u = d.u + d.ex * d.w / 2, v = d.v + d.ez * d.w / 2, r = s => h.rooms.some(q => u - d.ez * s > q[0] && u - d.ez * s < q[1] && v + d.ex * s > q[2] && v + d.ex * s < q[3]); return !(r(0.6) && r(-0.6)); };   // (a door to the open air, not between two rooms)
 export function shellBetween(a, b) {
   const A = houseAt(a), B = houseAt(b); if (A === B) return A && Math.abs(a.y - b.y) > 2.1 ? 0.45 : 0; let w = 0;
@@ -700,7 +700,7 @@ export function houseCollide(p, r) {
   const h = nearHouse(p.x, p.z, 16); if (!h) return;
   let [u, v] = toLocal(h, p.x, p.z);
   const ry = p.y - h.floor;
-  const segs = h.walls.slice();
+  const segs = h.barred ? h.walls.concat(h.barred) : h.walls.slice();
   for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : h.upper || h.airy ? 2.4 : 50]);
   for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50] of segs) {
     if (ry < y0 - 0.2 || ry > y1) continue;
@@ -716,7 +716,7 @@ export function houseCollide(p, r) {
 }
 /** the same walls, doors and posts as boxes in the world: fn({ x, z, cs, sn, hw, hd, y0, y1 }) */
 export function houseNear(x, z, r, fn) {
-  const h = nearHouse(x, z, 16 + r); if (!h) return; const segs = h.walls.slice(), c0 = toWorld(h, 0, 0), c1 = toWorld(h, 1, 0), ux = c1[0] - c0[0], uz = c1[1] - c0[1];
+  const h = nearHouse(x, z, 16 + r); if (!h) return; const segs = h.barred ? h.walls.concat(h.barred) : h.walls.slice(), c0 = toWorld(h, 0, 0), c1 = toWorld(h, 1, 0), ux = c1[0] - c0[0], uz = c1[1] - c0[1];
   for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : 2.4]);
   for (const [a0, b0, a1, b1, th = 0, y0 = -5, y1 = 50] of segs) { const l = Math.hypot(a1 - a0, b1 - b0) || 1e-3, ex = (a1 - a0) / l, ez = (b1 - b0) / l, [mx, mz] = toWorld(h, (a0 + a1) / 2, (b0 + b1) / 2), [nx, nz] = toWorld(h, ex, ez); fn({ x: mx, z: mz, cs: nx - c0[0], sn: -(nz - c0[1]), hw: l / 2 + th, hd: Math.max(0.05, th), y0: h.floor + y0, y1: h.floor + y1 }); }
   for (const [px, pz, pr, y0 = -5, y1 = 50] of h.posts) { const [wx, wz] = toWorld(h, px, pz); fn({ x: wx, z: wz, cs: ux, sn: -uz, hw: pr, hd: pr, y0: h.floor + y0, y1: h.floor + y1 }); }
@@ -798,7 +798,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   if (houses.haunted) updateHaunted(houses.haunted, dt, t, player, camera, inside && near === houses.haunted);
   // lamps: flicker; the two nearest to the wanderer light the house materials
   const cand = [];
-  for (const L of [houses.list, houses.homes]) for (const h of L) {
+  for (const L of [houses.list, houses.homes, houses.shops]) for (const h of L) {
     if (!h.group || h.group.visible === false && h.airy) continue;
     if (Math.abs(player.pos.x - h.x) > 45 || Math.abs(player.pos.z - h.z) > 45) continue;
     for (const L of h.lights) {

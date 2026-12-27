@@ -25,12 +25,12 @@ export const lame = m => !!m.hurt || !!m.net?.fight && m.net.fight.hp < toughnes
 
 /* ---------- where to run to ---------- */
 /** the door of a house near by that can be reached without running at whoever is feared: { h, d, x, z } or null */
-export function doorNear(m, from, far = 46) {
+export function doorNear(m, from, far = 46, any = false, not = null) {
   let best = null, bd = far; const fx = from.x - m.pos.x, fz = from.z - m.pos.z, fl = Math.hypot(fx, fz) || 1;
   for (const h of houses.homes) {
-    if (Math.abs(h.x - m.pos.x) > far + 8 || Math.abs(h.z - m.pos.z) > far + 8) continue; const d = h.doors[0]; if (!d || h.within || h.mourn) continue;
+    if (Math.abs(h.x - m.pos.x) > far + 8 || Math.abs(h.z - m.pos.z) > far + 8) continue; const d = h.doors[0]; if (!d || h.within || h.mourn || not?.has(h)) continue;
     const u = d.u + d.ex * d.w / 2, v = d.v + d.ez * d.w / 2, [x, z] = toWorld(h, u, v + Math.sign(v || 1) * 0.9), dx = x - m.pos.x, dz = z - m.pos.z, l = Math.hypot(dx, dz);
-    if (l > bd || Math.abs(h.floor - m.pos.y) > 5 || Math.hypot(x - from.x, z - from.z) < l * 0.8 || (l > 3 && (dx * fx + dz * fz) / (l * fl) > 0.55)) continue; bd = l; best = { h, d, x, z };
+    if (l > bd || Math.abs(h.floor - m.pos.y) > (any ? 14 : 5) || !any && Math.hypot(x - from.x, z - from.z) < l * 0.8 || (!any && l > 3 && (dx * fx + dz * fz) / (l * fl) > 0.55)) continue; bd = l; best = { h, d, x, z };
   }
   return best;
 }

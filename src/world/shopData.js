@@ -38,7 +38,7 @@ export const SHOP_KINDS = {
   // (hair: a new colour for it; trim: cut and shaved; wear: a suit of clothes; the tailor's rail changes with the days: shops.js)
   barber: {
     name: 'Alder & Son, Barbers', sub: 'Cuts \u00b7 Shaves \u00b7 Colour', board: ['#7a2430', '#f4ead0'], icon: '\u2702', hello: 'Take a seat. The usual?', look: 'chemist',
-    items: [['Haircut and shave', 18, 'trim'], ['Hair dyed black', 30, 'hair', '#151110'], ['Hair dyed brown', 30, 'hair', '#4a2f1d'], ['Hair dyed chestnut', 34, 'hair', '#6e4628'], ['Hair dyed fair', 38, 'hair', '#d8b26a'], ['Hair dyed auburn', 38, 'hair', '#7a2e1e'], ['Leave it grey', 20, 'hair', '#9a9a98']],
+    items: [['Haircut and shave', 18, 'trim'], ['Cut short', 24, 'cut', 'short'], ['Cropped close', 22, 'cut', 'crop'], ['Tonic, to let it grow', 26, 'cut', null], ['Hair dyed black', 30, 'hair', '#151110'], ['Hair dyed brown', 30, 'hair', '#4a2f1d'], ['Hair dyed chestnut', 34, 'hair', '#6e4628'], ['Hair dyed fair', 38, 'hair', '#d8b26a'], ['Hair dyed auburn', 38, 'hair', '#7a2e1e'], ['Leave it grey', 20, 'hair', '#9a9a98']],
   },
   tailor: {
     name: 'Fenwick Outfitters', sub: 'Suits \u00b7 Frocks \u00b7 Coats, off the rail', board: ['#c98a2e', '#2a1a10'], icon: '\ud83e\udde5', hello: 'New in from the city this week. Try one on.', look: 'woollens', items: [],
@@ -73,6 +73,13 @@ export const SHOP_KINDS = {
     items: [['Tea, half a glass', 10, 'drink'], ['Ginger tea, full glass', 20, 'drink'], ['Buttered bun', 20, 'eat'], ['Noodles, a plate', 40, 'eat'], ['Rusk, two', 5, 'eat'], ['Bread omelette', 40, 'eat']],
   },
 };
+/** where things stand in a shop W wide and D deep (local: x along the front, z out of it): the inside, the counter, the keeper, where you buy; the barber's chairs */
+export function shopPlan(kind, W, D) {
+  const X = W / 2 - 0.3, Z = D / 2 - 0.3; if (kind === 'barber') { const n = Math.min(3, Math.floor((2 * Z - 1.9) / 1.3)), x = -X + 1.5, z0 = -Z + 1.25, chairs = Array.from({ length: n }, (_, i) => [x, z0 + i * 1.35]); return { X, Z, chairs, keep: [x + 0.8, z0 + 0.1], reach: [[x + 0.55, z0 + 0.75]], hand: [x + 0.5, z0] }; }
+  const c0 = -X + 0.03, c1 = X - 0.85, cz = -Z + 1.35, kx = (c0 + c1) / 2, reach = [[kx, cz + 0.8]];
+  if (/tailor|woollens/.test(kind)) for (const e of [-1, 1]) reach.push([e * (X - 0.9), Z - 1.6], [e * (X - 0.9), 0.1]);   // (and along the rails)
+  return { X, Z, c0, c1, cz, keep: [kx, -Z + 0.74], reach, hand: [kx, cz] };
+}
 // which kind goes in which plot: Nainital's shops in plot order, and Sankri's two by the road head
 export const NAINITAL_SHOPS = ['kirana', 'butcher', 'barber', 'tailor', 'bakery', 'mithai'];
 export const SANKRI_SHOPS = ['dhaba', 'kirana2'];

@@ -1,5 +1,5 @@
 // Blood for blood. Whoever you kill had somebody: a brother, a cousin, a daughter, one of the people of the same place. For two or
-// three days they mean to make you pay. Nothing tells you so: while you are anywhere about the place, they come out of somewhere you
+// three days they mean to make you pay. You are told who, when it is done, and no more: while you are anywhere about the place, they come out of somewhere you
 // were not looking, walk up like anybody else, and shoot, and they shoot well. It ends when the days are over, or when they are dead
 // too (that death is not avenged in its turn: nobody is left who would).
 // Rob one of the well-off, and it is more than a matter of blood: a gang is paid to find you, and for four days they come together.
@@ -10,7 +10,8 @@ import { on, emit } from '../core/events.js';
 import { part } from '../core/save.js';
 
 export const NEAR = 260;   // (m: about the place where it was done, or where they live: a whole town)
-export const feuds = { list: [] };
+export const feuds = { list: [], onToast: null };
+const GANGS = ['Harlow', 'Crossley', 'Ravensby', 'Tanner Street', 'Blackwater', 'Mill Lane'], tell = (t, wait = 900) => setTimeout(() => feuds.onToast?.(t, 5200), wait);
 const WORDS = ['blood', 'found', 'pay', 'forthem'], soon = (a, b) => a + Math.random() * (b - a);
 
 /** who takes it up: somebody grown, of the same place if there is anybody, the nearer the likelier */
@@ -26,14 +27,15 @@ people.onKill = m => {
   emit('killed', { x: m.pos.x, z: m.pos.z });
   const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); return; }
   if (feuds.list.length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
-  const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 2 + (k.seed + m.seed) % 2, t: soon(25, 90) }; k.grudge = o; feuds.list.push(o);
+  const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 2 + (k.seed + m.seed) % 2, t: soon(25, 90) }; k.grudge = o; feuds.list.push(o); tell(`${k.name || 'Somebody'} will take revenge${m.name && m.name !== k.name ? ` for ${m.name}` : ''}`);
 };
 const GANG = 5, MOST = 9; let gangs = 0;
 people.onRob = (m, sum) => {
-  if (sum < 60) return; const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80);
-  for (let i = 0; i < GANG && feuds.list.length < MOST; i++) { const k = kinOf(m); if (!k) break; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 4, t: t + i * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); }
+  if (sum < 60) return; const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
+  for (let i = 0; i < GANG && feuds.list.length < MOST; i++) { const k = kinOf(m); if (!k) break; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 4, t: t + i * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); n++; }
+  if (n > 1) tell(`The ${name} gang will take revenge`, 3400);   // (after what you took has been told)
 };
-/** those who are after you and about the place: red on the map */
+/** those who are after you and about the place: a red zone round you on the map */
 export const hunters = p => feuds.list.map(f => byNid(f.nid)).filter(m => m && !m.dead && !m.g.away && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < NEAR);
 function end(f) { const m = byNid(f.nid); if (m?.grudge) m.grudge = null; feuds.list = feuds.list.filter(q => q !== f); }
 let T = 0;

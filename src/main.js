@@ -49,6 +49,7 @@ import { player, behaviour, playerContext, bodyLayer, cam, loadCharacter, setCha
 import { bindInput, input } from './ui/input.js';
 import { cover, roofed } from './world/cover.js';
 import { buildHomes, updateHomes } from './world/homesIn.js';
+import { buildShopRooms, updateShopRooms } from './world/shopsIn.js';
 import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
@@ -193,7 +194,7 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
-    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildCover(); shops.onToast = bag.onToast = tg.together.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; await buildJeeps(scene); jeeps.onToast = toast;
+    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; await buildJeeps(scene); jeeps.onToast = toast;
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees);
@@ -210,7 +211,7 @@ async function boot() {
     bindPlayTogether($('mp'));
     net.onGoTo = r => { if (noTravel()) return; closeMenu(); teleport(r.pos.x + 2, r.pos.z + 1.5); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast('You are with ' + r.name); };
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
-    marks.hunters = () => hunters(player.pos); buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
+    marks.hunters = () => hunters(player.pos); marks.shops = shops.list; buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
@@ -466,7 +467,7 @@ function frame(now) {
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
-  updateShops(dt, t, player, camera); updateShutters(dt, player);  updateHomes(dt, player, camera);
+  updateShops(dt, t, player, camera); updateShutters(dt, player);  updateHomes(dt, player, camera); updateShopRooms(player, camera);
   updatePeople(dt, t, player, camera); if (started) updateFeuds(dt, player); jobsTick(player, (p, k) => ambience.knock(1, k === 'chop' ? 0.5 : 0.28, { f: { x: p.x, y: p.y, z: p.z }, dy: 0.7 }));
   updateNav(dt, t, player, scene);
   // the marker's distance, on screen while one is set
