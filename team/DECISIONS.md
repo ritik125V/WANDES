@@ -913,4 +913,16 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Wrenfield** (the eastern meadows, off the Highmere road) and **Blackthorn** (the western slope, past the old house) are `SMALL` in `layout.js`, laid out by the last section of `scripts/hills.mjs`: after the treks and benches, with their own dice, so that no older house, path, bench or road moves by a millimetre. Bake into another folder with `OUT=folder npm run bake` and compare before replacing `public/assets/world`.
 - Everything about them goes at the end of the lists: plots, roads, people, places. The number of a person or a house is what is saved, and what friends in a room call them by.
 - A road with `town` is a small town's: `street` is where its houses begin, `traffic: true` lets the townspeople's jeeps and carts use it. A new one also needs an entry in `names.js`, `GANG_OF` (`wits.js`), `TOWNS` (`frontier.js`), `LEAN` (`homes.js`) and `SMALL_SHOPS` (`shopData.js`).
+- **Cedarfell**, a village of nine houses at the forest's edge under Whitecrown, was laid the same way. The steep flank between the summit and Cedar Forest has no ground flat enough to build on; this is the nearest that has, tried against five others for the gentlest road.
 - Check: `towns-check.mjs` (TOWN=, PICS=1).
+
+## Held wheels, and people who give way (December 2026)
+
+- **The wheels are open only while their key is held** (Tab, X, E; asked for by the owner). Let go without leaning to anything, nothing is done. `emoteWheel.key` is the key that holds it; letting go of another does not shut it. Only a finger or a click on the prompt (`tapped`) opens one that waits. There is no wheel inside a wheel any more: nothing would be holding the second.
+- **E by somebody: talk or tease** (`world/tease.js`). `TEMPER.odds` 0.35 come at you, the others say they have no time and walk off (`off` in `fightStep`). Children and the story's people are simply spoken to.
+- **A town's name is painted once, ever**: `part('towns')` in the save, not a clock.
+- **On foot, people step aside** (`makeWay` for those who stand, `yieldTo` for those who walk). It goes by how you really move over the last frames (`pace`), so it is one rule for walking, running, riding and driving slowly. From 2.5 m/s a car or a horse is dodged at a run (`stepClear`). Who has stepped aside stays there while you are near: else they would step back into you, and could not be spoken to.
+- **Jeeps and carts draw in for you** (`giveWay` in `traffic.js`), whichever way you come, from further off the faster you are, or if you sound the horn. Very fast and straight at them, `traffic.nerves` (0.35) of the drivers go off the road.
+- **Run into, a vehicle is pushed** (`knock`, `slide` in `jeeps.js`); hard enough, it goes over (`topple`): a cart from 4.5 m/s, a jeep from 8.5 in the flank and 12 from behind or before. The driver is thrown and gets up again (`floorThem`), the horse breaks loose and comes back when the cart is upright: by you (F) or by its driver.
+- About one in seven is armed again: three in five of a gang carry a gun, not all of them.
+- Check: `side-check.mjs` (PART=wheels, tease, people, give, crash; PICS=1).

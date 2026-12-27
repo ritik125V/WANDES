@@ -3,7 +3,8 @@
 // made, the horse that goes before it, the reins, and the clatter. The bench is where a jeep's front seat is, so whoever sits there sits right.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { hAt } from './data.js';
+import { hAt, waterAt } from './data.js';
+import { townSolid } from './town.js';
 import { VIEW } from '../core/viewdist.js';
 import { rng } from '../core/math.js';
 import { SEAT } from './jeeps.js';
@@ -51,10 +52,18 @@ export function cartModel(o, WHEELS) {
 /** where the hands have the reins, in the cart */
 export const reinHand = (j, side, out) => j.body.localToWorld(out.set(SEAT.x + (side === 'L' ? 0.1 : -0.1) - Math.max(-0.1, Math.min(0.1, j.steer * 0.2)), SEAT.y + 0.4, SEAT.z + 0.4));
 const _l = new THREE.Vector3(), _r = new THREE.Vector3();
+/** the cart goes over: the horse breaks out and bolts */
+export function bolt(j) { if (!j.horse || j.loose) return; const p = j.horse.a.pos; j.loose = { x: p.x, z: p.z, yaw: j.yaw + (Math.random() - 0.5) * 0.7, t: 0, back: false }; j.nose = 2.2; }
 /** the horse goes where the cart does; `held`: somebody has the reins */
 export function cartHorse(j, dt, d, held) {
   if (!j.horse) { if (d > 140 * VIEW.k) return; j.horse = proxyHorse(j.coat) || null; if (!j.horse) return; const a = j.horse.a; if (a.tack) a.tack.visible = false; a.longReins = true; }
   const a = j.horse.a, show = d < 150 * VIEW.k; a.root.visible = show; if (!show) { setReins(a, null); return; }
+  if (j.loose) {   // (broken out of the shafts: off at a gallop, and then it stands; back to them once the cart is up again)
+    const L = j.loose, hx = j.pos.x + Math.sin(j.yaw) * HORSE, hz = j.pos.z + Math.cos(j.yaw) * HORSE, l = Math.hypot(hx - L.x, hz - L.z); L.t += dt; let v = L.back ? Math.min(2.6, l / Math.max(dt, 1e-3)) : L.t < 3.5 ? 7 : Math.max(0, 7 - (L.t - 3.5) * 3);
+    if (L.back) { const to = l > 0.5 ? Math.atan2(hx - L.x, hz - L.z) : j.yaw; L.yaw += Math.atan2(Math.sin(to - L.yaw), Math.cos(to - L.yaw)) * (1 - Math.exp(-4 * dt)); if (l < 0.12 || L.t > 40) { j.loose = null; j.nose = NOSE; } }
+    const x = L.x + (L.back ? (hx - L.x) / (l || 1) : Math.sin(L.yaw)) * v * dt, z = L.z + (L.back ? (hz - L.z) / (l || 1) : Math.cos(L.yaw)) * v * dt, y = hAt(x, z); if (!L.back && v && (townSolid(x + Math.sin(L.yaw), z + Math.cos(L.yaw)) || waterAt(x, z) > y + 0.3 || Math.abs(y - hAt(x + Math.sin(L.yaw) * 2, z + Math.cos(L.yaw) * 2)) > 1.8)) { L.yaw += 2.4 * dt; v = Math.min(v, 1); } else { L.x = x; L.z = z; }
+    j.horse.update(dt, L.x, hAt(L.x, L.z), L.z, L.yaw, v); setReins(a, null); return;
+  }
   const yaw = j.yaw + j.steer * 0.3 * Math.min(1, Math.abs(j.speed)), x = j.pos.x + Math.sin(j.yaw) * 1.3 + Math.sin(yaw) * (HORSE - 1.3), z = j.pos.z + Math.cos(j.yaw) * 1.3 + Math.cos(yaw) * (HORSE - 1.3), y = hAt(x, z);
   const v = Math.abs(j.speed) < 0.05 ? 0 : Math.abs(j.speed); j.horse.update(dt, x, y, z, yaw, v); if (held && d < 40) { j.body.updateMatrixWorld(true); setReins(a, [reinHand(j, 'L', _l).clone(), reinHand(j, 'R', _r).clone()]); } else setReins(a, null);
 }

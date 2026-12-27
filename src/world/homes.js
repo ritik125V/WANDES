@@ -14,7 +14,7 @@ import { beam, jit, props } from './heritage.js';
 
 export const KINDS = ['townhouse', 'weaver', 'farm', 'lodge', 'villa', 'mason', 'tower', 'byre'];
 // what each town has most of
-const LEAN = { Nainital: [5, 4, 1, 1, 4, 4, 3, 1], Sankri: [1, 2, 5, 3, 1, 1, 2, 5], Meghtal: [1, 2, 3, 6, 2, 1, 3, 4], Wrenfield: [1, 5, 4, 1, 3, 3, 1, 2], Blackthorn: [1, 1, 3, 6, 0, 1, 4, 4] };
+const LEAN = { Nainital: [5, 4, 1, 1, 4, 4, 3, 1], Sankri: [1, 2, 5, 3, 1, 1, 2, 5], Meghtal: [1, 2, 3, 6, 2, 1, 3, 4], Wrenfield: [1, 5, 4, 1, 3, 3, 1, 2], Blackthorn: [1, 1, 3, 6, 0, 1, 4, 4], Cedarfell: [0, 3, 2, 6, 1, 2, 5, 2] };
 const TH = 0.3, FH = 2.85, B = 0.35;   // (walls, a storey, the floor above the terrace)
 let T = null, R = null;
 

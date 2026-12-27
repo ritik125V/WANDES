@@ -63,6 +63,7 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 ## Roads, houses, towns
 
 - `traffic-check.mjs`: the townspeople's jeeps and carts. `PART=roads`, `take`, `gang`, `cart` (`PICS=1`).
+- `side-check.mjs`: `PART=wheels` (Tab, X and E only while held; a town's name once), `tease`, `people` (stepping out of your way), `give` (jeeps and carts drawing in), `crash` (over on their side, and up again). `PICS=1`.
 - `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
 - `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
 - `opening-check.mjs`: the first morning, the town names, the telescope. `PART=open`, `skip`, `town`, `scope`.

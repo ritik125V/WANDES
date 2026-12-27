@@ -17,7 +17,7 @@ import { player } from '../player/player.js';
 import { days } from '../player/rest.js';
 
 const NEAR = 200, ROOM = 3400;   // (m; characters in one message: the straight links take 4096)
-const CLIPS = ['idle', 'idle2', 'look', 'talk', 'talk2', 'sit', 'wave', 'phone'], MODES = ['chase', 'flee', 'return', 'aimed', 'shoot', 'look', 'calm', 'away'], STATES = ['walk', 'summit', 'base', 'bench', 'stall', 'viewpoint', 'shop', 'end'], BEAST = ['graze', 'idle', 'walk', 'sit', 'lie', 'wag', 'greet'];
+const CLIPS = ['idle', 'idle2', 'look', 'talk', 'talk2', 'sit', 'wave', 'phone'], MODES = ['chase', 'flee', 'return', 'aimed', 'shoot', 'look', 'calm', 'away', 'dodge', 'off', 'floored'], STATES = ['walk', 'summit', 'base', 'bench', 'stall', 'viewpoint', 'shop', 'end'], BEAST = ['graze', 'idle', 'walk', 'sit', 'lie', 'wag', 'greet'];
 const r2 = v => Math.round(v * 100) / 100, num = Number.isFinite, nums = (l, n) => Array.isArray(l) && l.length >= n && l.slice(0, n).every(num);
 let L = null;   // (this stay in the room)
 

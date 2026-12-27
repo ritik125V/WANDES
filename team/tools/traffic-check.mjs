@@ -27,7 +27,7 @@ export default async ({ ev, sleep, log, shot }) => {
     await ev('__wl.feuds.list.forEach((f,i)=>f.t=i*1.2)'); ok('two or more come at once', await wait(`__wl.people.list.filter(m=>m.gang==='Harlow'&&/^(stalk|shoot)$/.test(m.fight?.mode)).length>=2`, 20));
   }
   if (part === 'cart') {
-    ok('three carts, each driven', await ev(`(()=>{const c=L.filter(T=>T.j.cart);return c.length===3&&c.every(T=>T.m&&T.j.npc)||c.map(T=>!!T.m)})()`));
+    ok('the carts, each driven', await ev(`(()=>{const c=L.filter(T=>T.j.cart);return c.length===4&&c.every(T=>T.m&&T.j.npc)||c.map(T=>!!T.m)})()`));
     await ev(`(()=>{const w=__wl;window.C=L.filter(T=>T.j.cart)[1];window.J=C.j;w.teleport(J.pos.x+4,J.pos.z+4,J.pos.x,J.pos.z);window.X0=[J.pos.x,J.pos.z];window.__e=setInterval(()=>{const s=Math.sin(J.yaw),c=Math.cos(J.yaw);w.player.pos.x=J.pos.x+c*7-s*3;w.player.pos.z=J.pos.z-s*7-c*3},50)})()`);
     await sleep(2500); await ev(`window.T0=[J.pos.x,J.pos.z,performance.now()]`); await sleep(4000);
     ok('it goes at a walk', await ev(`(()=>{const d=Math.hypot(J.pos.x-T0[0],J.pos.z-T0[1])/((performance.now()-T0[2])/1000);return d>1&&d<3||[d,C.who,C.gap,J.speed]})()`)); ok('a horse before it, on the ground', await ev(`(()=>{const a=J.horse?.a;if(!a)return 'none';const d=Math.hypot(a.pos.x-J.pos.x,a.pos.z-J.pos.z);return a.root.visible&&d>2.6&&d<3.2&&Math.abs(a.pos.y-J.pos.y)<1||[d,a.pos.y-J.pos.y]})()`)); ok('reins in the hand', await ev(`!!J.horse?.a.reins?.[0].visible`));

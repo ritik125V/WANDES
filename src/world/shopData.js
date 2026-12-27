@@ -85,8 +85,8 @@ export const NAINITAL_SHOPS = ['kirana', 'butcher', 'barber', 'tailor', 'bakery'
 export const SANKRI_SHOPS = ['dhaba', 'kirana2'];
 // Meghtal's, in plot order along the Mall
 export const MEGHTAL_SHOPS = ['momos', 'tailor', 'curio', 'cafe', 'barber', 'fruits', 'butcher', 'books', 'chemist', 'woollens'];
-// and the two small towns', from the square outwards
-export const SMALL_SHOPS = { Wrenfield: ['bakery', 'butcher', 'barber', 'kirana'], Blackthorn: ['kirana2', 'dhaba', 'tailor', 'curio'] };
+// and the small towns', from the square outwards
+export const SMALL_SHOPS = { Wrenfield: ['bakery', 'butcher', 'barber', 'kirana'], Blackthorn: ['kirana2', 'dhaba', 'tailor', 'curio'], Cedarfell: ['dhaba', 'butcher', 'fruits'] };
 // what eating or drinking each thing feels like
 // what the hunt brings, and what it fetches where there is a use for it; and which shops have one
 export const GOODS = { Mutton: 24, Fleece: 38, 'Goat meat': 22, 'Goat hide': 30, 'Yak beef': 20, 'Yak hide': 70, 'Horse meat': 12, 'Horse hide': 48, 'Rough pelt': 10 };

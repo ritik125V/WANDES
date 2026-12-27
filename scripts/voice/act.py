@@ -19,6 +19,7 @@ WHO = {
 HOW = {
     'scream': 'Screaming in terror, at the top of the voice, breathless, running for their life. Raw and real, never read aloud.', 'pain': 'Crying out in sudden sharp pain, through clenched teeth, gasping. Raw and real.',
     'afraid': 'Terrified, begging, voice shaking, short of breath, almost crying.', 'distressed': 'Desperate and shocked, voice breaking, urgent, loud.', 'sad': 'Shocked and hushed, close to tears, slow.',
+    'curt': 'Annoyed and dismissive, flat and quick, already walking off, natural, never read aloud.',
     'hard': 'Angry and shouting, offended, sharp, loud.', 'fury': 'Shaking with rage and grief, shouting, voice cracking, full of hatred.', 'threat': 'Very quiet, slow and cold, a dangerous person giving a last warning, menacing.',
 }
 TAG = {'happy': '[chuckle] ', 'sad': '[sigh] ', 'afraid': '[gasp] ', 'laugh': '[laugh] ', 'sleepy': '[sigh] '}   # (Chatterbox-Turbo's own marks)

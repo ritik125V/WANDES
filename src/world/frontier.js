@@ -22,6 +22,7 @@ const TOWNS = {
   Meghtal: { walls: [2, 2, 1, 6], pitch: [0.6, 0.78], up: [4, 6, 0], shingle: 0.75, gable: 0.55, balcony: 0.5 },   // high up: logs and shingles
   Wrenfield: { walls: [1, 6, 4, 0], pitch: [0.5, 0.66], up: [4, 5, 0], shingle: 0.3, gable: 0.4, balcony: 0.2 },   // the meadows: low, limed, framed
   Blackthorn: { walls: [5, 0, 0, 6], pitch: [0.6, 0.8], up: [3, 6, 0], shingle: 0.8, gable: 0.6, balcony: 0.45 },   // the wild side: dark logs on stone
+  Cedarfell: { walls: [2, 1, 2, 7], pitch: [0.7, 0.9], up: [6, 3, 0], shingle: 0.9, gable: 0.7, balcony: 0.3 },   // the forest's edge: low, steep, all of it cut from the trees round about
 };
 let T = null, R = Math.random;
 export const pick = a => a[Math.min(a.length - 1, R() * a.length | 0)];

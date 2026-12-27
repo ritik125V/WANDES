@@ -1,11 +1,11 @@
-// The two small towns: their houses, shops, people, gang, road and names. PICS=1 takes pictures.
+// The small towns: their houses, shops, people, gang, road and names. PICS=1 takes pictures.
 export default async ({ ev, sleep, log, shot }) => {
   const P = process.env.PICS, ok = (n, v) => log(`CHECK ${v === true ? 'ok  ' : 'FAIL'} ${n}${v === true ? '' : ' ' + JSON.stringify(v)}`);
   for (let i = 0; i < 200 && !(await ev('!!window.__wl').catch(() => 0)); i++) await sleep(300); await sleep(1000);
   await ev(`(()=>{const w=__wl;w.setWeather('clear',0);w.setTime(11);w.cam.fpv=false;window.HL=w.land.hills;const s=document.createElement('style');s.textContent='#help{display:none!important}';document.head.append(s)})()`);
-  for (const id of (process.env.TOWN || 'Wrenfield,Blackthorn').split(',')) {
+  for (const id of (process.env.TOWN || 'Wrenfield,Blackthorn,Cedarfell').split(',')) {
     await ev(`(()=>{const w=__wl;window.SQ=HL.pads.find(p=>p.kind==='square'&&p.town==='${id}');window.RD=HL.roads.find(r=>r.town==='${id}');window.ME=w.people.list.filter(m=>m.where==='${id}'&&m.role!=='child')})()`);
-    ok(id + ': a dozen buildings and a square', await ev(`HL.plots.filter(p=>p.town==='${id}').length>=12&&!!SQ`));
+    ok(id + ': its buildings and a square', await ev(`HL.plots.filter(p=>p.town==='${id}').length>=${id === 'Cedarfell' ? 8 : 12}&&!!SQ`));
     ok(id + ': its own shops', await ev(`(()=>{const s=__wl.town.shops.filter(s=>s.town==='${id}').map(s=>s.kind);return s.length>=3||s})()`));
     ok(id + ': people, and five of them a gang', await ev(`(()=>{const g=ME.filter(m=>m.gang);return ME.length>=9&&g.length===5&&new Set(g.map(m=>m.gang)).size===1||[ME.length,g.length]})()`));
     ok(id + ': nobody stands in a wall', await ev(`(()=>{const b=ME.filter(m=>m.fx&&!m.seat&&__wl.townSolid(m.pos.x,m.pos.z));return b.length===0||b.map(m=>[m.pos.x|0,m.pos.z|0])})()`));

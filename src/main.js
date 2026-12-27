@@ -89,6 +89,7 @@ import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone,
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
+import { tease, TEMPER } from './world/tease.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
 import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
@@ -203,7 +204,7 @@ async function boot() {
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); jeeps.onToast = toast; buildTraffic(toast);
-      buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
+      buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; people.onToast = toast; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees);
     // what is always sounding, where it is: the cottage's hearth, the camp fires, water off the eaves, other people's jeeps
@@ -257,7 +258,7 @@ async function boot() {
         if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { townSolid, glass: { panes, breakPane, stats: glassStats }, opening, firstMorning, traffic, markMine, guarded, shelter, callHorses, toggleCover, toggleCrouch, emoteWheel, pickEmote, chain: () => composer, tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, openEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { townSolid, tease, TEMPER, glass: { panes, breakPane, stats: glassStats }, opening, firstMorning, traffic, markMine, guarded, shelter, callHorses, toggleCover, toggleCrouch, emoteWheel, pickEmote, chain: () => composer, tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, openEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -489,7 +490,7 @@ function frame(now) {
   const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
   const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
-  const sp = storyPrompt(); showPrompt(sp || pr, keyF && !sp ? 'F' : 'E');
+  const sp = storyPrompt(); showPrompt(sp || (pr && pr === people.prompt && !IS_TOUCH && (teasable(people.near) || besideHer()) ? 'Hold: ' + pr[0].toLowerCase() + pr.slice(1) : pr), keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
   updatePost(camera, sky.sunDir, sky.day, rdt);
@@ -666,7 +667,7 @@ bindInput({
   canvas, isActive: () => started && !isMenuOpen() && !isBigMapOpen(),
   onLook: (dx, dy, k) => emoteWheel.open ? leanEmotes(dx, dy) : wheel.open && !wheel.touch ? leanWheel(dx, dy) : look(dx, dy, k * gunSlow(), clock.elapsedTime),
   onPunch: () => { if (emoteWheel.open) { closeEmoteWheel(); return; } if (started) if (wheel.open) return; guns.out ? fireGun(camera) : tryPunch(); }, onAim: setAim, onFire: on => { guns.trigger = !!on && guns.out && !wheel.open && !emoteWheel.open; },
-  onEmotes: on => { if (!on) { letGoEmotes(); return; } if (emoteWheel.open) { closeEmoteWheel(); return; } if (started && !wheel.open && !story.talking && !shops.open && !bag.open && !player.busy) openEmotes(); },
+  onEmotes: (on, code) => { if (on === 'away') { if (!emoteWheel.stay) closeEmoteWheel(false); return; } if (!on) { letGoEmotes(code); return; } if (emoteWheel.open) { if (on === 'tap') closeEmoteWheel(false); return; } if (started && !wheel.open && !story.talking && !shops.open && !bag.open && !player.busy) { emoteWheel.key = 'KeyX'; openEmotes(on === 'tap'); } },
   onWheel: on => { if (emoteWheel.open) { if (on) closeEmoteWheel(false); return; } if (on === 'tap') { wheel.open ? closeWheel(false) : openWheel(true); return; } if (!on) { if (!wheel.touch) closeWheel(); return; } if (started && !story.talking && !shops.open && !player.busy) openWheel(); },
   onZoom: s => { if (cam.show) { cam.show.dist = Math.min(cam.show.dist0 * 1.6, Math.max(cam.show.dist0 * 0.55, cam.show.dist * (1 + s * 0.1))); return; } if (emoteWheel.open) { stepEmotes(s); return; } if (wheel.open) { stepWheel(s); return; } if (guns.out) { turnGun(s); return; } cam.dist = Math.min(18, Math.max(2.2, cam.dist * (1 + s * 0.1))); },
   onKey: code => {
@@ -829,20 +830,27 @@ function useF() {
 // (Lana walks at your side: what else there is to do comes before talking to her)
 function besideHer() { return tg.together.with() && people.near === tg.together.m; }
 function useE() {
-  if (emoteWheel.open) { closeEmoteWheel(); return; }
+  if (emoteWheel.open) { closeEmoteWheel(); return; } emoteWheel.key = 'KeyE';   // (whatever wheel comes of it is open while E is held)
   if (rest.wait) { wakeUp(); return; }
   if (player.goto && !shelter.going) return; if (storyInteract(player)) return;
   if (player.sit) { standUp(); return; } if (player.carry) { leaveCarry(); return; } if (player.busy) return; if (player.drive) return;
   if (rest.prompt) { sleep({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, guest: net.state === 'guest', done: () => { vitals.hp = vitals.en = 100; wifeSlept(); toast('Good morning. Day ' + days.n, 4200); if (mayKeep()) save(); } }); return; }
   if (!houses.prompt && stableInteract(player)) return;
   const foot = !player.mount && !houses.prompt;
-  if (foot && (shopInteract(player) || chaiInteract(player) || (besideHer() ? bagInteract() || townInteract(player) || peopleInteract(player) : peopleInteract(player) || bagInteract() || townInteract(player)) || jeepWheel() || seatsInteract())) return;
+  if (foot && (shopInteract(player) || chaiInteract(player) || (besideHer() ? bagInteract() || townInteract(player) || meet() : meet() || bagInteract() || townInteract(player)) || jeepWheel() || seatsInteract())) return;
   if ((player.mount || !houses.prompt) && animalInteract(player)) return;
   if (!interact(player)) openActs();
 }
+// E by somebody: a word with them, or a joke at their expense (tease.js). A child, and the people of the story, are simply spoken to
+const teasable = m => m && !m.cast && m.role !== 'child' && !story.on;
+function meet() {
+  const m = people.near; if (!m || people.talking || player.mount || player.sit || player.busy) return false; if (!teasable(m)) return peopleInteract(player);
+  m.g.hold = Math.max(m.g.hold || 0, 12); m.turnTo = { x: player.pos.x, z: player.pos.z, t: 6 };
+  openEmoteWheel([{ icon: '\ud83d\udcac', label: 'Talk', hint: 'pass the time of day', go: () => peopleInteract(player, m) }, { icon: '\ud83d\ude1c', label: 'Tease', hint: 'they may not laugh', go: () => tease(m, player) }], { title: m.name, onClose: () => { m.g.hold = Math.min(m.g.hold, 0.6); } }); return true;
+}
 // E by a jeep: get in, or make it yours (then it is on your map, and stays)
 function jeepWheel() {
-  const j = jeepBy(player); if (!j) return false; if (j.npc || j.remote || story.on) return jeepInteract(player);
+  const j = jeepBy(player); if (!j) return false; if (j.npc || j.remote || j.fall || story.on) return jeepInteract(player);
   openEmoteWheel([
     { icon: j.cart ? '\ud83d\udc34' : '\ud83d\ude99', label: 'Drive', hint: 'F', go: () => jeepInteract(player) },
     j.mine ? { icon: '\u2716\ufe0f', label: 'Give it up', hint: 'off your map', go: () => { markMine(j, false); toast('It is not yours any more'); } } : { icon: '\u2691', label: 'Make it yours', hint: 'keeps it on your map', go: () => { markMine(j, true); toast('Yours now: it is on your map, wherever you leave it'); } },
@@ -856,11 +864,12 @@ function openActs() {
     { icon: '\ud83c\udf92', label: 'Open your bag', hint: 'B', go: () => toggleBag(player) },
     ...(L && net.state === 'off' && T.mode !== 'bed' && T.mode !== 'seat' && far < 40 ? [T.mode === 'with' ? { icon: '\u270b', label: 'Ask Lana to wait here', go: () => tg.tell('wait') } : { icon: '\ud83d\udeb6', label: 'Call Lana to come along', go: () => tg.tell('follow') }] : []),
     { icon: '\ud83d\udd2b', label: guns.out ? 'Put the gun away' : 'Take out your last gun', hint: 'Tab: choose one', go: toggleGun },
-    ...(foot ? [{ icon: '\ud83e\uddce', label: shelter.crouch ? 'Stand up' : 'Crouch', hint: 'C', go: () => toggleCrouch(player) }, { icon: '\ud83d\udee1\ufe0f', label: shelter.at ? 'Leave cover' : 'Take cover', hint: 'Q', go: () => toggleCover(player, cam.yaw) }, { icon: '\ud83d\udc4b', label: 'Emotes', hint: 'X', go: () => openEmotes(true) }] : []),
+    ...(foot ? [{ icon: '\ud83e\uddce', label: shelter.crouch ? 'Stand up' : 'Crouch', hint: 'C', go: () => toggleCrouch(player) }, { icon: '\ud83d\udee1\ufe0f', label: shelter.at ? 'Leave cover' : 'Take cover', hint: 'Q', go: () => toggleCover(player, cam.yaw) }] : []),
     { icon: '\ud83d\uddfa\ufe0f', label: 'Map', hint: 'M', go: openBigMap },
   ], { title: 'What now?' });
 }
-$('prompt').onclick = () => (promptKey === 'F' ? useF : useE)();   // (tap it on touch screens)
+emoteWheel.onHint = k => toast(`Hold ${k}, lean the mouse to one, and let go`);
+$('prompt').onclick = () => { emoteWheel.tapped = true; try { (promptKey === 'F' ? useF : useE)(); } finally { emoteWheel.tapped = false; } };   // (tap it on touch screens)
 // The prompt: small; its words fade after a few seconds, its key stays (as long as there is something to do)
 let promptKey = 'E', promptT = 0;
 function showPrompt(text, key) {

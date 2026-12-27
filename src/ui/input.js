@@ -24,8 +24,8 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
     if (e.repeat && /^Key[ECQ]$/.test(e.code)) return;   // (held: once is enough)
     onKey(e.code);
   });
-  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); if (e.code === 'KeyX' || e.code === 'KeyE') onEmotes?.(false); });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); if (e.code === 'KeyX' || e.code === 'KeyE') onEmotes?.(false, e.code); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); onEmotes?.('away'); });
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {
     if (!isActive()) return;
@@ -61,7 +61,7 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
   document.getElementById('loadb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); e.preventDefault(); });
   document.getElementById('gunb')?.addEventListener('pointerdown', e => { if (isActive()) onWheel?.('tap'); e.preventDefault(); });
   document.getElementById('aimb')?.addEventListener('pointerdown', e => { const b = e.currentTarget; if (isActive()) onAim?.(b.classList.toggle('on')); e.preventDefault(); });
-  document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })), window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyX' })); e.preventDefault(); });
+  document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) onEmotes?.('tap'); e.preventDefault(); });
   const rb = document.getElementById('runb');
   rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });
 }

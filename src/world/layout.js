@@ -14,12 +14,13 @@ export const LL = 1.5;                    // lake level
 // bowl ~125 m above the valley, the town terraced up the slopes on its east side, its far end the Flats. The bowl
 // opens at its near end (toward the valley, as Naini Lake drains at Tallital), where the narrow road climbs in.
 // ax: the lake's long axis, pointing from the far end toward the near end (the valley); stretch: length / width.
-// Two small towns of later: Wrenfield on the river meadows in the east, off the road up to Meghtal; and Blackthorn on the wild
-// slope in the west, past the old house, at the end of a road of its own. They are laid out last of all (scripts/hills.mjs), so
+// Small places of later: Wrenfield on the river meadows in the east, off the road up to Meghtal; and Blackthorn on the wild
+// slope in the west, past the old house, at the end of a road of its own; and Cedarfell, a village at the edge of the forest under Whitecrown. They are laid out last of all (scripts/hills.mjs), so
 // that nothing that was there before them moves. dir: the way the street runs (null: along the slope)
 export const SMALL = [
   { id: 'Wrenfield', x: 365, z: -165, dir: 1.95, half: 62, from: 2, plots: 13, square: true, keep: [[410, -90, 40], [320, -270, 40], [200, -160, 40], [342, 93, 90]] },
   { id: 'Blackthorn', x: -540, z: -215, dir: null, half: 66, from: 1, plots: 14, square: true, keep: [[-416, -59, 75], [-375, 24, 22], [-329, 102, 22], [-347, 205, 0]] },
+  { id: 'Cedarfell', x: -25, z: -485, dir: null, half: 42, from: 2, plots: 9, square: true, keep: [[90, -410, 34], [230, -402, 26]] },
 ];
 export const HILL = { x: 470, z: -545, r: 40, stretch: 1.9, lv: 125, ax: { x: -0.6, z: 0.8 } };
 // the distance to Meghtal's lake shore in "radius" units (the ellipse squashed round): < HILL.r is water

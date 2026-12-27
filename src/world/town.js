@@ -1101,5 +1101,5 @@ export function hillPlaces() {
 }
 /** the two small towns, for the map and the list of places (after all the others: the keys 1 to 0 stay what they were) */
 export function smallPlaces() {
-  return (land.hills?.pads || []).filter(p => p.kind === 'square').map((p, i) => ({ name: place(p.town), col: ['#c9b45a', '#8c7a9a'][i], hill: 'town', x: p.x + Math.sin(p.yaw) * 2, z: p.z + Math.cos(p.yaw) * 2, look: [p.x + Math.sin(p.yaw) * 60, p.z + Math.cos(p.yaw) * 60] }));
+  return (land.hills?.pads || []).filter(p => p.kind === 'square').map((p, i) => ({ name: place(p.town), col: ['#c9b45a', '#8c7a9a', '#6f9a6a'][i], hill: 'town', x: p.x + Math.sin(p.yaw) * 2, z: p.z + Math.cos(p.yaw) * 2, look: [p.x + Math.sin(p.yaw) * 60, p.z + Math.cos(p.yaw) * 60] }));
 }
