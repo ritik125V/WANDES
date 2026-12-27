@@ -169,11 +169,15 @@ const KINDS = [
   { name: 'the covered jeep', paint: 0xb7a27a, white: true, tint: 0xd9c08c, top: '#8a7650', road: 'Nainital Road', dist: 118, fromEnd: false },
   { name: 'the blue covered jeep', paint: 0x5f7f95, white: true, tint: 0x7fa6c4, top: '#4d4a42', road: 'Sankri Road', dist: 112, fromEnd: true },
   { name: 'the green covered jeep', paint: 0x46583a, top: '#59603f', road: 'Meghtal Road', dist: 285, fromEnd: true },
+  // (other people's: somebody is at the wheel, traffic.js)
+  { name: 'the grey jeep', paint: 0x7d8285, white: true, tint: 0x8f9598, road: 'Nainital Road', dist: 260, fromEnd: false, other: true },
+  { name: 'the rust jeep', paint: 0x8a4a2a, white: true, tint: 0xb06a42, top: '#6b5a44', road: 'Meghtal Road', dist: 420, fromEnd: true, other: true },
+  { name: 'the cream jeep', paint: 0xd9caa0, white: true, tint: 0xe8d8a8, road: 'Sankri Road', dist: 240, fromEnd: false, other: true },
 ];
 function makeJeep(scene, i, k, s) {
     const m = buildModel(k); scene.add(m.root);
     const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, hAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: hAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0 };
-    settle(j, 0, true); j.covered = !!k.top; jeeps.list.push(j);
+    settle(j, 0, true); j.covered = !!k.top; j.other = !!k.other; j.mine = !!s.mine; j.stolen = !!s.stolen; jeeps.list.push(j);
     return j;
 }
 // (one jeep, put down anywhere: the animation lab)
@@ -185,11 +189,13 @@ export async function buildJeeps(scene) {
   let saved = null; try { saved = JSON.parse(localStorage.getItem('wl-jeeps') || 'null'); } catch (e) { }
   KINDS.forEach((k, i) => {
     const road = hl.roads.find(r => r.name === k.road) || hl.roads[i % hl.roads.length]; if (!road) return;
-    const s = saved?.[i] && isFinite(saved[i].x) ? saved[i] : verge(road, k.dist, k.fromEnd);
-    makeJeep(scene, i, k, s);
+    const s = saved?.[i] && Number.isFinite(saved[i].x) && (!k.other || saved[i].stolen || saved[i].mine) ? saved[i] : verge(road, k.dist, k.fromEnd);
+    const j = makeJeep(scene, i, k, s); if (k.other) j.homeAt = verge(road, k.dist, k.fromEnd);
   });
 }
-function save() { if (slot.name !== 'free') return; try {   /* (where the story leaves them is not where you did) */ localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3) })))); } catch (e) { } }
+/** yours, or no longer: the ones that are yours are on your map, and nobody takes them away */
+export function markMine(j, on) { j.mine = on; if (on && j.other) j.stolen = true; save(); }
+function save() { if (slot.name !== 'free') return; try {   /* (where the story leaves them is not where you did) */ localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3), ...(j.mine && { mine: 1 }), ...(j.stolen && { stolen: 1 }) })))); } catch (e) { } }
 
 /* ---------- on the ground ---------- */
 const local = (j, u, v) => { const c = Math.cos(j.yaw), s = Math.sin(j.yaw); return [j.pos.x + u * c + v * s, j.pos.z - u * s + v * c]; };
@@ -365,6 +371,15 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   player.vy = 0; player.ground = true; player.swimming = false;
 }
 
+/* ---------- one of the valley's own people at the wheel (traffic.js): so fast, the wheels so far round. Far from you it is only moved along ---------- */
+export function rollOn(j, dt, want, steer, near, hurry) {
+  const v = j.speed, slow = Math.abs(want) < Math.abs(v) || want * v < 0, a = slow ? 5.5 : hurry ? 3 : pullAt(Math.abs(v), 13) * 0.75 + 0.3, nv = v + clamp(want - v, -a * dt, a * dt); j.speed = Math.abs(nv) < 0.02 && !want ? 0 : nv;
+  j.steer = lerp(j.steer, steer, 1 - Math.exp(-5 * dt)); const turn = j.speed * Math.tan(j.steer) / WB, n = Math.max(1, Math.ceil(Math.abs(j.speed) * dt / 0.3)), h = dt / n;
+  for (let i = 0; i < n && j.speed; i++) { const ox = j.pos.x, oz = j.pos.z, oy = j.yaw; j.yaw += turn * h; j.pos.x += Math.sin(j.yaw) * j.speed * h; j.pos.z += Math.cos(j.yaw) * j.speed * h; if (near && (barred(j) || clearOf(j) > 1e-4 && (OUTBY.d > 0.6 || pen(j) > 0.05))) { j.pos.x = ox; j.pos.z = oz; j.yaw = oy; j.speed = 0; break; } }
+  const acc = (j.speed - v) / Math.max(dt, 1e-3); j.squat = lerp(j.squat, clamp(-acc * 0.006, -0.05, 0.05), 1 - Math.exp(-5 * dt)); j.gx = lerp(j.gx || 0, j.speed * turn, 1 - Math.exp(-10 * dt)); j.lean = lerp(j.lean, clamp(j.gx * 0.012, -0.07, 0.07), 1 - Math.exp(-5 * dt));
+  settle(j, dt); j.spin += j.speed * dt / WR; for (const w of j.wheels) { w.w.rotation.x = j.spin; if (w.front) w.pivot.rotation.y = j.steer; } turnWheel(j);
+}
+
 /* ---------- a jeep someone else in the room is driving: where their game says it is ---------- */
 export function poseJeep(j, x, y, z, yaw, pitch, roll, steer, speed, dt) {
   j.pos.set(x, y, z); j.y = y; j.yaw = yaw; j.pitch = pitch; j.roll = roll; j.steer = steer; j.speed = speed;
@@ -375,7 +390,7 @@ export function poseJeep(j, x, y, z, yaw, pitch, roll, steer, speed, dt) {
 }
 // what the others need to draw the jeep you are driving
 export const jeepState = j => [j.pos.x, j.y, j.pos.z, j.yaw, j.pitch, j.roll, j.steer, j.speed].map(v => +v.toFixed(3));
-const taken = j => !!j.remote;   // (someone else in the room is at its wheel)
+const SLOW = 3.2, taken = j => !!j.remote;   // (someone else in the room is at its wheel)
 
 /* ---------- getting in and out ---------- */
 function nearest(player, r) {
@@ -383,14 +398,19 @@ function nearest(player, r) {
   for (const j of jeeps.list) { const d = Math.hypot(j.pos.x - player.pos.x, j.pos.z - player.pos.z); if (d < bd && inView(j.pos.x, j.pos.z)) { bd = d; best = j; } }
   return best;
 }
+/** the one you stand by, on foot */
+export const jeepBy = player => player.drive || player.mount || player.sit || player.carry ? null : nearest(player, 3.4);
 export function jeepInteract(player) {
   if (player.drive) { if (Math.abs(player.drive.speed) > 1.5) return true; leaveJeep(player); return true; }
   if (player.mount || player.sit || player.carry) return false;
   const j = nearest(player, 3.4); if (!j) return false;
   // a friend at the wheel: in beside them (net/seats.js finds a free seat)
   if (taken(j)) { if (!jeeps.board?.(j)) jeeps.onToast?.('The jeep is full'); return true; }
+  // somebody at the wheel: out with them, if it goes slowly enough to get the door
+  if (j.npc) { if (Math.abs(j.speed) > SLOW) return false; jeeps.snatch?.(j); }
   const inside = () => {
-  if (player.drive || taken(j)) return;
+  if (player.drive || taken(j) || j.npc) return;
+  if (j.other) j.stolen = true;
   player.drive = j; player.speed = 0; j.speed = 0; j.rpm = 800; engine(true, { f: j.pos, dy: 0.9 });
   if (!told) { told = true; jeeps.onToast?.('W/S drive and brake, A/D steer, Shift for more, Space handbrake, E horn, H headlights, F to get out'); }
   };
@@ -403,8 +423,9 @@ export function jeepInteract(player) {
   if (u > HW * 0.9) go(); else if (Math.abs(w - end) < 0.75 || w > NOSE || w < TAIL) via(1, go); else via(-1, () => via(1, go));
   return true;
 }
+let hinted = false;
 export function leaveJeep(player) {
-  const j = player.drive; if (!j) return;
+  const j = player.drive; if (!j) return; if (!hinted && !j.mine) { hinted = true; jeeps.onToast?.('Hold on to it: E beside a jeep lets you make it yours, and then it is on your map'); }
   player.drive = null; j.speed = 0; j.steer = 0; engine(false); if (hornOn) { hornOn = false; horn(false); }
   for (const w of j.wheels) if (w.front) w.pivot.rotation.y = 0;
   const spot = stepOut(j, 0);
@@ -425,11 +446,11 @@ export function stepOut(j, seat) {
 export function updateJeeps(dt, player, night, eye = player.pos) {
   for (const j of jeeps.list) {
     (j.far ||= farCopy(j.root, { at: 55 * VIEW.k, name: 'jeeps' })).update(player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z));
-    const on = (player.drive === j && jeeps.headOn) || (j.remote && j.lit) ? 1 : 0;   // (the headlights: H, see nightlights.js)
+    const on = (player.drive === j && jeeps.headOn) || (j.remote && j.lit) || (j.npc && night > 0.35) ? 1 : 0;   // (the headlights: H, see nightlights.js)
     for (const m of j.M.lamps) m.emissiveIntensity = on * 2.5;
   }
   let pr = '';
   if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? 'Get out of the jeep' : '';
-  else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = taken(j) ? (jeeps.boardPrompt?.(j) || 'The jeep is full') : 'Drive ' + j.name; }
+  else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = taken(j) ? (jeeps.boardPrompt?.(j) || 'The jeep is full') : j.npc ? Math.abs(j.speed) > SLOW ? '' : `Take the jeep from ${j.npc.m?.name || 'the driver'}` : 'Drive ' + (j.mine ? 'your jeep' : j.name) + '  (E: more)'; }
   jeeps.prompt = pr;
 }

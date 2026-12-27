@@ -36,7 +36,7 @@ export function motorAt(j) {
     const lp = f_('lowpass', 400), o = [1, 2.01, 0.5].map((k, i) => { const q = c.createOscillator(); q.type = ['sawtooth', 'square', 'sine'][i]; run(q, g_([0.3, 0.05, 0.6][i]), lp); q.start(); return [q, k]; }), tyre = loop(A.pink), tg = g_(0); run(lp, to); run(tyre, f_('lowpass', 900), tg, to); ch.rate = (r, now) => { bend = r; set(now); };
     const set = now => { const hz = (27 + sp * 5.2) * bend; for (const [q, k] of o) q.frequency.setTargetAtTime(hz * k, now, 0.08); lp.frequency.setTargetAtTime(260 + sp * 26, now, 0.1); tg.gain.setTargetAtTime(Math.min(0.25, sp * 0.015), now, 0.2); };
     return { stop() { ch.rate = null; o.forEach(([q]) => q.stop()); tyre.stop(); }, tick() { const now = c.currentTime, d = Math.hypot(j.pos.x - lx, j.pos.z - lz); if (now > lt) sp += (Math.min(32, d / (now - lt)) - sp) * 0.5; lx = j.pos.x; lz = j.pos.z; lt = now; } };
-  }, { vol: () => j.remote != null ? 0.3 : 0 });
+  }, { vol: () => j.cart ? 0 : j.remote != null || j.npc ? 0.3 : 0 });
 }
 let eavesV = 0;
 /** water off a roof's edge, while it rains and a little after */

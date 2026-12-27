@@ -232,6 +232,9 @@ export const hers = p => { if (T.mode !== 'bed' || !T.H || !T.asleep) return fal
 export function getUp(mine = true) { if (!bedS || !/^(in|down)$/.test(bedS.step)) return; bedS.mine = mine; if (mine) T.woken = late(); bedS.step = 'up'; bedS.t = 0; }
 /** (for pictures: her held at one moment of it) */
 export function lieAt(k, q) { if (T.mode !== 'bed') toBed(houses.home, true); bedS.step = 'held'; T.m.clip = T.m.rest = 'sit'; Object.assign(bedS, { k, q, r: 1 }); T.m.asleep = T.asleep = q >= 1; }
+/** the first morning: she lies beside you, and wakes when she is told to (player/opening.js) */
+export function liesThere() { const H = houses.home; if (!T.m || share.on || !H?.bed) return; toBed(H, true); bedS.wakes = 1e9; }
+export function wakesNow() { if (T.asleep) { say('wake'); getUp(false); T.woken = late(); } }
 /** you have slept, and it is morning: is she up before you, just waking, or asleep still? */
 export function nightPassed() {
   const m = T.m, H = houses.home; if (!m || share.on || !H?.bed) return; T.cross = Math.max(0, T.cross - 1); love(2); T.woken = false; const up = hoursOn(day()).up;

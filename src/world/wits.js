@@ -13,7 +13,12 @@ const hash = m => (m.seed * 7919 + 13) % 200;
 /** once everybody is there: the first of them by their numbers are the dangerous ones, so that there is always one, and never a gang */
 export function pickFierce(list) { const L = list.filter(grown).sort((a, b) => (a.role === 'hiker') - (b.role === 'hiker') || !!a.g.extra - !!b.g.extra || hash(a) - hash(b) || a.nid - b.nid), n = Math.max(1, Math.round(L.length * 0.018)); L.forEach((m, i) => { m.fierce = i < n; }); }
 /** who has a revolver on them: about one in seven (the dangerous ones among them) */
-export const packs = m => grown(m) && (fierce(m) || hash(m) < 30);
+export const packs = m => grown(m) && (fierce(m) || !!m.armed || !!m.gang || hash(m) < 30);
+/** each town has its gang. Who is in it nobody will tell you, and nothing about them shows it: five of the people you pass in the street */
+export const GANG_OF = { Nainital: 'Harlow', Meghtal: 'Ravensby', Sankri: 'Crossley' };
+export function pickGangs(list) {
+  for (const w in GANG_OF) { const L = list.filter(m => grown(m) && m.where === w && !m.fierce && m.nid != null).sort((a, b) => !!a.g.extra - !!b.g.extra || (a.seed * 3571 + 101) % 997 - (b.seed * 3571 + 101) % 997 || a.nid - b.nid); if (L.length >= 8) L.slice(0, 5).forEach(m => { m.gang = GANG_OF[w]; }); }
+}
 /** the well-off, about one in seven of the townspeople: you can tell by the suit or the frock (FINE in people.js) */
 export const rich = m => grown(m) && !m.job && m.role === 'town' && !fierce(m) && (m.seed * 5081 + 7) % 100 < 26;
 /** what somebody has in their pockets */

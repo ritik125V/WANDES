@@ -10,6 +10,7 @@ import { on, emit } from '../core/events.js';
 import { part } from '../core/save.js';
 
 export const NEAR = 260;   // (m: about the place where it was done, or where they live: a whole town)
+const FAR = 80;   // (m: shot from further off than this, nobody can say who it was)
 export const feuds = { list: [], onToast: null };
 const GANGS = ['Harlow', 'Crossley', 'Ravensby', 'Tanner Street', 'Blackwater', 'Mill Lane'], tell = (t, wait = 900) => setTimeout(() => feuds.onToast?.(t, 5200), wait);
 const WORDS = ['blood', 'found', 'pay', 'forthem'], soon = (a, b) => a + Math.random() * (b - a);
@@ -23,17 +24,25 @@ export function kinOf(dead, list = people.list) {
   }
   return best;
 }
-people.onKill = m => {
+people.onKill = (m, kind, d = 0) => {
   emit('killed', { x: m.pos.x, z: m.pos.z });
   const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); return; }
-  if (feuds.list.length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
+  if (kind === 'gun' && d > FAR) { tell('Too far off: nobody saw who did it'); return; }
+  if (m.gang) { rouse(m); return; } if (feuds.list.filter(f => !f.gang).length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
   const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 2 + (k.seed + m.seed) % 2, t: soon(25, 90) }; k.grudge = o; feuds.list.push(o); tell(`${k.name || 'Somebody'} will take revenge${m.name && m.name !== k.name ? ` for ${m.name}` : ''}`);
 };
-const GANG = 5, MOST = 9; let gangs = 0;
+const GANG = 5, MOST = 16; let gangs = 0;
+// one of a gang, hurt or killed: all the rest of them come, and only now do you learn whose people they were
+function rouse(m) {
+  const id = 'gang:' + m.gang, t = soon(12, 30), fresh = !feuds.list.some(f => f.gang === id); let n = 0;
+  for (const k of people.list) { if (k.gang !== m.gang || k.dead) continue; if (k.grudge) { k.grudge.until = Math.max(k.grudge.until, days.n + 3); n++; continue; } if (k === m && m.fight || feuds.list.length >= MOST) continue; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 3, t: t + n++ * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); }
+  if (n && fresh) { tell(`${m.name || 'That'}${m.name ? ' was' : ' was one'} of the ${m.gang} gang. All of them are coming for you`); emit('gang', { name: m.gang }); }
+}
+people.onHurt = (m, kind, d = 0) => { if (m.gang && !(kind === 'gun' && d > FAR)) rouse(m); };
 people.onRob = (m, sum) => {
   if (sum < 60) return; const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
   for (let i = 0; i < GANG && feuds.list.length < MOST; i++) { const k = kinOf(m); if (!k) break; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 4, t: t + i * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); n++; }
-  if (n > 1) tell(`The ${name} gang will take revenge`, 3400);   // (after what you took has been told)
+  if (n > 1) { tell(`The ${name} gang will take revenge`, 3400); emit('gang', { name }); }   // (after what you took has been told)
 };
 /** those who are after you and about the place: a red zone round you on the map */
 export const hunters = p => feuds.list.map(f => byNid(f.nid)).filter(m => m && !m.dead && !m.g.away && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < NEAR);

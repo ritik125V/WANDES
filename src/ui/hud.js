@@ -225,6 +225,7 @@ function hillIcons(g, proj, k, labels) {
 // the old jeeps where they stand: a little jeep seen from above, in its own colour, nose the way it faces
 function jeepIcons(g, proj, k, turn, labels, S) {
   for (const j of jeeps.list) {
+    if (!j.mine) continue;   // (only what you have made yours)
     const [x, y] = proj(j.pos.x, j.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
     g.save(); g.translate(x, y); g.rotate(-(j.yaw - turn) + Math.PI);
     g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(-5.5 * k, -8.5 * k, 11 * k, 17 * k, 3 * k); g.fill();
@@ -232,7 +233,7 @@ function jeepIcons(g, proj, k, turn, labels, S) {
     g.fillStyle = 'rgba(20,24,28,.85)'; g.fillRect(-3.4 * k, -2.6 * k, 6.8 * k, 1.6 * k);    // the windscreen
     g.fillStyle = '#fff6d0'; g.fillRect(-3.6 * k, -7.4 * k, 1.6 * k, 1.2 * k); g.fillRect(2 * k, -7.4 * k, 1.6 * k, 1.2 * k);   // the lamps
     g.restore();
-    if (labels) lab(g, k, 'Jeep', x, y + 17 * k, '#f2ecd2', 11);
+    if (labels) lab(g, k, 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
   }
 }
 // the friends in the room: a dot in their colour, pointing the way they face, their name on the big map
