@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 export { $ };
 export function toast(t, ms = 2400) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), ms); }
 export const loadLog = [];   // (each loading stage and when it began, ms: __wl.loadLog)
-export const status = (t, p) => { if (loadLog.at(-1)?.[0] !== t) loadLog.push([t, Math.round(performance.now())]); $('status').textContent = t; if (p != null) $('bar').style.width = (clamp(p, 0, 1) * 100).toFixed(0) + '%'; };
+export const status = (t, p) => { if (loadLog.at(-1)?.[0] !== t) loadLog.push([t, Math.round(performance.now())]); $('status').textContent = t; if (p != null) { const v = (clamp(p, 0, 1) * 100).toFixed(0); $('bar').style.width = v + '%'; $('bar').parentNode.setAttribute('aria-valuenow', v); } };
 
 export let places = [];
 export function buildPlaces() {

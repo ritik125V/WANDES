@@ -15,7 +15,7 @@ export function openMenu(tab) {
   lastFocus = document.activeElement;
   if (document.pointerLockElement) document.exitPointerLock();
   openedAt = performance.now();
-  menu().classList.add('open'); $('bMenu').setAttribute('aria-expanded', 'true');
+  menu().classList.add('open'); panel(null); $('bMenu').setAttribute('aria-expanded', 'true');
   onChange(true);
   menu().querySelector(`[data-tab="${current}"]`).focus();
 }
@@ -32,7 +32,14 @@ function showTab(name) {
   current = name;
   for (const b of menu().querySelectorAll('[role=tab]')) { const on = b.dataset.tab === name; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }
   for (const s of menu().querySelectorAll('[role=tabpanel]')) s.classList.toggle('on', s.dataset.pane === name);
+  menu().classList.toggle('info', ['graphics', 'sound', 'world', 'display'].includes(name)); menu().querySelector('.mmain').scrollTop = 0; panel(null);
   onTab(name);
+}
+// what the setting under the mouse (or the keys) does, at the right
+const ABOUT = { graphics: ['Graphics', 'How the valley is drawn. Lower settings run cooler and smoother; Recommended picks what suits this computer.'], sound: ['Sound', 'What you hear, and how loud. Headphones tell you where it comes from.'], world: ['Time & weather', 'The hour and the sky, as you like them.'], display: ['Display', 'What is on the screen besides the valley.'] };
+function panel(row) {
+  const box = $('mInfo'), [t, p] = row ? [row.querySelector('label').firstChild.textContent, row.querySelector('small:not(.warn)')?.textContent || ''] : ABOUT[current] || ['', '']; if (box.dataset.t === t + p) return; box.dataset.t = t + p;
+  box.querySelector('h4').textContent = t; box.querySelector('p').textContent = p;
 }
 let onTab = () => {};
 
@@ -45,14 +52,15 @@ export function bindMenu({ onOpenChange, onTabShown, onEscape }) {
     menu().querySelector(`[data-pane="${b.dataset.tab}"]`).setAttribute('aria-labelledby', b.id);
     b.onkeydown = e => {
       const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (d) { e.preventDefault(); let j = i; do j = (j + d + tabs.length) % tabs.length; while (tabs[j].hidden); const n = tabs[j]; showTab(n.dataset.tab); n.focus(); }
+      if (d) { e.preventDefault(); let j = i; do j = (j + d + tabs.length) % tabs.length; while (tabs[j].hidden); const n = tabs[j]; showTab(n.dataset.tab); n.focus(); n.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
     };
   });
+  for (const n of ['pointerover', 'focusin']) menu().querySelector('.mmain').addEventListener(n, e => { const r = e.target.closest?.('.row'); if (r) panel(r); });
   showTab(current);
   $('bMenu').onclick = () => toggleMenu();
   menu().querySelector('.resume').onclick = closeMenu;
-  // Esc: closes the menu when it is open; otherwise it only frees the mouse (the browser does that), as the user
-  // asked: the pause menu is P (as in GTA) or the menu button.
+  // Esc opens the menu and closes it, as P does. While the mouse is held by the game the browser keeps Esc to itself and only lets
+  // the mouse go: main.js opens the menu on that (pointerlockchange).
   addEventListener('keydown', e => {
     if (e.code === 'KeyP' && isMenuOpen() && e.target.tagName !== 'INPUT' && performance.now() - openedAt > 300) { e.preventDefault(); closeMenu(); return; }
     if (e.code !== 'Escape') return;
@@ -60,7 +68,7 @@ export function bindMenu({ onOpenChange, onTabShown, onEscape }) {
     if (!document.getElementById('intro').classList.contains('gone')) return;
     e.preventDefault();
     if (!isMenuOpen() && onEscape?.()) return;          // something else (the big map) closed first
-    if (isMenuOpen() && performance.now() - openedAt > 300) closeMenu();
+    if (isMenuOpen()) { if (performance.now() - openedAt > 300) closeMenu(); } else if (!e.repeat) openMenu();
   });
 }
 

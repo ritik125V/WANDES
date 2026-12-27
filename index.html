@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wanderlust</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<title>Long Way to Alderwick</title>
+<meta name="description" content="A mountain country in 1970: drive it, ride it, hunt it, and walk it hand in hand. A game in the browser.">
+<meta name="theme-color" content="#1c1210">
+<link rel="icon" type="image/svg+xml" href="/assets/ui/mark.svg">
+<link rel="preload" as="image" href="/assets/ui/road-land.webp">
 <style>
 :root{color-scheme:dark;--glass:rgba(14,22,20,.42);--line:rgba(255,255,255,.16);--ink:#f6f3ee;--soft:rgba(246,243,238,.72);--petal:#f4a9c8}
 *{box-sizing:border-box;min-width:0}
@@ -27,10 +29,10 @@ button{font:inherit;color:inherit}
 @keyframes kb1{from{transform:scale(1.03) translate(1.5%,0)}to{transform:scale(1.15) translate(-1.5%,-1%)}}
 @keyframes kb2{from{transform:scale(1.12) translate(0,-2%)}to{transform:scale(1.04) translate(0,1%)}}
 .lshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,transparent 22%,transparent 62%,rgba(0,0,0,.72) 100%)}
-.lbrand{position:absolute;left:clamp(20px,4vw,56px);top:clamp(16px,4vh,40px);font:400 clamp(26px,3.4vw,40px)/1 Marcellus,serif;letter-spacing:.04em;text-shadow:0 2px 20px rgba(0,0,0,.5)}
+.lbrand{position:absolute;left:clamp(20px,4vw,56px);top:clamp(16px,4vh,40px);font:400 clamp(26px,3.4vw,40px)/1 Caprasimo,serif;letter-spacing:.04em;text-shadow:0 2px 20px rgba(0,0,0,.5)}
 #lcap{position:absolute;right:clamp(20px,4vw,56px);top:clamp(18px,4.4vh,44px);text-align:right;opacity:0;transform:translateY(-6px);transition:opacity .9s,transform .9s;text-shadow:0 2px 14px rgba(0,0,0,.7)}
 #lcap.on{opacity:1;transform:none}
-#lcap b{display:block;font:400 clamp(20px,2.4vw,28px)/1.2 Marcellus,serif}#lcap span{font-size:13px;color:var(--soft);letter-spacing:.04em}
+#lcap b{display:block;font:400 clamp(20px,2.4vw,28px)/1.2 Caprasimo,serif}#lcap span{font-size:13px;color:var(--soft);letter-spacing:.04em}
 .lfoot{position:absolute;left:clamp(20px,4vw,56px);right:clamp(20px,4vw,56px);bottom:clamp(18px,5vh,48px);display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
 #ltip{margin:0;max-width:34em;font-size:15px;color:var(--ink);opacity:0;transition:opacity .5s;text-shadow:0 1px 10px rgba(0,0,0,.8)}#ltip.on{opacity:.9}
 .lprog{min-width:min(340px,80vw)}
@@ -40,7 +42,7 @@ button{font:inherit;color:inherit}
 #title{position:absolute;inset:0;display:flex;align-items:center;padding:clamp(20px,6vw,88px);background:linear-gradient(90deg,rgba(6,10,9,.78) 0%,rgba(6,10,9,.45) 38%,transparent 70%);opacity:0;transition:opacity 1.2s ease}
 #title.on{opacity:1}
 .tcol{max-width:520px}
-h1{font:400 clamp(52px,9vw,100px)/1 Marcellus,serif;margin:0 0 14px;letter-spacing:.01em;text-shadow:0 4px 40px rgba(0,0,0,.45)}
+h1{font:400 clamp(52px,9vw,100px)/1 Caprasimo,serif;margin:0 0 14px;letter-spacing:.01em;text-shadow:0 4px 40px rgba(0,0,0,.45)}
 .lead{font-size:clamp(15px,1.8vw,18px);color:var(--soft);margin:0 0 26px;max-width:28em;text-shadow:0 2px 14px rgba(0,0,0,.6)}
 #title nav{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 #title nav button{min-height:46px;padding:0 18px 0 16px;border:0;border-left:3px solid transparent;border-radius:0 12px 12px 0;background:transparent;color:var(--soft);font:600 clamp(17px,2vw,21px)/1 Manrope,sans-serif;letter-spacing:.02em;cursor:pointer;transition:color .2s,background .2s,border-color .2s,padding .2s;text-align:left}
@@ -155,20 +157,20 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .bubble[hidden]{display:none}
 #talk{position:absolute;left:50%;bottom:clamp(84px,14vh,140px);transform:translateX(-50%);width:min(560px,calc(100vw - 28px));padding:14px 18px 12px;pointer-events:auto;font-size:16px}
 #talk[hidden]{display:none}
-#talk header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}#talk header b{font:400 21px/1.15 Marcellus,serif}#talk header small{color:var(--soft);font-size:13px}
+#talk header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}#talk header b{font:400 21px/1.15 Caprasimo,serif}#talk header small{color:var(--soft);font-size:13px}
 #talk p{margin:0 0 10px;line-height:1.45;min-height:2.9em}
 #talk footer{display:flex;align-items:center;gap:8px}#talk footer span{margin-left:auto;color:var(--soft);font-size:12px}
 #talk button{min-height:40px;display:flex;align-items:center;gap:7px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.07);color:var(--ink);cursor:pointer;font-size:14px}
 #talk button:hover,#talk button:focus-visible{background:rgba(255,255,255,.15);outline:none}
-#sgoal{position:absolute;left:18px;top:64px;padding:9px 14px;font-size:15px;max-width:min(340px,60vw);color:#ffe6a0}#sthink{position:absolute;left:50%;bottom:21vh;transform:translateX(-50%);width:min(680px,calc(100vw - 40px));text-align:center;font:400 20px/1.5 Marcellus,serif;color:#fff;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.8);pointer-events:none}
-#stalk{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);width:min(680px,calc(100vw - 28px));padding:16px 22px 14px;pointer-events:auto;font-size:18px}#stalk b{font:400 19px Marcellus,serif;color:#ffe6a0}#stalk p{margin:5px 0 10px;line-height:1.5}#stalk div{display:flex;gap:8px;justify-content:flex-end}#stalk .choices{flex-direction:column;margin-top:8px}
+#sgoal{position:absolute;left:18px;top:64px;padding:9px 14px;font-size:15px;max-width:min(340px,60vw);color:#ffe6a0}#sthink{position:absolute;left:50%;bottom:21vh;transform:translateX(-50%);width:min(680px,calc(100vw - 40px));text-align:center;font:400 20px/1.5 Caprasimo,serif;color:#fff;text-shadow:0 1px 3px #000,0 0 14px rgba(0,0,0,.8);pointer-events:none}
+#stalk{position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);width:min(680px,calc(100vw - 28px));padding:16px 22px 14px;pointer-events:auto;font-size:18px}#stalk b{font:400 19px Caprasimo,serif;color:#ffe6a0}#stalk p{margin:5px 0 10px;line-height:1.5}#stalk div{display:flex;gap:8px;justify-content:flex-end}#stalk .choices{flex-direction:column;margin-top:8px}
 #stalk button,#sletter button,#scard button{min-height:42px;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer;font:600 16px Manrope,sans-serif;text-align:left}#stalk button:hover,#stalk button:focus-visible,#scard button:focus-visible{background:rgba(255,255,255,.2);outline:2px solid var(--petal)}#stalk kbd,#sletter kbd{min-width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid currentColor;font:600 11px Manrope,sans-serif;opacity:.7}
 #sletter{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-.6deg);width:min(520px,calc(100vw - 32px));max-height:86vh;overflow:auto;padding:30px 38px 22px;background:#efe6cf repeating-linear-gradient(transparent 0 29px,rgba(60,90,160,.22) 29px 30px);color:#23304f;box-shadow:0 18px 60px rgba(0,0,0,.6);pointer-events:auto}#sletter small{color:#6b6350}#sletter p{white-space:pre-line;font:400 19px/30px 'Segoe Print','Comic Neue',cursive;margin:14px 0}#sletter button{color:#23304f;border-color:#23304f55}
-#scard{position:fixed;inset:0;z-index:29;background:#000;color:#eee;display:grid;place-content:center;justify-items:center;gap:26px;opacity:0;transition:opacity .8s;padding:30px;text-align:center}#scard.on{opacity:1}#scard p,#scard h2{margin:0;font:400 clamp(22px,3vw,34px)/1.45 Marcellus,serif;max-width:24em}
+#scard{position:fixed;inset:0;z-index:29;background:#000;color:#eee;display:grid;place-content:center;justify-items:center;gap:26px;opacity:0;transition:opacity .8s;padding:30px;text-align:center}#scard.on{opacity:1}#scard p,#scard h2{margin:0;font:400 clamp(22px,3vw,34px)/1.45 Caprasimo,serif;max-width:24em}
 #sgoal[hidden],#sthink[hidden],#stalk[hidden],#sletter[hidden],#scard[hidden]{display:none}body.scene #mapbox,body.scene #prompt,body.scene #place,body.scene #wp,body.scene #sgoal{opacity:0;pointer-events:none}
 #talk kbd{width:auto;min-width:22px;padding:0 4px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 11px Manrope,sans-serif;color:var(--soft)}
 :is(#shop,#bag,#lana) header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
-:is(#shop,#bag,#lana) header b{display:block;font:400 22px/1.15 Marcellus,serif}:is(#shop,#bag,#lana) header small{color:var(--soft);font-size:12px}
+:is(#shop,#bag,#lana) header b{display:block;font:400 22px/1.15 Caprasimo,serif}:is(#shop,#bag,#lana) header small{color:var(--soft);font-size:12px}
 :is(#shop,#bag,#lana) .x{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer;font-size:16px}
 :is(#shop,#bag,#lana) ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
 :is(#shop,#bag,#lana) li button{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;text-align:left;font-size:14px}
@@ -218,7 +220,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 @media (max-width:640px){.keys{display:none}}
 @media (prefers-reduced-motion:reduce){#intro,#hud,#place,#help,#toast{transition:none}}
 
-#credits a{color:var(--petal)}#credits h3{margin:0 0 6px;font:400 20px Marcellus,serif}
+#credits a{color:var(--petal)}#credits h3{margin:0 0 6px;font:400 20px Caprasimo,serif}
 #stats{position:absolute;left:12px;top:50%;font:12px/1.4 ui-monospace,monospace;color:#fff;text-shadow:0 1px 2px #000;white-space:pre;display:none}
 #stats.on{display:block}
 /* menu: one button in the corner, everything else full screen */
@@ -228,7 +230,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #menu{position:fixed;inset:0;z-index:15;display:none;grid-template-columns:minmax(210px,270px) 1fr;background:rgba(8,13,11,.66);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15)}
 #menu.open{display:grid}
 .mside{display:flex;flex-direction:column;gap:4px;padding:clamp(20px,5vh,48px) 16px;border-right:1px solid var(--line)}
-.mside h2{margin:0 0 22px 12px;font:400 34px/1 Marcellus,serif}
+.mside h2{margin:0 0 22px 12px;font:400 34px/1 Caprasimo,serif}
 .mside nav{display:flex;flex-direction:column;gap:4px}
 .mside [role=tab]{min-height:46px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--soft);font-size:15px;text-align:left;cursor:pointer}
 .mside [role=tab]:hover{background:rgba(255,255,255,.07);color:var(--ink)}
@@ -238,7 +240,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 .mmain section{display:none;max-width:620px}
 .mmain section.on{display:block}
 .mmain section[data-pane=who]{max-width:1040px}
-.mmain h3{margin:0 0 6px;font:400 32px/1.1 Marcellus,serif}
+.mmain h3{margin:0 0 6px;font:400 32px/1.1 Caprasimo,serif}
 .mmain .sub{margin:0 0 16px;color:var(--soft)}
 #mp h4{margin:18px 0 8px;font-size:15px}
 #mp .mpfield{display:flex;flex-direction:column;gap:6px;max-width:320px;margin:4px 0 14px}
@@ -341,6 +343,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #gfx .gf .apply:disabled{background:rgba(255,255,255,.12);color:var(--soft);cursor:default}
 #menu .seg button:focus-visible{outline:2px solid var(--petal);outline-offset:2px}
 </style>
+<link rel="stylesheet" href="/src/ui/retro.css">
 </head>
 <body>
 <canvas id="c" tabindex="0" aria-label="3D nature scene"></canvas>
@@ -348,19 +351,22 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 
 <div id="intro">
   <div id="load">
-    <div id="slides" aria-hidden="true"></div>
+    <div id="slides" aria-hidden="true"><div class="slide on"><img src="/assets/ui/road-land.webp" alt=""><img src="/assets/ui/road-people.webp" alt=""></div></div>
     <div class="lshade"></div>
-    <div class="lbrand">Wanderlust</div>
+    <div class="lbrand"><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></div>
+    <div class="ldots" id="ldots" role="group" aria-label="Posters"></div>
     <div id="lcap" aria-hidden="true"></div>
+    <div id="lready"><h2>Before you set out</h2><ul style="margin:0;padding:0;list-style:none"></ul></div>
     <div class="lfoot">
-      <p id="ltip" aria-live="off"></p>
-      <div class="lprog"><div class="prog"><div id="bar"></div></div><div id="status" role="status">Loading the 3D engine</div></div>
+      <button id="ltipb" title="Another one"><p id="ltip" aria-live="off"></p></button>
+      <div id="status" role="status">Loading the game</div>
+      <div class="prog" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
     </div>
   </div>
   <div id="title" hidden>
     <div class="tcol">
-      <h1>Wanderlust</h1>
-      <p class="lead">A mountain country about 1970: a lake town, a path through cedar forest to the snow, the roads between. Walk anywhere.</p>
+      <h1><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></h1>
+      <p class="lead">A mountain country in 1970: a lake town, a road over the pass, a cottage with the lamp lit. Go where you like. Mind who you cross.</p>
       <nav aria-label="Main menu">
         <button id="go" data-act="play" disabled>Enter the valley</button>
         <small id="goSub" hidden></small>
@@ -380,7 +386,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
         <span><kbd>Left click</kbd>punch</span>
         <span><kbd>E</kbd>talk / use</span>
         <span><kbd>F</kbd>jeep / horse</span>
-        <span><kbd>P</kbd>menu</span>
+        <span><kbd>Esc</kbd>menu</span>
         <span>headphones recommended</span>
       </div>
     </div>
@@ -392,7 +398,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   <div id="fade"></div>
   <div id="lids"><i></i><i></i></div><div id="sleepclock" class="glass" hidden><b></b><span></span></div>
   <div id="hurt" aria-hidden="true"></div>
-  <button id="bMenu" class="glass" aria-label="Settings (P)" title="Settings (P)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button id="bMenu" class="glass" aria-label="Menu (Esc)" title="Menu (Esc)" aria-haspopup="dialog" aria-controls="menu"><svg viewBox="0 0 24 24" style="width:19px;height:19px"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   <div id="corner">
     <div id="place" aria-live="polite"><div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><b>Valley of Flowers</b><time></time></div><small></small></div>
     <div id="vitals" role="img" aria-label="Health and energy"><div class="vb hp" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg><span><b></b></span></div><div class="vb en" title="Energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span><b></b></span></div></div>
@@ -400,7 +406,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
   </div>
   <div id="help" class="glass">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> emotes &nbsp; <kbd>I</kbd> bag &nbsp; <kbd>Y</kbd> hold hands<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>P</kbd> menu &nbsp; <kbd>Esc</kbd> free the mouse &nbsp; <kbd>H</kbd> hide
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="mark"></div><div class="tube"></div><div class="rounds glass" role="img"></div></div>
   <button id="chatb" class="glass">CHAT</button>
@@ -421,7 +427,9 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 </div>
 <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="mside">
-    <h2 id="mTitle">Wanderlust</h2>
+    <h2 id="mTitle"><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></h2>
+    <div class="mstat" id="mStat"></div>
+    <button class="resume">Resume</button>
     <nav role="tablist" aria-orientation="vertical" aria-label="Menu sections">
       <button role="tab" data-tab="travel">Travel</button>
       <button role="tab" data-tab="who">Character</button>
@@ -434,7 +442,6 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
       <button role="tab" data-tab="controls">Controls</button>
       <button role="tab" data-tab="credits">Credits</button>
     </nav>
-    <button class="resume">Resume</button>
   </div>
   <div class="mmain">
     <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
@@ -448,6 +455,8 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <section role="tabpanel" data-pane="controls"><h3>Controls</h3><div id="mControls"></div></section>
     <section role="tabpanel" data-pane="credits"><h3>Credits</h3><div id="credits"></div></section>
   </div>
+  <aside id="mInfo" aria-live="polite"><h4></h4><p></p><img src="/assets/ui/mark.svg" alt=""></aside>
+  <div class="mfoot"><span><kbd>Esc</kbd> back to the valley</span><span><kbd>←</kbd><kbd>→</kbd> pages</span><span>↻ rebuilds the valley when applied</span></div>
 </div>
 <div id="bigmap" role="dialog" aria-modal="true" aria-label="Map">
   <canvas id="bmap" aria-label="Map of the valley. Click a place to set a marker."></canvas>

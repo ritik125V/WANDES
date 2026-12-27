@@ -241,15 +241,12 @@ export function buildPeople(scene, q = 1) {
 function addShopStops(g) {
   for (const sh of town.shops) if (!sh.village && sh.spot) { const n = g.route.nearest(sh.spot.x, sh.spot.z); if (n.d < 9) g.stops.push({ s: n.s, kind: 'shop', x: sh.x, z: sh.z }); }
 }
-// the bodies come after the start, one at a time, so the walk does not stall
+// the bodies are brought in behind the loading screen, four at a time (nobody is walking yet, so nothing can stall)
 export async function loadPeople(playerIds) {
   avoid = new Set(playerIds);
   try { clips = await loadClips(); } catch (e) { console.warn('people: no clips', e); return; }
   const ids = [...new Set(people.list.map(m => m.id))].sort((a, b) => nearestOf(a) - nearestOf(b));
-  for (const id of ids) {
-    try { bodies[id] ||= await bodyOf(id); } catch (e) { console.warn('people: could not load', id, e); }
-    await new Promise(r => setTimeout(r, 60));
-  }
+  await Promise.all([0, 1, 2, 3].map(async () => { while (ids.length) { const id = ids.shift(); try { bodies[id] ||= await bodyOf(id); } catch (e) { console.warn('people: could not load', id, e); } } }));
 }
 const nearestOf = id => Math.min(...people.list.filter(m => m.id === id).map(m => m.dist));
 

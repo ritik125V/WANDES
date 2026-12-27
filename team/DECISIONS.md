@@ -861,3 +861,13 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Night**: she is in bed before you, or comes a little after. In the morning the game waits for F. In bed the view is through your own eyes (`cam.fpv`), or your body stands in the picture. Her skirt and legs are drawn in to nothing under the quilt, for they came through it.
 - **Voices with feeling** are made by `scripts/voice/act.py`; `acted.json` lists them, and `bake.py` leaves those alone. A line in no list there is still Kokoro's.
 - Checks: `valley-check.mjs` (PART=people, trade, lana, seats, smart), `unit/valley.test.mjs`.
+
+## The front of the game (2026-12-27)
+
+- **The game is called Long Way to Alderwick** (it was Wanderlust), a proposal the owner has still to agree to. It stands in `index.html` (title, `alt` texts) and `scripts/ui/logo.py` (`NAME` and the two words drawn); the saves, the rooms server and the address keep the old name, or players would lose their valley.
+- **The posters are pictures of the game itself** (`scripts/ui/poster-shots.mjs`), printed by `scripts/ui/posters.py`. When the leads get their final looks, take them and print them again.
+- **The first poster stands in `index.html`**, so it is there before the game's own code. Nothing is asked of other sites any more: the fonts are ours (`public/assets/ui`).
+- **Everything is warmed up behind the posters** (`lookRound` in `main.js`): the people are loaded, the eye goes once round, the textures are cut to size, and only then is it Ready. Measured on Medium, first 20 s of play: worst frame 126 ms before, 27 after; frames over 50 ms 5 or 6 before, none after. The first picture of all takes 3 s: it used to be a freeze after Ready.
+- **The menu is a solid page** and the valley behind it is drawn six times a second (20 in a room). The governor does not count those frames.
+- **Esc opens the menu**, as P does (asked for by the owner; it used only to free the mouse). While the mouse is held the browser keeps Esc to itself: the mouse let go is the sign (`pointerlockchange` in `main.js`; `panelOpen` lists what has the screen).
+- Styles: `src/ui/retro.css`, over those in `index.html`. Check: `front-check.mjs`.

@@ -97,17 +97,17 @@ const ROWS = [
   { key: 'view', label: 'View distance', type: 'seg', opts: [[0, 'Near'], [1, 'Normal'], [2, 'Far'], [3, 'Very far'], [4, 'Maximum']], hint: 'How far trees, towns, people, shadows and ground detail stay fully drawn, and how clear the air is to the far hills. Far and Maximum cost more; for a strong graphics card.' },
   { key: 'ground', label: 'Ground detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'Close-up texture of grass, earth and rock. The colour of the land is the same on every setting.' },
   { key: 'trees', label: 'Tree detail', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'How far trees stay fully detailed. Further out they are drawn as pictures taken from every side.' },
-  { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra'], [5, 'Cinematic']] },
+  { key: 'shadows', label: 'Shadows', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High'], [4, 'Ultra'], [5, 'Cinematic']], hint: 'The sun\u2019s shadows: how sharp, and how far. Among the dearest things the graphics chip draws.' },
   { key: 'ao', label: 'Ambient occlusion', type: 'seg', opts: [[0, 'Off'], [1, 'Half'], [2, 'Full']], hint: 'Soft contact shadows in creases, under trees and rocks.' },
   { key: 'bloom', label: 'Bloom', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Soft glow around the sun and bright highlights.' },
   { key: 'vol', label: 'Light in the air', type: 'seg', opts: [[0, 'Off'], [1, 'On'], [2, 'High']], hint: 'The glow of street lamps and headlights in the night air, and morning mist in the valleys. High also lights the mist with the headlight beams.' },
-  { key: 'god', label: 'Sun rays', type: 'seg', opts: [[false, 'Off'], [true, 'On']] },
+  { key: 'god', label: 'Sun rays', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Beams of light through trees and past the peaks, when the sun is low.' },
   { key: 'aa', label: 'Anti-aliasing', type: 'seg', opts: [[1, 'FXAA'], [0, 'SMAA'], [5, 'TAA'], [4, 'MSAA 4\u00d7']], hint: 'FXAA is the fastest; SMAA is sharper; TAA blends several frames, so grass, needles and wires stop shimmering (a little soft in fast motion); MSAA cleans hard edges only and costs the most.' },
-  { key: 'grass', label: 'Grass and flowers', type: 'range', min: 20, max: 150, step: 5, fmt: v => v + '%' },
+  { key: 'grass', label: 'Grass and flowers', type: 'range', min: 20, max: 150, step: 5, fmt: v => v + '%', hint: 'How thickly grass and flowers grow around you.' },
   { key: 'plants3d', label: '3D plants around you', type: 'seg', opts: [[0, 'Off'], [8, '8 m'], [14, '14 m'], [20, '20 m']], hint: 'Real 3D grass and flowers up close; flat cards further away.' },
   { key: 'rain', label: 'Rain and snow', type: 'seg', opts: [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']], hint: 'How many drops or flakes fall around you.' },
-  { key: 'refl', label: 'Lake reflections', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High']] },
-  { key: 'fps', label: 'Show fps', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Also with the P key.' },
+  { key: 'refl', label: 'Lake reflections', type: 'seg', opts: [[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High']], hint: 'The hills and the town in the lake: they are drawn a second time for it.' },
+  { key: 'fps', label: 'Show fps', type: 'seg', opts: [[false, 'Off'], [true, 'On']], hint: 'Also with F3.' },
 ];
 
 /**
