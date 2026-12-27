@@ -18,7 +18,7 @@ import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
-import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopData.js';
+import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS, SMALL_SHOPS } from './shopData.js';
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
@@ -344,7 +344,7 @@ const TOOLS = { at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, 
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
 function house(p, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35, SD = 2.3, K1 = p.shop && SHOP_KINDS[p.shop], e = F.elements, X = e[12], Z = e[14], ax = [e[0], e[2]], az = [e[8], e[10]];
-  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
+  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, town: p.town, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
   // (a home: one of eight kinds, hollow, with a door that opens: homes.js; what is inside is made when somebody comes near: homesIn.js)
   if (!K1) { const o = home(TOOLS, p, { gAt: (u, v) => hAt(X + u * ax[0] + v * az[0], Z + u * ax[1] + v * az[1]) }); town.homes.push({ ...o, x: X, z: Z, y: p.y, yaw: p.yaw, town: p.town }); return; }
   // (Hollowford's oldest corner has houses of its own, laced with beams: heritage.js)
@@ -616,7 +616,7 @@ function chowk(p, R, name = '{Nainital}', title = '{The Mall}') {
   solidL(0, -D / 2, W / 2, 0.06, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);   // (the railing as drawn: its top rail at 0.95)
   solidL(-W / 2, -0.75, 0.06, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98); solidL(W / 2, -3, 0.06, (D - 6) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);
   for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, place('The Mall')); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('wood', '#4a3828', 0.09, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); seatSolid(x, -D / 2 + 1.2, 0.9, 0.225, 0.495, -D / 2 + 1.44, 0.95); }
-  board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
+  board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0); board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.28, Math.PI);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25); for (const s of [-1, 1]) postL(-W / 2 + 2.2 + s * 1.1, D / 2 - 1.25, 1.9);
   // lamp posts at the corners
   for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { lampPost(TOOLS, x, z, 3.3, 1, x < 0 ? 0 : Math.PI); solidL(x, z, 0.08, 0.08, 0, p.y - 1, p.y + 4, true); }   // (the post stops you)
@@ -900,7 +900,7 @@ export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4
 function gateway(x, y, z, yaw, hw, id) {
   frame(x, y, z, yaw); for (const s of [-1, 1]) { bbox('vstone', '#b2a998', 0.9, 2.6, 0.9, s * hw, 1.3, 0, 0, 0, 0, 0.42); bbox('slate', '#98938a', 1.05, 0.1, 1.05, s * hw, 2.65, 0); bbox('wood', '#837a6c', 0.26, 2.5, 0.26, s * hw, 3.9, 0, 0, 0, 0, 0.8); box('wood', '#837a6c', 0.16, 1.3, 0.16, s * (hw - 0.5), 4.6, 0, 0, 0, s * 0.8); solidL(s * hw, 0, 0.45, 0.45, 0, y - 1, y + 6); }
   bbox('wood', '#837a6c', hw * 2 + 1.2, 0.3, 0.3, 0, 5.1, 0, 0, 0, 0, 0.8); for (const s of [1, -1]) slab(TOOLS, 'slate', '#8f8c86', [-hw - 0.8, 5.35, s * 0.62], [hw + 0.8, 5.35, s * 0.62], [hw + 0.8, 5.75, 0], [-hw - 0.8, 5.75, 0], 0.07, 0.75);
-  const alt = Math.round(ELEV + y).toLocaleString('en-US'), a = painted2(place(id), alt + ' m above the sea'), b = painted2('Safe Road', 'You are leaving ' + place(id)); box('wood', '#6e5a48', 3.3, 0.86, 0.08, 0, 4.42, 0); board(a, 3.2, 0.8, 0, 4.42, 0.05); board(b, 3.2, 0.8, 0, 4.42, -0.05, Math.PI);
+  const alt = Math.round(ELEV + y).toLocaleString('en-US'), a = painted2(place(id), alt + ' m above the sea'), b = painted2('Safe Road', 'You are leaving ' + place(id)); box('wood', '#6e5a48', 3.3, 0.86, 0.08, 0, 4.42, 0); board(b, 3.2, 0.8, 0, 4.42, 0.05); board(a, 3.2, 0.8, 0, 4.42, -0.05, Math.PI);   // (the road runs into the town along +z: who comes sees the back of it)
 }
 /* ---------- build ---------- */
 function townMats(lite, renderer) {
@@ -964,12 +964,13 @@ export function buildTown(scene, lite, renderer) {
   indexRoads(hl.roads); town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
-    roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i], len);
+    roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i] || r.town, len);
   });
   // the shops: Nainital's in plot order, and in Sankri the two houses nearest the road head
   town.shops = [];
   hl.plots.filter(p => p.shop && p.town === 'Nainital').forEach((p, i) => { p.shop = NAINITAL_SHOPS[i % NAINITAL_SHOPS.length]; });
   hl.plots.filter(p => p.shop && p.town === 'Meghtal').forEach((p, i) => { p.shop = MEGHTAL_SHOPS[i] || false; });
+  for (const id in SMALL_SHOPS) hl.plots.filter(p => p.shop && p.town === id).forEach((p, i) => { p.shop = SMALL_SHOPS[id][i] || false; });
   if (thPad) hl.plots.filter(p => p.town === 'Sankri').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
   town.homes.length = 0; shareOut(hl.plots); for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, p.town === 'Sankri'); }
   if (chowkPad) chowk(chowkPad, R);
@@ -1022,6 +1023,9 @@ export function buildTown(scene, lite, renderer) {
   }
   // strips of cloth across the path here and there (near the stalls)
   for (const st of town.stalls) { const a = new THREE.Vector3(st.x - 3, st.y + 3, st.z), b = new THREE.Vector3(st.x + 3, st.y + 2.6, st.z + 2); flags(a, b, 12, 0.3); for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.07, q.y - hAt(q.x, q.z) + 0.05, 0.07, 0, (q.y - hAt(q.x, q.z)) / 2, 0); } }
+  // the two small towns: a square, a gateway where the houses begin (last of all, so that the rest is drawn as it was)
+  for (const r of hl.roads) if (r.town) { const i = Math.max(4, r.street - 5), [x, z, y] = r.pts[i], a = r.pts[i - 2], b = r.pts[i + 2]; gateway(x, y, z, Math.atan2(b[0] - a[0], b[1] - a[1]), r.w / 2 + 0.9, r.town); }
+  for (const p of hl.pads) if (p.kind === 'square') chowk(p, R, `{${p.town}}`, 'Market Square');
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   buildAreas(mats);
@@ -1094,4 +1098,8 @@ export function hillPlaces() {
   const fl = hl.pads.find(p => p.kind === 'flats');
   if (fl) out.push({ name: place('Meghtal'), col: '#7ab0e0', hill: 'town', x: fl.x + Math.sin(fl.yaw) * 2, z: fl.z + Math.cos(fl.yaw) * 2, look: [HILL.x, HILL.z] });
   return out;
+}
+/** the two small towns, for the map and the list of places (after all the others: the keys 1 to 0 stay what they were) */
+export function smallPlaces() {
+  return (land.hills?.pads || []).filter(p => p.kind === 'square').map((p, i) => ({ name: place(p.town), col: ['#c9b45a', '#8c7a9a'][i], hill: 'town', x: p.x + Math.sin(p.yaw) * 2, z: p.z + Math.cos(p.yaw) * 2, look: [p.x + Math.sin(p.yaw) * 60, p.z + Math.cos(p.yaw) * 60] }));
 }

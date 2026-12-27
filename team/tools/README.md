@@ -60,6 +60,13 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).
 - `../voice-compare/index.html`: the voices to choose from, side by side. Made by `scripts/voice/compare.py`.
 
+## Roads, houses, towns
+
+- `traffic-check.mjs`: the townspeople's jeeps and carts. `PART=roads`, `take`, `gang`, `cart` (`PICS=1`).
+- `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
+- `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
+- `opening-check.mjs`: the first morning, the town names, the telescope. `PART=open`, `skip`, `town`, `scope`.
+
 ## Play together
 
 - `rooms-check.mjs`: the rules of the rooms (codes, four players, cut off and back, floods). Starts its own room server.

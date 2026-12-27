@@ -18,7 +18,7 @@ import { part } from '../core/save.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
-import { SHOP_KINDS } from './shopData.js';
+import { SHOP_KINDS, SMALL_SHOPS } from './shopData.js';
 import { loadClips, loadBody, cloneFolk, clipsFor } from './folk.js';
 import { wear, outfitFor } from './clothes.js';
 import { armsOf, handsUp } from './scared.js';
@@ -151,7 +151,7 @@ export function buildPeople(scene, q = 1) {
   // standing about: the chowk, the shops, the benches in town, the trailhead in Sankri
   const fixed = (where, x, z, yaw, rest, role, not) => { const g = group('fixed', null, { where }); const m = person(role, g, where, not); m.fx = { x, z, yaw }; m.rest = rest; m.yaw = yaw; return m; };
   const pairAt = (where, x, z, role) => {   // two people talking, facing each other
-    const a = R() * 6.28, dx = Math.sin(a) * 0.55, dz = Math.cos(a) * 0.55;
+    let a = R() * 6.28; for (let k = 0; k < 8 && [1, -1].some(e => townSolid(x + Math.sin(a) * 0.6 * e, z + Math.cos(a) * 0.6 * e)); k++) a += 0.4; const dx = Math.sin(a) * 0.55, dz = Math.cos(a) * 0.55;   // (turned until neither has their back in a wall)
     const g = group('fixed', null, { where }); const p1 = person(role, g, where), p2 = person(role === 'child' ? 'child' : pick([role, 'town']), g, where, [p1.id]);
     p1.fx = { x: x - dx, z: z - dz, yaw: a }; p2.fx = { x: x + dx, z: z + dz, yaw: a + Math.PI }; p1.rest = 'talk'; p2.rest = 'talk2';
   };
@@ -167,7 +167,7 @@ export function buildPeople(scene, q = 1) {
     const s2 = mark(freeSpot(ch.x, ch.z, Math.min(ch.hw, ch.hd) * 0.8)); if (s2) fixed('Nainital', s2[0], s2[1], R() * 6.28, 'look', 'town');
   }
   // at two of the shops: one standing a little to the side of the counter, looking in
-  const shopsN = town.shops.filter(s => !s.village && !s.tapri && s.spot);
+  const shopsN = town.shops.filter(s => !s.village && !SMALL_SHOPS[s.town] && !s.tapri && s.spot);
   for (const sh of shopsN.sort(() => R() - 0.5).slice(0, 2)) {
     const fx = sh.spot.x - sh.x, fz = sh.spot.z - sh.z, l = Math.hypot(fx, fz) || 1, sx = fz / l, sz = -fx / l;
     const x = sh.spot.x + sx * 2.4, z = sh.spot.z + sz * 2.4;   // (aside, so the counter stays the shop's)
@@ -175,7 +175,7 @@ export function buildPeople(scene, q = 1) {
     mark([x, z]); const m = fixed('Nainital', x, z, Math.atan2(sh.x - x, sh.z - z), pick(['idle', 'idle2', 'look']), 'town'); m.fx.y = sh.spot.y;
   }
   // on benches in town (not the ones by the lake: those are the wanderer's)
-  for (const seat of town.seats.filter(s => !s.home && !/lake/i.test(s.name || '')).sort(() => R() - 0.5).slice(0, 2)) {
+  for (const seat of town.seats.filter(s => !s.home && !/lake/i.test(s.name || '') && !hl.pads.some(p => p.kind === 'square' && Math.hypot(p.x - s.x, p.z - s.z) < 16)).sort(() => R() - 0.5).slice(0, 2)) {
     const inTown = ch && Math.hypot(seat.x - ch.x, seat.z - ch.z) < 200;   // (in Nainital, or out on a trail above Sankri)
     const m = fixed(inTown ? 'Nainital' : 'Sankri', seat.x, seat.z, seat.yaw, 'sit', inTown && R() < 0.6 ? 'town' : 'village'); m.seat = seat;
   }
@@ -229,11 +229,19 @@ export function buildPeople(scene, q = 1) {
   }
   // at work: by the shops of each town (at the side where nobody stands), and in the villages
   const busy = [['sweep', 'hawk', 'mend', 'sweep'], ['hawk', 'sweep', 'mend', 'chop', 'sweep'], ['chop', 'mend']], placed = [0, 0, 0];
-  for (const sh of town.shops.filter(s => s.spot && !s.tapri)) {
+  for (const sh of town.shops.filter(s => s.spot && !s.tapri && !SMALL_SHOPS[s.town])) {
     const where = sh.village ? 'Sankri' : fl && Math.hypot(sh.x - fl.x, sh.z - fl.z) < 420 ? 'Meghtal' : 'Nainital', w = ['Nainital', 'Meghtal', 'Sankri'].indexOf(where), kind = busy[w][placed[w]]; if (!kind) continue;
     const ox = sh.spot.x - sh.x, oz = sh.spot.z - sh.z, l = Math.hypot(ox, oz) || 1, fx = ox / l, fz = oz / l, big = kind !== 'sweep'; let at = null;
     for (const [a, o] of [[-3.4, 0.6], [3.4, 0.6], [-4.4, 1.2], [4.4, 1.2], [-5.5, 0.4], [5.5, 0.4]]) { const x = sh.spot.x + fz * a + fx * o, z = sh.spot.z - fx * a + fz * o, yw = Math.atan2(fx, fz) + (big ? 0 : 0.8); if (townSolid(x, z) || big && townSolid(x + Math.sin(yw) * 1.1, z + Math.cos(yw) * 1.1) || taken(x, z) || counters.some(c => Math.hypot(c[0] - x, c[1] - z) < 2.6) || Math.abs(hAt(x, z) - hAt(x + Math.sin(yw), z + Math.cos(yw))) > 0.14 || Math.abs(hAt(x, z) - sh.spot.y) > 0.7) continue; at = [x, z, yw]; break; }
     if (!at) continue; placed[w]++; mark(at); const m = fixed(where, at[0], at[1], at[2], 'idle', w === 2 ? 'village' : 'town'); atWork(scene, m, kind);
+  }
+  // the two small towns, after everybody else (so that all the others keep their numbers, and what is saved of them)
+  for (const r of hl.roads) if (r.town) {
+    const id = r.town, street = new Route(r.pts.slice(Math.max(0, r.street - 4)).map(p => [p[0], p[1], p[2]]), id), wild = id === 'Blackthorn', role = wild ? ['village', 'village', 'town'] : ['town', 'village', 'town', 'child'], sq = hl.pads.find(p => p.kind === 'square' && p.town === id);
+    const n0 = people.groups.length; walk(street, 5, id, role, 2); for (const g of people.groups.slice(n0)) addShopStops(g); walk(new Route(r.pts.slice(0, r.street - 6).map(p => [p[0], p[1], p[2]]), id + ' Road'), 1, 'road', ['village']);
+    if (sq) { const r0 = Math.min(sq.hw, sq.hd) * 0.85, at = () => mark(freeSpot(sq.x, sq.z, r0)); for (let i = 0; i < 2; i++) { const s = at(); if (s) pairAt(id, s[0], s[1], wild ? 'village' : 'town'); } const s = at(); if (s) fixed(id, s[0], s[1], R() * 6.28, 'look', 'town'); }
+    for (const seat of town.seats.filter(q => sq && Math.hypot(q.x - sq.x, q.z - sq.z) < 16).slice(0, 1)) { const m = fixed(id, seat.x, seat.z, seat.yaw, 'sit', 'village'); m.seat = seat; }
+    let k = 0; for (const sh of town.shops.filter(s => s.town === id && s.spot)) { if (k > 1) break; const ox = sh.spot.x - sh.x, oz = sh.spot.z - sh.z, l = Math.hypot(ox, oz) || 1, fx = ox / l, fz = oz / l; for (const [a, o] of [[-3.6, 0.6], [3.6, 0.6], [-4.8, 0.8], [4.8, 0.8]]) { const x = sh.spot.x + fz * a + fx * o, z = sh.spot.z - fx * a + fz * o; if (townSolid(x, z) || townSolid(x + fx, z + fz) || taken(x, z) || Math.abs(hAt(x, z) - sh.y) > 0.6) continue; mark([x, z]); const m = fixed(id, x, z, Math.atan2(fx, fz), 'idle', 'village'); atWork(scene, m, wild ? ['chop', 'mend'][k] : ['hawk', 'sweep'][k]); k++; break; } }
   }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
   pickFierce(people.list); pickGangs(people.list);
@@ -1082,6 +1090,14 @@ function makeLines(m) {
     L.push(`Hello, big ${bd}! My name is ${m.name}.`, pick(['Is that your bag? What is in it?', 'Are you going up the mountain? I went up with my papa once!', 'Do you have a toffee? ...No? All right.']), 'Bye bye!');
   } else if (m.role === 'porter') {
     L.push('Good day! This load is for the camp up the trail.', 'I go up and down two, three times a week. The mountain is my office!', 'Follow the stone steps past the village. And keep a stick, it helps on the snow.', 'Well, I must be going. Safe journey!');
+  } else if (m.where === 'Wrenfield') {
+    L.push(pick([`Welcome to ${place('Wrenfield')}. Market days are best, but any day will do.`, `Good day, I'm ${m.name}. You came down off the high road? Then you are hungry.`, 'The meadows flood in spring. The rest of the year, there is no better ground.']));
+    L.push(pick([`${SHOP_KINDS.bakery.name} bake twice a day. Go when you smell it.`, `If you hunt, ${SHOP_KINDS.butcher.name} will pay you fairly for the meat.`, 'The carts come through most mornings. Slow, but they get here.', 'Watch your purse and your tongue on the square. Some people here do not forget.']));
+    if (h > 19 || h < 5) L.push('Late to be out. The river mist gets into your bones.'); L.push('Mind how you go.');
+  } else if (m.where === 'Blackthorn') {
+    L.push(pick([`You found ${place('Blackthorn')}, then. Not many do.`, 'One road in, and the same road out. We like it so.', `I'm ${m.name}. You passed the old house? And you did not stop. Wise.`]));
+    L.push(pick(['We cut timber, we keep goats, and we ask no questions.', 'There was light in the windows of the old house again last night. Nobody lives there.', `${SHOP_KINDS.kirana2.name} has lamp oil and rope. You will want both up here.`, 'Do not raise a hand to anyone here. You would not be fighting only one of them.']));
+    if (h > 19 || h < 5) L.push('Do not take the road down in the dark. Not past that house.'); L.push('Go well, stranger.');
   } else if (m.where === 'Sankri' || m.role === 'village') {
     L.push(pick([`Good day! Going up ${place('Kedarkantha')}?`, 'Welcome! Come for the climb?']), 'The trail starts just above the village. Follow the stone steps, then the path through the forest.');
     L.push(`Eat at ${SHOP_KINDS.dhaba.name} before you climb. Lentils and rice, butter on top. It will carry you to the top.`);

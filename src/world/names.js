@@ -4,11 +4,11 @@
 //   place('Nainital') -> 'Alderwick'      person('raghav') -> 'Adrian'      named('Welcome to {Nainital}') fills in both
 // The country is made up; so are its towns, its money and its people. Names are English or known everywhere.
 export const PLACES = {
-  Nainital: 'Alderwick', Sankri: 'Hollowford', Meghtal: 'Highmere', 'Naini Lake': 'Alder Lake', 'Megh Tal': 'Cloud Mere',
+  Nainital: 'Alderwick', Sankri: 'Hollowford', Meghtal: 'Highmere', Wrenfield: 'Wrenfield', Blackthorn: 'Blackthorn', 'Naini Lake': 'Alder Lake', 'Megh Tal': 'Cloud Mere',
   Kedarkantha: 'Mount Corran', 'Kedarkantha summit': 'Mount Corran summit', 'Kedarkantha Trek': 'Mount Corran Path', 'Naina Peak': 'Whitecrown', 'Kosi River': 'River Wend', 'Deodar Forest': 'Cedar Forest',
   'Bugyal Meadows': 'Upland Meadows', 'Dayara Bugyal': 'Larkfield Pastures', 'Himalayan Ridge': 'Northern Ridge', 'The Mall': 'Lake Road', 'The Flats': 'Mere Green',
   home: 'The Hillside Cottage', 'Snow View Point': 'Snow View Point', 'Snow View Trail': 'Snow View Trail', 'Juda ka Talab camp': 'Twin Pools Camp', 'Kedarkantha Base Camp': 'Corran Base Camp', 'Tiffin Top chai': 'Lookout Tea Hut', 'Maggi Point': 'Tea Hut',
-  'Nainital Road': 'Alderwick Road', 'Sankri Road': 'Hollowford Road', 'Meghtal Road': 'Highmere Road', city: 'Eastmarch',
+  'Nainital Road': 'Alderwick Road', 'Sankri Road': 'Hollowford Road', 'Meghtal Road': 'Highmere Road', 'Wrenfield Road': 'Wrenfield Road', 'Blackthorn Road': 'Blackthorn Road', city: 'Eastmarch',
 };
 // (the three leads' names are stand-ins, like the rest of them: src/characters/cast.js, team/CHARACTERS.md)
 export const PEOPLE_NAMES = {

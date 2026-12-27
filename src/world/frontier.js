@@ -20,6 +20,8 @@ const TOWNS = {
   Nainital: { walls: [2, 4, 5, 0], pitch: [0.66, 0.86], up: [2, 6, 3], shingle: 0.2, gable: 0.45, balcony: 0.35 },   // the lake town: tall, limed, framed in timber
   Sankri: { walls: [5, 2, 0, 1], pitch: [0.44, 0.6], up: [3, 5, 0], shingle: 0.1, gable: 0.2, balcony: 0.6 },   // the village at the road's end: stone and slate
   Meghtal: { walls: [2, 2, 1, 6], pitch: [0.6, 0.78], up: [4, 6, 0], shingle: 0.75, gable: 0.55, balcony: 0.5 },   // high up: logs and shingles
+  Wrenfield: { walls: [1, 6, 4, 0], pitch: [0.5, 0.66], up: [4, 5, 0], shingle: 0.3, gable: 0.4, balcony: 0.2 },   // the meadows: low, limed, framed
+  Blackthorn: { walls: [5, 0, 0, 6], pitch: [0.6, 0.8], up: [3, 6, 0], shingle: 0.8, gable: 0.6, balcony: 0.45 },   // the wild side: dark logs on stone
 };
 let T = null, R = Math.random;
 export const pick = a => a[Math.min(a.length - 1, R() * a.length | 0)];

@@ -15,7 +15,7 @@ export function pickFierce(list) { const L = list.filter(grown).sort((a, b) => (
 /** who has a revolver on them: about one in seven (the dangerous ones among them) */
 export const packs = m => grown(m) && (fierce(m) || !!m.armed || !!m.gang || hash(m) < 30);
 /** each town has its gang. Who is in it nobody will tell you, and nothing about them shows it: five of the people you pass in the street */
-export const GANG_OF = { Nainital: 'Harlow', Meghtal: 'Ravensby', Sankri: 'Crossley' };
+export const GANG_OF = { Nainital: 'Harlow', Meghtal: 'Ravensby', Sankri: 'Crossley', Wrenfield: 'Pike', Blackthorn: 'Mallory' };
 export function pickGangs(list) {
   for (const w in GANG_OF) { const L = list.filter(m => grown(m) && m.where === w && !m.fierce && m.nid != null).sort((a, b) => !!a.g.extra - !!b.g.extra || (a.seed * 3571 + 101) % 997 - (b.seed * 3571 + 101) % 997 || a.nid - b.nid); if (L.length >= 8) L.slice(0, 5).forEach(m => { m.gang = GANG_OF[w]; }); }
 }

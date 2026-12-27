@@ -907,3 +907,10 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Houses are hollow all the way up** (`flightOf` in `homes.js`, `storey` in `homesIn.js`): all but the farm and the lodge have a stair along the wall away from the door, the same in every storey. The steps are floors only, not solids: with a box to each tread he walked round the stair as round anything in his way. The outer walls and bands are rings (`band`), or they are seen through the stair's hole.
 - **A cart is one of the jeeps** (`cart.js`, `cart: true` in `KINDS`): standing, being taken, being yours and traffic are the same code. Its bench is where a jeep's front seat is. `j.nose` is the horse's nose, `j.wr` its wheel.
 - Checks: `floors-check.mjs` (PART=climb with KIND=, glass), `traffic-check.mjs` (PART=roads, take, gang, cart), `opening-check.mjs` (PART=open, skip, town, scope).
+
+## Two small towns (December 2026)
+
+- **Wrenfield** (the eastern meadows, off the Highmere road) and **Blackthorn** (the western slope, past the old house) are `SMALL` in `layout.js`, laid out by the last section of `scripts/hills.mjs`: after the treks and benches, with their own dice, so that no older house, path, bench or road moves by a millimetre. Bake into another folder with `OUT=folder npm run bake` and compare before replacing `public/assets/world`.
+- Everything about them goes at the end of the lists: plots, roads, people, places. The number of a person or a house is what is saved, and what friends in a room call them by.
+- A road with `town` is a small town's: `street` is where its houses begin, `traffic: true` lets the townspeople's jeeps and carts use it. A new one also needs an entry in `names.js`, `GANG_OF` (`wits.js`), `TOWNS` (`frontier.js`), `LEAN` (`homes.js`) and `SMALL_SHOPS` (`shopData.js`).
+- Check: `towns-check.mjs` (TOWN=, PICS=1).

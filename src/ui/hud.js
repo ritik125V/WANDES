@@ -5,7 +5,7 @@ import { HALF, M, LAKE, VAL, HILL, hillLakeD } from '../world/layout.js';
 import { treesNear } from '../world/flora.js';
 import { land, gardenAt } from '../world/landscape.js';
 import { PEAK, MASSIF } from '../world/layout.js';
-import { hillPlaces } from '../world/town.js';
+import { hillPlaces, smallPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
@@ -49,6 +49,7 @@ export function buildPlaces() {
   // the hill town and the trek start (keys 9 and 0); Meghtal after them (in the list and on the map, no key)
   places.push(...hillPlaces());
   if (hm) places.push({ name: place('home'), col: '#d8a868', x: hm.x + Math.sin(hm.yaw) * 15, z: hm.z + Math.cos(hm.yaw) * 15, look: [hm.x, hm.z] });
+  places.push(...smallPlaces());
   return places;
 }
 export function bindTravel(travel) {
@@ -66,10 +67,11 @@ export function zoneInfo(p) {
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
+  else if (near('square', 20) || inTown('Wrenfield') || inTown('Blackthorn')) name = place(inTown('Wrenfield') ? 'Wrenfield' : 'Blackthorn');
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
   else if (hillLakeD(p.x, p.z) < HILL.r + 4) name = place('Megh Tal');
   else if (inTown('Sankri') || near('trailhead', 30)) name = place('Sankri'); else if (near('jetty', 18)) name = named('Boat House, {Naini Lake}'); else if (near('stall', 18)) name = hl.pads.find(q => q.kind === 'stall' && Math.hypot(q.x - p.x, q.z - p.z) < 18).name || 'Maggi Point', name = place(name);
-  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x > 100 && p.z < -150 ? named('The {Meghtal} Road') : 'The Hill Road';
+  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x < -340 && p.z < 190 ? place('Blackthorn Road') : p.z > -205 && p.z < -50 && p.x > 330 && p.x < 536 && p.y < 26 ? place('Wrenfield Road') : p.x > 100 && p.z < -150 ? named('The {Meghtal} Road') : 'The Hill Road';
   else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = place('Kedarkantha');
   else if (p.y > 150) name = place('Himalayan Ridge'); else if (lakeDist(p.x, p.z) < 22) name = place('Naini Lake');
   else if (mask(p.x, p.z, 6) < 16) name = place('Kosi River'); else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = place('Deodar Forest'); else if (p.y > 80) name = place('Dayara Bugyal');
