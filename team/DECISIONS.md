@@ -880,3 +880,12 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The menu is a solid page** and the valley behind it is drawn six times a second (20 in a room). The governor does not count those frames.
 - **Esc opens the menu**, as P does (asked for by the owner; it used only to free the mouse). While the mouse is held the browser keeps Esc to itself: the mouse let go is the sign (`pointerlockchange` in `main.js`; `panelOpen` lists what has the screen).
 - Styles: `src/ui/retro.css`, over those in `index.html`. Check: `front-check.mjs`.
+
+## The bag, the purse, the emote wheel, and trying things on (2026-12-27)
+
+- **B opens the bag** (I still does): tiles with a picture of each thing. The pictures are the models of `world/wares.js`, drawn once each by the game's own renderer (`picture`). A new thing for sale without a model there gets a plain packet: add one to `MADE`.
+- **The purse stands at the top right** (`ui/cash.js`). It watches the purse itself, so whatever earns or spends need not tell it.
+- **X held is a wheel** (`ui/emoteWheel.js`), like the weapons on Tab; a tap leaves it open to click. Only emotes with a motion are shown. Bow, salute, propose and sit have none yet. The others are Rocketbox captures (MIT): `scripts/bake-emotes.mjs` makes `emotes.glb`.
+- **Everything is seen before it is paid for** (`choose`, `unshow` in `shops.js`): hair, clothes, caps and mufflers on you, anything else turning on the counter. What is tried on is worn but not saved, and comes off if the list is left without buying. `cam.show` is the camera on it.
+- **Haircuts are shaped from the hair modelled on the head** (`CUTS`, `shear` in `look.js`): how far it stands off, by direction. What is let out rises from the hairline and is evened over the mesh, or the coarse heads show notches. The normals are kept as small whole numbers: never `computeVertexNormals` on them (they turn to nought, and the screen goes black).
+- Check: `preview-check.mjs` (PART=hud, shops).

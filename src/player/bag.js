@@ -1,5 +1,5 @@
-// The bag, and what goes into it from the hunt. Beside an animal you have killed: E, and its meat and hide are yours, once. I opens the
-// bag: what is in it, what each thing would fetch, and the food in it can be eaten (it mends you). Selling is done at a counter
+// The bag, and what goes into it from the hunt. Beside an animal you have killed: E, and its meat and hide are yours, once. B opens the
+// bag: pictures of all that is in it, what each thing would fetch, and the food in it can be eaten (it mends you). Selling is done at a counter
 // (shops.js), where the price is better with whoever has a use for the thing.
 import { getPurse, savePurse, worth } from '../world/shops.js';
 import { animals } from '../world/animals.js';
@@ -9,6 +9,11 @@ import { bagSound, biteSound } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { money, thing } from '../world/names.js';
 import { vitals } from './combat.js';
+import { GOODS } from '../world/shopData.js';
+import { picture } from '../world/wares.js';
+import { GUNS, guns, chooseGun } from './guns.js';
+import { WEAPONS } from './weapons.js';
+import { ART } from '../ui/wheel.js';
 
 export const BAG_MAX = 60;
 export const bag = { open: false, prompt: '', onToast: null };
@@ -38,24 +43,39 @@ function take(a) {
   if (!got.length) { bag.onToast?.('The bag is full. Sell something first'); return; } a.dead.taken = true; savePurse(); bagSound(0.9); bag.onToast?.(`In the bag: ${got.join(', ')}. A butcher pays best for meat, a tailor for hides`, 4600);
 }
 
-/* ---- the panel ---- */
-let el = null, who = null;
+/* ---- the panel (B): everything you have, each with its picture; what can be eaten or taken in hand, with a click ---- */
+let el = null, who = null, pick = 0, list = [];
+const ARMS = ['revolver', 'rifle', 'shotgun'];
+function gather() {
+  const L = stacks(), of = f => L.filter(([k]) => f(k)).sort((a, b) => a[0] < b[0] ? -1 : 1), S = [['To hand', ARMS.map(id => ({ gun: id, name: WEAPONS[id].name, n: `${guns.loaded[id]} / ${GUNS[id].rounds}` }))], ['Food and first aid', of(k => FOOD[k])], ['From the hunt', of(k => GOODS[k])], ['Everything else', of(k => !FOOD[k] && !GOODS[k])]];
+  list = []; return S.map(([t, q]) => [t, q.map(o => { const it = Array.isArray(o) ? { name: o[0], n: '\u00d7' + o[1], c: o[1] } : o; it.i = list.length; list.push(it); return it; })]).filter(q => q[1].length);
+}
+const verb = it => it.gun ? guns.out && guns.id === it.gun ? 'Put it away' : 'Take it in hand' : FOOD[it.name] ? /Bandage/.test(it.name) ? 'Put it on' : 'Eat it' : null;
 function render(msg = '') {
-  const L = stacks(), n = getPurse().bag.length;
-  el.innerHTML = `<header><div><b>Your bag</b><small>${n} of ${BAG_MAX} things \u00b7 ${money(getPurse().money)}</small></div><button class="x" aria-label="Close">\u2715</button></header>
-  <ol>${L.map(([k, c], i) => `<li><button data-i="${i}" ${FOOD[k] ? '' : 'aria-disabled="true"'}><kbd>${i < 9 ? i + 1 : '\u00b7'}</kbd><span>${k}<i>${FOOD[k] ? /Bandage/.test(k) ? 'put on' : 'eat' : 'to sell'} \u00b7 worth ${worth(k)} cr</i></span><em>\u00d7${c}</em></button></li>`).join('') || '<li class="none">Nothing in it yet. Buy at the shops, or hunt</li>'}</ol>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}`;
+  const S = gather(), n = getPurse().bag.length; pick = Math.min(pick, list.length - 1); const it = list[pick], v = it && verb(it);
+  el.innerHTML = `<header><div><b>Your bag</b><small>${n} of ${BAG_MAX} things</small></div><em class="sum">${getPurse().money.toLocaleString('en')} cr</em><button class="x" aria-label="Close">\u2715</button></header>
+  <div class="things">${S.map(([t, q]) => `<h4>${t}</h4><div class="tiles">${q.map(o => `<button data-i="${o.i}" aria-pressed="${o.i === pick}" title="${o.name}">${o.gun ? `<svg viewBox="0 0 100 80" aria-hidden="true"><path d="${ART[o.gun]}"/></svg>` : `<img src="${picture(o.name)}" alt="">`}<span>${o.name}</span><i>${o.n}</i></button>`).join('')}</div>`).join('')}${n ? '' : '<p class="none">Nothing else in it yet. Buy at the shops, or hunt.</p>'}</div>
+  <footer>${it ? `<div><b>${it.name}</b><span>${msg || (it.gun ? 'Loaded ' + it.n : `${FOOD[it.name] ? `Mends you by ${FOOD[it.name]}. ` : ''}Worth ${money(worth(it.name))}${it.c > 1 ? ' each' : ''}${GOODS[it.name] ? ', where they have a use for it' : ''}.`)}</span></div>${v ? `<button class="use">${v} <kbd>\u21b5</kbd></button>` : ''}` : ''}</footer>`;
 }
 function use(i) {
-  const s = stacks()[i]; if (!s) return; const heal = FOOD[s[0]]; if (!heal) { render(`${s[0]}: sell it at a shop, for about ${money(worth(s[0]))}.`); return; }
-  if (vitals.hp >= 100) { render('You need nothing now.'); return; } const b = getPurse().bag; b.splice(b.findIndex(q => thing(q) === s[0]), 1); savePurse(); vitals.hp = Math.min(100, vitals.hp + heal); biteSound(0.8, 1); render(`${s[0]}. That is better.`);
+  const it = list[i]; if (!it) return; pick = i; if (it.gun) { closeBag(); chooseGun(guns.out && guns.id === it.gun ? null : it.gun); return; } const heal = FOOD[it.name]; if (!heal) { render(`Sell it at a shop, for about ${money(worth(it.name))}.`); return; }
+  if (vitals.hp >= 100) { render('You need nothing now.'); return; } const b = getPurse().bag; b.splice(b.findIndex(q => thing(q) === it.name), 1); savePurse(); vitals.hp = Math.min(100, vitals.hp + heal); biteSound(0.8, 1); render('That is better.');
 }
+// (the arrows go from tile to tile, up and down by where they stand)
+function step(c) {
+  const T = [...el.querySelectorAll('.tiles button')], a = T[pick]?.getBoundingClientRect(); if (!a) return; if (c === 'ArrowLeft' || c === 'ArrowRight') pick = (pick + (c === 'ArrowRight' ? 1 : -1) + T.length) % T.length;
+  else { const d = c === 'ArrowDown' ? 1 : -1; let bs = 1e9; T.forEach((t, i) => { const r = t.getBoundingClientRect(), dy = (r.top - a.top) * d; if (dy > 8 && dy * 3 + Math.abs(r.left - a.left) < bs) { bs = dy * 3 + Math.abs(r.left - a.left); pick = i; } }); }
+  choose(pick);
+}
+function choose(i) { const y = el.querySelector('.things').scrollTop; pick = i; render(); el.querySelector('.things').scrollTop = y; el.querySelectorAll('.tiles button')[pick]?.scrollIntoView({ block: 'nearest' }); }
 function onKey(e) {
-  if (/^Digit[1-9]$/.test(e.code)) use(+e.code.slice(5) - 1); else if (['Escape', 'KeyI', 'KeyE', 'KeyQ'].includes(e.code)) closeBag(); else if (/^(Key[WASD]|Arrow)/.test(e.code)) { closeBag(); return; } else return;
+  if (['Escape', 'KeyB', 'KeyI', 'KeyE', 'KeyQ'].includes(e.code)) closeBag(); else if (/^Arrow/.test(e.code)) step(e.code); else if (/^(Enter|NumpadEnter|Space)$/.test(e.code)) use(pick); else if (/^Key[WASD]/.test(e.code)) { closeBag(); return; } else if (!/^Digit/.test(e.code)) return;
   e.preventDefault(); e.stopImmediatePropagation();
 }
 export function toggleBag(player) {
   if (bag.open) { closeBag(); return; } if (player.busy || player.drive || player.mount) return;
-  if (!el) { el = document.createElement('div'); el.id = 'bag'; el.className = 'glass'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Your bag'); document.getElementById('hud').append(el); el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; b.dataset.i != null ? use(+b.dataset.i) : closeBag(); }); }
-  who = player; bag.open = true; render(); el.hidden = false; player.busy = { cancel: closeBag }; bagSound(0.5); addEventListener('keydown', onKey, true);
+  if (!el) { el = document.createElement('div'); el.id = 'bag'; el.className = 'glass'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Your bag'); document.getElementById('hud').append(el);
+    el.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.i != null) +b.dataset.i === pick ? use(pick) : choose(+b.dataset.i); else b.classList.contains('use') ? use(pick) : closeBag(); }); }
+  who = player; bag.open = true; pick = 0; gather(); pick = Math.max(0, list.findIndex(q => !q.gun)); render(); el.hidden = false; player.busy = { cancel: closeBag }; bagSound(0.5); addEventListener('keydown', onKey, true); if (document.pointerLockElement) document.exitPointerLock();
 }
 export function closeBag() { if (!bag.open) return; bag.open = false; el.hidden = true; removeEventListener('keydown', onKey, true); if (who) who.busy = null; }

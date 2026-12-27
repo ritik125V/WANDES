@@ -23,9 +23,9 @@ export const portraitUrl = id => BASE + 'portraits/' + id + '.jpg';
 // every clip by its name in the game ('m_walk', 'f_talk', ...)
 export function loadClips() {
   // the everyday clips (Rocketbox), and the fighting and climbing ones (Mixamo motion capture, fitted to the same bones)
-  if (!clipsP) clipsP = Promise.all([loader.loadAsync(BASE + 'clips.glb'), loader.loadAsync(BASE + 'moves.glb').catch(() => ({ animations: [] })), loader.loadAsync(BASE + 'gaits.glb').catch(() => ({ animations: [] }))]).then(([g, mv, gt]) => {
-    // (gaits.glb: setting off, stopping, and the ways of walking; scripts/bake-gaits.mjs)
-    const all = [...g.animations, ...mv.animations, ...gt.animations], m = {}; for (const c of all) m[c.name] = c;
+  if (!clipsP) clipsP = Promise.all([loader.loadAsync(BASE + 'clips.glb'), loader.loadAsync(BASE + 'moves.glb').catch(() => ({ animations: [] })), loader.loadAsync(BASE + 'gaits.glb').catch(() => ({ animations: [] })), loader.loadAsync(BASE + 'emotes.glb').catch(() => ({ animations: [] }))]).then(([g, mv, gt, em]) => {
+    // (gaits.glb: setting off, stopping, and the ways of walking; scripts/bake-gaits.mjs. emotes.glb: scripts/bake-emotes.mjs)
+    const all = [...g.animations, ...mv.animations, ...gt.animations, ...em.animations], m = {}; for (const c of all) m[c.name] = c;
     // the height of the hips in each clip, to fit the clips to shorter bodies
     // (standing, for that build: taken from the idle. It was each clip's own first frame, so a clip that begins low, a
     // climb, a hard landing, sitting, was stretched up to 2.6 times and floated)

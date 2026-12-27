@@ -1,0 +1,23 @@
+// The emotes on a wheel, like the weapons (wheel.js): held open with X, the mouse leans towards one, and letting go does it. A short
+// press leaves it open: lean and click, or X again; on a touch screen, or with the mouse free, simply click one.
+let el = null, items = [], x = 0, y = 0, leaned = false, t0 = 0;
+export const emoteWheel = { open: false, pick: -1, stay: false };
+const R1 = 212, R0 = 92, at = (a, r) => [215 + Math.sin(a) * r, 215 - Math.cos(a) * r].map(v => v.toFixed(2)).join(' ');
+function build() {
+  el = document.createElement('div'); el.id = 'ewheel'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Choose an emote'); document.getElementById('hud').append(el);
+  el.addEventListener('pointermove', e => { const g = e.target.closest('[data-i]'); if (g && +g.dataset.i !== emoteWheel.pick) { emoteWheel.pick = +g.dataset.i; leaned = true; draw(); } });
+  el.addEventListener('pointerdown', e => { const g = e.target.closest('[data-i]'); if (g) emoteWheel.pick = +g.dataset.i; closeEmoteWheel(!!g); e.preventDefault(); e.stopPropagation(); });
+}
+document.addEventListener('pointerlockchange', () => el?.classList.toggle('free', !document.pointerLockElement));   // (Esc took the mouse out of the game: then it is clicked)
+/** L: [{ icon, label, hint, go }] */
+export function openEmoteWheel(L) {
+  if (emoteWheel.open || !L.length) return; if (!el) build(); items = L; x = y = 0; leaned = false; t0 = performance.now(); Object.assign(emoteWheel, { open: true, pick: -1, stay: false }); const n = L.length, w = Math.PI * 2 / n, gap = 0.008;
+  el.innerHTML = `<div class="ring"><svg viewBox="0 0 430 430">${L.map((q, i) => { const a = (i - 0.5) * w + gap, b = (i + 0.5) * w - gap, big = b - a > Math.PI ? 1 : 0; return `<g data-i="${i}" role="button" ><path d="M${at(a, R1)}A${R1} ${R1} 0 ${big} 1 ${at(b, R1)}L${at(b, R0)}A${R0} ${R0} 0 ${big} 0 ${at(a, R0)}Z"/><text x="${215 + Math.sin(i * w) * 155}" y="${215 - Math.cos(i * w) * 155}">${q.icon}</text></g>`; }).join('')}</svg><div class="hub"><b></b><span></span></div></div>`;
+  el.querySelectorAll('g').forEach((g, i) => g.setAttribute('aria-label', L[i].label)); el.hidden = false; el.classList.toggle('free', !document.pointerLockElement); draw();
+}
+export function leanEmotes(dx, dy) { x += dx; y += dy; const l = Math.hypot(x, y); if (l > 90) { x *= 90 / l; y *= 90 / l; } if (l < 22) return; const n = items.length, i = ((Math.round(Math.atan2(x, -y) / (Math.PI * 2 / n)) % n) + n) % n; leaned = true; if (i !== emoteWheel.pick) { emoteWheel.pick = i; draw(); } }
+export function stepEmotes(d) { const n = items.length; emoteWheel.pick = emoteWheel.pick < 0 ? 0 : (emoteWheel.pick + d + n) % n; leaned = true; draw(); }
+function draw() { el.querySelectorAll('g').forEach((g, i) => g.classList.toggle('on', i === emoteWheel.pick)); const q = items[emoteWheel.pick]; el.querySelector('.hub b').textContent = q ? q.label : 'Emotes'; el.querySelector('.hub span').textContent = q ? q.hint || '' : 'lean the mouse, let go'; }
+/** the key let go: done, unless it was only tapped (then it stays till something is chosen) */
+export function letGoEmotes() { if (!emoteWheel.open || emoteWheel.stay) return; if (!leaned && performance.now() - t0 < 350) { emoteWheel.stay = true; el.querySelector('.hub span').textContent = 'click one, or Esc'; return; } closeEmoteWheel(true); }
+export function closeEmoteWheel(take = true) { if (!emoteWheel.open) return; emoteWheel.open = false; el.hidden = true; const q = items[emoteWheel.pick]; if (take && q) q.go(); }

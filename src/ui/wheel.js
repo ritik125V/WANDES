@@ -4,7 +4,7 @@ import { GUNS, guns, chooseGun } from '../player/guns.js';
 import { WEAPONS } from '../player/weapons.js';
 
 const ITEMS = [null, 'revolver', 'rifle', 'shotgun'];   // up, right, down, left
-const ART = {   // (outlines, 100 across)
+export const ART = {   // (outlines, 100 across)
   fists: 'M30 38c0-7 9-8 11-3 1-8 12-8 13 0 2-7 12-6 12 2 3-5 11-3 11 4v14c0 12-8 19-22 19S30 68 30 56l-4-6c-4-6 1-11 6-7z',
   revolver: 'M8 34h52v-3h4l2 3h10c4 0 6 3 5 7l-2 4c5 6 9 16 10 25 0 5-13 6-15 2-3-9-7-16-13-19-3 4-9 6-14 4-3-1-4-5-3-8H34l-3-5H8zM52 50c0 4 5 5 8 2z',
   shotgun: 'M2 42h56l3-3 4 1 1 3 8 2 24 5v13c0 2-2 3-4 2L70 54c-3 4-9 5-12 3-2-2-2-5-1-7H38l-4 3H20l-3-4H2z',

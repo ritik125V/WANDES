@@ -34,7 +34,7 @@ export const player = { carry: null, emote: null, hand: null, vault: null, pos: 
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
 export const hooks = { drive: null, pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
 export { hasMove, playMove, stopMove, pauseMove, moveName };   // (moves.js)
-export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
+export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false, show: null };
 let layer = null, lastMode = 'foot';   // (contact.js: hands on things, feet that stay put, no snapping between poses)
 let roots = null;   // the travelling moves' paths (moves-root.json, for this body's build): { vault: { fps, z[], y[] }, ... }
 // (walking moves that must be silent while seated, riding or driving)
@@ -1237,9 +1237,13 @@ export function updateCamera(dt, camera, clockT) {
     for (const k in moodFace) delete moodFace[k]; if (be) Object.assign(moodFace, be.face(face.rich)); for (const k in moodWas) if (!(k in moodFace) && !(k in OWN)) delete FACE_WANT[k]; for (const k in moodFace) { moodWas[k] = 1; FACE_WANT[k] = Math.max(k in OWN ? FACE_WANT[k] || 0 : 0, moodFace[k]); }
     faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
-  if (model) model.visible = !cam.fpv;
+  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv;
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
   if (model && !cam.fpv) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
+  if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
+    const S = cam.show; tmp.set(S.x + Math.cos(cam.yaw) * S.side, S.y, S.z - Math.sin(cam.yaw) * S.side); cam.tgt.lerp(tmp, 1 - Math.exp(-7 * dt)); S.now = S.now === undefined ? S.dist * 1.7 : S.now + (S.dist - S.now) * (1 - Math.exp(-5 * dt));
+    placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, S.now, dt, false); camera.lookAt(cam.tgt); return;
+  }
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points
     tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;

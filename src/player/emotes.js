@@ -1,5 +1,5 @@
 // Emotes and holding hands.
-// X opens the emote panel: a wave, a bow, a dance, going down on one knee... (motion capture from moves.glb; any
+// X opens the emote wheel (ui/emoteWheel.js): a wave, a bow, a dance, going down on one knee... (motion capture from moves.glb; any
 // not downloaded yet are left out). Walking off ends one. Friends in a room see them.
 // Holding hands (in a room): with a friend close by, "Hold hands" holds yours out; they press Y to take it. Then
 // each of you reaches for the other's hand, and walking more than a couple of metres apart lets go.
@@ -9,21 +9,22 @@ export { EMOTES };
 import { together, lanaHand, handsMeet } from '../world/together.js';
 import { handPose, sideOf } from '../world/fight.js';
 import { handLink } from '../net/remote.js';
+import { openEmoteWheel, emoteWheel } from '../ui/emoteWheel.js';
 import { net, sendHand } from '../net/multiplayer.js';
 
 const HAND_NEAR = 3, HAND_APART = 2.6;
-let panel = null, seq = 0, offer = null;   // offer: a friend's hand held out to you { id, name, t }
+let seq = 0, offer = null;   // offer: a friend's hand held out to you { id, name, t }
 const ui = { toast: null };
 export const emoteUi = ui;
 
 export function playEmote(id) {
   const E = EMOTES.find(e => e.id === id); if (!E || !hasMove(id) || !canEmote()) return false;
   if (player.hand && E.id !== 'emWave') letGo(true);
-  playMove(id, 0, 1, undefined, !!(E.hold || E.loop), !!E.loop);
+  const len = playMove(id, 0, 1, undefined, !!(E.hold || E.loop), !!E.loop);
   player.emote = { name: id, seq: ++seq };
   const my = seq;
   if (E.holdAt) setTimeout(() => { if (player.emote?.seq === my) pauseMove(id); }, E.holdAt * 1000);
-  if (!E.loop && !E.hold) setTimeout(() => { if (player.emote?.seq === my) player.emote = null; }, 4000);
+  if (!E.loop && !E.hold) setTimeout(() => { if (player.emote?.seq === my) player.emote = null; }, (len > 0 ? len : 4) * 1000);
   return true;
 }
 const canEmote = () => !(player.carry || player.drive || player.mount || player.sit || player.swimming || player.knockedOut || player.vault || player.busy);
@@ -68,26 +69,10 @@ hooks.pose = (body, model) => {
   if (handW > 0.02 && body.arms) handPose(body.arms, model, r ? (player.handSide = sideOf(player.pos.x, player.pos.z, player.yaw, r.pos.x, r.pos.z)) : player.handSide || 'L', handW);
 };
 
-/* ---------- the panel ---------- */
-export function toggleEmotes(show = !panel || panel.hidden) {
-  if (!panel) {
-    panel = document.createElement('div'); panel.id = 'emotes'; panel.hidden = true;
-    (document.getElementById('hud') || document.body).appendChild(panel);
-    panel.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.lana) lanaHand(player); else if (b.dataset.hand) offerHand(); else playEmote(b.dataset.id);
-      toggleEmotes(false);
-    });
-  }
-  if (show) {
-    const list = EMOTES.filter(e => hasMove(e.id));
-    const friend = net.state !== 'off' && nearestFriend(HAND_NEAR);
-    panel.innerHTML = '<h4>Emotes <kbd>X</kbd></h4><div class="grid">' + list.map(e => `<button data-id="${e.id}"><span>${e.icon}</span>${e.label}</button>`).join('')
-      + (friend ? `<button data-hand="1"><span>🤝</span>Hold hands with ${escapeHtml(friend.name)}</button>` : '') + (together.near() || player.hand?.lana ? `<button data-lana="1"><span>🤝</span>${player.hand?.lana ? 'Let go of Lana\u2019s hand' : 'Hold hands with Lana'}</button>` : '') + '</div>'
-      + (list.length < 3 ? '<p>More emotes appear here once their motions are added.</p>' : '') + (net.state === 'off' ? '<p>Stand by Lana, or by a friend in a room, to hold hands.</p>' : '');
-  }
-  panel.hidden = !show;
-  if (show && document.pointerLockElement) document.exitPointerLock();   // (the mouse back, to click one)
+/* ---------- the wheel (X): held like the weapon wheel, or tapped ---------- */
+export function openEmotes() {
+  const friend = net.state !== 'off' && nearestFriend(HAND_NEAR), L = EMOTES.filter(e => hasMove(e.id)).map(e => ({ icon: e.icon, label: e.label, hint: e.hold || e.loop ? 'till you move' : '', go: () => { if (!playEmote(e.id)) ui.toast?.('Not just now: stand on your own feet first'); } }));
+  if (friend) L.push({ icon: '\ud83e\udd1d', label: `Hold hands with ${friend.name}`, go: offerHand }); if (together.near() || player.hand?.lana) L.push({ icon: '\ud83e\udd1d', label: player.hand?.lana ? 'Let go of Lana\u2019s hand' : 'Hold hands with Lana', go: () => lanaHand(player) });
+  openEmoteWheel(L);
 }
-const escapeHtml = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-export const emotesOpen = () => !!panel && !panel.hidden;
+export const emotesOpen = () => emoteWheel.open;

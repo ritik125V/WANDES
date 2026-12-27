@@ -59,12 +59,46 @@ export function cleanLook(l) {
   for (const k of ['top', 'legs', 'shoes', 'hair', 'pack', 'scarf']) if (o[k] != null && !HEX.test(o[k])) o[k] = null;
   if (!HEX.test(o.hatCol || '')) o.hatCol = DEFAULT_LOOK.hatCol;
   if (!HATS.some(h => h[0] === o.hat)) o.hat = 'none';
-  o.glasses = !!o.glasses; if (o.cut !== 'short' && o.cut !== 'crop') delete o.cut;   // (at the barber's: what hangs is taken off, or nearly all of it)
+  o.glasses = !!o.glasses; if (!CUTS[o.cut]) delete o.cut;   // (at the barber's: what hangs is taken off, or nearly all of it)
   return o;
 }
 // the hair that is modelled on the head itself, taken in: towards the middle of the head, what stands out furthest the most
+// or let out: how far (m) the hair stands off, by where it is on the head: x to the side, y up, z to the front.
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export const CUTS = {
+  short: { off: () => -0.011, cap: 1.1 }, crop: { off: () => -0.021, cap: 1.0 },
+  sides: { off: (x, y) => -0.022 + 0.026 * ss(0.45, 0.8, y), cap: 1.16 },                                     // (close at the sides and the back, left on top)
+  back: { off: (x, y, z) => -0.012 + 0.016 * ss(0.1, -0.7, z) - 0.006 * ss(0.3, 0.8, z), cap: 1.14 },           // (combed straight back)
+  part: { off: (x, y, z) => -0.010 + (0.026 * ss(0.30, 0.02, x) - 0.012 * Math.exp(-(((x - 0.36) / 0.07) ** 2))) * ss(0.4, 0.75, y), cap: 1.2 },
+  quiff: { off: (x, y, z) => -0.019 + ss(0.4, 0.75, y) * (0.020 + 0.026 * ss(0.0, 0.55, z)), cap: 1.5 },
+  full: { off: (x, y) => 0.010 + 0.008 * ss(-0.2, 0.6, y), cap: 1.5 },
+  lifted: { off: (x, y, z) => -0.004 + 0.024 * ss(0.15, 0.85, y) * ss(0.45, -0.15, z), cap: 1.7 },
+};
+// smooth normals as floats, vertices at one place (the seams of the picture) counted as one
+function smooth(geo) {
+  const G = geo.attributes.position, n = G.count, X = geo.index, at = new Map(), id = new Int32Array(n), P = new Float32Array(n * 3), S = new Float32Array(n * 3), out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const x = P[i * 3] = G.getX(i), y = P[i * 3 + 1] = G.getY(i), z = P[i * 3 + 2] = G.getZ(i), k = x + ',' + y + ',' + z; let j = at.get(k); if (j === undefined) at.set(k, j = i); id[i] = j; }
+  for (let t = 0, m = X ? X.count : n; t < m; t += 3) { const a = X ? X.getX(t) : t, b = X ? X.getX(t + 1) : t + 1, c = X ? X.getX(t + 2) : t + 2, A = a * 3, B = b * 3, D = c * 3, ux = P[B] - P[A], uy = P[B + 1] - P[A + 1], uz = P[B + 2] - P[A + 2], vx = P[D] - P[A], vy = P[D + 1] - P[A + 1], vz = P[D + 2] - P[A + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const q of [a, b, c]) { const j = id[q] * 3; S[j] += nx; S[j + 1] += ny; S[j + 2] += nz; } }
+  for (let i = 0; i < n; i++) { const j = id[i] * 3, l = Math.hypot(S[j], S[j + 1], S[j + 2]) || 1; for (let a = 0; a < 3; a++) out[i * 3 + a] = S[j + a] / l; } return out;
+}
+// the vertices as one net (those at one place counted as one), and a value on it evened out r times
+function net(geo) {
+  const G = geo.attributes.position, n = G.count, X = geo.index, at = new Map(), id = new Int32Array(n), E = []; for (let i = 0; i < n; i++) { const k = G.getX(i) + ',' + G.getY(i) + ',' + G.getZ(i); let j = at.get(k); if (j === undefined) at.set(k, j = i); id[i] = j; }
+  for (let t = 0, m = X ? X.count : n; t < m; t += 3) { const q = [0, 1, 2].map(o => id[X ? X.getX(t + o) : t + o]); E.push(q[0], q[1], q[1], q[2], q[2], q[0]); } return { id, E, n };
+}
+function even({ id, E, n }, of, r, cap) {
+  let v = new Float32Array(n).fill(9); for (let i = 0; i < n; i++) v[id[i]] = Math.min(v[id[i]], of[i]);
+  for (; r > 0; r--) { const w = v.slice(), c = new Float32Array(n).fill(1); for (let e = 0; e < E.length; e += 2) { const a = E[e], b = E[e + 1]; w[a] += v[b]; c[a]++; w[b] += v[a]; c[b]++; } for (let i = 0; i < n; i++) { w[i] /= c[i]; if (cap) w[i] = Math.min(v[i], w[i]); } v = w; }
+  return Float32Array.from(id, j => v[j]);
+}
 function shear(geo, fi, cut) {
-  const [off, cap] = cut === 'crop' ? [0.021, 1.0] : [0.011, 1.1], G = geo.attributes.position; for (let i = 0; i < G.count; i++) { const k = fi.full[i]; if (k < 0.02) continue; const r = fi.far[i], to = Math.max(0.075, Math.min(r - off, fi.usual * cap)), f = 1 - (1 - to / r) * k; for (let a = 0; a < 3; a++) G.setComponent(i, a, fi.raw[a] + (G.getComponent(i, a) - fi.raw[a]) * f); } G.needsUpdate = true;
+  // (deep: how far inside the hair, 0 at the hairline to 1: what is let out rises from there, evenly, or a coarse head shows notches)
+  const C = CUTS[cut], G = geo.attributes.position, n = G.count, before = smooth(geo), web = fi.web ||= net(geo), deep = fi.deep ||= even(web, fi.full, 9, true).map(v => ss(0.25, 0.9, v)), D = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const r = fi.far[i], to = Math.max(0.075, Math.min(r + C.off(fi.dir[i * 3], fi.dir[i * 3 + 1], fi.dir[i * 3 + 2]), Math.max(fi.usual * C.cap, C.cap > 1.15 ? r : 0))); D[i] = to > r ? (to - r) * deep[i] : (to - r) * fi.full[i]; }
+  const L = C.cap > 1.15 ? even(web, D, 3) : D; for (let i = 0; i < n; i++) { if (fi.full[i] < 0.02) continue; const f = 1 + (L[i] > 0 ? L[i] * Math.min(1, fi.full[i] * 1.5) : L[i]) / fi.far[i]; for (let a = 0; a < 3; a++) G.setComponent(i, a, fi.raw[a] + (G.getComponent(i, a) - fi.raw[a]) * f); }
+  G.needsUpdate = true;
+  // (the light follows the new shape: by how much the smooth normals turned. Not computeVertexNormals: they are kept as small whole numbers, and it adds up to nought)
+  const N = geo.attributes.normal; if (!N) return; const after = smooth(geo), v = new THREE.Vector3(); for (let i = 0; i < G.count; i++) { if (fi.full[i] < 0.02) continue; v.fromBufferAttribute(N, i); v.x += after[i * 3] - before[i * 3]; v.y += after[i * 3 + 1] - before[i * 3 + 1]; v.z += after[i * 3 + 2] - before[i * 3 + 2]; if (v.lengthSq() < 1e-4) continue; v.normalize(); for (let a = 0; a < 3; a++) N.setComponent(i, a, v.getComponent(a)); } N.needsUpdate = true;
 }
 // which changes need a new body (the rest are colours, changed in place)
 export const SHAPE_KEYS = ['lead', 'role', 'g', 'outfit', 'face', 'hat', 'hatCol', 'pack', 'scarf', 'glasses', 'top', 'cut'];
@@ -166,7 +200,8 @@ function readFace(id, head, hair) {
     for (let i = 0; i < hn; i++) { if (kind.get(isl[i]) === 0) continue; const p = ct.at(huv.getX(i), huv.getY(i)); if (p[3] > 0.5) { s += lum(p); c++; } }
     if (c) cardL = Math.max(0.01, s / c);
   }
-  const out = { full, far, raw, usual, skin, scalp, hairL: hc ? Math.max(0.01, hs / hc) : 0.08, cardL, cards }; faceCache.set(id, out); return out;
+  const dir = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) dir[i * 3 + a] = (P[i * 3 + a] - mid[a]) / (far[i] || 1);
+  const out = { full, far, raw, usual, dir, skin, scalp, hairL: hc ? Math.max(0.01, hs / hc) : 0.08, cardL, cards }; faceCache.set(id, out); return out;
 }
 
 
