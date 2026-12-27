@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp, nz } from '../core/math.js';
 import { hAt, waterAt } from './data.js';
+import { gAt, deckAt } from './bridges.js';
 import { land } from './landscape.js';
 import { HALF, M as GRID } from './layout.js';
 import { treeColliders, trunksNear, rocksNear } from './flora.js';
@@ -181,16 +182,19 @@ const KINDS = [
   { name: 'the carrier\'s cart', cart: true, coat: 'bay', hex: '#b58a3a', cloth: '#5b4a66', load: 'sacks', seed: 13, paint: 0xb58a3a, road: 'Meghtal Road', dist: 180, fromEnd: true, other: true },
   { name: 'the brown jeep', paint: 0x5c4636, white: true, tint: 0x7a5c46, top: '#544a3c', road: 'Cedarfell Road', dist: 90, fromEnd: false, other: true },
   { name: 'the forester\'s cart', cart: true, coat: 'bay', hex: '#4f6a45', cloth: '#7a4a3a', load: 'sacks', seed: 21, paint: 0x4f6a45, road: 'Cedarfell Road', dist: 60, fromEnd: false, other: true },
+  // (the gangs': black, one with the top up. Whichever gang is after you comes in them: gangs.js)
+  { name: 'the gang\'s black jeep', paint: 0x1c1c1e, white: true, tint: 0x2a2a2c, road: 'Nainital Road', dist: 38, fromEnd: true, gang: true },
+  { name: 'the gang\'s covered jeep', paint: 0x2a1614, white: true, tint: 0x3a1c18, top: '#1d1b19', road: 'Meghtal Road', dist: 60, fromEnd: true, gang: true },
 ];
 function makeJeep(scene, i, k, s) {
     const m = k.cart ? cartModel(k, WHEELS) : buildModel(k); scene.add(m.root);
-    const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, hAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: hAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0 };
+    const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, gAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: gAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0, gang: !!k.gang };
     if (k.cart) { j.cart = true; j.coat = k.coat; j.nose = CART_NOSE; j.wr = WHEEL_R; } settle(j, 0, true); j.covered = !!k.top; j.other = !!k.other; j.mine = !!s.mine; j.stolen = !!s.stolen; jeeps.list.push(j);
     return j;
 }
 // (one jeep, put down anywhere: the animation lab)
 export async function addJeep(scene, x, z, yaw) { await loadJeeps(); return makeJeep(scene, jeeps.list.length, KINDS[0], { x, z, yaw }); }
-export const placeJeep = (j, x, z, yaw) => { mend(j); j.pos.set(x, hAt(x, z), z); j.yaw = yaw; j.speed = j.steer = 0; settle(j, 0, true); };
+export const placeJeep = (j, x, z, yaw) => { mend(j); j.pos.set(x, gAt(x, z), z); j.yaw = yaw; j.speed = j.steer = 0; settle(j, 0, true); };
 export async function buildJeeps(scene) {
   const hl = land.hills; if (!hl) return;
   try { await loadJeeps(); } catch (e) { console.warn('jeeps: could not load the model', e); return; }
@@ -207,12 +211,12 @@ function save() { if (slot.name !== 'free') return; try {   /* (where the story 
 
 /* ---------- on the ground ---------- */
 const local = (j, u, v) => { const c = Math.cos(j.yaw), s = Math.sin(j.yaw); return [j.pos.x + u * c + v * s, j.pos.z - u * s + v * c]; };
-function onRoad(x, z) { const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2); return (land.road && land.road[r] > 110) || (land.paved && land.paved[r] > 110); }
+function onRoad(x, z) { if (deckAt(x, z) !== null) return true; const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2); return (land.road && land.road[r] > 110) || (land.paved && land.paved[r] > 110); }
 // Four wheels on springs. The ground under a tyre is taken over the tyre's own length, so a stone's height is not a kick; the
 // body is drawn to the ground by a spring damped just enough that it never swings past; and the wheels reach down a hand's
 // breadth, so over a crest it stays on the road. Only where the ground really drops away does it fly, and it lands without a bounce.
 const DROOP = 0.17, SQUASH = 0.1, SPRING = 170, DAMP = 26;
-const under = (j, u, v) => { const [x, z] = local(j, u, v), s = Math.sin(j.yaw) * 0.3, c = Math.cos(j.yaw) * 0.3; return hAt(x, z) * 0.5 + (hAt(x + s, z + c) + hAt(x - s, z - c)) * 0.25; };
+const under = (j, u, v) => { const [x, z] = local(j, u, v), s = Math.sin(j.yaw) * 0.3, c = Math.cos(j.yaw) * 0.3; return gAt(x, z) * 0.5 + (gAt(x + s, z + c) + gAt(x - s, z - c)) * 0.25; };
 const plane = (j, u, v) => j.y + Math.tan(j.pitch) * v + Math.tan(j.roll) * u;   // (the height of the jeep's own underside at a place on it)
 const wheelsDown = j => { for (let i = 0; i < 4; i++) { const [u, v] = WHEELS[i]; j.wheels[i].pivot.position.y = j.wheels[i].y + clamp(j.hw[i] - plane(j, u, v), -DROOP, SQUASH); } };
 function settle(j, dt, snap) {
@@ -279,8 +283,8 @@ function clearOf(j) {
 // deep water stops it, and a bank as steep as a wall (on the road never: the inside of a hairpin climbs)
 function barred(j) {
   const e = j.speed < 0 ? TAIL : NOSE, sg = Math.sign(e), [fx, fz] = local(j, 0, e);
-  if (waterAt(fx, fz) - hAt(fx, fz) > 0.95) return 'water';
-  if (onRoad(fx, fz)) return null; const [ax, az] = local(j, 0, e + sg * 0.5), [bx, bz] = local(j, 0, e - sg * 0.5); return hAt(ax, az) - hAt(bx, bz) > 1.35 ? 'bank' : null;
+  if (waterAt(fx, fz) - gAt(fx, fz) > 0.95) return 'water';
+  if (onRoad(fx, fz)) return null; const [ax, az] = local(j, 0, e + sg * 0.5), [bx, bz] = local(j, 0, e - sg * 0.5); return gAt(ax, az) - gAt(bx, bz) > 1.35 ? 'bank' : null;
 }
 // keep the wanderer (on foot) out of the jeeps
 export function jeepCollide(p, r) {
@@ -397,7 +401,7 @@ const LIES = 1.5;
 function slide(j, dt) {
   const P = j.push, F = j.fall; if (P) {
     const x = j.pos.x, z = j.pos.z, y = j.yaw, k = Math.exp(-(F ? 2.6 : 1.9) * dt); j.pos.x += P.x * dt; j.pos.z += P.z * dt; j.yaw += P.spin * dt; P.x *= k; P.z *= k; P.spin *= k;
-    if (clearOf(j) > 0.6 || pen(j) > 0.05 || waterAt(j.pos.x, j.pos.z) - hAt(j.pos.x, j.pos.z) > 0.8) { j.pos.x = x; j.pos.z = z; j.yaw = y; j.push = null; } else if (Math.hypot(P.x, P.z) < 0.15) j.push = null;
+    if (clearOf(j) > 0.6 || pen(j) > 0.05 || waterAt(j.pos.x, j.pos.z) - gAt(j.pos.x, j.pos.z) > 0.8) { j.pos.x = x; j.pos.z = z; j.yaw = y; j.push = null; } else if (Math.hypot(P.x, P.z) < 0.15) j.push = null;
   }
   if (F) { if (F.up) { F.a -= dt * 1.1; if (F.a <= 0) { j.fall = null; if (j.loose) { j.loose.back = true; j.loose.t = 0; } } } else if (F.a < LIES || F.w) { F.w += (F.a > 0.55 ? 7 : 3) * dt; F.a += F.w * dt; if (F.a >= LIES) { F.a = LIES; if (F.w > 1.2) thud(0.4); F.w = F.w > 2 ? -F.w * 0.18 : 0; } } }
   settle(j, dt); if (j.fall) { j.root.rotation.z = j.roll - j.fall.side * j.fall.a; j.root.position.y += Math.sin(Math.min(j.fall.a, 1.57)) * (HW - 0.05); }
@@ -463,16 +467,16 @@ export function leaveJeep(player) {
   player.drive = null; j.speed = 0; j.steer = 0; if (!j.cart) engine(false); if (hornOn && j.cart) hornOn = false; if (hornOn) { hornOn = false; horn(false); }
   for (const w of j.wheels) if (w.front) w.pivot.rotation.y = 0;
   const spot = stepOut(j, 0);
-  player.pos.set(spot[0], hAt(spot[0], spot[1]), spot[1]); player.speed = 0; player.vy = 0;
+  player.pos.set(spot[0], gAt(spot[0], spot[1]), spot[1]); player.speed = 0; player.vy = 0;
   player.riseT = 1.5; save();
 }
 // where someone in seat `seat` steps out: their own side first, then the other, then the back
 export function stepOut(j, seat) {
   const own = Math.sign(SEATS[seat]?.x ?? SEAT.x) === Math.sign(SEAT.x) ? 0 : 1, order = [OUT[own], OUT[1 - own], OUT[2]];
   for (const [u, v] of order) {
-    const [x, z] = local(j, u, v); _p.set(x, hAt(x, z) + 0.5, z); const q = _p.clone();
+    const [x, z] = local(j, u, v); _p.set(x, gAt(x, z) + 0.5, z); const q = _p.clone();
     treeColliders(_p, 0.3); houseCollide(_p, 0.3); townCollide(_p, 0.3);
-    if (_p.distanceTo(q) < 0.01 && waterAt(x, z) < hAt(x, z) + 0.6) return [x, z];
+    if (_p.distanceTo(q) < 0.01 && waterAt(x, z) < gAt(x, z) + 0.6) return [x, z];
   }
   return local(j, order[0][0], order[0][1]);
 }

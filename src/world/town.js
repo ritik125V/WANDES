@@ -25,7 +25,8 @@ import { patchMaterial } from './textures.js';
 import { weld } from '../core/weld.js';
 import { place, named } from './names.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
-import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge } from './frontier.js';
+import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge, carBridge } from './frontier.js';
+import { carBridges, deckAt, SLOPE } from './bridges.js';
 
 export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
@@ -854,6 +855,7 @@ export function townFloor(x, z, y) {
   let best = null;
   const d = town.deck;
   if (d) { const dx = x - d.x, dz = z - d.z, u = dx * d.cs - dz * d.sn, v = dx * d.sn + dz * d.cs; if (Math.abs(u) < d.hw && v > d.v0 && v < d.v1 && y > d.y - 0.9) best = d.y; }
+  const dk = deckAt(x, z); if (dk !== null && y > dk - 0.9 && !(best >= dk)) best = dk;   // (a bridge for the jeeps)
   // steps and landings: the highest tread under the feet that is no more than a step up
   const l = FLOORS.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
   if (l) for (const o of l) {
@@ -995,6 +997,11 @@ export function buildTown(scene, lite, renderer) {
     const s = Math.sin(f.yaw), c = Math.cos(f.yaw), e = [-1, 1].map(k => hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2)), w = waterAt(f.x, f.z), y = Math.max(e[0], e[1], w + 0.55) + 0.12; let lo = 1e9; for (let k = -1; k <= 1; k += 0.1) lo = Math.min(lo, hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2));
     frame(f.x, y, f.z, f.yaw); footbridge(TOOLS, f.L, y - lo + 0.3, i); floorL(0, 0, 0.82, f.L / 2, y); for (const k of [-1, 1]) { solidL(k * 0.8, 0, 0.06, f.L / 2, 0, y - 0.5, y + 1.0, false, undefined, false); const low = y - e[(k + 1) / 2]; for (let q = 0; q * 0.22 < low - 0.2; q++) { const v = k * (f.L / 2 + 0.2 + q * 0.4), h = -0.2 * (q + 1); bbox('stone', '#9a9286', 1.5, 0.5, 0.42, 0, h - 0.22, v); floorL(0, v, 0.75, 0.21, y + h); } }
     town.bridges.push({ ...f, y });
+  });
+  // the wider ones beside them, for the jeeps: rails you cannot drive through, along the deck and down the ramps (bridges.js: how high it is)
+  carBridges.forEach((b, i) => {
+    frame(b.x, b.y, b.z, b.yaw); carBridge(TOOLS, b, SLOPE, i); const rail = (v, hd, y) => { for (const k of [-1, 1]) solidL(k * (b.hw - 0.04), v, 0.07, hd, 0, y - 1.2, y + 0.92, false, undefined, false); };
+    rail(0, b.h, b.y); for (const [k, r] of [[-1, b.r0], [1, b.r1]]) for (let q = 0, n = Math.max(1, Math.round((r - 0.8) / 1.6)), l = (r - 0.8) / n; q < n; q++) rail(k * (b.h + (q + 0.5) * l), l / 2, b.y - (q + 0.5) * l * SLOPE);
   });
   console.log('town:', land.barns.length, 'barns,', land.fords.length, 'footbridges');
   // Meghtal's gateway, where the climb meets the Mall

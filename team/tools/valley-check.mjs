@@ -14,8 +14,8 @@ export default async ({ ev, sleep, log, shot }) => {
   const see = async (n, code, t = 700) => { if (!pics) return; await ev(code); await sleep(t); await shot(n); await ev('window.__wlEye=null'); };
   const key1 = (c, d) => ev(`window.dispatchEvent(new KeyboardEvent('${d ? 'keydown' : 'keyup'}',{code:'${c}',bubbles:true}))`);
   if (part === 'people') {
-    const who = await ev(`(()=>{const L=__wl.people.list.filter(m=>!m.cast&&!m.lent&&m.role!=='child'),h=L.filter(m=>!PP.fierce(m)&&m.role!=='porter').map(PP.toughness);return{n:L.length,packs:L.filter(PP.packs).length,fierce:L.filter(PP.fierce).length,lo:Math.min(...h),hi:Math.max(...h)}})()`); log('  people:', JSON.stringify(who));
-    ok('between 10 and 20 in a hundred carry a revolver', who.packs / who.n >= 0.09 && who.packs / who.n <= 0.21 || who); ok('two or three rounds of the revolver', who.lo > 38 && who.hi <= 114 || who);
+    const who = await ev(`(()=>{const L=__wl.people.list.filter(m=>!m.cast&&!m.lent&&m.role!=='child'),h=L.filter(m=>!PP.fierce(m)&&m.role!=='porter').map(PP.toughness);return{n:L.filter(m=>!m.gang).length,packs:L.filter(m=>!m.gang&&PP.packs(m)).length,fierce:L.filter(PP.fierce).length,lo:Math.min(...h),hi:Math.max(...h)}})()`); log('  people:', JSON.stringify(who));
+    ok('between 10 and 20 in a hundred carry a revolver, beside the gangs, who all do', who.packs / who.n >= 0.09 && who.packs / who.n <= 0.21 || who); ok('two or three rounds of the revolver', who.lo > 38 && who.hi <= 114 || who);
     ok('somebody about', await ev(`find(m=>!PP.packs(m)&&m.role==='town').then(m=>!!m)`));
     await ev(`PP.hitPerson(M,38,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')`); ok('one round: hit, alive', await ev('!M.dead&&!!M.hurt||[!!M.dead,M.hurt]')); ok('and limping as they run', await wait(`/Hurt/.test(M.cur)`, 5) || await ev('[M.cur,M.speed,M.fight?.mode]')); await see('limp', 'look(M.pos,3,1.6,M.yaw+.7,1)', 300);
     const n = await ev(`(()=>{let n=1;while(!M.dead&&n<9){n++;PP.hitPerson(M,38,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')}return n})()`); ok('dead of the second or the third', n === 2 || n === 3 || n);

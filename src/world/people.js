@@ -8,9 +8,10 @@ import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
 import { hAt, mask, waterAt } from './data.js';
+import { gAt } from './bridges.js';
 import { land, pathAt } from './landscape.js';
 import { town, townSolid, townFloor } from './town.js';
-import { houses } from './houses.js';
+import { houses, houseFloor } from './houses.js';
 import { pool as bloodPool, wash, washGround, bloodTick } from './blood.js';
 import { on } from '../core/events.js';
 import { days } from '../player/rest.js';
@@ -53,6 +54,7 @@ export const people = { cars: [], onHurt: null, onRun: null, list: [], groups: [
 let sceneRef = null, clips = null, R = rng(9137), shadowsNear = 35;
 const bodies = {};          // id -> loaded body (template)
 const pool = {};            // id -> free instances
+const manly = id => PEOPLE.find(p => p.id === id)?.g === 'm';
 const ROLE_IDS = r => PEOPLE.filter(p => p.role === r).map(p => p.id);
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const pick = a => a[R() * a.length | 0];
@@ -246,7 +248,7 @@ export function buildPeople(scene, q = 1) {
   // (nobody with their back in a wall: a step out of it)
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
-  pickFierce(people.list); pickGangs(people.list);
+  pickFierce(people.list); pickGangs(people.list); for (const m of people.list) if (m.gang) m.gait = 'walkHeavy';
   people.ready = true;
 }
 function addShopStops(g) {
@@ -298,7 +300,11 @@ const DARK = { over: 2, outer: '#17171a', tails: { col: '#17171a', hem: 'knee' }
 // (and the well-off dress like it: a pale or a coloured suit with a hat to match, a good frock with a gold hem)
 const SUITS = [['#d8c59a', '#8c2f22'], ['#74303a', '#d9b45a'], ['#7f9aa8', '#3a2a20'], ['#b9803a', '#4a1f1a']], FROCKS = [['#9c2f35', '#d9b45a'], ['#2f6b5c', '#e2c878'], ['#c98a2e', '#6a2a22'], ['#5a3f78', '#dcc38a']];
 const fineOf = (m, F) => { const [c, a] = (m.info?.g === 'f' ? FROCKS : SUITS)[m.seed % 4], f = { ...F, over: 2, outer: c, shirt: '#f6eedb', accent: a, boots: '#4e2414', legs: c, tails: { col: c, hem: 'hip' }, hat: { kind: 'felt', col: c, band: a }, scarf: false, braces: false, breeches: false, bootsHigh: false, apron: null, shawl: false, pack: null, sack: null, basket: null }; return m.info?.g === 'f' ? { ...f, over: 3, tails: null, skirt: { col: c, long: 0.5, flare: 0.1, band: a } } : f; };
-const fitOf = m => { const F = fitBy(m); return rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
+// (a gang goes rough: a black or tarred coat or waistcoat over a collarless shirt, high boots, a flat cap or a bent hat, and its own colour round the neck)
+const ROUGH = [{ over: 1, outer: '#1d1b1a', shirt: '#8f8673', tails: null, braces: true }, { over: 2, outer: '#241f1b', shirt: '#5c5348', tails: { col: '#241f1b', hem: 'hip' }, braces: false }, { over: 1, outer: '#33241a', shirt: '#6f6a60', tails: null, braces: true }, { over: 2, outer: '#17181b', shirt: '#7b7263', tails: { col: '#17181b', hem: 'knee' }, braces: false }];
+const COLOURS = { Harlow: '#a3211c', Ravensby: '#2c5a86', Crossley: '#c07a1c', Pike: '#3f6b35', Mallory: '#6c2f74', Thorne: '#b8b0a0' };
+const roughOf = (m, F) => { const c = COLOURS[m.gang] || '#8a1f1a', r = ROUGH[m.seed % 4]; return { ...F, ...r, legs: ['#1f1d1b', '#2b2620', '#262a2e'][m.seed % 3], boots: '#120f0d', bootsHigh: true, breeches: false, hat: { kind: m.seed % 5 < 3 ? 'flat' : 'felt', col: r.outer, band: c }, scarf: true, accent: c, apron: null, shawl: false, pack: null, sack: null, basket: null }; };
+const fitOf = m => { const F = fitBy(m); return m.gang ? roughOf(m, F) : rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
 const fitBy = m => { const cold = Math.round(COLD(m) * 4) / 4, wet = (weather.l?.rain || 0) > 0.25 ? 0.6 : 0; return outfitFor({ lid: m.info?.lid, g: m.info?.g || 'm', role: m.role, seed: m.seed ?? 1 }, { cold, wet, sun: wet ? 0 : 1 - cold }); };
 function play(m, name, fade = 0.35, once = false) {
   const inst = m.body; if (!inst) return;
@@ -423,7 +429,7 @@ export function updatePeople(dt, t, player, camera) {
     else inst.root.rotation.set(0, m.yaw, 0);
     m.hold?.(inst.root);   // (seated in the jeep or on the horse, or lying in bed: together.js)
     const walking = m.speed > 0.05;
-    let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? (mc && F.mode === 'chase' ? 'fightIdle' : F.mode === 'look' ? F.clip || 'idle' : /^(aimed|shoot|stalk)$/.test(F.mode) ? 'idle' : inst.clips.idleAngry ? 'idleAngry' : 'idle') : m.clip);
+    let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? (mc && F.mode === 'chase' ? 'fightIdle' : F.mode === 'look' ? F.clip || 'idle' : /^(aimed|shoot|stalk|ride|siege|go)$/.test(F.mode) ? 'idle' : inst.clips.idleAngry ? 'idleAngry' : 'idle') : m.clip);
     if (F && mc && F.mode === 'chase' && walking && m.speed < 2.6 && F.guard > 0.5) clip = 'fightIdle';   // (closing in, fists up)
     const sore = !down && lame(m); if (sore && walking) clip = m.speed > 2 && inst.clips.runHurt ? 'runHurt' : inst.clips.walkHurt ? 'walkHurt' : clip;   // (hit, and still going)
     // everyone has their own way of walking (100STYLE motion capture); trekkers bend to a steep climb
@@ -458,7 +464,7 @@ export function updatePeople(dt, t, player, camera) {
       if (m.pose) { inst.arms ||= armsOf(inst.root); m.pose(inst, lived); }
       if (F?.up > 0.01 && !down) { inst.arms ||= armsOf(inst.root); handsUp(inst.arms, inst.root, F.up, t, m.seed); }
       if (F?.low > 0.01 && !down) { inst.arms ||= armsOf(inst.root); crouch(inst.rig, inst.root, F.low, inst.arms.spine); }
-      if (inst.gunOn && inst.armed) { const f = F?.mode === 'shoot' && !m.act ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead) { inst.gunOn = false; inst.armed.wear(null); } }
+      if (inst.gunOn && inst.armed) { const f = F && !m.act && (/^(shoot|siege)$/.test(F.mode) || F.mode === 'ride' && F.armed) ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: F?.mode === 'ride' ? F.aimYaw : m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead) { inst.gunOn = false; inst.armed.wear(null); } }
       // (human realism) near you: feet on the ground under each of them, and a look at you when you are close and in
       // front of them
       if (m.dist < 22 && !down && !m.hold) {
@@ -497,7 +503,7 @@ export function updatePeople(dt, t, player, camera) {
     // walk on and say nothing
     const facing = m.dist < 3.2 && player.speed < 0.6 && inView(m.pos.x, m.pos.z) && Math.abs(player.pos.y - m.pos.y) < 1.5;
     m.lookT = facing ? (m.lookT || 0) + dt : 0;
-    if (m.lookT > 1.3 && !m.scar && !m.seated && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting && !m.cast) {
+    if (m.lookT > 1.3 && !m.scar && !m.gang && !m.seated && t - m.greetT > 90 && greetGap <= 0 && !people.talking && !player.busy && !F && !people.fighting && !m.cast) {
       m.greetT = t; greetGap = 1.4; const line = greetLine(m, player); bubble(m, line); say(m, GREET_KEY[line], 0.55, camera);
       if (!walking && m.clip !== 'sit' && R() < 0.4) m.waveT = 2.2;
     }
@@ -521,7 +527,7 @@ function shown(m, dt) {
   if (inst && (F.mode === 'shoot') !== !!inst.gunOn) { if (F.mode === 'shoot') { inst.armed ||= new Armed(new BodyLayer(inst.root), inst.root); inst.armed.wear('revolver', 'hand').catch(() => { }); inst.gunOn = true; } else { inst.gunOn = false; inst.armed?.wear(null); } } f.gaim = 1; f.load = -1;
 }
 function swapAway(m) {   // the player picked this body: wear another
-  const ids = ROLE_IDS(m.role).filter(i => !avoid.has(i)); if (!ids.length) return;
+  const ids = ROLE_IDS(m.role).filter(i => !avoid.has(i) && (!m.gang || manly(i))); if (!ids.length) return;
   m.id = pick(ids); m.info = PEOPLE.find(p => p.id === m.id);
 }
 export function setPlayerBody(ids) { avoid = new Set(ids); for (const m of people.list) if (avoid.has(m.id) && m.body && !m.cast) release(m); }
@@ -820,13 +826,51 @@ function drawGun(m) {
 }
 /** somebody who has a score to settle with you sets out (revenge.js): from somewhere near that you do not see, and without a word */
 export function avenge(m, player, says, gang = false) {
-  const F0 = m.fight, d0 = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (m.dead || m.room || m === people.talking || !mine(m.g) || F0 && !/^(flee|look|return)$/.test(F0.mode)) return false;
+  const F0 = m.fight, d0 = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (m.dead || m.room || m.seated || m === people.talking || !mine(m.g) || F0 && !/^(flee|look|return)$/.test(F0.mode)) return false;
   const seen = m.body && !m.hid && !unseen(m.pos.x, m.pos.z, player);
   if (seen ? d0 > 70 : d0 > 45 || d0 < 18 || m.hid || m.g.away) { if (seen) return false; const at = hidingBy(player); if (!at) return false;
     if (m.g.away) { if (!m.g.members.every(q => q === m || unseen(q.pos.x, q.pos.z, player))) return false; m.g.away = false; for (const q of m.g.members) q.placed = false; }
     F0 && (m.fight = null); m.hid = null; m.pos.set(at[0], hAt(at[0], at[1]), at[1]); m.placed = true; m.yaw = Math.atan2(player.pos.x - at[0], player.pos.z - at[1]); }
   m.dist = m.g.near = Math.hypot(m.pos.x - player.pos.x, m.pos.z - player.pos.z); if (!m.body && !acquire(m)) return false;
   const home = m.fx && !m.seat ? { x: m.fx.x, z: m.fx.z, yaw: m.fx.yaw } : null; newFight(m, 'stalk', player, { says, feud: true, gang, sightT: 0, ...(home && { home }) }); return true;
+}
+/** all of it is over: whoever was after you, or drew on you, puts it away and goes about their day (revenge.js, when you black out) */
+export function standDown() {
+  for (const m of people.list) { const F = m.fight; if (!F || m.dead || !/^(stalk|shoot|chase|siege|go|aimed|floored)$/.test(F.mode)) continue; if (m.body?.gunOn) { m.body.gunOn = false; m.body.armed?.wear(null); } if (F.mode === 'floored') { F.then = 'return'; continue; } Object.assign(F, { mode: 'return', feud: false, gang: false, draws: 0, t: 0, guard: 0, p: -1, duck: false, best: undefined, far: 0 }); m.scar = null; }
+  shotAt = -1e9;
+}
+/** one of a gang fetched to a place where you do not see them come: with a body, at x, z; false if they cannot be had */
+export function summon(m, player, x, z, yaw = 0) {
+  const F0 = m.fight; if (m.dead || m.room || m.seated || m === people.talking || !mine(m.g) || F0 && !/^(flee|look|return|off|away|stalk)$/.test(F0.mode)) return false; if (!m.g.away && !m.hid && m.body && !unseen(m.pos.x, m.pos.z, player)) return false;
+  if (m.g.away) { if (!m.g.members.every(q => q === m || unseen(q.pos.x, q.pos.z, player))) return false; m.g.away = false; for (const q of m.g.members) q.placed = false; }
+  m.homeWas = m.fx && !m.seat ? { x: m.fx.x, z: m.fx.z, yaw: m.fx.yaw } : F0?.home || { x: m.pos.x, z: m.pos.z, yaw: m.yaw }; m.fight = null; m.hid = null; m.pos.set(x, gAt(x, z), z); m.yaw = yaw; m.placed = true; m.dist = m.g.near = Math.hypot(x - player.pos.x, z - player.pos.z); return !!m.body || acquire(m);
+}
+const homeOf = m => m.homeWas ? { home: m.homeWas } : {};
+/** seated in their jeep: what they do there is told by ride(m, dt, player), each frame */
+export const rideIn = (m, player, ride) => newFight(m, 'ride', player, { ride, feud: true, gang: true, gaim: 0, aimYaw: m.yaw, pitch: 0, armed: false, load: -1, ...homeOf(m) });
+/** out of it, and at you, the gun in the hand already */
+export function setOn(m, player, says = null) { if (m.dead || !m.body) return false; newFight(m, 'shoot', player, { feud: true, gang: true, says, sightT: 0, ...homeOf(m) }); drawGun(m); return true; }
+/** off at a run to x, z, and then `then(m)` (there, or as near as they could get) */
+export const goTo = (m, player, x, z, then) => { if (m.body?.gunOn) { m.body.gunOn = false; m.body.armed?.wear(null); } return newFight(m, 'go', player, { feud: true, gang: true, to: { x, z }, then, ...homeOf(m) }); };
+/** they stand at x, z and fire at what target() gives (a window), or at you if you show yourself */
+export const besiege = (m, player, x, z, target) => newFight(m, 'siege', player, { feud: true, gang: true, to: { x, z }, target, gaim: 0, left: 6, load: -1, cool: 0.6 + R(), sightT: R() * 0.2, ...homeOf(m) });
+export const isShooting = m => m.fight?.mode === 'shoot';
+/** arms: the revolver into the hand */
+export function handGun(m) { const inst = m.body; if (!inst || inst.gunOn) return; inst.armed ||= new Armed(new BodyLayer(inst.root), inst.root); inst.armed.wear('revolver', 'hand').catch(() => { }); inst.gunOn = true; }
+/** back to where they belong, unseen, as if nothing had been */
+export function sendAway(m) { if (m.dead) return; if (m.body) { m.body.gunOn = false; m.body.armed?.wear(null); release(m); } m.fight = m.act = null; m.speed = 0; const h = m.homeWas; if (h) m.pos.set(h.x, hAt(h.x, h.z), h.z); m.homeWas = null; m.placed = false; m.dist = 1e9; }
+/** a ball from their gun, towards where `at` is; true if it hit you */
+export function fireOne(m, at, p, player, dmg) {
+  const inst = m.body, muz = inst.armed?.muzzle(new THREE.Vector3()) || new THREE.Vector3(m.pos.x, m.pos.y + 1.4, m.pos.z), hit = p > 0 && R() < p, dir = new THREE.Vector3().subVectors(at, muz).normalize(); inst.armed?.kicked(1); if (!hit) { const k = p > 0 ? 0.05 : 0.02; dir.x += (R() - 0.5) * k * 2; dir.y += (R() - 0.5) * k; dir.z += (R() - 0.5) * k * 2; dir.normalize(); }
+  people.onShoot?.(m, muz, dir, hit); if (hit) people.onAttack?.(m, dmg, 'gun'); return hit;
+}
+function goStep(m, F, dt, toward) { const l = Math.hypot(F.to.x - m.pos.x, F.to.z - m.pos.z); if (l < 0.9 || F.t > 9) { const f = F.then; F.mode = 'return'; f?.(m); return; } if (leaping(m, F, dt, 3.8)) return; const sp = lame(m) ? 1.9 : 3.8; along(m, F, dt, F.to.x, F.to.z, sp, toward); m.speed = sp; }
+function siegeStep(m, F, dt, player, d, face, toward) {
+  const l = Math.hypot(F.to.x - m.pos.x, F.to.z - m.pos.z); if (!F.there && l > 0.8 && F.t < 9) { if (leaping(m, F, dt, 3.6)) return; along(m, F, dt, F.to.x, F.to.z, 3.6, toward); m.speed = 3.6; return; } F.there = true; handGun(m);
+  if (d < 48 && !player.knockedOut && sees(m, F, dt, player, d) && houseFloor(player.pos.x, player.pos.z, player.pos.y) === null) { drawGun(m); return; }   // (you have come out: you are what they came for)
+  if (F.load >= 0) { F.gaim *= Math.exp(-5 * dt); if ((F.load += dt / 2.8) >= 1) { F.load = -1; F.left = 6; F.at = null; } return; }
+  const at = F.at ||= F.target(m); if (!at) return; const dx = at.x - m.pos.x, dz = at.z - m.pos.z; face(Math.atan2(dx, dz), 8); F.pitch = -Math.atan2(at.y - m.pos.y - 1.45, Math.hypot(dx, dz)); F.gaim += (1 - F.gaim) * (1 - Math.exp(-6 * dt));
+  if ((F.cool -= dt) > 0 || F.gaim < 0.9) return; fireOne(m, at, 0, player, 0); F.cool = 0.7 + R() * 1.3; F.at = null; if (--F.left <= 0) F.load = 0; if (R() < 0.14) say(m, pick(['comeon', 'asked', 'found', 'pay', 'more']), 0.95, lastCam);
 }
 // a place to come from: round you, 28 to 60 m off, not where you are looking, the likelier behind something
 function hidingBy(player) {
@@ -908,7 +952,7 @@ function tryMove(m, dx, dz) {
   if (!townSolid(x, z)) { m.pos.x = x; m.pos.z = z; }
   else if (!townSolid(m.pos.x + dx, m.pos.z)) m.pos.x += dx;
   else if (!townSolid(m.pos.x, m.pos.z + dz)) m.pos.z += dz;
-  m.pos.y = hAt(m.pos.x, m.pos.z);
+  m.pos.y = gAt(m.pos.x, m.pos.z);
 }
 function fightStep(m, dt, player, camera) {
   lastCam = camera;
@@ -919,6 +963,7 @@ function fightStep(m, dt, player, camera) {
   m.speed = 0; F.low = (F.low || 0) + (((F.mode === 'flee' && F.hid || F.mode === 'shoot' && F.duck) && !m.act ? 1 : 0) - (F.low || 0)) * (1 - Math.exp(-6 * dt));
   F.up = (F.up || 0) + ((F.mode === 'aimed' && !m.act ? 1 : 0) - (F.up || 0)) * (1 - Math.exp(-7 * dt));
   if (F.mode === 'dodge') { const v = 3.4; tryMove(m, F.dx * v * dt, F.dz * v * dt); m.speed = v; face(Math.atan2(F.dx, F.dz), 14); if ((F.left -= dt) <= 0) { F.mode = 'return'; F.t = 0; } return; }   // (out of a jeep's way)
+  if (F.mode === 'ride') { F.ride(m, dt, player); return; }   // (in a gang's jeep: gangs.js)
   if (F.mode === 'floored') {   // (thrown from a cart or a jeep: they lie there, get up, and what comes of it)
     if (!F.rose) { if (F.t < F.lie) return; F.rose = true; F.end = F.t + (move(m, 'getUp') || 0.4); }
     if (F.t < F.end) return; F.t = 0; F.cx = player.pos.x; F.cz = player.pos.z; if (F.then === 'shoot') drawGun(m); else { F.mode = F.then; F.lineT = 3; if (F.then === 'chase') say(m, pick(['mad', 'blind', 'pay']), 0.95, camera); } return;
@@ -928,6 +973,7 @@ function fightStep(m, dt, player, camera) {
   }
   if (F.mode === 'down') { if (!m.pool && F.t > 1.9 && m.dead?.shot) bloodPool(m); return; }   // (dead: they lie where they fell)
   if (m.act && /^hit|dodge|terrified/.test(m.act.name) && !F.leap) { if (m.act.name === 'terrified') face(Math.atan2(dx, dz), 6); return; }   // (taking it, or swaying out of it)
+  if (F.mode === 'go') { goStep(m, F, dt, toward); return; } if (F.mode === 'siege') { siegeStep(m, F, dt, player, d, face, toward); return; }
   if (F.mode === 'stalk') { stalkStep(m, F, dt, player, d, toward); return; } if (F.mode === 'shoot') { shootStep(m, F, dt, player, d, face, toward); return; } if (F.mode === 'look') { lookStep(m, F, dt, player, d, face, toward); return; }
   if (F.mode === 'aimed') {   // hands up, facing you, pleading, for as long as you point it at them; then away, or back to what they did
     face(Math.atan2(dx, dz), 6); F.hold -= dt; if (F.lineT <= 0) { F.lineT = 3 + R() * 2.5; say(m, F.said ? pick(PLEAS) : pick(['sorry', 'dont', 'dont', 'easy']), 0.95, camera); F.said = true; }
@@ -1205,10 +1251,11 @@ export function lend(o) {
   bodies[o.id] = { made: o.root, info, hip }; sceneRef.add(o.root); people.live++; g.members.push(m); people.list.push(m); play(m, 'idle', 0); return m;
 }
 /** somebody at home in a house of the town (residents.js): a person like any other, but kept to their room, with steps of their own */
-export function resident({ role, where, x, z, y, yaw, room, not = [], dice, nid }) {
-  const g = group('fixed', null, { where }), was = R; R = dice; let m; try { m = person(role, g, where, not, true); } finally { R = was; } g.nid = m.nid = nid; m.fx = { x, z, yaw, y }; m.pos.set(x, y, z); m.yaw = yaw; m.room = room; m.home = true; g.away = true; return m;
+export function resident({ role, where, x, z, y, yaw, room, not = [], dice, nid, gang = null }) {
+  if (gang) not = [...not, ...ROLE_IDS(role).filter(i => !manly(i))];   // (men, all of them)
+  const g = group('fixed', null, { where }), was = R; R = dice; let m; try { m = person(role, g, where, not, true); } finally { R = was; } if (gang) { m.gang = gang; m.gait = 'walkHeavy'; } g.nid = m.nid = nid; m.fx = { x, z, yaw, y }; m.pos.set(x, y, z); m.yaw = yaw; m.room = room; m.home = true; g.away = true; return m;
 }
-export function greetIn(m) { const h = hour(); say(m, h >= 17 && h < 22 && R() < 0.5 ? 'evening' : R() < 0.6 ? 'welcome' : 'hello', 0.8, lastCam); m.greetT = clock; }
+export function greetIn(m) { if (m.gang) { say(m, 'who', 0.95, lastCam); return; } const h = hour(); say(m, h >= 17 && h < 22 && R() < 0.5 ? 'evening' : R() < 0.6 ? 'welcome' : 'hello', 0.8, lastCam); m.greetT = clock; }
 export function uncast(m) { release(m); if (m.lent) { delete pool[m.id]; delete bodies[m.id]; } people.list.splice(people.list.indexOf(m), 1); people.groups.splice(people.groups.indexOf(m.g), 1); if (people.near === m) people.near = null; }
 export function castClip(m, name, secs) { if (m.body?.clips[name]) { m.rest = name; if (secs) setTimeout(() => { if (m.rest === name) m.rest = 'idle'; }, secs * 1000); } }
 export function peopleInteract(player, m = people.near) {

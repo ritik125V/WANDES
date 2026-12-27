@@ -22,7 +22,7 @@ import { share } from '../core/share.js';
 import { on } from '../core/events.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), R = Math.random;
-jeeps.snatch = j => { if (j.npc) pullOut(j.npc, 'taken'); };
+jeeps.snatch = j => { if (j.npc?.out) j.npc.out(); else if (j.npc) pullOut(j.npc, 'taken'); };   // (out: a gang's, gangs.js)
 export const traffic = { list: [], off: false, taken: 0, onToast: null, nerves: 0.35, gave: 0, spilt: 0 };   // (nerves: how many of them lose their heads)
 let ways = null, player = null, hornT = 0; const horse = { wide: 1.15 };   // (you on one, as people get out of its way)
 
@@ -43,12 +43,16 @@ function hire(T) {
 }
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
 function sitIn(T) {
-  const m = T.m, j = T.j; j.npc = T; m.seated = T; T.want = 0; T.fear = 0; m.fight = null; m.speed = 0; m.clip = m.rest = 'idle';
-  m.hold = root => { j.body.updateMatrixWorld(true); root.position.copy(SEATS[0]).applyMatrix4(j.body.matrixWorld); if (!m.body.sitHip0) { let b = null; m.body.root.traverse(o => { if (!b && o.name === 'Bip01') b = o; }); m.body.sitHip0 = b ? b.position.y : 0.95; } root.position.y -= m.body.sitHip0 - 0.12; j.body.getWorldQuaternion(root.quaternion); };
+  const m = T.m, j = T.j; j.npc = T; m.seated = T; T.want = 0; T.fear = 0; m.fight = null; m.speed = 0; m.clip = m.rest = 'idle'; seatedIn(m, j, 0);
+}
+/** how somebody sits in a jeep: the driver (seat 0) with both hands on the wheel, the others with theirs in their lap (busy(): on something else) */
+export function seatedIn(m, j, seat, busy = null) {
+  m.hold = root => { j.body.updateMatrixWorld(true); root.position.copy(SEATS[seat]).applyMatrix4(j.body.matrixWorld); if (!m.body.sitHip0) { let b = null; m.body.root.traverse(o => { if (!b && o.name === 'Bip01') b = o; }); m.body.sitHip0 = b ? b.position.y : 0.95; } root.position.y -= m.body.sitHip0 - 0.12; j.body.getWorldQuaternion(root.quaternion); };
   m.pose = inst => {
     inst.rig ||= humanRig(inst.root); inst.arms ||= armsOf(inst.root); const r = inst.root; for (const [n, g] of [['L', 1], ['R', -1]]) { const L = inst.rig.legs[n]; bend(L[0], r, 1, 0, 0, -1.45); bend(L[0], r, 0, 0, 1, g * 0.12); bend(L[1], r, 1, 0, 0, 1.35); }
     if (j.lean) bend(inst.arms.spine, r, 0, 0, 1, clamp(-(j.gx || 0) * 0.012, -0.12, 0.12)); r.updateMatrixWorld(true);
-    for (const [n, k] of [['L', 0], ['R', 1]]) solveLeg(...inst.rig.legs[n], inst.rig.feet[k], jeepFoot(j, 0, n, _v).clone(), _w.set(-1, 0, 0).applyQuaternion(r.quaternion).clone());
+    for (const [n, k] of [['L', 0], ['R', 1]]) solveLeg(...inst.rig.legs[n], inst.rig.feet[k], jeepFoot(j, seat, n, _v).clone(), _w.set(-1, 0, 0).applyQuaternion(r.quaternion).clone());
+    if (seat) { if (!busy?.()) for (const [n, g] of [['L', 1], ['R', -1]]) { bend(inst.arms[n][0], r, 1, 0, 0, -0.35); bend(inst.arms[n][0], r, 0, 0, 1, g * -0.18); bend(inst.arms[n][1], r, 1, 0, 0, -0.9); } return; }
     for (const n of ['L', 'R']) { const A = inst.arms[n]; if (!A[2]) continue; const to = wheelGrip(j, n, _v).clone(), s = A[0].getWorldPosition(_u).clone(), e = A[1].getWorldPosition(new THREE.Vector3()), h = A[2].getWorldPosition(new THREE.Vector3()), a = s.distanceTo(e), b = e.distanceTo(h), d = to.clone().sub(s), l = clamp(d.length(), 0.1, (a + b) * 0.995); d.normalize();
       // (two bones to the rim: the elbow down and out)
       const x = (a * a - b * b + l * l) / (2 * l), y = Math.sqrt(Math.max(0, a * a - x * x)), out = new THREE.Vector3(n === 'L' ? 0.5 : -0.5, -1, 0).applyQuaternion(r.quaternion); out.addScaledVector(d, -out.dot(d)).normalize(); const el = s.clone().addScaledVector(d, x).addScaledVector(out, y), iq = r.quaternion.clone().invert(), up = el.clone().sub(s).applyQuaternion(iq), fo = to.sub(el).applyQuaternion(iq);
@@ -97,7 +101,7 @@ function spill(T, side, v, fright) {
 }
 // somebody (you) has run into it: so hard, and pushed that way
 jeeps.onKnock = (j, v, px, pz) => {
-  const T = j.npc; if (!T || j.fall) return; T.panic = null; const across = px * Math.cos(j.yaw) - pz * Math.sin(j.yaw), side = across > 0 ? 1 : -1;
+  const T = j.npc; if (!T || j.fall) return; if (T.knocked) { T.knocked(v); return; } T.panic = null; const across = px * Math.cos(j.yaw) - pz * Math.sin(j.yaw), side = across > 0 ? 1 : -1;
   if (v > (j.cart ? 4.5 : Math.abs(across) > 0.5 ? 8.5 : 12)) { spill(T, side, v, false); return; }
   T.halt = 3; sayTo(T.m, pick(['watch', 'blind', 'mad'])); if (v > 5.5 || R() < 0.3) setTimeout(() => { const m = T.m; if (!m?.seated || m.dead || !m.body || player.drive && Math.hypot(player.pos.x - j.pos.x, player.pos.z - j.pos.z) > 14) return; leave(T); T.back = 8; if (packs(m) && v > 5.5) gunsUp(m, player, 0.8); else setUpon(m, player); }, 900);
 };

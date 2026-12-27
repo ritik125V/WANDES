@@ -197,6 +197,25 @@ export function footbridge(tools, L, lo, seed) {
   const n = Math.ceil(L / 0.24); for (let k = 0; k < n; k++) BX('wood', jit(WOOD.grey, 0.3), 1.62 + R() * 0.08, 0.055, L / n - 0.014, (R() - 0.5) * 0.04, -0.028, -L / 2 + (k + 0.5) * L / n, (R() - 0.5) * 0.03);
   const m = Math.max(2, Math.round(L / 1.9)); for (const s of [-1, 1]) { for (let k = 0; k <= m; k++) T.bbox('wood', jit(WOOD.mid, 0.2), 0.1, 1.25, 0.1, s * 0.8, 0.42, -L / 2 + 0.08 + k * (L - 0.16) / m, 0, 0, 0, 0.8); for (const y of [0.55, 0.98]) T.bbox('wood', jit(WOOD.grey, 0.2), 0.07, 0.09, L, s * 0.8, y, 0, 0, 0, 0, 0.8); }
 }
+/** the wider bridge, for jeeps and carts: four tree trunks on stone ends, planks across, and planks down to the ground at each end. Along z, the
+ * deck at y 0; b: h (half its length), hw, r0, r1 (the ramps), y and lo (the river's bed under it); k: how steep the ramps are */
+export function carBridge(tools, b, k, seed) {
+  T = tools; R = rng(940 + seed); borrow(tools, R); age = 0.5; const st = jit(pick(STONES), 0.1), L = b.h * 2, W = b.hw * 2, deep = b.y - b.lo + 0.4, a = Math.atan(k);
+  for (const s of [-1, 1]) T.bbox('vstone', st, W + 0.3, deep, 1.3, 0, -0.32 - deep / 2, s * (b.h - 0.5), 0, 0, 0, 0.42);
+  for (const x of [-1.35, -0.55, 0.55, 1.35]) T.cyl('wood', jit('#7a6a55', 0.1), 0.19, 0.17, L, x, -0.26, 0, 9, true, Math.PI / 2, 0);
+  for (const s of [-1, 1]) T.bbox('wood', jit(WOOD.dark, 0.1), W, 0.2, 0.24, 0, -0.2, s * (b.h - 0.15));
+  const plank = (y, z, d, rx) => BX('wood', jit(WOOD.grey, 0.3), W + (R() - 0.5) * 0.14, 0.075, d, (R() - 0.5) * 0.05, y, z, (R() - 0.5) * 0.02, rx);
+  const n = Math.ceil(L / 0.27); for (let q = 0; q < n; q++) plank(-0.038, -b.h + (q + 0.5) * L / n, L / n - 0.016, 0);
+  // (two lines of boards for the wheels, worn paler)
+  for (const x of [-0.62, 0.62]) for (let q = 0, m = Math.ceil(L / 2.6); q < m; q++) T.bbox('wood', jit(WOOD.pale, 0.12), 0.44, 0.035, L / m - 0.03, x, 0.004, -b.h + (q + 0.5) * L / m);
+  for (const [s, r] of [[-1, b.r0], [1, b.r1]]) {
+    const m = Math.ceil(r / 0.27); for (let q = 0; q < m; q++) { const d = (q + 0.5) * r / m; plank(-0.038 - d * k, s * (b.h + d), r / m - 0.012, s * a); }
+    for (let q = 0, l = r / 3; q < 3; q++) T.bbox('vstone', st, W + 0.16, 1.5, l, 0, -0.86 - (q + 0.5) * l * k - 0.02, s * (b.h + (q + 0.5) * l), 0, s * a, 0, 0.42);   // (earth and stones under it)
+  }
+  const post = (x, y, z) => T.bbox('wood', jit(WOOD.mid, 0.2), 0.15, 1.35, 0.15, x, y + 0.4, z, 0, 0, 0, 0.8), pc = Math.max(2, Math.round(L / 2.2));
+  for (const s of [-1, 1]) { const x = s * (b.hw - 0.04); for (let q = 0; q <= pc; q++) post(x, 0, -b.h + 0.1 + q * (L - 0.2) / pc); for (const y of [0.45, 0.92]) T.bbox('wood', jit(WOOD.grey, 0.2), 0.1, 0.13, L, x, y, 0, 0, 0, 0, 0.8);
+    for (const [e, r] of [[-1, b.r0], [1, b.r1]]) { const l = r - 0.8; for (const d of l > 3 ? [l / 2, l] : [l]) post(x, -d * k, e * (b.h + d)); for (const y of [0.45, 0.92]) T.bbox('wood', jit(WOOD.grey, 0.2), 0.1, 0.13, l / Math.cos(a), x, y - l / 2 * k, e * (b.h + l / 2), 0, e * a, 0, 0.8); } }
+}
 /** a ridge tent of waxed canvas over a pole at each end */
 export function canvasTent(tools, i) {
   T = tools; R = rng(50 + i); borrow(tools, R); const c = jit(pick(['#b5a47c', '#a39670', '#8f8a68', '#bfae88']), 0.08), h = 1.45; for (const s of [1, -1]) slab(T, 'cloth', c, [s * 1.05, 0.05, -1.35], [s * 1.05, 0.05, 1.35], [0, h, 1.35], [0, h, -1.35], 0.012, 1, true);

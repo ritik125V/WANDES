@@ -101,7 +101,7 @@ const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base
 const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
 let MINI_R = 120, miniR = 120, lastT = 0;
 /** who is after you, and about: main.js sets it (revenge.js) */
-export const marks = { hunters: null, shops: null };
+export const marks = { hunters: null, shops: null, gangs: null };
 // the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
 const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
 const clampView = () => { const m = MR - MR / view.z * 0.9; const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(MR - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
@@ -178,6 +178,14 @@ function shopIcons(g, proj, r, sc, w, h, names) {
   const L = shopsShown(r * 1.9 / sc), put = [];
   for (const { s, T } of L) { const [x, y] = proj(s.x, s.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; g.drawImage(badge(T), x - r, y - r, 2 * r, 2 * r); if (names) put.push([s.name, x, y]); }
   const had = []; for (const [t, x, y] of put) { const hw = t.length * r * 0.3; if (had.some(q => Math.abs(q[1] - y) < r * 1.2 && Math.abs(q[0] - x) < q[2] + hw)) continue; had.push([x, y, hw]); lab(g, r / 9, t, x, y - r * 1.35, '#f3cf94', 13); }
+}
+// The houses the gangs keep: a black square with crossed red strokes, as on the board by their doors; in gold where they hold Lana
+function gangIcons(g, proj, r, w, h, names) {
+  for (const G of marks.gangs?.() || []) {
+    const [x, y] = proj(G.x, G.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; if (G.held) { const b = 0.5 + 0.5 * Math.sin(performance.now() / 260); g.fillStyle = `rgba(255,205,80,${0.25 + 0.25 * b})`; g.beginPath(); g.arc(x, y, r * (1.7 + 0.35 * b), 0, 7); g.fill(); }
+    g.fillStyle = '#16110f'; g.strokeStyle = G.held ? '#ffd257' : '#c2362b'; g.lineWidth = r * 0.18; g.beginPath(); g.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3); g.fill(); g.stroke(); g.strokeStyle = '#e2493a'; g.lineCap = 'round'; g.lineWidth = r * 0.24; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(x - s * r * 0.42, y - r * 0.42); g.lineTo(x + s * r * 0.42, y + r * 0.42); } g.stroke();
+    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
+  }
 }
 /** the key beside the big map: what is sold where; a click marks the nearest */
 function shopKey() {
@@ -389,7 +397,7 @@ export function drawMap(p, yaw, camYaw = 0) {
     const [x, y] = proj(pl.x, pl.z); if (x < -20 || y < -20 || x > S + 20 || y > S + 20) continue;
     if (pl.haunted) { hauntIcon(g, x, y, 1.1, now / 1000); continue; } spot(g, x, y, 6.5, pl.col);
   }
-  hillIcons(g, proj, 1.4, false); shopIcons(g, proj, 17, k, S, S, false);
+  hillIcons(g, proj, 1.4, false); shopIcons(g, proj, 17, k, S, S, false); gangIcons(g, proj, 15, S, S, false);
   jeepIcons(g, proj, 1.5, camYaw, false, S);
   friendIcons(g, proj, 1.4, camYaw, false, S);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
@@ -414,7 +422,7 @@ function drawBig(p, yaw) {
   showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
   hillIcons(g, proj, 1.4 * k, eye.z > 1.8);
-  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5);
+  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5); gangIcons(g, proj, (eye.z > 1.8 ? 14 : 9) * k, S, H, eye.z > 3);
   const put = [];
   places.forEach(pl => {
     const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);

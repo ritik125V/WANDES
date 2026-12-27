@@ -7,6 +7,7 @@ import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
 import { HALF, M, MCELL } from './layout.js';
+import { carBridges, SLOPE } from './bridges.js';
 
 export const land = { barns: [], fords: [], gardens: [], trails: [], path: null, garden: null, tex: null, houses: [], hills: null, road: null, paved: null };
 
@@ -216,6 +217,7 @@ export function buildTrails(places) {
   if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
   for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
   placeBarns(trails); for (const h of [...land.houses, ...land.barns]) clearYard(pm, h);
+  carBridges.length = 0; for (const f of land.fords) { const b = besideFord(f); if (b) { carBridges.push(b); paint(pm, b.track, 2.3); } }
   // the hill country: tarmac roads, paved terraces and squares, and the trek footpaths (as trails)
   const rm = new Uint8Array(M * M), am = new Uint8Array(M * M), hl = land.hills;
   if (hl) {
@@ -331,6 +333,20 @@ function placeBarns(trails) {
       if (side(p) !== side(q) && L > 2 && L < 26 && !land.fords.some(f => Math.hypot(f.x - (p[0] + q[0]) / 2, f.z - (p[1] + q[1]) / 2) < 12)) land.fords.push({ x: (p[0] + q[0]) / 2, z: (p[1] + q[1]) / 2, L: L + 3, yaw: Math.atan2(q[0] - p[0], q[1] - p[1]) });
     }
   }
+}
+// Beside each footbridge, one for the jeeps: a few steps up or down the river from it, where the banks are gentlest, and a track from
+// the path to each end of it
+function besideFord(f) {
+  const s = Math.sin(f.yaw), c = Math.cos(f.yaw); let best = null;
+  for (const u of [4.6, -4.6, 5.6, -5.6, 7, -7]) {
+    const at = (v, q = u) => [f.x + c * q + s * v, f.z - s * q + c * v], h = v => hAt(...at(v)); let lo = 0; for (let v = -8; v <= 8; v += 0.5) if (h(v) < h(lo)) lo = v;
+    let w = -1e9; for (let v = -8; v <= 8; v += 1) { const q = waterAt(...at(v)); if (q > w) w = q; } if (w < -100) w = h(lo) + 0.8;
+    let v0 = lo, v1 = lo; while (v0 > lo - 15 && h(v0) < w + 0.4) v0 -= 0.5; while (v1 < lo + 15 && h(v1) < w + 0.4) v1 += 0.5; v0 -= 0.8; v1 += 0.8;
+    const y = Math.max(h(v0), h(v1), w + 0.75) + 0.1, ramp = (v, k) => { let d = 0.5; while (d < 16 && h(v + k * d) < y - SLOPE * d) d += 0.25; return d + 0.3; }, r0 = ramp(v0, -1), r1 = ramp(v1, 1); if (r0 > 15 || r1 > 15 || v1 - v0 > 28) continue;
+    const steep = Math.max(...[2, 5, 8].flatMap(d => [Math.abs(h(v0 - r0 - d) - h(v0 - r0 - d + 2)), Math.abs(h(v1 + r1 + d) - h(v1 + r1 + d - 2))])), near = Math.min(99, ...[...land.houses, ...land.barns].map(b => Math.hypot(b.x - at(0)[0], b.z - at(0)[1]))), score = r0 + r1 + (v1 - v0) * 0.5 + steep * 12 + (near < 14 ? 60 : 0) + Math.abs(u) * 0.5; if (best && best.score <= score) continue;
+    const m = (v0 + v1) / 2, [x, z] = at(m); best = { x, z, yaw: f.yaw, s, c, y, h: (v1 - v0) / 2, hw: 1.8, r0, r1, score, lo: h(lo), track: smooth([at(v0 - r0 - 15, 0), at(v0 - r0 - 8, u * 0.6), at(v0 - r0 - 2), at(v0), at(v1), at(v1 + r1 + 2), at(v1 + r1 + 8, u * 0.6), at(v1 + r1 + 15, 0)]) };
+  }
+  return best;
 }
 // trodden earth around each house, so no grass grows through the floor and no tree through the roof
 function clearYard(pm, h) {

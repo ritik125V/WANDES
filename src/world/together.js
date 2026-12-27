@@ -31,7 +31,7 @@ import { town } from './town.js';
 const pick = l => l[Math.random() * l.length | 0], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const together = { m: null, mode: 'home', love: 60, cross: 0, player: null, onToast: null, asleep: false, lines: 0,
   with: () => together.mode === 'with' || together.mode === 'seat',
-  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 5 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
+  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && T.mode !== 'held' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 5 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
   end() { T.mode = 'home'; free(); if (T.player?.hand?.lana) T.player.hand = null; T.m = null; closeMenu(); } };
 const T = together; let trail = [], side = 1, talkT = 25, was = [], last = null, voice = null, bedS = null, lateSaid = -1, shotT = 0, sawT = 0;
 seats.two = () => T.with() && !share.on;
@@ -56,7 +56,7 @@ function options() {
 }
 const ICON = { chat: '\ud83d\udcac', sorry: '\ud83d\ude4f', kind: '\u2764\ufe0f', follow: '\ud83d\udeb6', wait: '\u270b', home: '\ud83c\udfe1', hand: '\ud83e\udd1d', gift: '\ud83c\udf81', wake: '\u23f0', no: '\ud83c\udf19' };
 export function openMenu(m, talk) {
-  const p = T.player; if (!p || p.busy) return; chat = talk; opts = options(); T.open = true; m.turnT = 6; if (!T.asleep) p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
+  const p = T.player; if (!p || p.busy) return; if (T.mode === 'held') { T.onFree?.(); return; } chat = talk; opts = options(); T.open = true; m.turnT = 6; if (!T.asleep) p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
   openEmoteWheel(opts.map(([t, k], i) => ({ icon: ICON[k], label: t, go: () => choose(i) })), { title: m.name, sub: T.asleep ? 'Asleep' : T.cross > 0 ? 'Upset with you' : T.love > 85 ? 'Very much in love' : T.love > 45 ? 'Happy to see you' : 'A little distant', onClose: () => { T.open = false; } });
 }
 export function closeMenu() { if (T.open) closeEmoteWheel(false); T.open = false; }
@@ -73,7 +73,11 @@ export function choose(i) {
   else if (k === 'gift') { const B = getPurse().bag, n = B.findIndex(b => GIFTS.test(b)); if (n >= 0) { B.splice(n, 1); savePurse(); love(8); T.cross = 0; ask('gift', 'gift'); } }
 }
 /** the same from further off (the wheel on E): 'wait' or 'follow' */
-export function tell(k) { if (!T.m || T.open) return; chat = null; opts = [['', k]]; choose(0); }
+export function tell(k) { if (!T.m || T.open || T.mode === 'held') return; chat = null; opts = [['', k]]; choose(0); }
+/** taken from the house, and kept somewhere: { x, y, z, yaw } */
+export function hold(at) { const m = T.m; if (!m) return; if (T.mode === 'bed') { quiltAway(); bedS = null; } closeMenu(); free(); if (T.player?.hand?.lana) T.player.hand = null; T.mode = 'held'; T.held = at; m.path = []; m.at = null; m.label = 'Untie Lana'; m.clip = m.rest = 'idle'; m.ground = () => T.held.y; m.pos.set(at.x, at.y, at.z); m.yaw = at.yaw; }
+/** untied: she goes with you */
+export function setFree() { const m = T.m; if (!m || T.mode !== 'held') return; m.label = null; T.held = null; T.mode = 'wait'; T.cross = 0; love(10); join(); showWords(m, 'You came. I knew you would. Quick, let us get away from here!', 5.5); }
 /** she comes along */
 export function join() { const m = T.m, p = T.player; if (!m || share.on) return; if (T.mode === 'home') { m.at = null; m.path = []; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.5; m.pos.z += Math.cos(m.yaw) * 0.5; } } free(); T.mode = 'with'; m.clip = m.rest = 'idle'; m.ground = ground; m.pos.y = ground(m.pos.x, m.pos.z, m.pos.y); trail = [[p.pos.x, p.pos.z, p.pos.y]]; Object.assign(G, { go: false, sp: 0, lx: null, slotT: 0, idle: 3 }); preload(LANA.filter(([k]) => /walk|hand|jeep|town/.test(k)).map(([, t]) => ['wife', t])); }
 /** hand in hand, or let go */
@@ -92,6 +96,7 @@ export function stepTogether(m, dt, p) {
   m.speed = 0; const turn = (y, k = 6) => { m.yaw += wrap(y - m.yaw) * (1 - Math.exp(-k * dt)); }; if (m.turnT > 0) m.turnT -= dt;
   if (T.mode === 'bed') { stepBed(m, dt, turn); return; } m.near1 = !!p.hand?.lana;
   if (T.mode === 'seat') return;
+  if (T.mode === 'held') { const A = T.held; if (!A) return; m.pos.set(A.x, A.y, A.z); m.clip = 'idle'; const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); turn(d < 7 ? Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) : A.yaw, 3); return; }   // (kept at a gang's house: gangs.js)
   if (T.mode === 'wait' || T.mode === 'away') {
     const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); m.clip = 'idle'; if (T.mode === 'wait') { if (d < 6) turn(Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z), 3); if (d > 90) goHome('Lana has gone home'); }
     else { if (d > 45) { goHome(); return; } const a = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z); walk(m, dt, m.pos.x + Math.sin(a) * 3, m.pos.z + Math.cos(a) * 3, 1.35, turn); if (T.awayT > 25) goHome(); T.awayT = (T.awayT || 0) + dt; } return;
@@ -233,11 +238,11 @@ export function getUp(mine = true) { if (!bedS || !/^(in|down)$/.test(bedS.step)
 /** (for pictures: her held at one moment of it) */
 export function lieAt(k, q) { if (T.mode !== 'bed') toBed(houses.home, true); bedS.step = 'held'; T.m.clip = T.m.rest = 'sit'; Object.assign(bedS, { k, q, r: 1 }); T.m.asleep = T.asleep = q >= 1; }
 /** the first morning: she lies beside you, and wakes when she is told to (player/opening.js) */
-export function liesThere() { const H = houses.home; if (!T.m || share.on || !H?.bed) return; toBed(H, true); bedS.wakes = 1e9; }
+export function liesThere() { const H = houses.home; if (!T.m || T.mode === 'held' || share.on || !H?.bed) return; toBed(H, true); bedS.wakes = 1e9; }
 export function wakesNow() { if (T.asleep) { say('wake'); getUp(false); T.woken = late(); } }
 /** you have slept, and it is morning: is she up before you, just waking, or asleep still? */
 export function nightPassed() {
-  const m = T.m, H = houses.home; if (!m || share.on || !H?.bed) return; T.cross = Math.max(0, T.cross - 1); love(2); T.woken = false; const up = hoursOn(day()).up;
+  const m = T.m, H = houses.home; if (!m || T.mode === 'held' || share.on || !H?.bed) return; T.cross = Math.max(0, T.cross - 1); love(2); T.woken = false; const up = hoursOn(day()).up;
   if (up < sky.tod - 0.3) { quiltAway(); bedS = null; if (T.mode !== 'home') goHome(); m.at = 'range'; m.path = []; m.there = true; m.pos.set(H.spots.range.x, H.floor, H.spots.range.z); return; }
   toBed(H, true); if (up <= sky.tod) bedS.wakes = 9 + 3 + Math.random() * 2;
 }
@@ -245,6 +250,7 @@ export function nightPassed() {
 /* ---------- each frame ---------- */
 export function tickTogether(dt, p, H) {
   T.player = p; const m = T.m; if (!m) return; T.ph = (T.ph || 0) + dt * (p.speed > 2.6 ? 9 : 5.4) * clamp(p.speed, 0, 1.3); if (m.body?.tucked && !m.hold) tuck(m.body, false); if (!late()) T.woken = false;
+  if (T.mode === 'held') { last = null; m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1; if (share.on) { m.label = null; goHome(); } return; }
   // (her bedtime: at home, or in the house with you; not while you sleep yourself, that is settled in the morning)
   if (H?.bed && H.rooms && !rest.on && !T.woken && late() && (T.mode === 'home' || T.mode === 'with' && !!roomNow(H, p.pos) && !p.sit && !p.hand?.lana)) { if (T.mode === 'with') say('coming'); toBed(H, T.mode === 'home' && !(roomNow(H, p.pos) || Math.hypot(p.pos.x - H.x, p.pos.z - H.z) < 16)); return; }
   if (T.mode === 'home') { last = null; return; } m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1;

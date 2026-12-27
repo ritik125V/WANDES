@@ -10,7 +10,10 @@ import { scarePeople } from './world/people.js';
 import { bag, hunt, bagInteract, toggleBag } from './player/bag.js';
 import { jobsTick } from './world/jobs.js';
 import * as tg from './world/together.js';
-import { feuds, updateFeuds, hunters } from './world/revenge.js';
+import { feuds, updateFeuds, hunters, peace } from './world/revenge.js';
+import { gangs, buildGangs, updateGangs, takeLana, startRaid, freeHer, foesNear } from './world/gangs.js';
+import { vision, useVision, visionTick, visionLeft } from './ui/vision.js';
+import { carBridges, gAt } from './world/bridges.js';
 import { trace } from './world/ballistics.js';
 import { capTextures, texLimit } from './core/texcap.js';
 import * as THREE from 'three';
@@ -56,7 +59,7 @@ import { buildHomes, updateHomes } from './world/homesIn.js';
 import { buildShopRooms, updateShopRooms } from './world/shopsIn.js';
 import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
 import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld } from './world/houses.js';
-import { buildJeeps, updateJeeps, jeeps, jeepInteract, jeepBy, markMine } from './world/jeeps.js';
+import { buildJeeps, updateJeeps, jeeps, jeepInteract, jeepBy, markMine, driveStep, placeJeep } from './world/jeeps.js';
 import { initTitles } from './ui/titles.js';
 import { playOpening, opening } from './player/opening.js';
 import { buildGlass, updateGlass, breakPane, panes, glassStats } from './world/glass.js';
@@ -206,7 +209,7 @@ async function boot() {
     status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); jeeps.onToast = toast; buildTraffic(toast);
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; people.onToast = toast; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
-    vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees);
+    vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees); buildGangs(scene, toast); vision.onToast = toast; marks.gangs = () => gangs.list.map(g => ({ ...g, held: g.main && gangs.held?.gang === g.name }));
     // what is always sounding, where it is: the cottage's hearth, the camp fires, water off the eaves, other people's jeeps
     { const h = houses.home, at = (h, [u, y, v]) => { const [x, z] = toWorld(h, u, v); return { x, y: h.floor + y, z }; }; if (h?.hearth) fireAt(at(h, h.hearth.local), 1.1); for (const f of town.fires) fireAt(f, 1.2); for (const h of houses.list) eavesAt(at(h, [2, 2.6, HOUSE_SIZE[h.kind]?.[1] ?? 5])); for (const s of town.shops) eavesAt({ x: s.x, y: s.y + 2.6, z: s.z }); for (const j of jeeps.list) motorAt(j); }
     { const b = houses.home?.spots?.bench; if (b) town.seats.push({ x: b.x, z: b.z, y: b.y + 0.49, yaw: b.yaw, name: 'the porch', home: true }); for (const s of houses.home?.sofas || []) town.seats.push({ ...s, home: true }); openStable(scene, houses.home); animals.blink = blink; rest.onToast = toast; }   // (the bench at the cottage door)
@@ -258,7 +261,7 @@ async function boot() {
         if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { townSolid, tease, TEMPER, glass: { panes, breakPane, stats: glassStats }, opening, firstMorning, traffic, markMine, guarded, shelter, callHorses, toggleCover, toggleCrouch, emoteWheel, pickEmote, chain: () => composer, tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, openEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { driveStep, placeJeep, gangs, takeLana, startRaid, freeHer, foesNear, peace, vision, useVision, visionLeft, carBridges, gAt, townSolid, tease, TEMPER, glass: { panes, breakPane, stats: glassStats }, opening, firstMorning, traffic, markMine, guarded, shelter, callHorses, toggleCover, toggleCrouch, emoteWheel, pickEmote, chain: () => composer, tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, openEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -477,7 +480,7 @@ function frame(now) {
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
   updateShops(dt, t, player, camera); updateShutters(dt, player);  updateHomes(dt, player, camera); updateShopRooms(player, camera); updateCash(rdt);
-  updateTraffic(dt, player, story.on || !started); updatePeople(dt, t, player, camera); if (started) updateFeuds(dt, player); jobsTick(player, (p, k) => ambience.knock(1, k === 'chop' ? 0.5 : 0.28, { f: { x: p.x, y: p.y, z: p.z }, dy: 0.7 }));
+  updateTraffic(dt, player, story.on || !started); updatePeople(dt, t, player, camera); if (started) { updateFeuds(dt, player); updateGangs(dt, player, story.on); } jobsTick(player, (p, k) => ambience.knock(1, k === 'chop' ? 0.5 : 0.28, { f: { x: p.x, y: p.y, z: p.z }, dy: 0.7 }));
   updateNav(dt, t, player, scene);
   // the marker's distance, on screen while one is set
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
@@ -493,7 +496,7 @@ function frame(now) {
   const sp = storyPrompt(); showPrompt(sp || (pr && pr === people.prompt && !IS_TOUCH && (teasable(people.near) || besideHer()) ? 'Hold: ' + pr[0].toLowerCase() + pr.slice(1) : pr), keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
-  updatePost(camera, sky.sunDir, sky.day, rdt);
+  if (started) visionTick(rdt, player, camera); updatePost(camera, sky.sunDir, sky.day, rdt);
   updateCas(renderer);
   if (vol.effect) updateVolumetric(camera, { lamps: volLamps, night: sky.night, head: vol.head && headBeam.k ? headBeam : null, mistDensity: mistNow(rdt), mistY: valleyFloor(rdt), mistCol: _mistCol.copy(scene.fog.color).multiplyScalar(1.15), frame: shadowFrame });
   // eye adaptation: dusk and night are lifted toward a readable exposure, like a camera or the eye would
@@ -688,7 +691,7 @@ bindInput({
     if (code === 'KeyQ') { if (player.hand?.lana) player.hand = null; toggleCover(player, cam.yaw); return; }
     if (code === 'KeyZ') { nextGun(); return; }
     if (code === 'KeyB' || code === 'KeyI') { toggleBag(player); return; }
-    if (code === 'KeyY') { takeHand(); return; }
+    if (code === 'KeyY') { if (!takeHand() && !story.on && !player.knockedOut && !rest.on) useVision(); return; }
     if (code === 'Enter' || code === 'NumpadEnter') { openChat(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
     if (code === 'KeyJ') { if (!travelToMarker()) toast('Set a marker on the map first (M)'); }
@@ -770,6 +773,8 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Shift</kbd></dt><dd>Run</dd>
   <dt><kbd>Space</kbd></dt><dd>Jump; running at a low wall, rail or fence, vault over it (climb over one up to head height)</dd>
   <dt><kbd>X</kbd> held</dt><dd>The emote wheel: lean the mouse towards a wave, a bow, a dance and more, and let go. A short press leaves it open to click one. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
+  <dt><kbd>Y</kbd></dt><dd>The vision: for three seconds you see whoever means you harm, through walls and trees, with how far off they are and whether they are armed. Then it needs two minutes (of real time) before the next</dd>
+  <dt>The gangs</dt><dd>Each town has one: men in black with the gang's colour round the neck, and a house or two with their board by the door (black squares on the map). Hurt one and all of them come, in their jeeps if you drive. They may find out where you live, and if Lana is there alone, take her: go to their house, and <kbd>E</kbd> beside her sets her free. If you black out, it is over</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
   <dt><kbd>Tab</kbd> held</dt><dd>The weapon wheel: lean the mouse towards bare hands, the revolver, the rifle or the shotgun and let go. With a gun out the mouse wheel (or <kbd>Z</kbd>) goes to the next</dd>
   <dt><kbd>C</kbd></dt><dd>Crouch, and up again: slower, lower, harder to hit. Running stands you up</dd>
@@ -862,7 +867,7 @@ function openActs() {
   openEmoteWheel([
     { icon: '\ud83d\udc0e', label: 'Call your horse', hint: 'it comes from wherever it is', go: () => callHorses(player) },
     { icon: '\ud83c\udf92', label: 'Open your bag', hint: 'B', go: () => toggleBag(player) },
-    ...(L && net.state === 'off' && T.mode !== 'bed' && T.mode !== 'seat' && far < 40 ? [T.mode === 'with' ? { icon: '\u270b', label: 'Ask Lana to wait here', go: () => tg.tell('wait') } : { icon: '\ud83d\udeb6', label: 'Call Lana to come along', go: () => tg.tell('follow') }] : []),
+    ...(L && net.state === 'off' && T.mode !== 'bed' && T.mode !== 'seat' && T.mode !== 'held' && far < 40 ? [T.mode === 'with' ? { icon: '\u270b', label: 'Ask Lana to wait here', go: () => tg.tell('wait') } : { icon: '\ud83d\udeb6', label: 'Call Lana to come along', go: () => tg.tell('follow') }] : []),
     { icon: '\ud83d\udd2b', label: guns.out ? 'Put the gun away' : 'Take out your last gun', hint: 'Tab: choose one', go: toggleGun },
     ...(foot ? [{ icon: '\ud83e\uddce', label: shelter.crouch ? 'Stand up' : 'Crouch', hint: 'C', go: () => toggleCrouch(player) }, { icon: '\ud83d\udee1\ufe0f', label: shelter.at ? 'Leave cover' : 'Take cover', hint: 'Q', go: () => toggleCover(player, cam.yaw) }] : []),
     { icon: '\ud83d\uddfa\ufe0f', label: 'Map', hint: 'M', go: openBigMap },

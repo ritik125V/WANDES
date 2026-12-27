@@ -5,6 +5,7 @@
 // Health: comes back slowly once nobody has hurt you for a while.
 import { glassStruck } from '../world/glass.js';
 import { clamp } from '../core/math.js';
+import { emit } from '../core/events.js';
 import { player, cam, character, hooks, playMove, stopMove, hasMove } from './player.js';
 import { people, hitPerson, jeepHits } from '../world/people.js';
 import { untouchable } from '../characters/profiles.js';
@@ -82,7 +83,7 @@ function blackout() {
   player.knockedOut = true; player.speed = 0; punch.t = -1;
   const mc = hasMove('knockedOut'); if (mc) playMove('knockedOut', 0.9, 1.25, null, true);
   setTimeout(() => bodyFall(0.4), mc ? 900 : 300);
-  vitals.onToast?.('You blacked out');
+  vitals.onToast?.('You blacked out'); emit('blackout');   // (whoever was after you has had what they came for: revenge.js, gangs.js)
   setTimeout(() => {
     vitals.onBlackout?.();   // (the game moves you to the nearest place)
     vitals.hp = 100; vitals.en = 100; vitals.hurtT = 99; player.knockedOut = false; vitals.fall = 0; stopMove();

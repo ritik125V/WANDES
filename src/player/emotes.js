@@ -37,8 +37,8 @@ export function offerHand() {
   const r = nearestFriend(HAND_NEAR); if (!r) { ui.toast?.('Stand next to a friend to hold hands'); return; }
   sendHand(r.id, 'offer'); ui.toast?.(`You hold out your hand to ${r.name}`);
 }
+/** Y in a room: a hand that a friend holds out to you (Lana's is on her own wheel); false: there is none, and Y is the vision */
 export function takeHand() {
-  if (together.near() || player.hand?.lana) { lanaHand(player); return true; }
   if (!offer || performance.now() - offer.t > 12000) return false;
   const r = net.remotes.get(offer.id); offer = null;
   if (!r || Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z) > HAND_NEAR + 1) { ui.toast?.('Too far away to take their hand'); return true; }

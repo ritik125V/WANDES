@@ -18,5 +18,6 @@ export const townOf = name => /Road$/.test(name) && !name.includes(',') ? null :
 export function initTitles(isBusy) {
   busy = isBusy;
   on('place', ({ name }) => { const id = townOf(name); if (!id || seen.has(id) || busy()) return; seen.add(id); paintTitle(place(id), [['em', GANG_OF[id]], ['span', ' gang country']]); });
+  on('taken', ({ name, who, town }) => paintTitle('Lana is taken', [['em', who ? `${who}, ${name} gang` : `The ${name} gang`], ['span', ` has her at their house in ${town}`]], true, 7.5));
   on('gang', ({ name }) => setTimeout(() => { if (!busy()) paintTitle('The ' + name + ' gang', [['span', 'You hurt one of theirs. They are all coming']], true, 5.6); }, 700));
 }

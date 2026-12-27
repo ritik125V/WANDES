@@ -53,12 +53,14 @@ function gradeFor(e, storm) {
   }
   return _mix;
 }
-export const grade = { storm: 0 };
+export const grade = { storm: 0, vision: 0 };   // (vision: 0..1, ui/vision.js)
+const SEEN = { lift: [0.0, 0.012, 0.02], gain: [0.42, 0.78, 0.86], contrast: 1.32, sat: 0.12, shadow: [0.0, 0.012, 0.02] };
 function applyGrade(st, e) {
   if (!st?.grade) return;
   const g = gradeFor(e, grade.storm), u = st.grade.uniforms;
   u.get('lift').value.fromArray(g.lift); u.get('gain').value.fromArray(g.gain); u.get('shadowTint').value.fromArray(g.shadow);
   u.get('contrast').value = g.contrast; u.get('sat').value = g.sat;
+  const k = grade.vision; if (k > 0) { for (const [n, a] of [['lift', 'lift'], ['gain', 'gain'], ['shadowTint', 'shadow']]) { const v = u.get(n).value; v.set(v.x + (SEEN[a][0] - v.x) * k, v.y + (SEEN[a][1] - v.y) * k, v.z + (SEEN[a][2] - v.z) * k); } u.get('contrast').value += (SEEN.contrast - g.contrast) * k; u.get('sat').value += (SEEN.sat - g.sat) * k; }
 }
 
 // contrast-adaptive sharpening (after AMD's CAS): stronger where local contrast leaves room, none on hard edges

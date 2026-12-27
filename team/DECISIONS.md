@@ -926,3 +926,14 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Run into, a vehicle is pushed** (`knock`, `slide` in `jeeps.js`); hard enough, it goes over (`topple`): a cart from 4.5 m/s, a jeep from 8.5 in the flank and 12 from behind or before. The driver is thrown and gets up again (`floorThem`), the horse breaks loose and comes back when the cart is upright: by you (F) or by its driver.
 - About one in seven is armed again: three in five of a gang carry a gun, not all of them.
 - Check: `side-check.mjs` (PART=wheels, tease, people, give, crash; PICS=1).
+
+## The gangs at war, bridges for jeeps, the vision (December 2026)
+
+- **Black out, and nobody is after you any more** (asked for by the owner). `emit('blackout')` in `combat.js` calls `peace()` in `revenge.js`: every feud, hunt, chase and raid ends. Lana, if she is held, stays held: she has to be fetched.
+- **A bridge for jeeps beside each footbridge** (`world/bridges.js`, sites from `besideFord` in `landscape.js`). The footbridges are too narrow. Whatever stands or drives on the ground there asks `gAt`, not the bare terrain.
+- **Gangs are men only, and look it** (`roughOf`, `manly` in `people.js`): black, the gang's colour at the neck and hat, a heavy walk. All of them carry a revolver; the one in seven of the rest is counted without them.
+- **Each town's gang has a house or two** (`world/gangs.js`), with its board by the door, men inside, and a black square on the maps.
+- **Hurt one and the whole gang comes**: on foot, or in their own jeeps when you drive, along the tracks you left. Stop, and they get down and shoot. At home they stand round the house and fire at it.
+- **They take Lana** only once they know the house and you are well away from it. You are told who has her and where; E beside her sets her free. It is in the save.
+- **Y is the vision** (`ui/vision.js`): 3 seconds, then 2 minutes of real time (5 at first; too long, said the owner) (`SECS`, `REST`). Y still takes a hand that a friend holds out; Lana's hand is on her own wheel.
+- Check: `gang-check.mjs` (PART=look, bridge, blackout, vision, chase, raid, kidnap, over; PICS=1).
