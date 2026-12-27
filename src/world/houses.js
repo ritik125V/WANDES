@@ -651,7 +651,7 @@ export function buildHouses(scene) {
 
 /* ---------- the wanderer and the houses ---------- */
 // world <-> house-local (x right, z out of the front door)
-const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
+export const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
 export const toWorld = (h, u, v) => [h.x + u * h.cos + v * h.sin, h.z - u * h.sin + v * h.cos];
 // a flight of solid stone steps out from a porch edge (local z0, at height top) down to the real ground,
 // however far it falls away; each tread is a floor. Returns the z where the flight ends.

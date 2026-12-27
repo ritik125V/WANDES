@@ -30,6 +30,7 @@ import { loadVoices, sayLine, footstep, punchHit, punchWhoosh, bodyFall } from '
 import { inView } from '../core/facing.js';
 import { share, mine, claim, follow } from '../core/share.js';
 import { humanRig, restore, plantFeet, seatFeet, lookToward, crouch } from './humanIK.js';
+import { shelter, guarded, heartOf } from '../player/shelter.js';
 import { packs, fierce, rich, pickFierce, toughness, lame, doorNear, coverAt, leapOver } from './wits.js';
 import { atWork, working, workPose, WORDS as JOB_WORDS } from './jobs.js';
 import { goRound } from '../core/steer.js';
@@ -463,7 +464,7 @@ export function updatePeople(dt, t, player, camera) {
     // the face, near enough to see one
     if (m.sayT > 0) m.sayT -= dt;
     if (inst.face) {
-      if (m.dist < 14 && inView(m.pos.x, m.pos.z)) {
+      if (m.dist < 14 && (m.asleep || inView(m.pos.x, m.pos.z))) {   // (asleep: her place is beside the bed, not where her face is; her eyes stay shut from every side)
         const chat = m.sayT > 0 || people.talking === m ? 1 : /^(talk|phone)/.test(m.cur) ? 0.8 : 0;   // (friends talking take turns: one of a pair at a time)
         const turn2 = chat === 1 || !/^talk/.test(m.cur) || Math.sin(t * 0.45 + m.k * Math.PI) > 0 ? 1 : 0, near = m.dist < 5 && !F ? 1 : 0;
         FACE_WANT.talk = chat * turn2; FACE_WANT.smile = F || down ? 0 : people.talking === m ? 0.55 : m.waveT > 0 ? 0.8 : near * 0.35 * (m.lookW || 0) + (m.role === 'child' ? 0.3 : 0);
@@ -792,8 +793,8 @@ function hidingBy(player) {
   } return best;
 }
 const sees = (m, F, dt, player, d) => {   // (looked up five times a second)
-  const y = m.pos.y + 1.45, ty = player.pos.y + (player.drive || player.sit ? 0.9 : 1.15); _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize();
-  F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; F.clear = !trace(_g, _gd, 0.5, d - 0.4); } return F.clear;
+  const y = m.pos.y + 1.45, ty = player.pos.y + heartOf(player); _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize();
+  F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; F.clear = !guarded(player, m.pos.x, m.pos.z) && !trace(_g, _gd, 0.5, d - 0.4); } return F.clear;
 };
 // on their way to you, the gun still under the coat: running while far off, walking like anybody else once you could see them
 function stalkStep(m, F, dt, player, d, toward) {
@@ -813,8 +814,8 @@ function closeIn(m, F, dt, player, go, toward) {
 }
 function shootStep(m, F, dt, player, d, face, toward) {
   const inst = m.body; if (d > (F.feud ? 80 : 60) || player.knockedOut || F.t > (F.feud ? 120 : 45) || F.lost > (F.feud ? 25 : 12)) { inst.gunOn = false; inst.armed?.wear(null); F.mode = 'return'; return; }
-  face(Math.atan2(player.pos.x - m.pos.x, player.pos.z - m.pos.z), 9); const y = m.pos.y + 1.45, ty = player.pos.y + (player.drive || player.sit ? 0.9 : 1.15); F.pitch = -Math.atan2(ty - y, Math.max(d, 0.5));
-  _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize(); F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; const w = trace(_g, _gd, 0.5, d - 0.4); F.clear = !w; } F.lost = F.clear ? 0 : F.lost + dt;
+  face(Math.atan2(player.pos.x - m.pos.x, player.pos.z - m.pos.z), 9); const y = m.pos.y + 1.45, ty = player.pos.y + heartOf(player); F.pitch = -Math.atan2(ty - y, Math.max(d, 0.5));
+  _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize(); F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; const w = guarded(player, m.pos.x, m.pos.z) || trace(_g, _gd, 0.5, d - 0.4); F.clear = !w; } F.lost = F.clear ? 0 : F.lost + dt;
   if (F.load >= 0) { F.load += dt / 2.8; if (F.load >= 1) { F.load = -1; F.left = 6; } }
   // (closer if they cannot see you or are far off, a step back if you come at them, and still to fire)
   if (leaping(m, F, dt, 3.2)) return;
@@ -824,7 +825,7 @@ function shootStep(m, F, dt, player, d, face, toward) {
   if (F.left <= 0) { F.load = 0; return; } F.left--; F.cool = F.gang ? 1 + R() * 0.9 : F.feud ? 0.55 + R() * 0.45 : (0.85 + R() * 0.9) * (fierce(m) ? 0.6 : 1); if (F.says) { say(m, F.says, 0.95, lastCam); F.says = null; } const muz = inst.armed?.muzzle(new THREE.Vector3()) || _g.clone(); inst.armed?.kicked(1);
   // (good at a few steps, poor across a square, and worse at somebody running)
   // (whoever comes to avenge somebody knows how to shoot: running, or a jeep, helps you less. A gang has numbers instead)
-  const p = (F.gang ? clamp(0.68 - d * 0.009, 0.3, 0.62) : F.feud ? clamp(0.96 - d * 0.009, 0.5, 0.9) : clamp(0.62 - d * 0.02 + (fierce(m) ? 0.2 : 0), 0.1, 0.72)) * (player.speed > 2.6 ? F.feud ? 0.75 : 0.5 : 1) * (player.drive ? F.feud ? 0.65 : 0.45 : 1) * (lame(m) ? 0.75 : 1), hit = R() < p, dir = new THREE.Vector3(player.pos.x - muz.x, ty - muz.y, player.pos.z - muz.z).normalize(); if (!hit) { const a = R() * 6.28, k = 0.035 + R() * 0.05; dir.x += Math.cos(a) * k; dir.y += Math.sin(a) * k * 0.7; dir.z -= Math.sin(a) * k; dir.normalize(); }
+  const p = (F.gang ? clamp(0.68 - d * 0.009, 0.3, 0.62) : F.feud ? clamp(0.96 - d * 0.009, 0.5, 0.9) : clamp(0.62 - d * 0.02 + (fierce(m) ? 0.2 : 0), 0.1, 0.72)) * (player.speed > 2.6 ? F.feud ? 0.75 : 0.5 : 1) * (player.drive ? F.feud ? 0.65 : 0.45 : 1) * (lame(m) ? 0.75 : 1) * (1 - 0.25 * shelter.low), hit = R() < p && !guarded(player, m.pos.x, m.pos.z), dir = new THREE.Vector3(player.pos.x - muz.x, ty - muz.y, player.pos.z - muz.z).normalize(); if (!hit) { const a = R() * 6.28, k = 0.035 + R() * 0.05; dir.x += Math.cos(a) * k; dir.y += Math.sin(a) * k * 0.7; dir.z -= Math.sin(a) * k; dir.normalize(); }
   people.onShoot?.(m, muz, dir, hit); if (hit) people.onAttack?.(m, F.feud ? 11 + R() * 7 : 8 + R() * 7, 'gun'); if (R() < 0.2) say(m, pick(['asked', 'drop']), 0.9, lastCam);
 }
 // Somebody lies dead: once the shooting has stopped, whoever is about comes over, one by one, to stand round and look, and after

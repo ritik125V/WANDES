@@ -52,8 +52,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `houses-check.mjs`: the town's homes: kinds, neighbours, the way from the road to every door, in at the door, who is at home.
 - `ride-check.mjs`: the horse up ledges and over walls, getting off it, balls into the dead, rain and roofs, how many people.
 - `people-check.mjs`: hands up, onlookers, shopkeepers, beasts (`PART=aim|crowd|others|beasts`). `shops-check.mjs`: the shutters at night. `jeep-check.mjs`: speed, pull, bounce and edges.
+- `night-check.mjs`: `PART=night` (your sleep, Lana's own hours, her way to bed), `PART=up` (she gets up after you and walks down), `PART=moves` (crouch, cover), `PART=wheel` (the wheel on E); `PICS=1` takes pictures.
 - `preview-check.mjs`: `PART=hud` (purse on the screen, bag, emote wheel), `PART=shops` (haircuts, clothes and goods seen before they are paid for; `PICS=1` takes pictures).
-- `valley-check.mjs`: `PART=people` (toughness, limping, armed, revenge, the crowd), `PART=trade` (shops, work, hunt, bag, purse), `PART=lana` (along with you, hand in hand, jeep, the night, F to wake), `PART=seats` (Lana on the bench and the horse), `PART=smart` (over a wall, in at a door), `PART=revenge`, `PART=rob` (robbing, the gang, the red zone), `PART=scar` (whoever you hurt remembers), `PART=signs` (shops on the maps), `PART=map`.
+- `valley-check.mjs`: `PART=people` (toughness, limping, armed, revenge, the crowd), `PART=trade` (shops, work, hunt, bag, purse), `PART=lana` (along with you, hand in hand, jeep), `PART=seats` (Lana on the bench and the horse), `PART=smart` (over a wall, in at a door), `PART=revenge`, `PART=rob` (robbing, the gang, the red zone), `PART=scar` (whoever you hurt remembers), `PART=signs` (shops on the maps), `PART=map`.
 - `front-check.mjs`: posters, advice, title, Esc and the settings page, nothing asked of other sites.
 - `audio-check.mjs`: loudness by distance, direction, walls, thunder's delay, measured from what the game plays.
 - `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).

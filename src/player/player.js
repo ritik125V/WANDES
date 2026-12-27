@@ -19,6 +19,7 @@ import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.j
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose, armsPose } from './contact.js';
 import { spring, gaitBlend, makeArms, swingArms, clearOf } from './motion.js';
+import { shelter, shelterStep } from './shelter.js';
 import { moves, bindMoves, hasMove, playMove, stopMove, pauseMove, moveName, moveStep, moveOver } from './moves.js';
 import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
@@ -616,6 +617,10 @@ function contacts(dt) {
     else if (T.t > 0.6 && !T.low && layer.arm[T.side][0].getWorldPosition(_h2).distanceTo(T.at(_h)) > 0.8) T.t = Math.max(T.t, T.T - 0.4); }   // (a door swung out of reach: let go of it)
   const tk = player.touch ? smooth(0, 0.35, T.t) * (1 - smooth(T.T - 0.4, T.T, T.t)) : 0;
   if (tk > 0 && T.low) { layer.crouch(T.low * tk); bend(body.spine, model, 1, 0, 0, 0.8 * tk); }
+  if (shelter.low > 0.01 && m === 'foot' && player.ground) {   // (down low: the hips sunk between the feet, the back bent over the knees, the head up)
+    const w = shelter.low, still = 1 - smooth(0.2, 0.9, player.speed), aim = player.aimYaw != null ? 1 : 0; layer.crouch((0.36 + 0.12 * still) * w, -0.1 * w);
+    if (body.spine) bend(body.spine, model, 1, 0, 0, (shelter.at ? 0.22 : 0.52) * (1 - 0.7 * aim) * w); if (body.head) bend(body.head, model, 1, 0, 0, -(shelter.at ? 0.12 : 0.38) * (1 - 0.7 * aim) * w);
+  }
   const k = layer.blend(dt), settled = layer.moving ? smooth(0.45, 1, k) : 1; model.updateMatrixWorld(true);
   if (m === 'vault' && player.vault.R && player.vault.t > 0) clearLegs(player.vault);
   // no foot under what it stands on: sitting down and getting up, the edge of a slab, the top of a wall gone over
@@ -709,7 +714,8 @@ function stepPlayer(dt, clockT) {
   if (player.vault) { input.consumeJump(); vaulting(dt); return; }
   const out = player.knockedOut;   // (lying on the ground: no moving)
   const go = player.goto && !out ? steerTo(dt) : null;
-  const f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  let f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  const hid = shelterStep(dt, player, cam.yaw, f, s, run, player.aimYaw != null), CV = hid?.cover; if (CV) { f = s = mag = 0; run = false; }   // (behind something: shelter.js says where)
   if (out) input.consumeJump();
   if (player.mount) { ride(dt, f, s, run); return; }
   if (player.drive) { driving(dt, f, s, run); return; }
@@ -731,7 +737,7 @@ function stepPlayer(dt, clockT) {
     // walking: slower the steeper, up or down (down, only once it is steep enough to hold back)
     else target *= gr > 0 ? 1 - Math.min(0.32, gr * 0.36) : 1 - clamp((-gr - 0.25) * 0.5, 0, 0.25);
   }
-  const aiming = player.aimYaw != null; if (aiming) target = Math.min(target, 1.25);
+  const aiming = player.aimYaw != null; if (aiming) target = Math.min(target, 1.25); if (shelter.low > 0.3) target = Math.min(target, 1.15);
   if (player.limp && !run) target *= 0.6;   // (badly hurt: as fast as a limp goes)
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
   if (player.riseT > 0) { player.riseT -= dt; target = 0; player.speed = 0; }   // (getting up, or out: on your feet first)
@@ -782,12 +788,16 @@ function stepPlayer(dt, clockT) {
   if (!aiming && player.speed < 0.2) player.backward = false;
   const stepped = aiming ? null : stepSpeed(dt, mag, run, target);
   player.speed = stepped != null ? lerp(player.speed, stepped, 1 - Math.exp(-25 * dt)) : target < player.speed && player.speed > 1.2 && player.ground ? Math.max(target, player.speed - (ways?.brake || 1) * (target > 1 ? 7 : lerp(4.2, 6.2, clamp((player.speed - 1.5) / 3.5, 0, 1))) * dt) : lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 7.5 : 5) * dt));   // (out of a run: braked over a few steps, about a second, not in one)
+  if (CV) {   // along what you are behind, or out at its end; standing, your back to it
+    const dx = hid.x - player.pos.x, dz = hid.z - player.pos.z, l = Math.hypot(dx, dz), st = Math.min(l, (hid.v ? 1.1 : 1.9) * dt); if (l > 1e-4) { player.pos.x += dx / l * st; player.pos.z += dz / l * st; } player.speed = lerp(player.speed, hid.v ? 0.95 : 0, 1 - Math.exp(-10 * dt));
+    if (!aiming) { let a = hid.yaw - player.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); player.yaw += clamp(a * 9, -6, 6) * dt; motion.yawV = 0; }
+  }
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
-  const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
+  const stepLen = CV ? 0 : player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
   for (let i = 0; i < nSub; i++) {
     const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
-    treeColliders(player.pos, 0.27); rockCollide(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
+    if (CV) break; treeColliders(player.pos, 0.27); rockCollide(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
     if (!player.mount && !player.sit && !player.carry) for (const src of bodySources) src(player.pos.x, player.pos.z, (x, z, r) => { const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz), min = r + 0.27; if (d < min && d > 1e-4) { player.pos.x = x + dx / d * min; player.pos.z = z + dz / d * min; } });   // (the body's own half-width, shoulder to shoulder: close enough to touch)
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
@@ -820,6 +830,7 @@ function stepPlayer(dt, clockT) {
   let spring = pressed && !dbl && player.ground && !player.swimming;
   if (spring && player.speed <= 2.4 && !(motion.load > 0)) { motion.load = 0.13; spring = false; }
   else if (motion.load > 0) { motion.load -= dt; spring = motion.load <= 0 && player.ground && !player.swimming; if (climbed || !player.ground) motion.load = 0; }
+  if ((climbed || spring) && (shelter.crouch || shelter.at)) { shelter.crouch = false; shelter.at = null; }
   if (climbed) { /* the climb has the body now */ }
   else if (spring) {
     jumpFrom.t = nowS; jumpFrom.y = player.pos.y;
@@ -1246,7 +1257,7 @@ export function updateCamera(dt, camera, clockT) {
   }
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points
-    tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;
+    tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62 - 0.58 * shelter.low;
     if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
     if (player.drive) { player.drive.body.updateMatrixWorld(true); tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += 0.84; }
     if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 0.76 : 0.8; }
@@ -1259,7 +1270,7 @@ export function updateCamera(dt, camera, clockT) {
     return;
   }
   if (player.drive ? player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55;
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
   if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 1.3 : 1.2; }
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
   const dist = cam.dist + (player.mount ? 1.8 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);

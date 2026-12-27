@@ -70,9 +70,9 @@ hooks.pose = (body, model) => {
 };
 
 /* ---------- the wheel (X): held like the weapon wheel, or tapped ---------- */
-export function openEmotes() {
+export function openEmotes(stay = false) {
   const friend = net.state !== 'off' && nearestFriend(HAND_NEAR), L = EMOTES.filter(e => hasMove(e.id)).map(e => ({ icon: e.icon, label: e.label, hint: e.hold || e.loop ? 'till you move' : '', go: () => { if (!playEmote(e.id)) ui.toast?.('Not just now: stand on your own feet first'); } }));
   if (friend) L.push({ icon: '\ud83e\udd1d', label: `Hold hands with ${friend.name}`, go: offerHand }); if (together.near() || player.hand?.lana) L.push({ icon: '\ud83e\udd1d', label: player.hand?.lana ? 'Let go of Lana\u2019s hand' : 'Hold hands with Lana', go: () => lanaHand(player) });
-  openEmoteWheel(L);
+  openEmoteWheel(L, { stay });
 }
 export const emotesOpen = () => emoteWheel.open;

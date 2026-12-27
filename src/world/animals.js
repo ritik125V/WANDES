@@ -506,7 +506,7 @@ function follow(a, dt, player, idx) {
     a.state = 'walk'; steer(a, q.x, q.z, d > 14 ? 9.5 : 4.2, dt); if (a.called <= 0) { a.called = 0; a.way = null; } return;
   }
   if (a.stay && H) { stand(H.stalls[a.stay - 1], true); return; }
-  if (H && d > (player.drive || player.carry ? FAR_DRIVE : FAR_FOOT)) { goHome(a); animals.onToast?.('Your horse has gone home to its stable. C calls it from anywhere.'); return; }
+  if (H && d > (player.drive || player.carry ? FAR_DRIVE : FAR_FOOT)) { goHome(a); animals.onToast?.('Your horse has gone home to its stable. The wheel on E calls it from anywhere.'); return; }
   if (player.drive || player.carry || player.sit) { graze(); return; }
   if (d > LOOSE + idx * 6) a.trail = true;
   if (a.trail) { if (d < 17 + idx * 4 || a.blocked > 2) { a.trail = false; a.roam = null; } else { a.state = 'walk'; steer(a, player.pos.x, player.pos.z, d > 70 ? 8.5 : d > 28 ? 3.6 : 1.5, dt); } return; }

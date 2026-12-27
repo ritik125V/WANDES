@@ -21,9 +21,10 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
     if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) onWheel?.(true); return; }   // (held: the weapon wheel)
     if (e.code === 'KeyX') { if (!e.repeat) onEmotes?.(true); return; }   // (held: the emotes)
     if (e.code === 'F3') e.preventDefault();   // (the stats, not the browser's find)
+    if (e.repeat && /^Key[ECQ]$/.test(e.code)) return;   // (held: once is enough)
     onKey(e.code);
   });
-  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); if (e.code === 'KeyX') onEmotes?.(false); });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); if (e.code === 'KeyX' || e.code === 'KeyE') onEmotes?.(false); });
   addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); });
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {

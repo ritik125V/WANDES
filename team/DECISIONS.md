@@ -889,3 +889,14 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Everything is seen before it is paid for** (`choose`, `unshow` in `shops.js`): hair, clothes, caps and mufflers on you, anything else turning on the counter. What is tried on is worn but not saved, and comes off if the list is left without buying. `cam.show` is the camera on it.
 - **Haircuts are shaped from the hair modelled on the head** (`CUTS`, `shear` in `look.js`): how far it stands off, by direction. What is let out rises from the hairline and is evened over the mesh, or the coarse heads show notches. The normals are kept as small whole numbers: never `computeVertexNormals` on them (they turn to nought, and the screen goes black).
 - Check: `preview-check.mjs` (PART=hud, shops).
+
+## Your night, Lana's night, crouch, cover, and the wheel on E (2026-12-27)
+
+- **You go straight to sleep.** Nothing waits for Lana. In the morning your head turns to her if she lies there still or is just getting up.
+- **She keeps hours of her own** (`world/bedtime.js`, `hoursOn`): to bed between ten and midnight, up between six and eight, other ones every day, from the day's number, so a loaded game has the same ones. In a shared room she stays as she was: the hours are not sent.
+- **She walks to bed and down again**, by the stairs. The way is looked for on a grid of the house (`finder`), 1.5 ms a frame: all at once it took 170 ms and the picture stood still. She is only put in bed without walking when you are nowhere near.
+- **Lying down is made, not captured** (`lieDown`; the free libraries have none): `k` from 0 (sat on the edge) to 1 (on her back). The hips are held on the mattress throughout; `night-check` measures it. Her frock goes along her legs meanwhile (`Sway.lie`).
+- **Closed eyelids take the colour of the cheek** (`lids` in `leads.js`): the dark paint of the crease, stretched over the eye, passed for an eye wide open.
+- **C crouches, Q takes cover** (`player/shelter.js`). Cover is found by looking round for what is solid at half a metre up, so it works with trunks, rocks, walls, jeeps and stalls alike; free at 1.55 m it is low cover. In cover, shots and eyes from beyond it are stopped by `guarded`, because `trace` knows nothing of jeeps.
+- **E with nothing before you is a wheel** (`openActs` in `main.js`), and Lana's list is the same wheel (`ui/emoteWheel.js`, now for anything). The horse is called from it, no longer with C; a gun is drawn from it or with Tab, no longer with Q.
+- Check: `night-check.mjs` (PART=night, up, moves, wheel; `lie` only takes pictures).
