@@ -410,6 +410,7 @@ export function updatePeople(dt, t, player, camera) {
     const mc = hasMoves(inst);
     if (down && !mc) { F.fall = Math.min(1, F.fall + dt * 2.6); inst.root.position.y += 0.1 * F.fall; inst.root.rotation.set(-Math.PI / 2 * F.fall, m.yaw, 0, 'YXZ'); }
     else inst.root.rotation.set(0, m.yaw, 0);
+    m.hold?.(inst.root);   // (seated in the jeep or on the horse, or lying in bed: together.js)
     const walking = m.speed > 0.05;
     let clip = walking ? (m.speed > 2.6 ? 'run' : m.speed > 1.05 ? 'walk' : 'walkSlow') : (F ? (mc && F.mode === 'chase' ? 'fightIdle' : F.mode === 'look' ? F.clip || 'idle' : /^(aimed|shoot)$/.test(F.mode) ? 'idle' : inst.clips.idleAngry ? 'idleAngry' : 'idle') : m.clip);
     if (F && mc && F.mode === 'chase' && walking && m.speed < 2.6 && F.guard > 0.5) clip = 'fightIdle';   // (closing in, fists up)
@@ -443,15 +444,16 @@ export function updatePeople(dt, t, player, camera) {
       if (m.profile && inst.be) live(m, inst, lived, walking, player);
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
       if (m.job && !F && !m.act && m.speed < 0.05 && m !== people.talking && working(m)) { inst.arms ||= armsOf(inst.root); workPose(m, inst.arms, inst.root, t); }
+      if (m.pose) { inst.arms ||= armsOf(inst.root); m.pose(inst, lived); }
       if (F?.up > 0.01 && !down) { inst.arms ||= armsOf(inst.root); handsUp(inst.arms, inst.root, F.up, t, m.seed); }
       if (F?.low > 0.01 && !down) { inst.arms ||= armsOf(inst.root); crouch(inst.rig, inst.root, F.low, inst.arms.spine); }
       if (inst.gunOn && inst.armed) { const f = F?.mode === 'shoot' && !m.act ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead) { inst.gunOn = false; inst.armed.wear(null); } }
       // (human realism) near you: feet on the ground under each of them, and a look at you when you are close and in
       // front of them
-      if (m.dist < 22 && !down) {
+      if (m.dist < 22 && !down && !m.hold) {
         const sitting = m.clip === 'sit' && !walking;
-        if (sitting && !m.act && !F) seatFeet(inst.rig, inst.root, m.room ? () => m.room.y : m.own ? () => houses.home.floor : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9));
-        plantFeet(inst.rig, inst.root, m.room ? () => m.room.y : m.own ? () => houses.home.floor : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
+        if (sitting && !m.act && !F) seatFeet(inst.rig, inst.root, m.room ? () => m.room.y : m.own ? m.ground || (() => houses.home.floor) : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9));
+        plantFeet(inst.rig, inst.root, m.room ? () => m.room.y : m.own ? m.ground || (() => houses.home.floor) : (x, z) => Math.max(hAt(x, z), townFloor(x, z, m.pos.y + 0.5) ?? -1e9), !sitting && !m.act && m.speed < 2.6 && !F, dt, inst.ik ||= {});
         const at = F?.mode === 'look' && F.there ? F.b.pool || F.b.pos : null, wantLook = at || m.dist < 7 && !F && !m.act && Math.abs(player.pos.y - m.pos.y) < 2.5 ? 1 : 0; if (at) m.lookAt = at; else if (wantLook) m.lookAt = null;
         m.lookW = lerp(m.lookW || 0, wantLook, 1 - Math.exp(-(wantLook ? 2.5 : 4) * dt));
         if (m.lookW > 0.01) { if (m.lookAt) _look.set(m.lookAt.x, F?.b?.pos.y ?? m.pos.y, m.lookAt.z); else _look.set(player.pos.x, player.pos.y + 1.6, player.pos.z); lookToward(inst.rig, inst.root, _look, m.lookW * (walking ? 0.6 : 1), m.yaw); }
@@ -465,7 +467,7 @@ export function updatePeople(dt, t, player, camera) {
         const chat = m.sayT > 0 || people.talking === m ? 1 : /^(talk|phone)/.test(m.cur) ? 0.8 : 0;   // (friends talking take turns: one of a pair at a time)
         const turn2 = chat === 1 || !/^talk/.test(m.cur) || Math.sin(t * 0.45 + m.k * Math.PI) > 0 ? 1 : 0, near = m.dist < 5 && !F ? 1 : 0;
         FACE_WANT.talk = chat * turn2; FACE_WANT.smile = F || down ? 0 : people.talking === m ? 0.55 : m.waveT > 0 ? 0.8 : near * 0.35 * (m.lookW || 0) + (m.role === 'child' ? 0.3 : 0);
-        const sad = F && /^(aimed|look|flee)$/.test(F.mode); FACE_WANT.frown = F && !down ? sad ? 0.35 : 0.9 : 0; FACE_WANT.squint = Math.min(0.7, weather.l.rain * 0.6 + weather.l.snow * 0.5); FACE_WANT.open = F?.mode === 'aimed' ? 0.4 : m.speed > 2.6 ? 0.25 : 0; FACE_WANT.blink = down ? 1 : 0;
+        const sad = F && /^(aimed|look|flee)$/.test(F.mode); FACE_WANT.frown = F && !down ? sad ? 0.35 : 0.9 : 0; FACE_WANT.squint = Math.min(0.7, weather.l.rain * 0.6 + weather.l.snow * 0.5); FACE_WANT.open = F?.mode === 'aimed' ? 0.4 : m.speed > 2.6 ? 0.25 : 0; FACE_WANT.blink = down || m.asleep ? 1 : 0;
         FACE_WANT.brows = sad ? 0.8 : 0; FACE_WANT.level = m.sayLevel; for (const k of ONLY_RICH) FACE_WANT[k] = 0;
         if (m.profile && inst.be) { FACE_WANT.smile = FACE_WANT.frown = 0; const own = inst.be.face(inst.face.rich); for (const k in own) FACE_WANT[k] = Math.max(FACE_WANT[k] || 0, own[k]); }
         m.faceT = (m.faceT || 0) + dt; if ((frame + m.seed) % faceEvery(m.dist) === 0) { updateFace(inst.face, m.faceT, FACE_WANT); m.faceT = 0; }
@@ -478,7 +480,7 @@ export function updatePeople(dt, t, player, camera) {
     const sh = m.dist < shadowsNear; if (sh !== m.shadow) { m.shadow = sh; inst.root.traverse(o => { if (o.isMesh && !o.userData.noShadow) o.castShadow = sh; }); }
     if (m.dist < gd && !down) { gd = m.dist; gl = m; }   // (who your wanderer might glance at)
     // you cannot walk through people
-    if (m.dist < 0.55 && !player.mount && !player.sit && !player.carry && !down) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
+    if (m.dist < 0.55 && !player.mount && !player.sit && !player.carry && !down && !m.hold && !m.near1) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
     if (m.dist < nd && !m.lent && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5 && inView(m.pos.x, m.pos.z)) { nd = m.dist; nearM = m; }
     // a greeting, only when you stop in front of someone and look at them for a moment (~1.3 s); walking past, they
     // walk on and say nothing
@@ -984,7 +986,7 @@ function makeLines(m) {
     L.push('The mountain keep you. Have a good climb!');
   } else if (m.where === 'Meghtal' || m.where === 'Meghtal Road') {
     L.push(pick([`Hello! You came all the way up? Welcome to ${place('Meghtal')}.`, `Good day, I'm ${m.name}. Up here we live above the clouds!`, 'Hello! The road up is frightening the first time, isn\u2019t it? You get used to it.']));
-    L.push(pick([`${SHOP_KINDS.momos.name} on ${place('The Mall')} has the best dumplings in the hills. Ask for the red sauce.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `${SHOP_KINDS.candles.name} has made candles here for forty years. Take one home.`, `Try the rhododendron juice at ${SHOP_KINDS.fruits.name}. The flowers come from the forest above the town.`]));
+    L.push(pick([`${SHOP_KINDS.momos.name} on ${place('The Mall')} has the best dumplings in the hills. Ask for the red sauce.`, `Have a coffee at ${SHOP_KINDS.cafe.name}. Sit by the window, watch the clouds come over the lake.`, `If your hair wants cutting, go and see ${SHOP_KINDS.barber.name}. He talks, but he cuts straight.`, `Try the rhododendron juice at ${SHOP_KINDS.fruits.name}. The flowers come from the forest above the town.`]));
     L.push(pick([`In the morning the clouds sit on ${place('Megh Tal')} like a blanket. That is why it has the name.`, `Walk the whole of ${place('The Mall')}, from the gate to ${place('The Flats')}. Every lamp along the lake is lit at dusk.`, `${place('Nainital')}? Down there, far below. Here it is quieter, and colder.`]));
     if (snow) L.push('With snow the road down closes some days. Drive slowly on the bends.'); else if (h > 19 || h < 5) L.push('At night the road down is pitch dark. Keep your headlights on, and go slow on the bends.'); else if (fog) L.push('In this fog, stay on the inside of the road. The drop on the other side is very deep.');
     L.push('Well, enjoy the hills!');
@@ -993,7 +995,7 @@ function makeLines(m) {
       pick([`${place('Nainital')} is up that way. ${place('Sankri')}, and the mountain, the other way.`, `The junction has the bus shelter. The bus for ${place('city')} goes in the morning.`]), 'Take care, now!');
   } else {
     L.push(pick([`Hello! First time in ${place('Nainital')}?`, `Good day. I'm ${m.name}. Come for the hills?`]));
-    L.push(pick([`Try the honey fritters at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the fudge is famous.`, `The tea at the stall by the square is the best in town. Ask for it strong.`, `It gets cold after sunset. ${SHOP_KINDS.woollens.name} has good shawls, real wool.`]));
+    L.push(pick([`Try the honey fritters at ${SHOP_KINDS.mithai.name}. Hot in the morning, and the fudge is famous.`, `The tea at the stall by the square is the best in town. Ask for it strong.`, `Shot something up on the hill? ${SHOP_KINDS.butcher.name} will give you a fair price for it.`, `It gets cold after sunset. ${SHOP_KINDS.tailor.name} has good coats, off the rail.`]));
     L.push(pick(['Take a boat out on the lake from the jetty. In the evening it is beautiful.', 'Walk up to Snow View in the morning. On a clear day you can see the whole range.']));
     if (wet) L.push('This rain will pass. Up here it always does.'); else if (h > 19 || h < 5) L.push('Late for a walk! Careful on the road in the dark.'); else if (!fog) L.push('Such a clear day today. Enjoy it!');
     L.push('Well, I must be off. Enjoy it!');

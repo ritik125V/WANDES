@@ -20,5 +20,5 @@ export const LEADS = {
     chains: [...[0, 1, 2, 3, 4, 5, 6, 7].map(COAT), ...['L', 'R', 'B'].map(HAIR), { bones: ['satchel'], tip: [0, -0.24, 0], stiff: 22, drag: 7, hit: 'legs', pad: 0.05 }, { bones: ['holster'], tip: [0, -0.2, 0], stiff: 30, drag: 9, hit: 'legs', pad: 0.03 }] },
   wife: { name: 'His wife', g: 'f', file: 'wife.glb', bare: [[0, 0, 0.19, 0.245], [0.81, 0, 1, 0.245]], legs: [0.085, 0.066],
     chains: [...[0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ bones: [0, 1, 2, 3].map(k => `skirt${i}_${k}`), stiff: 6, drag: 5, hit: 'legs', pad: 0.045, ring: 1 })),
-      ...['L', 'R', 'B'].map(n => ({ bones: [0, 1, 2].map(k => `shawl${n}_${k}`), stiff: 10, drag: 6, hit: 'trunk', pad: 0.02 })), { bones: ['braid_0', 'braid_1', 'braid_2', 'braid_3'], stiff: 14, drag: 7, hit: 'trunk', pad: 0.03 }] },
+      { bones: ['braid_0', 'braid_1', 'braid_2', 'braid_3'], stiff: 14, drag: 7, hit: 'trunk', pad: 0.03 }] },
 };

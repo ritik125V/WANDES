@@ -28,12 +28,14 @@ VOICES = {
     'chai': (dict(hm_psi=.6, bm_fable=.4), .92, .9),
 }
 # a feeling: the pace, the pitch, how loud
-MOODS = {'calm': (1, 1, 0), 'warm': (.97, 1.01, 0), 'smile': (.99, 1.02, 0), 'happy': (1.06, 1.05, 1), 'sad': (.88, .965, -2.5), 'distressed': (1.04, 1.05, 1), 'afraid': (1.08, 1.04, -1), 'hard': (.95, .975, 1.5)}
+MOODS = {'calm': (1, 1, 0), 'warm': (.97, 1.01, 0), 'smile': (.99, 1.02, 0), 'happy': (1.06, 1.05, 1), 'sad': (.88, .965, -2.5), 'distressed': (1.04, 1.05, 1), 'afraid': (1.08, 1.04, -1), 'hard': (.95, .975, 1.5),
+         'laugh': (1.04, 1.05, 1), 'sleepy': (.85, .98, -4), 'scream': (1.1, 1.08, 2), 'pain': (1.05, 1.04, 1), 'fury': (1.05, 1.02, 2), 'threat': (.88, .95, -1)}
 
 
 def main():
     lines = json.loads(subprocess.check_output(['node', os.path.join(HERE, 'lines.mjs')]))
-    todo = [l for l in lines if ALL or not os.path.exists(os.path.join(OUT, l['file']))]
+    acted = json.load(open(os.path.join(HERE, 'acted.json'))) if os.path.exists(os.path.join(HERE, 'acted.json')) else {}   # (said with feeling by act.py: left alone)
+    todo = [l for l in lines if ALL and l['file'] not in acted or not os.path.exists(os.path.join(OUT, l['file']))]
     bank = os.path.join(SRC, 'voices-v1.0.bin'); so = ort.SessionOptions(); so.intra_op_num_threads = 3
     k = Kokoro.from_session(ort.InferenceSession(os.path.join(SRC, 'kokoro-v1.0.onnx'), so), bank)
     style = {v: sum(k.get_voice_style(n) * w for n, w in mix.items()) for v, (mix, _, _) in VOICES.items()}

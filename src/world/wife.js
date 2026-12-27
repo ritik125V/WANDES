@@ -9,6 +9,7 @@ import { person } from './names.js';
 import { weather } from './weather.js';
 import { sky } from './sky.js';
 import { claim } from '../core/share.js';
+import { together, stepTogether, openMenu, tickTogether } from './together.js';
 
 export const wife = { m: null, line: '', said: 0 };
 let H = null, home = false, awayT = 1e9, voice = null, next = 0, slept = false, was = [], calls = null;
@@ -21,7 +22,7 @@ const WAY = { k: [[-0.9, 1.3], [-2.85, 1.3], [-3.2, -1.0]], l: [[0.6, 2.3]], b: 
 export function wifeSlept() { slept = true; }
 function build() {
   H = houses.home; if (!H?.spots || !people.ready) return; const s = H.spots.range;
-  const m = wife.m = castPerson({ who: 'wife', name: person('sudha'), x: s.x, z: s.z, yaw: s.yaw, onTalk: () => talk() }); m.home1 = true; m.g.nid = m.nid = 900; m.own = step; m.at = null; m.pos.y = s.y; m.path = [];
+  const m = wife.m = castPerson({ who: 'wife', name: person('sudha'), x: s.x, z: s.z, yaw: s.yaw, onTalk: () => openMenu(m, talk) }); together.m = m; m.home1 = true; m.g.nid = m.nid = 900; m.own = step; m.at = null; m.pos.y = s.y; m.path = [];
   voiceReady().then(() => preload(AT_HOME.map(([, t]) => ['wife', t]).slice(0, 24)));
 }
 /** a line that suits the moment, not one of the last few */
@@ -39,6 +40,7 @@ function go(m, name) {
 }
 // her own steps (people.js calls this in place of its own): along her way through the rooms, on the floor of the house
 function step(m, dt, player) {
+  if (together.mode !== 'home') { stepTogether(m, dt, player); return; }   // (out with you, or in bed)
   m.speed = 0; const turn = (y, k = 5) => { m.yaw += wrap(y - m.yaw) * (1 - Math.exp(-k * dt)); }, toYou = Math.atan2(player.pos.x - m.pos.x, player.pos.z - m.pos.z), near = home && Math.abs(player.pos.y - m.pos.y) < 2;
   if (m.turnT > 0) m.turnT -= dt; const heed = m.turnT > 0 && near;
   if (!m.at) { const n = pick(BY_HOUR(sky.tod)), s = seatOf(n) || H.spots[PLACES[n][1]]; m.at = n; m.pos.set(s.x, H.floor, s.z); m.yaw = s.yaw; m.there = true; next = 40 + Math.random() * 40; }
@@ -57,10 +59,12 @@ export const wifeAt = () => [Object.keys(PLACES).indexOf(wife.m.at), wife.m.ther
 export function wifeIs(i, there) {
   const m = wife.m, n = Object.keys(PLACES)[i]; if (!m || !n) return; if (m.at !== n || m.there !== !!there) { const s = seatOf(n) || H.spots[PLACES[n][1]]; m.at = n; m.there = !!there; m.path = there ? [] : [[s.x, s.z]]; next = 30; }
 }
+const m0 = () => { const m = wife.m; if (voice && !voice.over && m.sayT > 0 && !(m.voice && !m.voice.over)) m.sayLevel = voice.level(); };
 /** each frame; off: she is wanted elsewhere (the story) */
 export function updateWife(dt, player, off) {
-  if (off) { if (wife.m) { uncast(wife.m); wife.m = null; voice?.stop(); } return; }
+  if (off) { if (wife.m) { together.end(); uncast(wife.m); wife.m = null; voice?.stop(); } return; }
   if (!wife.m) { build(); if (!wife.m) return; }
+  tickTogether(dt, player, H); if (together.mode !== 'home') { home = true; awayT = 0; calls = null; m0(); return; }
   const m = wife.m, inside = !!roomNow(H, player.pos); m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1;
   if (inside && !home) { if (awayT > 12 && m.body) calls = 0.9; home = true; } else if (!inside && home) { home = false; awayT = 0; } if (!home) awayT += dt;
   // (a moment after you are in, once you are near enough to be greeted across the room)

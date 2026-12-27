@@ -3,7 +3,7 @@
 // days are over, or when they are dead too (that death is not avenged in its turn: nobody is left who would).
 import { people, byNid, avenge, showWords } from './people.js';
 import { days } from '../player/rest.js';
-import { on } from '../core/events.js';
+import { on, emit } from '../core/events.js';
 import { part } from '../core/save.js';
 import { place } from './names.js';
 
@@ -24,6 +24,7 @@ export function kinOf(dead, list = people.list) {
   return best;
 }
 people.onKill = m => {
+  emit('killed', { x: m.pos.x, z: m.pos.z });
   const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); feuds.onToast?.(`${f.name} is dead. Nobody is left to avenge ${f.dead}.`); return; }
   if (feuds.list.length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
   const g = k.info?.g === 'f' ? 'f' : 'm', o = { nid: k.nid, name: k.name, rel: KIN[g][(k.seed + m.seed) % KIN[g].length], dead: m.name ? first(m.name) : 'the shopkeeper', until: days.n + 2 + (k.seed + m.seed) % 2, where: whereOf(k), t: 14 };

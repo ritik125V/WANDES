@@ -6,6 +6,7 @@
 import { player, hooks, playMove, stopMove, hasMove, pauseMove } from './player.js';
 import { EMOTES } from './emoteData.js';
 export { EMOTES };
+import { together, lanaHand, handsMeet } from '../world/together.js';
 import { handPose, sideOf } from '../world/fight.js';
 import { handLink } from '../net/remote.js';
 import { net, sendHand } from '../net/multiplayer.js';
@@ -36,6 +37,7 @@ export function offerHand() {
   sendHand(r.id, 'offer'); ui.toast?.(`You hold out your hand to ${r.name}`);
 }
 export function takeHand() {
+  if (together.near() || player.hand?.lana) { lanaHand(player); return true; }
   if (!offer || performance.now() - offer.t > 12000) return false;
   const r = net.remotes.get(offer.id); offer = null;
   if (!r || Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z) > HAND_NEAR + 1) { ui.toast?.('Too far away to take their hand'); return true; }
@@ -49,7 +51,7 @@ net.onHand = m => {
   else if (m.a === 'drop' && player.hand?.id === m.by) { player.hand = null; ui.toast?.(`${r.name} let go`); }
 };
 export function emotesTick() {
-  if (!player.hand) return;
+  if (!player.hand) return; if (player.hand.lana) { if (player.swimming || player.knockedOut || player.mount || !together.with()) { player.hand = null; } return; }
   const r = net.remotes.get(player.hand.id);
   if (!r || net.state === 'off' || player.drive || player.mount || player.swimming || player.knockedOut) { letGo(!!r); return; }
   if (Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z) > HAND_APART) { letGo(true); ui.toast?.('You let go'); }
@@ -60,6 +62,7 @@ const prevPose = hooks.pose;
 let handW = 0;
 hooks.pose = (body, model) => {
   prevPose?.(body, model);
+  if (player.hand?.lana) { handW = 0; handsMeet(body, model, player); return; }
   const r = player.hand && net.remotes.get(player.hand.id);
   handW += ((r ? 1 : 0) - handW) * 0.15;
   if (handW > 0.02 && body.arms) handPose(body.arms, model, r ? (player.handSide = sideOf(player.pos.x, player.pos.z, player.yaw, r.pos.x, r.pos.z)) : player.handSide || 'L', handW);
@@ -72,7 +75,7 @@ export function toggleEmotes(show = !panel || panel.hidden) {
     (document.getElementById('hud') || document.body).appendChild(panel);
     panel.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.hand) offerHand(); else playEmote(b.dataset.id);
+      if (b.dataset.lana) lanaHand(player); else if (b.dataset.hand) offerHand(); else playEmote(b.dataset.id);
       toggleEmotes(false);
     });
   }
@@ -80,8 +83,8 @@ export function toggleEmotes(show = !panel || panel.hidden) {
     const list = EMOTES.filter(e => hasMove(e.id));
     const friend = net.state !== 'off' && nearestFriend(HAND_NEAR);
     panel.innerHTML = '<h4>Emotes <kbd>X</kbd></h4><div class="grid">' + list.map(e => `<button data-id="${e.id}"><span>${e.icon}</span>${e.label}</button>`).join('')
-      + (friend ? `<button data-hand="1"><span>🤝</span>Hold hands with ${escapeHtml(friend.name)}</button>` : '') + '</div>'
-      + (list.length < 3 ? '<p>More emotes appear here once their motions are added.</p>' : '') + (net.state === 'off' ? '<p>In a room, stand by a friend to hold hands.</p>' : '');
+      + (friend ? `<button data-hand="1"><span>🤝</span>Hold hands with ${escapeHtml(friend.name)}</button>` : '') + (together.near() || player.hand?.lana ? `<button data-lana="1"><span>🤝</span>${player.hand?.lana ? 'Let go of Lana\u2019s hand' : 'Hold hands with Lana'}</button>` : '') + '</div>'
+      + (list.length < 3 ? '<p>More emotes appear here once their motions are added.</p>' : '') + (net.state === 'off' ? '<p>Stand by Lana, or by a friend in a room, to hold hands.</p>' : '');
   }
   panel.hidden = !show;
   if (show && document.pointerLockElement) document.exitPointerLock();   // (the mouse back, to click one)

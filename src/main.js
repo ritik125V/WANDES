@@ -5,6 +5,7 @@ import { buildBlood, bloodSeen } from './world/blood.js';
 import { scarePeople } from './world/people.js';
 import { bag, hunt, bagInteract, toggleBag } from './player/bag.js';
 import { jobsTick } from './world/jobs.js';
+import * as tg from './world/together.js';
 import { feuds, updateFeuds } from './world/revenge.js';
 import { trace } from './world/ballistics.js';
 import { capTextures, texLimit } from './core/texcap.js';
@@ -52,7 +53,7 @@ import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeat
 import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract } from './world/jeeps.js';
 import { openStable, updateStable, stable, stableInteract } from './world/stable.js';
-import { blink, rest, restPrompt, sleep, restTick, restView, daysTick, days } from './player/rest.js';
+import { blink, rest, restPrompt, sleep, wakeUp, restTick, restView, daysTick, days } from './player/rest.js';
 import { wife, updateWife, wifeSlept } from './world/wife.js';
 import { buildAnimals, updateAnimals, animals, animalInteract, callHorses, bringHorses, sendHorseAway, hurtAnimal } from './world/animals.js';
 import { bindMenu, hideTabs, buildRows, openMenu, closeMenu, toggleMenu, isMenuOpen } from './ui/menu.js';
@@ -192,7 +193,7 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
-    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildCover(); shops.onToast = bag.onToast = feuds.onToast = toast; shops.look = () => character.look; shops.wear = wearLook; await buildJeeps(scene); jeeps.onToast = toast;
+    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildCover(); shops.onToast = bag.onToast = feuds.onToast = tg.together.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; await buildJeeps(scene); jeeps.onToast = toast;
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees);
@@ -244,7 +245,7 @@ async function boot() {
         if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
-    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
+    if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); window.__wl = { tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, toggleEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
       budget: runBudget, gpu: () => ({ ok: gpuT.ok, ms: +gpuT.ms.toFixed(2) }),
@@ -426,7 +427,7 @@ function frame(now) {
   camera.getWorldDirection(_look); setFacing(player.pos.x, player.pos.z, _look.x, _look.z);   // (E works on what is in front of the camera: last frame's view)
   netTick(rdt); if (started) seatsTick();
   playerContext.rain = houses.inside ? 0 : Math.max(weather.l.rain, weather.l.snow * 0.7); playerContext.cold = houses.inside ? 0 : weather.l.snow;
-  if (started) { gunsBefore(dt); if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); gunsAfter(dt, camera); restTick(dt); if (rest.eye) restView(camera); if (TEST && window.__wlEye) { const E = window.__wlEye; camera.position.set(E[0], E[1], E[2]); camera.lookAt(E[3], E[4], E[5]); camera.updateMatrixWorld(); } if (!cam.fpv && guns.aim < 0.5) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
+  if (started) { gunsBefore(dt); if (!window.__wlHold) updatePlayer(dt, t); if (view.on !== !!player.sitView && !standT) { if (player.sitView) setViewMode(true); else standUpView(); } updateCamera(dt, camera, t); gunsAfter(dt, camera); restTick(dt); if (rest.eye) restView(camera); if (TEST && window.__wlEye) { const E = window.__wlEye; camera.position.set(E[0], E[1], E[2]); camera.lookAt(E[3], E[4], E[5]); camera.updateMatrixWorld(); } if (!cam.fpv && guns.aim < 0.5 && !(TEST && window.__wlEye)) houseCamera(camera, cam.tgt); storyTick(dt); storyCamera(dt, camera); }
   else {
     introAng += dt * 0.035;
     const cx = player.pos.x + Math.cos(introAng) * 8, cz = player.pos.z + Math.sin(introAng) * 8;
@@ -455,14 +456,14 @@ function frame(now) {
   // the marker's distance, on screen while one is set
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
-  updateAnimals(dt, t, player, camera); updateStable(player); hunt(dt, player); restPrompt(player); if (started) updateWife(dt, player, story.on); mark('animals');
+  updateAnimals(dt, t, player, camera); updateStable(player); hunt(dt, player); restPrompt(player); if (started) { updateWife(dt, player, story.on); tg.comeAgain(); } mark('animals');
   updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive, GEARS);
   updateNightLights(sky.night, player.drive || litJeep(), player.pos, toast, rdt);
   if (started) { daysTick(sky.tod); combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
-  const pr = player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || people.prompt || bag.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
+  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || people.prompt || bag.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
-  const keyF = !!(player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
+  const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   const sp = storyPrompt(); showPrompt(sp || pr, keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
@@ -655,7 +656,7 @@ bindInput({
     if (code === 'KeyB' && perf.on) runBudget();
     if (code === 'KeyG') openMenu('graphics');
     if (code === 'KeyR') { guns.out ? reloadGun() : tryPunch(); return; }
-    if (code === 'KeyQ') { toggleGun(); return; }
+    if (code === 'KeyQ') { if (player.hand?.lana) player.hand = null; toggleGun(); return; }
     if (code === 'KeyZ') { nextGun(); return; }
     if (code === 'KeyX') { toggleEmotes(); return; }
     if (code === 'KeyI') { toggleBag(player); return; }
@@ -786,6 +787,7 @@ $('credits').innerHTML = CREDITS;
 // E (or a tap on the prompt): whatever is at hand, nearest kind first
 // F: into or out of a vehicle (the jeep, a seat in a friend's jeep, a horse, behind a friend on a horse)
 function useF() {
+  if (rest.wait) { wakeUp(); return; }
   if (player.goto || !can(player, 'ride')) return;   // (already on the way to it)
   if (player.carry) { leaveCarry(); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
   if (player.sit || player.busy) return;
@@ -794,6 +796,7 @@ function useF() {
 }
 // E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)
 function useE() {
+  if (rest.wait) { wakeUp(); return; }
   if (player.goto) return; if (storyInteract(player)) return;
   if (player.sit) { standUp(); return; } if (player.carry) { leaveCarry(); return; } if (player.busy) return; if (player.drive) return;
   if (rest.prompt) { sleep({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, guest: net.state === 'guest', done: () => { vitals.hp = vitals.en = 100; wifeSlept(); toast('Good morning. Day ' + days.n, 4200); if (mayKeep()) save(); } }); return; }

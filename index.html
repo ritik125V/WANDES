@@ -141,8 +141,8 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #chatb{display:none;position:absolute;left:clamp(12px,2vw,24px);pointer-events:auto;padding:8px 14px;color:var(--ink);font-size:12px;font-weight:700}.touch.inroom #chatb,.touch .inroom #chatb{display:block}
 .touch #chat{bottom:auto;top:128px}.touch #chatb{top:84px}
 #title nav button:disabled:not(#go){opacity:.5;cursor:not-allowed}#title nav #storySub{margin:-8px 0 6px 18px;color:var(--soft);font-size:13px}
-:is(#shop,#bag){position:absolute;right:clamp(16px,3vw,34px);top:50%;transform:translateY(-50%);width:min(380px,calc(100vw - 32px));max-height:min(620px,86vh);overflow:auto;padding:14px 16px;pointer-events:auto;font-size:14px}
-:is(#shop,#bag)[hidden]{display:none}
+:is(#shop,#bag,#lana){position:absolute;right:clamp(16px,3vw,34px);top:50%;transform:translateY(-50%);width:min(380px,calc(100vw - 32px));max-height:min(620px,86vh);overflow:auto;padding:14px 16px;pointer-events:auto;font-size:14px}
+:is(#shop,#bag,#lana)[hidden]{display:none}
 #emotes{position:absolute;left:50%;bottom:clamp(90px,14vh,140px);transform:translateX(-50%);padding:12px 14px;max-width:min(560px,92vw);pointer-events:auto;background:var(--glass);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line);border-radius:16px;color:#fff;font:600 13px/1.3 Manrope,sans-serif}
 #emotes h4{margin:0 0 8px;font-size:13px;opacity:.8}
 #emotes .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:6px}
@@ -167,20 +167,20 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #scard{position:fixed;inset:0;z-index:29;background:#000;color:#eee;display:grid;place-content:center;justify-items:center;gap:26px;opacity:0;transition:opacity .8s;padding:30px;text-align:center}#scard.on{opacity:1}#scard p,#scard h2{margin:0;font:400 clamp(22px,3vw,34px)/1.45 Marcellus,serif;max-width:24em}
 #sgoal[hidden],#sthink[hidden],#stalk[hidden],#sletter[hidden],#scard[hidden]{display:none}body.scene #mapbox,body.scene #prompt,body.scene #place,body.scene #wp,body.scene #sgoal{opacity:0;pointer-events:none}
 #talk kbd{width:auto;min-width:22px;padding:0 4px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 11px Manrope,sans-serif;color:var(--soft)}
-:is(#shop,#bag) header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
-:is(#shop,#bag) header b{display:block;font:400 22px/1.15 Marcellus,serif}:is(#shop,#bag) header small{color:var(--soft);font-size:12px}
-:is(#shop,#bag) .x{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer;font-size:16px}
-:is(#shop,#bag) ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
-:is(#shop,#bag) li button{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;text-align:left;font-size:14px}
-:is(#shop,#bag) li button:hover,:is(#shop,#bag) li button:focus-visible{background:rgba(255,255,255,.12);border-color:var(--line);outline:none}
-:is(#shop,#bag) li button[aria-disabled=true]{opacity:.45}
-:is(#shop,#bag) kbd{flex:none;width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 12px Manrope,sans-serif;color:var(--soft)}
-:is(#shop,#bag) li span{flex:1}:is(#shop,#bag) li i{display:block;font-style:normal;font-size:11px;color:var(--soft)}
-:is(#shop,#bag) em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
-:is(#shop,#bag) footer{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--soft);font-size:12px}:is(#shop,#bag) footer b{color:var(--ink)}
-:is(#shop,#bag) .none{padding:12px 10px;color:var(--soft)}#shop .tabs{display:flex;align-items:center;gap:6px;margin:0 0 8px}#shop .tabs button{min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 13px Manrope,sans-serif;cursor:pointer}#shop .tabs button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--ink)}#shop .tabs button:focus-visible{outline:2px solid var(--petal)}#shop .tabs small{margin-left:auto}
-:is(#shop,#bag) .msg{margin:8px 0 0;color:var(--petal);font-size:13px}
-@media (max-width:720px){:is(#shop,#bag){top:auto;bottom:12px;transform:none;right:50%;translate:50% 0;max-height:55vh}}
+:is(#shop,#bag,#lana) header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+:is(#shop,#bag,#lana) header b{display:block;font:400 22px/1.15 Marcellus,serif}:is(#shop,#bag,#lana) header small{color:var(--soft);font-size:12px}
+:is(#shop,#bag,#lana) .x{width:44px;height:44px;flex:none;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);cursor:pointer;font-size:16px}
+:is(#shop,#bag,#lana) ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+:is(#shop,#bag,#lana) li button{width:100%;min-height:44px;display:flex;align-items:center;gap:10px;padding:4px 10px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.05);color:var(--ink);cursor:pointer;text-align:left;font-size:14px}
+:is(#shop,#bag,#lana) li button:hover,:is(#shop,#bag,#lana) li button:focus-visible{background:rgba(255,255,255,.12);border-color:var(--line);outline:none}
+:is(#shop,#bag,#lana) li button[aria-disabled=true]{opacity:.45}
+:is(#shop,#bag,#lana) kbd{flex:none;width:22px;height:22px;display:grid;place-items:center;border-radius:6px;border:1px solid var(--line);font:600 12px Manrope,sans-serif;color:var(--soft)}
+:is(#shop,#bag,#lana) li span{flex:1}:is(#shop,#bag,#lana) li i{display:block;font-style:normal;font-size:11px;color:var(--soft)}
+:is(#shop,#bag,#lana) em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+:is(#shop,#bag,#lana) footer{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--soft);font-size:12px}:is(#shop,#bag,#lana) footer b{color:var(--ink)}
+:is(#shop,#bag,#lana) .none{padding:12px 10px;color:var(--soft)}#shop .tabs{display:flex;align-items:center;gap:6px;margin:0 0 8px}#shop .tabs button{min-height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--soft);font:600 13px Manrope,sans-serif;cursor:pointer}#shop .tabs button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--ink)}#shop .tabs button:focus-visible{outline:2px solid var(--petal)}#shop .tabs small{margin-left:auto}
+:is(#shop,#bag,#lana) .msg{margin:8px 0 0;color:var(--petal);font-size:13px}
+@media (max-width:720px){:is(#shop,#bag,#lana){top:auto;bottom:12px;transform:none;right:50%;translate:50% 0;max-height:55vh}}
 #prompt{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);padding:5px 11px 5px 7px;font-size:13px;pointer-events:auto;cursor:pointer;display:flex;align-items:center;gap:0;border-radius:999px}#prompt[hidden]{display:none}
 #prompt kbd{margin:0;min-width:22px;text-align:center;font-weight:700}
 #prompt span{display:inline-block;max-width:28em;margin-left:7px;overflow:hidden;white-space:nowrap;opacity:1;transition:opacity .6s ease,max-width .6s ease,margin .6s ease}
@@ -399,7 +399,7 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
     <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
   </div>
   <div id="help" class="glass">
-    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> emotes &nbsp; <kbd>I</kbd> bag<br>
+    <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> emotes &nbsp; <kbd>I</kbd> bag &nbsp; <kbd>Y</kbd> hold hands<br>
     drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> talk / use &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> call horse &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>P</kbd> menu &nbsp; <kbd>Esc</kbd> free the mouse &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="mark"></div><div class="tube"></div><div class="rounds glass" role="img"></div></div>

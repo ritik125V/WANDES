@@ -32,7 +32,7 @@ export const roundState = round;
 
 export const player = { carry: null, emote: null, hand: null, vault: null, pos: new THREE.Vector3(-20, 0, 60), vy: 0, yaw: 0, speed: 0, ground: true, dir: new THREE.Vector2(0, 1), stepAcc: 0, swimming: false, mount: null, drive: null, sit: null, busy: null, goto: null, touch: null };
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
-export const hooks = { pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
+export const hooks = { drive: null, pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
 export { hasMove, playMove, stopMove, pauseMove, moveName };   // (moves.js)
 export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
 let layer = null, lastMode = 'foot';   // (contact.js: hands on things, feet that stay put, no snapping between poses)
@@ -1144,7 +1144,7 @@ function driving(dt, f, s, run) {
   if (mixer) {
     acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt * 0.5);
-    legPose(DRIVE); armsToWheel(j.steer); swayWith(j, dt);
+    legPose(DRIVE); armsToWheel(j.steer); swayWith(j, dt); hooks.drive?.(body, model);
   }
 }
 // thrown about a little by the drive: forward under the brakes, back into the seat pulling away, out of a bend at speed;

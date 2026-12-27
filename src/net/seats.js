@@ -14,7 +14,7 @@ import { town } from '../world/town.js';
 import { hAt } from '../world/data.js';
 import { inView } from '../core/facing.js';
 
-export const seats = { prompt: '', onToast: null };
+export const seats = { prompt: '', onToast: null, two: null };   // (two(): somebody will want the other half of the bench)
 const toast = t => seats.onToast?.(t);
 const inRoom = () => net.state === 'host' || net.state === 'guest';
 const SPOT = 0.42;   // either half of a bench, from its middle
@@ -33,11 +33,11 @@ export function myClaim() {
 function holder(key) { if (!inRoom()) return null; for (const r of net.remotes.values()) if (claimOf(r.latest) === key) return r; return null; }
 
 /* ---------- benches ---------- */
-const spotPos = (seat, sp) => { const o = sp === 1 ? -SPOT : sp === 0 ? SPOT : 0; return { x: seat.x + Math.cos(seat.yaw) * o, z: seat.z - Math.sin(seat.yaw) * o }; };
+export const spotPos = (seat, sp) => { const o = sp === 1 ? -SPOT : sp === 0 ? SPOT : 0; return { x: seat.x + Math.cos(seat.yaw) * o, z: seat.z - Math.sin(seat.yaw) * o }; };
 // the seat to sit on at this bench: alone in the game, the middle; in a room, the nearer free half (or null: full)
 export function benchSeat(seat) {
   const si = town.seats.indexOf(seat);
-  if (!inRoom()) return { ...seat, si, sp: null };
+  if (!inRoom() && !seats.two?.()) return { ...seat, si, sp: null };
   const free = [0, 1].filter(sp => !holder(`b${si}:${sp}`));
   if (!free.length) return null;
   const d = sp => { const p = spotPos(seat, sp); return Math.hypot(p.x - player.pos.x, p.z - player.pos.z); };

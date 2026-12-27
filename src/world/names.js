@@ -12,13 +12,13 @@ export const PLACES = {
 };
 // (the three leads' names are stand-ins, like the rest of them: src/characters/cast.js, team/CHARACTERS.md)
 export const PEOPLE_NAMES = {
-  raghav: 'Adrian', sudha: 'Clara', tara: 'Lily', kaka: 'Uncle Walter', walter: 'Walter', suraj: 'Oliver', bhairav: 'Mercer', chintu: 'Toby',
+  raghav: 'Adrian', sudha: 'Lana', tara: 'Lily', kaka: 'Uncle Walter', walter: 'Walter', suraj: 'Oliver', bhairav: 'Mercer', chintu: 'Toby',
   Male_Adult_04: 'Edmund', Male_Adult_17: 'Theo', Male_Adult_10: 'Martin', Female_Adult_04: 'Helen', Female_Adult_12: 'Nora', Female_Adult_07: 'Alice',
 };
 // people met on the road take one of these
 export const CROWD_NAMES = {
   m: ['Elias', 'Thomas', 'Henry', 'Samuel', 'Arthur', 'Daniel', 'Victor', 'George', 'Peter', 'Hugo', 'Simon', 'Leon', 'Marcus', 'Edwin', 'Frank', 'Rowan'],
-  f: ['Lana', 'Charlotte', 'Anna', 'Rose', 'Margaret', 'Emma', 'Julia', 'Edith', 'Marta', 'Ruth', 'Sophie', 'Agnes', 'Irene', 'Vera', 'Louise', 'Ellen'],
+  f: ['Laura', 'Charlotte', 'Anna', 'Rose', 'Margaret', 'Emma', 'Julia', 'Edith', 'Marta', 'Ruth', 'Sophie', 'Agnes', 'Irene', 'Vera', 'Louise', 'Ellen'],
   cm: ['Tom', 'Jamie', 'Ben', 'Robin', 'Max'], cf: ['Daisy', 'Molly', 'Ivy', 'Nell', 'Poppy'],
 };
 export const TOWNS_FAR = ['Eastmarch', 'Port Ellery', 'Brackwater', 'Wynford', 'Carrow', 'Lindholm', 'Ashby Cross', 'Saltmere', 'Marlow Bridge', 'Northam'];
