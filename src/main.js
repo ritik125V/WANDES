@@ -461,7 +461,7 @@ function frame(now) {
   updateSpeedo(player.drive, GEARS);
   updateNightLights(sky.night, player.drive || litJeep(), player.pos, toast, rdt);
   if (started) { daysTick(sky.tod); combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
-  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || people.prompt || bag.prompt || town.prompt || jeeps.prompt || seats.prompt || animals.prompt;
+  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
   const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   const sp = storyPrompt(); showPrompt(sp || pr, keyF && !sp ? 'F' : 'E');
@@ -795,6 +795,8 @@ function useF() {
   if (/horse/i.test(animals.prompt)) animalInteract(player);
 }
 // E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)
+// (Lana walks at your side: what else there is to do comes before talking to her)
+function besideHer() { return tg.together.with() && people.near === tg.together.m; }
 function useE() {
   if (rest.wait) { wakeUp(); return; }
   if (player.goto) return; if (storyInteract(player)) return;
@@ -802,7 +804,7 @@ function useE() {
   if (rest.prompt) { sleep({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, guest: net.state === 'guest', done: () => { vitals.hp = vitals.en = 100; wifeSlept(); toast('Good morning. Day ' + days.n, 4200); if (mayKeep()) save(); } }); return; }
   if (!houses.prompt && stableInteract(player)) return;
   const foot = !player.mount && !houses.prompt;
-  if (foot && (shopInteract(player) || chaiInteract(player) || peopleInteract(player) || bagInteract() || townInteract(player) || jeepInteract(player) || seatsInteract())) return;
+  if (foot && (shopInteract(player) || chaiInteract(player) || (besideHer() ? bagInteract() || townInteract(player) || peopleInteract(player) : peopleInteract(player) || bagInteract() || townInteract(player)) || jeepInteract(player) || seatsInteract())) return;
   if ((player.mount || !houses.prompt) && animalInteract(player)) return;
   interact(player);
 }

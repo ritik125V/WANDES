@@ -71,7 +71,7 @@ F.feel('wife', 'sad'); F.gesture('husband', 'openPalm', 'R'); F.react('daughter'
 ## In a chapter of the story
 
 ```js
-people: { sudha: { name: 'Sudha', role: 'wife', voice: 'wife' },               // role: from cast.js
+people: { sudha: { name: 'Lana', role: 'wife', voice: 'wife' },               // role: from cast.js
           suraj: { name: 'Suraj', body: 'Male_Adult_18', profile: 'neutral', voice: 'suraj' } },
 ...     { who: 'sudha', text: 'You didn’t sleep.', mood: 'sad' }                // mood: from moods.js
 ```

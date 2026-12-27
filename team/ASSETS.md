@@ -88,6 +88,9 @@ passed on as files. The horse, dog and jeep are CC BY: their credit must stay.
 211 English lines (`public/assets/audio/voice`, `folk`, `chai`), made with Kokoro-82M (weights Apache-2.0) by `scripts/voice/bake.py`: blends of the model's
 own voices, nobody imitated. They replace the Piper Hindi voices. To be replaced by the final voices: `team/CHARACTERS.md`.
 
+**Acted lines** (2026-12-27, `scripts/voice/act.py`, listed in `scripts/voice/acted.json`): the shouts of the crowd with Qwen3-TTS VoiceDesign (Apache-2.0), voices described in words;
+Lana and her husband with Chatterbox-Turbo (MIT, inaudible watermark), from clips that were themselves made by Qwen from a description. Nobody's recording, nobody imitated.
+
 ## Phase 6B
 No new pictures, models or recordings: houses, cottage, clothes, bridges and barns are made in code from the pictures the game already had. Taken out: the avatar
 `Construction_Male_02` (a hard hat scanned onto its head), an unused outfit picture, and the modern things of the tea stall (plastic, a gas bottle). They are in git's history.

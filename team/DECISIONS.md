@@ -847,3 +847,17 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **A jeep does not hurt whoever rides in it**, nor anybody where players cannot hurt each other. The keeper says every four seconds where the parked ones stand.
 - **The story is locked** (asked for by the owner): the button on the title screen is off. `?test&story` still plays it. To open it again: the button in `index.html`, and `story: playStory` with the way back into it after a reload in `main.js`.
 - Checks: `life-net.mjs`, `jeep-net.mjs`, `rooms-check.mjs`, `unit/share.test.mjs`.
+
+## A valley that answers back, and Lana (2026-12-27)
+
+- **What a person stands** (`world/wits.js`) is settled by their seed: a revolver takes two or three rounds, a rifle one. Hit once, they go lame. About one in seven carries a revolver; one or two in the valley are dangerous (`fierce`), in black, and there is always at least one.
+- **Whoever sees it** cries out and runs, hides behind something, vaults what is low or goes indoors, and comes out again later.
+- **A death is avenged** (`world/revenge.js`) by one who belonged to them, for two or three days, whenever you come near. Saved. It is over when they die.
+- **Money has to be earned**: you start with 120. Hunt, skin, carry it in the bag (I, 60 at most), sell it over a counter. Who buys what: `WANTS` in `world/shopData.js`; every town has somebody who buys meat (`unit/valley.test.mjs`).
+- **Barber, outfitter and butcher**, of about 1970 like all the shops. The candle shop is no longer placed. People at work: `world/jobs.js`.
+- **The wife is Lana** (she was Clara). Her frock is a prototype, like her face: the final one comes from the owner.
+- **Lana along with you** (`world/together.js`): E asks her, Y takes her hand. She walks at your side or in your footsteps, and has the seat beside you in the jeep, on the bench and on the horse. Blood frightens her, and she remembers it. In a room with friends, and in the story, she stays at home.
+- **Any person can be placed by other code** through `m.ground`, `m.hold`, `m.pose` and `m.asleep` (`people.js`): use these, not a new branch there.
+- **Night**: she is in bed before you, or comes a little after. In the morning the game waits for F. In bed the view is through your own eyes (`cam.fpv`), or your body stands in the picture. Her skirt and legs are drawn in to nothing under the quilt, for they came through it.
+- **Voices with feeling** are made by `scripts/voice/act.py`; `acted.json` lists them, and `bake.py` leaves those alone. A line in no list there is still Kokoro's.
+- Checks: `valley-check.mjs` (PART=people, trade, lana, seats, smart), `unit/valley.test.mjs`.

@@ -481,7 +481,7 @@ export function updatePeople(dt, t, player, camera) {
     if (m.dist < gd && !down) { gd = m.dist; gl = m; }   // (who your wanderer might glance at)
     // you cannot walk through people
     if (m.dist < 0.55 && !player.mount && !player.sit && !player.carry && !down && !m.hold && !m.near1) { const k = (0.55 - m.dist) / Math.max(m.dist, 0.05); player.pos.x += (player.pos.x - m.pos.x) * k; player.pos.z += (player.pos.z - m.pos.z) * k; }
-    if (m.dist < nd && !m.lent && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5 && inView(m.pos.x, m.pos.z)) { nd = m.dist; nearM = m; }
+    if ((m.dist < nd || nearM?.ground && m.dist < 2.2) && !(m.ground && nearM) && !m.lent && !people.talking && !F && Math.abs(player.pos.y - m.pos.y) < 1.5 && inView(m.pos.x, m.pos.z)) { nd = m.dist; nearM = m; }
     // a greeting, only when you stop in front of someone and look at them for a moment (~1.3 s); walking past, they
     // walk on and say nothing
     const facing = m.dist < 3.2 && player.speed < 0.6 && inView(m.pos.x, m.pos.z) && Math.abs(player.pos.y - m.pos.y) < 1.5;
@@ -494,6 +494,7 @@ export function updatePeople(dt, t, player, camera) {
   // the nearest few feet only (a crowd is a murmur, not a drum roll)
   steps.sort((a, b) => a.dist - b.dist);
   for (const m of steps.slice(0, 4)) { footstep(underfoot(m), m.speed > 2.6, null, 0.8, { f: m.pos, dy: 0.1 }); }
+  // (Lana, at your side all day, lets anybody else be spoken to first)
   people.near = nearM; player.glance = gl ? gl.pos : null;
   if (nearM && !player.busy && !player.mount && !player.sit) people.prompt = nearM.cast ? (nearM.onTalk ? nearM.label || `Talk to ${nearM.name}` : '') : (nearM.role === 'child' ? 'Say hello to ' : 'Talk to ') + roleName(nearM);
   updateBubbles(dt, camera);

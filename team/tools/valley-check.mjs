@@ -1,6 +1,8 @@
 // The living valley: how much somebody stands, how they limp, run, hide and get indoors, who comes to avenge them (PART=people); the
 // purse, what is hunted and sold, the shops and their services (PART=trade); Lana: walking along, hand in hand, in the jeep, and at
 // night (PART=lana).
+// Set up on purpose, since a crowd does it only now and then: over a low wall, and in at a door and out again (PART=smart).
+// Lana behind you on the horse, and beside you on a bench (PART=seats).
 //   PART=people node team/tools/drive.mjs team/tools/valley-check.mjs --url "http://localhost:5173/?test&q=low" --gpu-hidden   (PICS=1)
 export default async ({ ev, sleep, log, shot }) => {
   for (let i = 0; i < 150 && !(await ev('!!window.__wl').catch(() => 0)); i++) await sleep(300); await sleep(1800);
@@ -25,7 +27,7 @@ export default async ({ ev, sleep, log, shot }) => {
     // a crowd, and a shot
     log('  about:', await ev('town()')); await sleep(800); await ev(`window.C=__wl.people.list.filter(m=>m.body&&!m.dead&&!m.cast&&m.dist<40);PP.hitPerson(M,170,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun');PP.scarePeople(__wl.player.pos,42)`); let seen = { run: 0, hid: 0, door: 0, plan: 0 }; const from = await ev('C.map(m=>[m.pos.x,m.pos.z])');
     for (let i = 0; i < 60; i++) { await sleep(250); const s = await ev(`({run:C.filter(m=>m.speed>2).length,hid:C.filter(m=>m.fight?.hid).length,door:C.filter(m=>m.hid).length,plan:C.filter(m=>m.fight?.plan).length})`); for (const k in s) seen[k] = Math.max(seen[k], s[k]); if (i === 6) await see('panic', 'look(M.pos,11,5,2,.8)', 200); if (s.hid && !seen.pic) { seen.pic = 1; await see('cover', '{const m=C.find(m=>m.fight?.hid);if(m)look(m.pos,3,1.5,m.yaw+.6,.6)}', 900); } }
-    log('  the crowd:', JSON.stringify(seen), 'leaps', await ev('__wl.people.leaps||0')); ok('they run', seen.run >= 2 || seen); ok('and some hide, behind things or indoors', seen.hid + seen.door >= 1 || seen); ok('nobody is stuck in a wall', await ev(`C.every(m=>!m.body||!m.pos.x!==NaN&&Number.isFinite(m.pos.y))`));
+    log('  the crowd:', JSON.stringify(seen), 'leaps', await ev('__wl.people.leaps||0')); ok('they run', seen.run >= 2 || seen); ok('and some hide, behind things or indoors', seen.hid + seen.door >= 1 || seen); ok('nobody is stuck in a wall', await ev(`(async()=>{const t=await own('world/town.js'),b=C.filter(m=>m.body&&!m.dead&&!m.hid&&!m.fight?.leap&&t.townBlocked(m.pos.x,m.pos.z,m.pos.y,.05));return !b.length||b.map(m=>[m.nid,m.fight?.mode,m.fight?.hid,m.pos])})()`));
     ok('they come out again', await ev(`(async()=>{for(const m of C)if(m.hid)m.hid.till=0;__wl.teleport(__wl.player.pos.x+60,__wl.player.pos.z,0,0);await S(1500);return C.every(m=>!m.hid)})()`));
   }
   if (part === 'trade') {
@@ -59,5 +61,30 @@ export default async ({ ev, sleep, log, shot }) => {
       await ev('__wl.tg.getUp()'); ok('woken, she gets up', await wait(`T.mode==='with'&&!T.m.hold`, 6)); await sleep(300);
     }
     const c0 = await ev('T.cross'); await ev(`(async()=>{const w=__wl,m=await find(m=>!m.grudge&&!PP.packs(m));await S(700);PP.hitPerson(m,400,{x:0,z:0},'gun')})()`); ok('blood frightens her', await wait(`T.cross>${c0}`, 3));
+  }
+  if (part === 'smart') {
+    ok('somebody about', await ev(`(async()=>{window.WI=await own('world/wits.js');window.TW=await own('world/town.js');window.HO=await own('world/houses.js');window.DA=await own('world/data.js');return !!(await find(m=>!PP.packs(m)&&m.role==='town'&&__wl.houses.homes.some(h=>Math.hypot(h.x-m.pos.x,h.z-m.pos.z)<45)))})()`));
+    // a low wall near them, with room to run up to it and beyond
+    const wall = await ev(`(()=>{const o=M.pos,y=(x,z)=>DA.hAt(x,z);for(let r=3;r<70;r+=1)for(let a=0;a<6.28;a+=.35){const x=o.x+Math.sin(a)*r,z=o.z+Math.cos(a)*r,p={pos:{x,z,y:y(x,z)}};if(TW.townBlocked(x,z,p.pos.y,.4))continue;for(let b=0;b<6.28;b+=.39){const dx=Math.sin(b),dz=Math.cos(b),V=WI.leapOver(p,dx,dz);if(V&&V.s>1.6&&!TW.townBlocked(x-dx*2,z-dz*2,y(x-dx*2,z-dz*2),.4)){window.W={x,z,b,V};return{x,z,b,...V}}}}return null})()`); ok('a wall low enough', !!wall); log('  ', JSON.stringify(wall));
+    if (wall) {
+      await ev(`(()=>{const w=__wl,dx=Math.sin(W.b),dz=Math.cos(W.b);w.teleport(W.x-dx*7,W.z-dz*7,W.x,W.z);M.pos.set(W.x,DA.hAt(W.x,W.z),W.z);M.yaw=W.b})()`); await wait('!!M.body', 5); await sleep(400);
+      await ev(`(()=>{const dx=Math.sin(W.b),dz=Math.cos(W.b),s={x:W.x-dx*7,y:M.pos.y,z:W.z-dz*7};window.L0=__wl.people.leaps||0;M.pos.set(W.x,DA.hAt(W.x,W.z),W.z);M.yaw=W.b;PP.scarePeople(s,42);const F=M.fight;if(!F)return;F.mode='flee';F.src=s;F.plan={x:W.V.x+dx*4,z:W.V.z+dz*4};F.scan=32;F.leapT=0})()`); log('  ', await ev(`JSON.stringify([M.fight?.mode,!!M.body?.clips?.vault,M.role,!!M.hurt])`));
+      ok('over the wall', await wait(`!!M.fight?.leap||(__wl.people.leaps||0)>L0`, 4)); if (pics) { await ev('look(M.pos,3.4,1.5,W.b+1.5,.8)'); await shot('vault'); await ev('window.__wlEye=null'); } ok('and on the other side', await wait(`!M.fight?.leap&&Math.hypot(M.pos.x-W.x,M.pos.z-W.z)>1.2&&!TW.townBlocked(M.pos.x,M.pos.z,M.pos.y,.05)`, 3) || await ev('[M.pos,!!M.fight?.leap]'));
+    }
+    // a door: in, shut behind them, and out again when it has been quiet
+    ok('a home to run to', await ev(`(async()=>{window.N=await find(m=>m!==M&&!PP.packs(m)&&!PP.fierce(m)&&m.role==='town'&&m.g.kind!=='trek'&&!!WI.doorNear(m,{x:m.pos.x+30,z:m.pos.z+30}));if(!N)return false;const o=WI.doorNear(N,{x:N.pos.x+30,z:N.pos.z+30});window.D=o;return true})()`));
+    log('  ', await ev(`(()=>{const s={x:N.pos.x+(N.pos.x-D.x)*.6,y:N.pos.y,z:N.pos.z+(N.pos.z-D.z)*.6};PP.scarePeople(s,42);const F=N.fight;if(!F)return 'no fight';F.mode='flee';F.src=s;for(let i=0;i<1;i++){F.plan={door:D,x:D.x,z:D.z}}return JSON.stringify({far:Math.hypot(N.pos.x-D.x,N.pos.z-D.z)})})()`));
+    ok('indoors', await wait('!!N.hid', 18) || await ev('[N.fight?.mode,!!N.fight?.plan,Math.hypot(N.pos.x-D.x,N.pos.z-D.z),!!N.body]')); await sleep(900); ok('the door shut, and not to be seen', await ev('D.d.target===0&&!N.body')); await ev(`(()=>{const a=Math.atan2(N.hid.x-D.h.x,N.hid.z-D.h.z);__wl.teleport(D.x+Math.sin(a)*18,D.z+Math.cos(a)*18,D.x,D.z);N.hid.till=0})()`); ok('out again', await wait('!N.hid', 5));
+  }
+  if (part === 'seats') {
+    ok('Lana along with you', await ev(`(async()=>{const w=__wl,h=w.houses.home,s=h.spots.range;window.T=w.tg.together;window.AN=await own('world/animals.js');window.TW=await own('world/town.js');window.DA=await own('world/data.js');w.teleport(s.x+Math.sin(s.yaw)*1.6,s.z+Math.cos(s.yaw)*1.6,s.x,s.z);for(let i=0;i<50&&!w.wife.m?.body;i++)await S(150);w.tg.join();return T.mode==='with'})()`));
+    // the bench: E, and she takes the other half
+    ok('E sits down, though Lana is within reach too', await ev(`(async()=>{const w=__wl,q=TW.town.seats.find(q=>q.name==='the porch');window.Q=q;w.teleport(q.x+Math.sin(q.yaw)*.9,q.z+Math.cos(q.yaw)*.9,q.x,q.z);await S(1500);{const a=q.yaw+2.6;T.m.pos.set(w.player.pos.x+Math.sin(a)*.8,w.player.pos.y,w.player.pos.z+Math.cos(a)*.8)}await S(250);window.N0=PP.people.near===T.m;window.E0=document.getElementById('prompt').textContent;w.useE();for(let i=0;i<50&&!w.player.sit;i++)await S(100);return !!w.player.sit&&w.player.sit.sp!=null||[w.player.sit,E0,T.open,N0]})()`));
+    log('   Lana within reach:', await ev('N0'), await ev('E0')); ok('she sits down', await wait(`T.mode==='seat'&&T.m.cur==='sit'`, 8) || await ev('[T.mode,T.m.cur,T.wait]')); await sleep(900); ok('beside you, not in your lap', await ev(`(()=>{const p=__wl.player.sit,d=Math.hypot(T.m.pos.x-p.x,T.m.pos.z-p.z);return d>.6&&d<1.1||d})()`)); await see('bench', `__wlEye=[Q.x+Math.sin(Q.yaw+.4)*3,__wl.player.pos.y+1.6,Q.z+Math.cos(Q.yaw+.4)*3,Q.x,__wl.player.pos.y+.8,Q.z]`, 500);
+    await ev('__wl.useE()'); ok('up again with you', await wait(`!__wl.player.sit&&T.mode==='with'`, 4)); ok('on the ground', await wait(`Math.abs(T.m.pos.y-__wl.player.pos.y)<.6`, 2));
+    // the horse
+    await ev(`(()=>{const w=__wl,P=w.player,H=window.H=AN.animals.list.find(a=>a.kind==='horse');H.tamed=true;H.saddle=H.tack;H.tack.visible=true;const f=w.jeeps.list[0].pos;w.teleport(f.x+5,f.z+5,f.x,f.z);w.cam.fpv=false;const x=P.pos.x,z=P.pos.z;H.pos.set(x,DA.hAt(x,z),z);H.speed=0;H.plan=null;P.mount=H;AN.animals.ridden=H;P.atOnce=true})()`);
+    ok('up behind you on the horse', await wait(`T.mode==='seat'&&T.on===H&&!!T.m.hold`, 7) || await ev('[T.mode,T.wait]')); await sleep(700); ok('in the saddle, not beside it', await ev(`(()=>{const r=T.m.body.root.position,d=Math.hypot(r.x-H.seat.x,r.z-H.seat.z);return d<.7&&T.m.body.root.visible&&r.y>H.pos.y-.4&&r.y<H.pos.y+1.6||[d,T.m.body.root.visible,r.y-H.pos.y]})()`)); await see('horse', `__wlEye=[H.pos.x+Math.sin(H.yaw+1.3)*4,H.pos.y+2,H.pos.z+Math.cos(H.yaw+1.3)*4,H.pos.x,H.pos.y+1.5,H.pos.z]`, 500);
+    await ev('__wl.player.mount=null;AN.animals.ridden=null'); ok('down again', await wait(`T.mode==='with'&&!T.m.hold`, 4));
   }
 };
