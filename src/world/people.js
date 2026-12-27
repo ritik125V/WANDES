@@ -774,7 +774,15 @@ function shootStep(m, F, dt, player, d, face, toward) {
   _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize(); F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; const w = trace(_g, _gd, 0.5, d - 0.4); F.clear = !w; } F.lost = F.clear ? 0 : F.lost + dt;
   if (F.load >= 0) { F.load += dt / 2.8; if (F.load >= 1) { F.load = -1; F.left = 6; } }
   // (closer if they cannot see you or are far off, a step back if you come at them, and still to fire)
-  const go = !m.room && (!F.clear || d > 19) ? lame(m) ? 1.9 : 3.2 : 0; if (go) { along(m, F, dt, player.pos.x, player.pos.z, go, toward); m.speed = go; } else if (d < 4 && !m.room) { tryMove(m, (m.pos.x - player.pos.x) / d * dt, (m.pos.z - player.pos.z) / d * dt); }
+  if (leaping(m, F, dt, 3.2)) return;
+  const go = !m.room && (!F.clear || d > 19) ? lame(m) ? 1.9 : 3.2 : 0; if (go) {
+    // (held up by a wall: over it, or else round it, one way for a while and then the other)
+    const x0 = m.pos.x, z0 = m.pos.z, to = Math.atan2(player.pos.x - x0, player.pos.z - z0), W = F.round; if (W && (W.t -= dt) <= 0) F.round = null;
+    if (F.round) { const a = to + W.side * 1.45; along(m, F, dt, x0 + Math.sin(a) * 4, z0 + Math.cos(a) * 4, go, toward); } else along(m, F, dt, player.pos.x, player.pos.z, go, toward); m.speed = go;
+    F.stuck = Math.hypot(m.pos.x - x0, m.pos.z - z0) < go * dt * 0.45 ? (F.stuck || 0) + dt : Math.max(0, (F.stuck || 0) - dt * 0.5);
+    if (F.stuck > 0.25 && !lame(m) && m.body.clips.vault && (F.leapT = (F.leapT || 0) - dt) <= 0) { F.leapT = 0.3; if (leapAt(m, F, to)) return; }
+    if (F.stuck > 0.7) { F.stuck = 0; F.turns = (F.turns || 0) + 1; F.side2 = F.round ? -W.side : F.side2 || (m.seed % 2 ? 1 : -1); F.round = { side: F.side2, t: 1.6 + Math.min(4, F.turns) * 0.9 }; }
+  } else if (d < 4 && !m.room) { tryMove(m, (m.pos.x - player.pos.x) / d * dt, (m.pos.z - player.pos.z) / d * dt); }
   F.gaim += ((go || F.load >= 0 ? 0 : 1) - F.gaim) * (1 - Math.exp(-6 * dt)); F.cool -= dt;
   if (F.cool > 0 || F.load >= 0 || F.gaim < 0.9 || !F.clear) return;
   if (F.left <= 0) { F.load = 0; return; } F.left--; F.cool = (0.85 + R() * 0.9) * (fierce(m) ? 0.6 : 1); const muz = inst.armed?.muzzle(new THREE.Vector3()) || _g.clone(); inst.armed?.kicked(1);
@@ -788,7 +796,7 @@ function gather(dt, player) {
   gatherT -= dt; if (gatherT > 0) return; gatherT = 0.5; if (clock - shotAt < 6) return;
   for (const b of people.list) {
     if (!b.dead || b.dead.gone || b.dist > 90) continue; const at = b.pool || b.pos, round = people.list.filter(m => m.fight?.mode === 'look' && m.fight.b === b); if (round.length >= 8) continue;
-    let best = null, bd = 48; for (const m of people.list) { if (!m.body || m.dead || m.cast || m.own || m.lent || !mine(m.g) || m.role === 'child' || m === people.talking || untouchable(m) || b.dead.seen.has(m) || (player.gunOut && b.dead.far?.has(m)) || (m.fight && !(m.fight.mode === 'return' || (m.fight.mode === 'flee' && m.fight.t > 4)))) continue; const d = Math.hypot(m.pos.x - at.x, m.pos.z - at.z); if (d < bd && Math.abs(m.pos.y - b.pos.y) < 9) { bd = d; best = m; } }
+    let best = null, bd = 48; for (const m of people.list) { if (!m.body || m.dead || m.cast || m.own || m.lent || m.grudge || !mine(m.g) || m.role === 'child' || m === people.talking || untouchable(m) || b.dead.seen.has(m) || (player.gunOut && b.dead.far?.has(m)) || (m.fight && !(m.fight.mode === 'return' || (m.fight.mode === 'flee' && m.fight.t > 4)))) continue; const d = Math.hypot(m.pos.x - at.x, m.pos.z - at.z); if (d < bd && Math.abs(m.pos.y - b.pos.y) < 9) { bd = d; best = m; } }
     if (!best || R() < 0.4) continue;
     const a0 = Math.atan2(best.pos.x - at.x, best.pos.z - at.z), free = [0, 1, -1, 2, -2, 3, -3, 4].map(k => a0 + k * Math.PI / 4).find(a => round.every(m => Math.abs(wrap(m.fight.ang - a)) > 0.6) && !townSolid(at.x + Math.sin(a) * 2.2, at.z + Math.cos(a) * 2.2)); if (free === undefined) continue;
     newFight(best, 'look', player, { b, ang: free, rad: 1.75 + R() * 0.55, stay: 9 + R() * 12, lineT: 2 + R() * 5, clip: pick(['idle', 'idle2', 'look', 'idle']) });
@@ -867,12 +875,17 @@ function along(m, F, dt, x, z, sp, toward) {
   const want = Math.atan2(x - m.pos.x, z - m.pos.z); if (m.dist < 60 && (F.lookT = (F.lookT || 0) + dt) > 0.07) { going = m; F.off = goRound(F.way ||= {}, { x: m.pos.x, y: m.pos.y, z: m.pos.z, r: 0.27, speed: sp, leap: true, leapTo: 1.1 }, want, F.lookT); going = null; F.lookT = 0; }
   const a = want + (F.off || 0), l = Math.hypot(x - m.pos.x, z - m.pos.z), r = Math.min(l, 2); toward(m.pos.x + Math.sin(a) * r, m.pos.z + Math.cos(a) * r, sp); return l;
 }
+// over a wall or a fence: on the way (true), and whether there is one to be got over
+function leaping(m, F, dt, sp) {
+  const V = F.leap; if (!V) return false; V.t += dt; const k = Math.min(1, V.t / V.T); m.pos.x = lerp(V.x0, V.x, k); m.pos.z = lerp(V.z0, V.z, k); m.pos.y = lerp(V.y0, V.y, k) + Math.sin(k * Math.PI) * Math.max(0.12, V.top - Math.max(V.y0, V.y) - 0.42); m.speed = sp; if (k >= 1) { F.leap = null; m.pos.y = hAt(m.pos.x, m.pos.z); } return true;
+}
+function leapAt(m, F, yaw) {
+  const V = leapOver(m, Math.sin(yaw), Math.cos(yaw)); if (!V) return false; F.leap = { ...V, x0: m.pos.x, z0: m.pos.z, y0: m.pos.y, t: 0, T: Math.max(0.62, V.s / 4.2) }; F.stuck = 0; m.act = null; move(m, 'vault'); m.act.t = F.leap.T; people.leaps = (people.leaps || 0) + 1; return true;
+}
 function fleeStep(m, F, dt, player, d, face, toward, camera) {
   const S = F.src || player.pos, sd = Math.hypot(S.x - m.pos.x, S.z - m.pos.z), hurt = lame(m), sp = (m.role === 'child' ? 3.6 : 4.5) * (hurt ? 0.55 : 1);
   if (F.lineT <= 0) { F.lineT = (F.hid ? 6 : 3) + R() * 4; say(m, F.first || (m.role === 'child' ? 'mama' : F.hid ? pick(['nothing', 'heavens', 'family']) : hurt ? pick(['leg', 'help', 'doctor']) : pick(['help', 'run', 'scream', 'somebody'])), F.hid ? 0.5 : 0.95, camera); F.first = null; }
-  if (F.leap) {   // (over it)
-    const V = F.leap; V.t += dt; const k = Math.min(1, V.t / V.T); m.pos.x = lerp(V.x0, V.x, k); m.pos.z = lerp(V.z0, V.z, k); m.pos.y = lerp(V.y0, V.y, k) + Math.sin(k * Math.PI) * Math.max(0.12, V.top - Math.max(V.y0, V.y) - 0.42); m.speed = sp; if (k >= 1) { F.leap = null; m.pos.y = hAt(m.pos.x, m.pos.z); } return;
-  }
+  if (leaping(m, F, dt, sp)) return;
   if (F.plan === undefined) { F.plan = null; F.hid = false; F.scan = 0; const door = !share.on && m.g.kind !== 'trek' && R() < 0.65 ? doorNear(m, S) : null; if (door) { F.plan = { door, x: door.x, z: door.z }; if (R() < 0.4) F.first ||= 'inside'; } else if (R() < 0.15) F.scan = 32; }   // (and some only run)
   if (!F.plan && F.scan < 32 && F.t > -2.6) for (let i = 0; i < 2 && F.scan < 32 && !F.plan; i++) { const c = coverAt(m, S.y == null ? { x: S.x, z: S.z } : S, F.scan++); if (c) F.plan = c; }
   if (F.hid) {
@@ -884,7 +897,9 @@ function fleeStep(m, F, dt, player, d, face, toward, camera) {
   if (P && l < (P.door ? 1.3 : 0.5)) { if (P.door) goIn(m, F, P.door); else { F.hid = true; F.hidT = 9 + R() * 12; m.speed = 0; } return; }
   // hardly getting on: over it, if it can be got over; else another idea
   F.stuck = Math.hypot(m.pos.x - x0, m.pos.z - z0) < sp * dt * 0.45 ? (F.stuck || 0) + dt : Math.max(0, (F.stuck || 0) - dt);
-  if ((F.leapT = (F.leapT || 0) - dt) <= 0 && !hurt && m.role !== 'child' && m.body.clips.vault) { F.leapT = F.stuck > 0.05 ? 0.1 : 0.3; const V = leapOver(m, Math.sin(m.yaw), Math.cos(m.yaw)); if (V) { F.leap = { ...V, x0: m.pos.x, z0: m.pos.z, y0: m.pos.y, t: 0, T: Math.max(0.62, V.s / 4.2) }; F.stuck = 0; m.act = null; move(m, 'vault'); m.act.t = F.leap.T; people.leaps = (people.leaps || 0) + 1; return; } }
+  if ((F.leapT = (F.leapT || 0) - dt) <= 0 && !hurt && m.role !== 'child' && m.body.clips.vault) { F.leapT = F.stuck > 0.05 ? 0.1 : 0.3; if (leapAt(m, F, m.yaw)) return; }
+  if (P?.door && l < 2.9 && F.stuck > 0.25) { goIn(m, F, P.door); return; }   // (at the steps, or behind somebody who is going in as well: near enough)
+  if (F.stuck > 0.9 && P) { F.stuck = 0; F.plan = null; F.scan = 0; return; }   // (no way there: somewhere to hide instead, still away from the shot)
   if (F.stuck > 0.9) { F.stuck = 0; F.plan = null; F.scan = F.scan >= 32 ? 0 : 32; F.src = { x: m.pos.x + Math.sin(m.yaw + R() - 0.5), y: undefined, z: m.pos.z + Math.cos(m.yaw + R() - 0.5) }; }
 }
 // in at a door, and it is shut behind them: not seen again until it has been quiet for a while

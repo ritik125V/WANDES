@@ -29,7 +29,7 @@ import { town } from './town.js';
 const pick = l => l[Math.random() * l.length | 0], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const together = { m: null, mode: 'home', love: 60, cross: 0, player: null, onToast: null, asleep: false, lines: 0,
   with: () => together.mode === 'with' || together.mode === 'seat',
-  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 3 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
+  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 5 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
   end() { T.mode = 'home'; free(); if (T.player?.hand?.lana) T.player.hand = null; T.m = null; closeMenu(); } };
 const T = together; let trail = [], side = 1, talkT = 25, was = [], last = null, voice = null, bedS = null, inT = 0, lateSaid = -1, shotT = 0, sawT = 0;
 seats.two = () => T.with() && !share.on;
@@ -73,7 +73,7 @@ export function choose(i) {
   else if (k === 'gift') { const B = getPurse().bag, n = B.findIndex(b => GIFTS.test(b)); if (n >= 0) { B.splice(n, 1); savePurse(); love(8); T.cross = 0; ask('gift', 'gift'); } }
 }
 /** she comes along */
-export function join() { const m = T.m, p = T.player; if (!m || share.on) return; if (T.mode === 'home') { m.at = null; m.path = []; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.5; m.pos.z += Math.cos(m.yaw) * 0.5; } } free(); T.mode = 'with'; m.clip = m.rest = 'idle'; m.ground = ground; m.pos.y = ground(m.pos.x, m.pos.z, m.pos.y); trail = [[p.pos.x, p.pos.z, p.pos.y]]; preload(LANA.filter(([k]) => /walk|hand|jeep|town/.test(k)).map(([, t]) => ['wife', t])); }
+export function join() { const m = T.m, p = T.player; if (!m || share.on) return; if (T.mode === 'home') { m.at = null; m.path = []; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.5; m.pos.z += Math.cos(m.yaw) * 0.5; } } free(); T.mode = 'with'; m.clip = m.rest = 'idle'; m.ground = ground; m.pos.y = ground(m.pos.x, m.pos.z, m.pos.y); trail = [[p.pos.x, p.pos.z, p.pos.y]]; Object.assign(G, { go: false, sp: 0, lx: null, slotT: 0, idle: 3 }); preload(LANA.filter(([k]) => /walk|hand|jeep|town/.test(k)).map(([, t]) => ['wife', t])); }
 /** hand in hand, or let go */
 export function lanaHand(p) {
   if (p.hand?.lana) { p.hand = null; if (Math.random() < 0.5) say('unhand'); return; } if (!T.m || !T.near() && T.mode !== 'seat') return; if (T.cross > 0) { say('cross'); return; } if (p.carry || p.mount || p.swimming) return;
@@ -97,12 +97,49 @@ export function stepTogether(m, dt, p) {
   // with you: to the place at your side if the way is clear, else along your own footsteps
   const l = trail.at(-1); if (!l || Math.hypot(p.pos.x - l[0], p.pos.z - l[1]) > 0.45) { trail.push([p.pos.x, p.pos.z, p.pos.y]); if (trail.length > 160) trail.shift(); }
   const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z), held = !!p.hand?.lana; if (d > 40 || d > 9 && Math.abs(p.pos.y - m.pos.y) > 9) { arrive(p); return; }
-  const gap = held ? 0.52 : 0.85; let [tx, tz] = beside(p, gap), ok = Math.abs(p.pos.y - m.pos.y) < 1 && clear(tx, tz, p.pos.y); if (!ok && !held) { side = -side; [tx, tz] = beside(p, gap); ok = Math.abs(p.pos.y - m.pos.y) < 1 && clear(tx, tz, p.pos.y); }
-  const still = p.speed < 0.15; if (still && !held && d < 2.2 && d > 0.6 && Math.abs(p.pos.y - m.pos.y) < 1) { trail.length = 0; m.clip = 'idle'; turn(m.turnT > 0 || T.open ? Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) : m.yaw, 4); return; }
-  if (!ok || d > 3.2) { while (trail.length > 1 && Math.hypot(trail[0][0] - m.pos.x, trail[0][1] - m.pos.z) < 0.5) trail.shift(); let near = 0, nd = 1e9; for (let i = 0; i < trail.length; i++) { const q = Math.hypot(trail[i][0] - m.pos.x, trail[i][1] - m.pos.z) + Math.abs(trail[i][2] - m.pos.y) * 2; if (q <= nd) { nd = q; near = i; } } if (near) trail.splice(0, near); if (trail[0] && (d > 1.1 || !ok && d > 0.9)) [tx, tz] = trail[0]; else if (!ok) { m.clip = 'idle'; return; } }
-  else trail.length = Math.min(trail.length, 1);
-  const far = Math.hypot(tx - m.pos.x, tz - m.pos.z), sp = far < 0.07 && still ? 0 : clamp(p.speed + (far - (held ? 0 : 0.12)) * (held ? 5 : 1.6), 0, d > 4 ? 6.4 : Math.max(1.7, p.speed * 1.25));
-  if (sp < 0.08) { m.clip = 'idle'; turn(p.yaw, 4); return; } walk(m, dt, tx, tz, sp, turn, p.speed > 0.4 && far < 0.5 ? p.yaw : null);
+  if (!held) { loose(m, dt, p, d, turn); return; }
+  // hand in hand: at your side, step for step
+  const gap = 0.52, [bx, bz] = beside(p, gap), ok = Math.abs(p.pos.y - m.pos.y) < 1 && clear(bx, bz, p.pos.y), [tx, tz] = !ok || d > 3.2 ? footsteps(m) || [bx, bz] : [bx, bz], far = Math.hypot(tx - m.pos.x, tz - m.pos.z), still = p.speed < 0.15;
+  if (ok && d <= 3.2) trail.length = Math.min(trail.length, 1); else if (!ok && d < 0.9) { m.clip = 'idle'; return; }
+  const sp = far < 0.07 && still ? 0 : clamp(p.speed + far * 5, 0, d > 4 ? 6.4 : Math.max(1.7, p.speed * 1.25)); if (sp < 0.08) { m.clip = 'idle'; turn(p.yaw, 4); return; } walk(m, dt, tx, tz, sp, turn, p.speed > 0.4 && far < 0.5 ? p.yaw : null);
+}
+// your own footsteps, from the one nearest to her on
+function footsteps(m) {
+  while (trail.length > 1 && Math.hypot(trail[0][0] - m.pos.x, trail[0][1] - m.pos.z) < 0.5) trail.shift(); let near = 0, nd = 1e9;
+  for (let i = 0; i < trail.length; i++) { const q = Math.hypot(trail[i][0] - m.pos.x, trail[i][1] - m.pos.z) + Math.abs(trail[i][2] - m.pos.y) * 2; if (q <= nd) { nd = q; near = i; } } if (near) trail.splice(0, near); return trail[0];
+}
+// Along with you, but not your shadow: somewhere within a few steps of you, in a place of her own that she changes now and then. She sets
+// off a moment after you and at her own pace, does not stir for a step or a turn of yours, and when you stand she stops where she
+// is, looks about, at you, or strolls a little.
+const NEAR = 1.7, FAR = 4.4, rnd = (a, b) => a + Math.random() * (b - a), G = { go: false, wait: 0, delay: 0.6, sp: 0, h: 0, a: 1.6, r: 2.3, slotT: 0, idle: 3, face: null, lx: null, lz: 0, stroll: false };
+function place(m, p, any) {   // (a place round you, by the way you are going: at either side, a little behind, now and then ahead)
+  for (let i = 0; i < 9; i++) { const sd = i < 5 ? Math.sign(wrap(Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z) - G.h)) || 1 : Math.random() < 0.5 ? 1 : -1; G.a = any ? rnd(-Math.PI, Math.PI) : sd * (Math.random() < 0.2 ? rnd(0.55, 1) : rnd(1.1, 2.5)); G.r = rnd(NEAR, any ? 3.4 : 3); const [x, z] = slot(p); if (clear(x, z, p.pos.y)) return true; } return false;
+}
+const slot = p => [p.pos.x + Math.sin(G.h + G.a) * G.r, p.pos.z + Math.cos(G.h + G.a) * G.r];
+function loose(m, dt, p, d, turn) {
+  // the way you are going, as it has been for the last second or two; not the way you look
+  if (G.lx == null) { G.lx = p.pos.x; G.lz = p.pos.z; G.h = p.yaw; } const mx = p.pos.x - G.lx, mz = p.pos.z - G.lz; if (mx * mx + mz * mz > 0.09) { G.h += wrap(Math.atan2(mx, mz) - G.h) * 0.22; G.lx = p.pos.x; G.lz = p.pos.z; }
+  const sat = p.drive || p.mount || p.sit, moving = !sat && p.speed > 0.4, level = Math.abs(p.pos.y - m.pos.y) < 1.2;
+  if (!G.go) {
+    G.sp = 0; m.clip = 'idle'; G.wait = sat ? 9 : d > FAR || !level || moving && d > 3.1 ? G.wait + dt : 0;
+    if (G.wait > G.delay) { G.go = true; G.stroll = false; G.wait = 0; G.delay = rnd(0.35, 1.1); G.slotT = rnd(6, 14); place(m, p); }
+    else {
+      if ((G.idle -= dt) <= 0) { const q = Math.random(); G.idle = rnd(4, 10); if (q < 0.25 && !moving) { if (place(m, p, true)) { G.go = G.stroll = true; } } else G.face = q < 0.6 ? 'you' : m.yaw + rnd(-1.5, 1.5); }
+      if (m.turnT > 0 || T.open || G.face === 'you') turn(Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z), 3); else if (G.face != null) turn(G.face, 2); return;
+    }
+  }
+  if (G.stroll && (moving || d > FAR)) G.stroll = false; if (moving && (G.slotT -= dt) <= 0) { G.slotT = rnd(6, 14); place(m, p); }
+  let [x, z] = sat ? [p.pos.x, p.pos.z] : slot(p); const far = Math.hypot(x - m.pos.x, z - m.pos.z);
+  if (!moving && (sat ? d < 1.7 : far < 0.35 || !G.stroll && d < 2.6)) { G.go = G.stroll = false; G.idle = rnd(2, 6); G.face = Math.random() < 0.5 ? 'you' : null; return; }
+  // (as you walk she makes for a point a little further on, so she keeps her line and does not circle her place)
+  if (moving) { const k = Math.min(2.2, p.speed) * 0.9; x += Math.sin(G.h) * k; z += Math.cos(G.h) * k; }
+  let want = G.stroll ? 0.85 : moving ? clamp(p.speed * 0.9 + (d - 2.6) * 0.5, 0.7, 6.3) : clamp(0.9 + (d - 2) * 0.35, 0.9, 4.6); if (sat) want = 2.4;
+  // the way barred, or another floor, or far behind: along your own footsteps
+  const l = Math.hypot(x - m.pos.x, z - m.pos.z) || 1, nx = m.pos.x + (x - m.pos.x) / l * 0.7, nz = m.pos.z + (z - m.pos.z) / l * 0.7;
+  if (!sat && (!level || d > 9 || !clear(nx, nz, m.pos.y))) { const f = d > 1.4 && footsteps(m); if (!f) { G.go = false; return; } [x, z] = f; want = Math.max(want, 1.3); if (d < 2.2 && !moving) { G.go = false; return; } } else if (d < 5) trail.splice(0, Math.max(0, trail.length - 14));
+  // (never through you: past, at the side)
+  if (d < 1.2 && !sat) { const ux = (m.pos.x - p.pos.x) / (d || 1), uz = (m.pos.z - p.pos.z) / (d || 1); x = m.pos.x + (x - m.pos.x) / l + ux * 1.1; z = m.pos.z + (z - m.pos.z) / l + uz * 1.1; }
+  G.sp += clamp(want - G.sp, -2.6 * dt, 2.1 * dt * (d > 7 ? 2 : 1)); walk(m, dt, x, z, Math.max(0.25, G.sp), (y, k) => turn(y, Math.min(k, 4)));
 }
 function walk(m, dt, x, z, sp, turn, face = null) {
   const dx = x - m.pos.x, dz = z - m.pos.z, l = Math.hypot(dx, dz); if (l < 0.01) return; const st = Math.min(l, sp * dt); m.pos.x += dx / l * st; m.pos.z += dz / l * st; const y = ground(m.pos.x, m.pos.z); m.pos.y += (y - m.pos.y) * (1 - Math.exp(-14 * dt));
