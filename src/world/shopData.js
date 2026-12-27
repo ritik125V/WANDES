@@ -47,6 +47,11 @@ export const SHOP_KINDS = {
     name: 'Garrick & Daughters, Butchers', sub: 'Meat bought and sold \u00b7 Hides', board: ['#8a2a22', '#f6ecd4'], icon: '\ud83e\udd69', hello: 'Anything from the hills? I pay fair for it.', look: 'mithai',
     items: [['Smoked sausage', 22, 'bag'], ['Pork pie', 18, 'bag'], ['Hot roast roll', 16, 'eat'], ['Beef dripping, a pot', 12, 'bag']],
   },
+  // (gun: one of player/arsenal.js, once; ammo: how many bullets of which)
+  gunsmith: {
+    name: 'Thorne & Son, Gunsmiths', sub: 'Guns \u00b7 Bullets \u00b7 Repairs', board: ['#2f3a34', '#e8d9a8'], icon: '\ud83d\udd2b', hello: 'Keep it pointed at the floor. What do you need?', look: 'books',
+    items: [['Revolver bullets, 12', 15, 'ammo', 'revolver', 12], ['Shotgun shells, 6', 15, 'ammo', 'shotgun', 6], ['Rifle bullets, 5', 20, 'ammo', 'rifle', 5], ['Submachine gun bullets, 30', 60, 'ammo', 'smg', 30], ['Hammer shotgun', 220, 'gun', 'shotgun'], ['Hunting rifle with telescope', 340, 'gun', 'rifle'], ['Submachine gun', 750, 'gun', 'smg']],
+  },
   // Meghtal's own (look: which shop's shelves and counter it is built like)
   momos: {
     name: 'The Dumpling House', sub: 'Dumplings \u00b7 Broth \u00b7 Butter tea', board: ['#c8282e', '#fff4d8'], icon: '\ud83e\udd5f', hello: 'Hot dumplings, just out of the pot!', look: 'dhaba',
@@ -86,7 +91,8 @@ export const SANKRI_SHOPS = ['dhaba', 'kirana2'];
 // Meghtal's, in plot order along the Mall
 export const MEGHTAL_SHOPS = ['momos', 'tailor', 'curio', 'cafe', 'barber', 'fruits', 'butcher', 'books', 'chemist', 'woollens'];
 // and the small towns', from the square outwards
-export const SMALL_SHOPS = { Wrenfield: ['bakery', 'butcher', 'barber', 'kirana'], Blackthorn: ['kirana2', 'dhaba', 'tailor', 'curio'], Cedarfell: ['dhaba', 'butcher', 'fruits'] };
+export const EXTRA_SHOPS = { Nainital: 'gunsmith', Meghtal: 'gunsmith' };   // (in the house nearest to the other shops)
+export const SMALL_SHOPS = { Wrenfield: ['bakery', 'butcher', 'barber', 'kirana'], Blackthorn: ['kirana2', 'dhaba', 'tailor', 'gunsmith'], Cedarfell: ['dhaba', 'butcher', 'fruits'] };
 // what eating or drinking each thing feels like
 // what the hunt brings, and what it fetches where there is a use for it; and which shops have one
 export const GOODS = { Mutton: 24, Fleece: 38, 'Goat meat': 22, 'Goat hide': 30, 'Yak beef': 20, 'Yak hide': 70, 'Horse meat': 12, 'Horse hide': 48, 'Rough pelt': 10 };

@@ -945,3 +945,13 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The submachine gun** (`smg`; model by `scripts/weapons/make.mjs smg`): 32 rounds, ten a second while the button is held. `climb` keeps its kick from throwing the view up. It sounds with the revolver's recording, lighter. The wheel has five places, worked out from `ITEMS`; the shotgun is still to the left.
 - **Indoors you are safe from whoever is outside** (`indoors` in `houses.js`, `safe` in `people.js`): nobody hunting you comes in, and nobody outside can hit you. They wait at the door some 25 s and go. Men in a room of their own (a gang's house) still shoot.
 - Checks: `auto-check.mjs`; `gang-check.mjs` PART=escape, safe.
+
+## Climbing onto a narrow ledge; guns and bullets are bought (December 2026, asked for by the owner)
+
+- **Half a foot of width is enough to climb** (`TOE`, 10 cm, in `player.js`). He used to be set down 0.7 m in from the edge, which on a terrace 0.6 m deep was inside the house: "No room up there" at six terraces of seven. `footing()` now looks for the spot where a body fits; a body may stand 20 cm over an edge (`TOES` in `town.js`), since a wall behind the ledge holds it 27 cm off.
+- **Thin walls can be climbed too, but only when asked for** (a double Space): running at one still only vaults what is low.
+- **Bullets run out** (`player/arsenal.js`). Every gun was his from the first and loaded itself for ever; the submachine gun was too strong for that. It carries 120 at most, what is in it counted; the revolver 60, the rifle 30, the shotgun 24.
+- **You start with the revolver and 30 bullets.** The rest is bought at Thorne & Son, Gunsmiths, in Alderwick, Highmere and Blackthorn (there in place of the gift shop). A save from before this has the revolver only.
+- With `?test` every gun is there and full, so that the other checks need no shopping; `newArms()` gives the true beginning.
+- Checks: `climb-check.mjs` (PART=terrace, thin, toe), `gunsmith-check.mjs`, unit `arsenal.test.mjs`.
+- **A road is what gets you away** (asked for by the owner): your jeep does 60 km/h on a road, 75 with Shift; a gang's 52. Off the road theirs is as fast as yours, up hills too (`pace` in `gangs.js`, `upHill` in `jeeps.js`): 35, and 40 when you hold Shift. This replaces the speeds given further up. Checks: `jeep-check.mjs` (PART=road for the roads alone), `gang-check.mjs` PART=escape.

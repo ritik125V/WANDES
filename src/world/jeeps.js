@@ -308,16 +308,18 @@ export function jeepTouches(j, x, z, m) {
 /* ---------- driving (called from the player's update while in the driver's seat) ---------- */
 export const GEARS = [0, 4.6, 8.6, 12.6, 99];
 // how fast it gains speed on the flat, m/s² at v: a good push in first gear, half of it in second, a third in third, and the last
-// of its speed little by little (about 1.8 s to 17 km/h, 4.7 s to 31, 8.8 s to 45, 14.0 s to 58)
-export const pullAt = (v, top) => (3.1 * Math.exp(-Math.max(0, v) / 5.2) + 0.55) * clamp((top - v) / 1.2, 0, 1);
-export const TOP = { road: 14.2, roadRun: 16.8, rough: 9.8, roughRun: 11.2 };   // m/s: 51 and 60 km/h on the road, 35 and 40 off it
+// of its speed little by little (about 2 s to 17 km/h, 4 s to 31, 8 s to 45)
+export const pullAt = (v, top) => (3.1 * Math.exp(-Math.max(0, v) / 5.2) + 0.8) * clamp((top - v) / 1.2, 0, 1);
+export const TOP = { road: 16.7, roadRun: 20.8, rough: 9.8, roughRun: 11.2 };   // m/s: 60 and 75 km/h on the road, 35 and 40 off it
+/** the most it does up a slope (pitch, rad) where its best on the flat is top: as driveStep has it, for whoever else drives one */
+export function upHill(pitch, top) { const x = (5.88 * Math.sin(pitch) - 0.8) / 3.1; return x <= 0 ? top : clamp(-5.2 * Math.log(x), 2.5, top); }
 let bumpT = 0, hornOn = false, waterWarned = 0, told = false;
 export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   const j = player.drive, v = j.speed, rough = !onRoad(j.pos.x, j.pos.z);
   // It pulls away well in first, and less in each gear after it (pullAt); what holds it back is allowed for, so on the
   // flat it gets there. (rough comes and goes along a verge: eased, so the speed does not jump)
   j.off = lerp(j.off ?? +rough, +rough, 1 - Math.exp(-3 * dt));
-  const top = j.cart ? PACE : TOP, vmax = lerp(run ? top.roadRun : top.road, run ? top.roughRun : top.rough, j.off), drag = u => 0.3 + 0.7 * j.off + 0.003 * u * u;
+  j.run = run; const top = j.cart ? PACE : TOP, vmax = lerp(run ? top.roadRun : top.road, run ? top.roughRun : top.rough, j.off), drag = u => 0.3 + 0.7 * j.off + 0.003 * u * u;
   // throttle, brake, reverse
   let acc = 0, load = 0;
   if (f > 0.05) { if (v < -0.3) acc = 9 * f; else { const k = 1 - Math.pow(Math.max(0, v) / vmax, 1.7); acc = f * (k > 0 ? pullAt(v, vmax) + drag(v) : Math.max(-1.6, k * 5)); load = f * clamp(k * 1.6 + 0.3, 0.3, 1); } }
@@ -377,7 +379,7 @@ export function driveStep(dt, player, f, s, run, hornDown, handbrake = false) {
   // comes off for a moment in between. An old four that never screams: 800 to about 2300 a minute
   const sp = Math.abs(nv); let rpm, G = nv < -0.2 ? 0 : clamp(j.gear || 0, 0, 3); while (G < 3 && sp > GEARS[G + 1] + 0.3) G++; while (G > 0 && sp < GEARS[G] - 0.5) G--;
   if (G !== j.gear) { if (sp > 1) j.shift = 0.32; j.gear = G; } j.shift = Math.max(0, (j.shift || 0) - dt);
-  if (nv < -0.2) rpm = 850 + sp / 4.5 * 1100; else rpm = 800 + clamp((sp - GEARS[G] * 0.62) / (Math.min(GEARS[G + 1], 17) - GEARS[G] * 0.62), 0, 1.1) * 1250;
+  if (nv < -0.2) rpm = 850 + sp / 4.5 * 1100; else rpm = 800 + clamp((sp - GEARS[G] * 0.62) / (Math.min(GEARS[G + 1], 21) - GEARS[G] * 0.62), 0, 1.1) * 1250;
   if (j.shift > 0) load *= 0.15; rpm += load * 180; j.rpm = lerp(j.rpm, rpm, 1 - Math.exp(-(j.shift > 0 ? 7 : 3.5) * dt)); j.load = lerp(j.load || 0, load, 1 - Math.exp(-6 * dt));
   if (j.cart) { if (hornDown && !hornOn) jeeps.onCall?.(j); hornOn = hornDown; } else { engineSet(j.rpm, j.load, sp, rough);
   if (hornDown !== hornOn) { hornOn = hornDown; horn(hornOn, { f: j.pos, dy: 1 }); } } jeeps.honk = hornOn;

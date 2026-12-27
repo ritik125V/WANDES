@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { people, summon, rideIn, setOn, goTo, besiege, handGun, sendAway, fireOne, sayTo } from './people.js';
 import { feuds, warriors, wars, lull, quiet, NEAR } from './revenge.js';
 import { GANG_OF } from './wits.js';
-import { jeeps, SEATS, stepOut, rollOn, placeJeep, jeepTouches, onRoad } from './jeeps.js';
+import { jeeps, SEATS, stepOut, rollOn, placeJeep, jeepTouches, onRoad, TOP, upHill } from './jeeps.js';
 import { seatedIn } from './traffic.js';
 import { houses, toWorld, houseFloor } from './houses.js';
 import { keptAt } from './residents.js';
@@ -31,9 +31,10 @@ import { place } from './names.js';
 const R = Math.random, soon = (a, b) => a + R() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** list: { name, town, h: their house, main }; cars; held: who has Lana, { gang, who, day }; known: the gangs that know where you live */
 export const gangs = { list: [], cars: [], held: null, known: new Set(), onToast: null, off: false, shots: 0 };
-/** what a chase may be: so many jeeps in all; how fast they go, m/s, on a road and off it (yours does 16.7 and 11 with Shift, 14 and 9.7 without);
+/** what a chase may be: so many jeeps in all; how fast they go, m/s, on a road and off it (yours does 20.8 with Shift and 16.7 without on a road;
+ * off it theirs is exactly as fast as yours, whether you hold Shift or not: only a road gets you away);
  * so far off for so long, and they have lost you; after so long they give up anyway; and then they leave you be for so long */
-export const CHASE = { jeeps: 2, road: 13.4, rough: 8.8, lost: 90, secs: 2.5, most: 110, rest: 240 };
+export const CHASE = { jeeps: 2, road: 14.5, lost: 90, secs: 2.5, most: 110, rest: 240 };
 const ARMS = 95;   // (m: at home, or about the place)
 let player = null, crumbs = [], chaseT = 4, raidT = 20, kidT = 0, findT = null, houseT = 0, warned = false, restT = 0, waited = 0, sent = 0, after = null, shaken = false;
 const tell = (t, ms = 5200) => gangs.onToast?.(t, ms);
@@ -110,6 +111,8 @@ function follow(T, dt, want) {
 }
 
 /* ---------- after you, in their jeeps ---------- */
+/** the most a gang's jeep does where it is now: on open ground what yours would do there */
+export const pace = (j, run = true) => onRoad(j.pos.x, j.pos.z) ? CHASE.road : upHill(j.pitch, run ? TOP.roughRun : TOP.rough);
 function startChase(name) {
   if (sent >= CHASE.jeeps) return false; let men = warriors(name).filter(m => !m.room && !m.seated); const first = gangs.cars.filter(T => T.mode === 'chase').length; let n = first; const free = gangs.cars.filter(T => !T.mode && usable(T)); if (!men.length || !free.length) return false;
   for (const T of free) { if (!men.length || n > first) break; const i = behind(48 + n * 16); let x, z, yaw, path = crumbs, at = i; if (i >= 0) { [x, z] = crumbs[i]; const b = crumbs[Math.min(crumbs.length - 1, i + 2)]; yaw = Math.atan2(b[0] - x, b[1] - z); } else { if (waited < 7) continue; path = wayIn(player.pos, 72, 26, null, player.yaw + Math.PI); if (!path) continue;   // (your tracks are too short yet to come along)
@@ -124,7 +127,7 @@ function chase(T, dt) {
   T.far = d > CHASE.lost ? T.far + dt : 0; if (T.far > CHASE.secs || T.tries > 5 || T.t > CHASE.most && d > 24) T.quit = true;
   if (T.quit) { shaken = true; rollOn(j, dt, 0, 0, true, false); if (d > 95 || !inView(j.pos.x, j.pos.z)) dissolve(T); else if (d < 20 && !(player.drive && Math.abs(player.drive.speed) > 3)) getOut(T); return; }
   if (T.path !== crumbs && player.drive && crumbs.length > 8 && T.i > T.path.length - 4) { T.path = crumbs; T.i = 0; }   // (from the line it came in by, on to your tracks)
-  const still = !player.drive || Math.abs(player.drive.speed) < 1.2; T.stood = still ? T.stood + dt : 0; const stop = 12 + T.rank * 7, pv = Math.abs(player.speed) * (player.drive ? 1 : 0), end = follow(T, dt, still ? clamp((d - stop) * 0.8, 0, 14) : clamp(pv + (d - 9 - T.rank * 9) * 0.45, 0, onRoad(j.pos.x, j.pos.z) ? CHASE.road : CHASE.rough));
+  const still = !player.drive || Math.abs(player.drive.speed) < 1.2; T.stood = still ? T.stood + dt : 0; const stop = 12 + T.rank * 7, pv = Math.abs(player.speed) * (player.drive ? 1 : 0), end = follow(T, dt, still ? clamp((d - stop) * 0.8, 0, 14) : clamp(pv + (d - 9 - T.rank * 9) * 0.45, 0, pace(j, !player.drive || player.drive.speed > TOP.rough + 0.1 || !!player.drive.run)));
   if (T.stood > (player.drive ? 2.2 : 0.3) && (d < stop + 8 || end || T.tries > 2) || end && !player.drive) { rollOn(j, dt, 0, 0, true, false); if (Math.abs(j.speed) < 1.2) getOut(T); }
 }
 function getOut(T) { T.j.speed = 0; T.last = null; for (const c of [...T.crew]) alight(T, c); T.crew = []; T.j.npc = null; T.mode = 'out'; T.t = 0; }

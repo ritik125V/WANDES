@@ -23,6 +23,8 @@ import { ware, picture, known } from './wares.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { money, thing } from './names.js';
 import { wear, outfitFor } from './clothes.js';
+import { arms, has, gain, stock, roomFor, count, MOST, ART } from '../player/arsenal.js';
+import { load as gunModel } from '../player/weapons.js';
 
 export const shops = { prompt: '', list: [], open: false, onToast: null, look: null, wear: null, tryOn: null };   // (look(): what you have on; wear(look): put it on)
 const START = 120, FULL = 60;   // (enough for a few meals and a haircut; the rest is earned)
@@ -176,8 +178,8 @@ function goods(s) {
   return l.map((o, i) => l[(i + k) % l.length]).slice(0, 5).map(o => [o[1], PRICE[o[1]] || 80 + o[1].length * 2, 'wear', o[0]]).concat(L.hat === 'none' ? [['Flat cap, to go with it', 40, 'hat', 'topi']] : [['Felt hat, to go with it', 55, 'hat', L.hat === 'bucket' ? 'topi' : 'bucket']]);
 }
 let selling = false, sel = -1;
-const DEED = { eat: 'Have it', drink: 'Have it', bag: 'Buy it', cut: 'Cut it so', hair: 'Dye it so', trim: 'A cut and a shave', wear: 'Take it', hat: 'Take it', scarf: 'Take it' };
-const dot = c => `<b class="dot" style="background:${c}"></b>`, face = (s, n, i) => { const it = goods(s)[i]; if (!selling && it?.[2] === 'hair') return dot(it[3]); if (!selling && it?.[2] === 'scarf') return dot(it[3]); if (!selling && /cut|trim|wear|hat/.test(it?.[2])) return ''; const k = selling ? 'bag' : it[2], src = picture(n, k); return src ? `<img src="${src}" alt="">` : ''; };
+const DEED = { gun: 'Buy it', ammo: 'Buy them', eat: 'Have it', drink: 'Have it', bag: 'Buy it', cut: 'Cut it so', hair: 'Dye it so', trim: 'A cut and a shave', wear: 'Take it', hat: 'Take it', scarf: 'Take it' };
+const dot = c => `<b class="dot" style="background:${c}"></b>`, face = (s, n, i) => { const it = goods(s)[i]; if (!selling && it?.[2] === 'hair') return dot(it[3]); if (!selling && it?.[2] === 'scarf') return dot(it[3]); if (!selling && it?.[2] === 'gun') return `<svg class="arm" viewBox="0 0 100 80" aria-hidden="true"><path d="${ART[it[3]]}"/></svg>`; if (!selling && /cut|trim|wear|hat/.test(it?.[2])) return ''; const k = selling ? 'bag' : it[2], src = picture(n, k); return src ? `<img src="${src}" alt="">` : ''; };
 
 /* ---- seen before it is bought: hair and clothes on you, anything else turning on the counter. Not taken: all is as it was ---- */
 let base = null, item = null, turn = 0, was = null; const wearing = s => /barber|tailor|woollens/.test(s.kind);
@@ -197,22 +199,27 @@ function choose(i, again = true) {
 const clinkQuiet = () => bagSound(0.18);
 const standMat = candleLit(new THREE.MeshStandardMaterial({ color: '#6d4a2c', roughness: 0.6 })), standGeo = new THREE.CylinderGeometry(0.15, 0.16, 0.022, 40);
 function setOut(s, name, kind) {
-  putDown(); const g = new THREE.Group(), o = kind === 'eat' || kind === 'drink' ? (known(name) && kind === 'eat' && /biscuit|savoury/i.test(name) ? ware(name) : dish(name, kind)) : ware(name), b = new THREE.Box3().setFromObject(o), z = b.getSize(new THREE.Vector3()), k = clamp(0.25 / Math.max(z.x, z.y, z.z), 0.8, 2.2);
-  o.scale.setScalar(k); o.position.y = 0.024; const t = new THREE.Mesh(standGeo, standMat); t.position.y = 0.011; t.receiveShadow = true; g.add(t, o); g.position.copy(s.front); g.position.y += 0.012; g.userData.own = o; s.root.parent.add(g); item = g;
+  putDown(); const g = new THREE.Group(), o = kind === 'eat' || kind === 'drink' ? (known(name) && kind === 'eat' && /biscuit|savoury/i.test(name) ? ware(name) : dish(name, kind)) : kind === 'gun' ? new THREE.Group() : ware(name), b = new THREE.Box3().setFromObject(o), z = b.getSize(new THREE.Vector3()), k = clamp(0.25 / Math.max(z.x, z.y, z.z), 0.8, 2.2);
+  if (kind === 'gun') gunOn(g, o, goods(s).find(q => q[0] === name)[3]); else o.scale.setScalar(k); o.position.y = 0.024; const t = new THREE.Mesh(standGeo, standMat); t.position.y = 0.011; t.receiveShadow = true; g.add(t, o); g.position.copy(s.front); g.position.y += 0.012; g.userData.own = o; s.root.parent.add(g); item = g;
   if (wearing(s) && cam.show) { /* (socks and gloves, at the outfitter's: held out before you) */ g.position.set(cam.show.x, cam.show.y + 0.12, cam.show.z); g.position.x += Math.sin(cam.yaw) * 0.75; g.position.z += Math.cos(cam.yaw) * 0.75; }
 }
+// (the gun itself, across the stand, as soon as it is loaded)
+function gunOn(g, o, id) { gunModel(id).then(src => { if (item !== g) return; const m = src.clone(true), b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), k = 0.62 / Math.max(z.x, z.y, z.z); m.position.sub(c); m.position.y += z.y / 2; o.add(m); o.scale.setScalar(k); }).catch(() => { }); }
 function putDown() { if (!item) return; item.removeFromParent(); item = null; }
 /** the list closed, or another matter: what was only tried on is taken off again */
 function unshow(all = false) { putDown(); if (base) { const b = base; base = null; shops.tryOn?.(b); } sel = -1; if (!all || !was) return; cam.show = null; cam.yaw = was.yaw; cam.pitch = was.pitch; if (playerRef && !playerRef.sit) playerRef.yaw = was.py; if (was.lock) try { document.getElementById('c').requestPointerLock()?.catch?.(() => { }); } catch (e) { /* (a click will do it) */ } was = null; }
 
 const sells = s => { const n = new Map(); for (const b of purse.bag) { const w = worth(b, s.kind); if (w > 0) { const k = thing(b); n.set(k, [(n.get(k)?.[0] || 0) + 1, w]); } } return [...n]; };
+/** why it cannot be bought now, or '' */
+function bar([, pr, kind, id]) { return kind === 'gun' && has(id) ? 'You have one already' : kind === 'ammo' && !has(id) ? 'You have no gun for them' : kind === 'ammo' && !roomFor(id) ? `You carry ${MOST[id]}, and that is all you can` : purse.money < pr ? 'Not enough money' : ''; }
+const about = ([, , kind, id]) => kind === 'gun' ? has(id) ? 'yours already' : `comes loaded; you can carry ${MOST[id]} bullets` : kind === 'ammo' ? has(id) ? `you have ${count(id)} of ${MOST[id]}` : 'you have no gun for them' : KIND[kind];
 const KIND = { eat: 'eat here', drink: 'drink here', bag: 'take away', trim: 'scissors, hot towel, razor', cut: 'scissors and clippers', hair: 'washed in, rinsed out', wear: 'try it on, and keep it', hat: 'put it on', scarf: 'round your neck' };
 function render(msg = '') {
-  const s = cur, K = s.K, S = sells(s), rows = selling ? S.map(([n, [c, w]], i) => [n, w, `\u00d7${c} in your bag`]) : goods(s).map(([n, pr, kind]) => [n, pr, KIND[kind], purse.money < pr]);
+  const s = cur, K = s.K, S = sells(s), rows = selling ? S.map(([n, [c, w]], i) => [n, w, `\u00d7${c} in your bag`]) : goods(s).map(it => [it[0], it[1], about(it), bar(it)]);
   el.innerHTML = `<header><div><b>${K.name}</b><small>${K.sub || 'Tea \u00b7 snacks'}</small></div><button class="x" aria-label="Close">\u2715</button></header>
   <div class="tabs" role="group"><button data-tab="buy" aria-pressed="${!selling}">Buy</button><button data-tab="sell" aria-pressed="${selling}">Sell${S.length ? ` (${S.reduce((a, q) => a + q[1][0], 0)})` : ''}</button><small><kbd>R</kbd></small></div>
   <ol>${rows.map(([n, pr, sub, no], i) => `<li><button data-i="${i}" ${no ? 'aria-disabled="true"' : ''} ${selling ? '' : `aria-pressed="${i === sel}"`}><kbd>${i < 9 ? i + 1 : '\u00b7'}</kbd>${face(s, n, i)}<span>${n}<i>${sub}</i></span><em>${selling ? '+' : ''}${pr} <small>cr</small></em></button></li>`).join('') || '<li class="none">Nothing in your bag that they would buy</li>'}${selling && S.length ? `<li><button data-all="1"><kbd>0</kbd><span>Sell all of it</span><em>+${S.reduce((a, q) => a + q[1][0] * q[1][1], 0)} <small>cr</small></em></button></li>` : ''}</ol>
-  ${!selling && rows[sel] ? `<button class="buy" data-buy="1" ${rows[sel][3] ? 'aria-disabled="true"' : ''}>${rows[sel][3] ? 'Not enough money' : `${DEED[goods(s)[sel][2]] || 'Buy it'} \u00b7 ${rows[sel][1]} cr`} <kbd>\u21b5</kbd></button>` : `<p class="tip">${selling ? '' : wearing(s) ? 'Choose one to see it on you.' : ''}</p>`}
+  ${!selling && rows[sel] ? `<button class="buy" data-buy="1" ${rows[sel][3] ? 'aria-disabled="true"' : ''}>${rows[sel][3] ? rows[sel][3] : `${DEED[goods(s)[sel][2]] || 'Buy it'} \u00b7 ${rows[sel][1]} cr`} <kbd>\u21b5</kbd></button>` : `<p class="tip">${selling ? '' : wearing(s) ? 'Choose one to see it on you.' : ''}</p>`}
   <footer><span>Purse <b>${money(purse.money)}</b></span><span>Bag: ${purse.bag.length} of ${FULL}</span></footer>${msg ? `<p class="msg" role="status">${msg}</p>` : ''}`;
 }
 function sell(i) {
@@ -250,7 +257,7 @@ function closeMenu() {
 function buy(i) {
   const s = cur, it = s && goods(s)[i]; if (!it) return; sel = i;
   const [name, price, kind, what] = it;
-  if (purse.money < price) { render(`Not enough money for the ${name.toLowerCase()}.`); return; }
+  if (purse.money < price) { render(`Not enough money for the ${name.toLowerCase()}.`); return; } if (bar(it)) { render(bar(it) + '.'); return; }
   if (kind === 'bag' && purse.bag.length >= FULL) { render('Your bag is full. Sell something first.'); return; }
   if (/hair|cut|wear|hat|scarf|trim/.test(kind)) {
     const L = base || shops.look?.(); if (kind !== 'trim' && (!L || L.lead || !shops.wear)) { render('That would not suit you. Choose a wanderer of your own in the menu first.'); return; } if (kind === 'hair' && L.hair === what) { render('It is that colour already.'); return; } if (kind === 'cut' && (L.cut || null) === what) { render(what ? 'It is that short already.' : 'It has grown as long as it will.'); return; }
@@ -261,6 +268,10 @@ function buy(i) {
     blink(() => shops.wear({ ...L, ...(kind === 'hat' ? { hat: what } : kind === 'scarf' ? { scarf: what } : { outfit: what, top: null, legs: null, shoes: null }) }), 900); shops.onToast?.(`${name.split(',')[0]}. It fits as if it were made for you.`); return;
   }
   purse.money -= price; savePurse(); coinSound(0.8);
+  if (kind === 'gun' || kind === 'ammo') {
+    const n = kind === 'gun' ? +gain(what) : stock(what, it[4]); bagSound(0.8); clinkSound(0.5); if (s.keeper) { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); }
+    render(kind === 'gun' ? `${name}: yours, and loaded. Tab held chooses it.` : `${n} more. You have ${count(what)} now.`); return;
+  }
   if (kind === 'bag') {
     purse.bag.push(name); savePurse(); bagSound(0.8);
     if (s.keeper) { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); }

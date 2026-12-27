@@ -11,9 +11,9 @@ import { money, thing } from '../world/names.js';
 import { vitals } from './combat.js';
 import { GOODS } from '../world/shopData.js';
 import { picture } from '../world/wares.js';
-import { GUNS, guns, chooseGun } from './guns.js';
+import { guns, chooseGun } from './guns.js';
 import { WEAPONS } from './weapons.js';
-import { ART } from '../ui/wheel.js';
+import { ART, arms, has, count, MOST } from './arsenal.js';
 
 export const BAG_MAX = 60;
 export const bag = { open: false, prompt: '', onToast: null };
@@ -47,7 +47,7 @@ function take(a) {
 let el = null, who = null, pick = 0, list = [];
 const ARMS = ['revolver', 'rifle', 'shotgun', 'smg'];
 function gather() {
-  const L = stacks(), of = f => L.filter(([k]) => f(k)).sort((a, b) => a[0] < b[0] ? -1 : 1), S = [['To hand', ARMS.map(id => ({ gun: id, name: WEAPONS[id].name, n: `${guns.loaded[id]} / ${GUNS[id].rounds}` }))], ['Food and first aid', of(k => FOOD[k])], ['From the hunt', of(k => GOODS[k])], ['Everything else', of(k => !FOOD[k] && !GOODS[k])]];
+  const L = stacks(), of = f => L.filter(([k]) => f(k)).sort((a, b) => a[0] < b[0] ? -1 : 1), S = [['To hand', ARMS.filter(has).map(id => ({ gun: id, name: WEAPONS[id].name, n: `${arms.loaded[id]} / ${arms.spare[id]}` }))], ['Food and first aid', of(k => FOOD[k])], ['From the hunt', of(k => GOODS[k])], ['Everything else', of(k => !FOOD[k] && !GOODS[k])]];
   list = []; return S.map(([t, q]) => [t, q.map(o => { const it = Array.isArray(o) ? { name: o[0], n: '\u00d7' + o[1], c: o[1] } : o; it.i = list.length; list.push(it); return it; })]).filter(q => q[1].length);
 }
 const verb = it => it.gun ? guns.out && guns.id === it.gun ? 'Put it away' : 'Take it in hand' : FOOD[it.name] ? /Bandage/.test(it.name) ? 'Put it on' : 'Eat it' : null;
@@ -55,7 +55,7 @@ function render(msg = '') {
   const S = gather(), n = getPurse().bag.length; pick = Math.min(pick, list.length - 1); const it = list[pick], v = it && verb(it);
   el.innerHTML = `<header><div><b>Your bag</b><small>${n} of ${BAG_MAX} things</small></div><em class="sum">${getPurse().money.toLocaleString('en')} cr</em><button class="x" aria-label="Close">\u2715</button></header>
   <div class="things">${S.map(([t, q]) => `<h4>${t}</h4><div class="tiles">${q.map(o => `<button data-i="${o.i}" aria-pressed="${o.i === pick}" title="${o.name}">${o.gun ? `<svg viewBox="0 0 100 80" aria-hidden="true"><path d="${ART[o.gun]}"/></svg>` : `<img src="${picture(o.name)}" alt="">`}<span>${o.name}</span><i>${o.n}</i></button>`).join('')}</div>`).join('')}${n ? '' : '<p class="none">Nothing else in it yet. Buy at the shops, or hunt.</p>'}</div>
-  <footer>${it ? `<div><b>${it.name}</b><span>${msg || (it.gun ? 'Loaded ' + it.n : `${FOOD[it.name] ? `Mends you by ${FOOD[it.name]}. ` : ''}Worth ${money(worth(it.name))}${it.c > 1 ? ' each' : ''}${GOODS[it.name] ? ', where they have a use for it' : ''}.`)}</span></div>${v ? `<button class="use">${v} <kbd>\u21b5</kbd></button>` : ''}` : ''}</footer>`;
+  <footer>${it ? `<div><b>${it.name}</b><span>${msg || (it.gun ? `${arms.loaded[it.gun]} in it, ${arms.spare[it.gun]} more in your pocket. You can carry ${MOST[it.gun]}${count(it.gun) ? '' : '; the gunsmith sells them'}.` : `${FOOD[it.name] ? `Mends you by ${FOOD[it.name]}. ` : ''}Worth ${money(worth(it.name))}${it.c > 1 ? ' each' : ''}${GOODS[it.name] ? ', where they have a use for it' : ''}.`)}</span></div>${v ? `<button class="use">${v} <kbd>\u21b5</kbd></button>` : ''}` : ''}</footer>`;
 }
 function use(i) {
   const it = list[i]; if (!it) return; pick = i; if (it.gun) { closeBag(); chooseGun(guns.out && guns.id === it.gun ? null : it.gun); return; } const heal = FOOD[it.name]; if (!heal) { render(`Sell it at a shop, for about ${money(worth(it.name))}.`); return; }

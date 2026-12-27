@@ -68,6 +68,8 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
 - `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe; `PICS=1`.
 - `auto-check.mjs`: the submachine gun, the wheel of five, how much the wanderer stands. `PICS=1`.
+- `climb-check.mjs`: a double Space at terraces before houses, at thin walls and at a ledge half a foot deep (`PART=terrace|thin|toe`, `N=` how many, `PICS=1`).
+- `gunsmith-check.mjs`: what you start with, what is sold, the 120 bullets, an empty gun. `PICS=1`.
 - `opening-check.mjs`: the first morning, the town names, the telescope. `PART=open`, `skip`, `town`, `scope`.
 
 ## Play together

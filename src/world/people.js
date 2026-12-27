@@ -1191,7 +1191,7 @@ function makeLines(m) {
     if (h > 19 || h < 5) L.push('Late to be out. The river mist gets into your bones.'); L.push('Mind how you go.');
   } else if (m.where === 'Blackthorn') {
     L.push(pick([`You found ${place('Blackthorn')}, then. Not many do.`, 'One road in, and the same road out. We like it so.', `I'm ${m.name}. You passed the old house? And you did not stop. Wise.`]));
-    L.push(pick(['We cut timber, we keep goats, and we ask no questions.', 'There was light in the windows of the old house again last night. Nobody lives there.', `${SHOP_KINDS.kirana2.name} has lamp oil and rope. You will want both up here.`, 'Do not raise a hand to anyone here. You would not be fighting only one of them.']));
+    L.push(pick(['We cut timber, we keep goats, and we ask no questions.', `${SHOP_KINDS.gunsmith.name}, by the road. Guns and bullets. He asks no questions either.`, 'There was light in the windows of the old house again last night. Nobody lives there.', `${SHOP_KINDS.kirana2.name} has lamp oil and rope. You will want both up here.`, 'Do not raise a hand to anyone here. You would not be fighting only one of them.']));
     if (h > 19 || h < 5) L.push('Do not take the road down in the dark. Not past that house.'); L.push('Go well, stranger.');
   } else if (m.where === 'Cedarfell') {
     L.push(pick([`This is ${place('Cedarfell')}. Forest on one side, ${place('Naina Peak')} on the other, and us in between.`, `I'm ${m.name}. You can smell the cedar, can't you? You stop noticing after a year.`, 'Quiet place, this. You can hear a cart half an hour before it gets here.']));

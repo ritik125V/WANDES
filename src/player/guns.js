@@ -12,6 +12,7 @@ import { hAt } from '../world/data.js';
 import { player, cam, hooks, moveName, bodyLayer, character } from './player.js';
 import { modeOf } from './modes.js';
 import { WEAPONS } from './weapons.js';
+import { arms as mine, has, fillUp } from './arsenal.js';
 import { Armed } from './armed.js';
 import { trace, meets, solidAt } from '../world/ballistics.js';
 import { glassShot } from '../world/glass.js';
@@ -35,7 +36,7 @@ export const GUNS = {
   smg: { rounds: 32, gap: 0.1, load: 2.7, dmg: 24, balls: 1, cone: [0.009, 0.045], far: 160, kick: 0.45, climb: 0.42, fov: 46, vol: 0.7, tone: 'smg', auto: true },
 };
 const ORDER = ['revolver', 'shotgun', 'rifle', 'smg'], LIFE = { horse: [0.6, 1.9], yak: [0.8, 1.8], sheep: [0.42, 1], goat: [0.38, 1], dog: [0.3, 0.7] };
-export const guns = { id: null, out: false, aiming: false, aim: 0, w: 0, loaded: { revolver: 6, shotgun: 2, rifle: 5, smg: 32 }, cool: 0, load: -1, seq: 0, tins: [], last: null, trigger: false, over: null, hitT: 0, killed: false, onToast: null, talking: () => false };
+export const guns = { id: null, out: false, aiming: false, aim: 0, w: 0, loaded: mine.loaded, cool: 0, load: -1, seq: 0, tins: [], last: null, trigger: false, over: null, hitT: 0, killed: false, onToast: null, talking: () => false };
 const WORKS = { revolver: [[0.02, 'Open'], [0.16, 'Eject'], [0.4, 'Round'], [0.5, 'Round'], [0.6, 'Round'], [0.7, 'Round'], [0.86, 'Shut']], shotgun: [[0.02, 'Open'], [0.38, 'Round'], [0.62, 'Round'], [0.84, 'Shut']], rifle: [[0.02, 'Open'], [0.24, 'Round'], [0.38, 'Round'], [0.52, 'Round'], [0.66, 'Round'], [0.82, 'Shut']], smg: [[0.14, 'Open'], [0.7, 'Round'], [0.86, 'Shut']] };   // (how far into the loading each is heard)
 let arms = null, body = null, scene = null, raise = 0, fovWas = 0, scoped = false, kickV = 0, bloom = 0, T = 0, said = -99, hand = 'none';
 const _o = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
@@ -47,16 +48,16 @@ function free() {
 }
 export function toggleGun() {
   if (guns.out) { putAway(); return; } if (free() === 'no') return;
-  guns.id ||= 'revolver'; guns.out = true; guns.cool = 0.45; gunClick({ f: player.pos, dy: 1.2 }, 'draw'); guns.onToast?.(WEAPONS[guns.id].name + '. Right mouse: aim, left: fire, R: load, Tab: choose another');
+  if (!has(guns.id)) guns.id = 'revolver'; guns.out = true; guns.cool = 0.45; gunClick({ f: player.pos, dy: 1.2 }, 'draw'); guns.onToast?.(WEAPONS[guns.id].name + '. Right mouse: aim, left: fire, R: load, Tab: choose another');
 }
 /** from the wheel: this one, or null for bare hands */
-export function chooseGun(id) { if (!id) { putAway(); return; } if (guns.out && guns.id === id) return; if (free() === 'no') { guns.onToast?.('Not now'); return; } guns.id = id; guns.out = false; guns.load = -1; guns.aiming = guns.aiming && true; const aim = guns.aiming; toggleGun(); guns.aiming = aim; }
+export function chooseGun(id) { if (!id) { putAway(); return; } if (!has(id)) { guns.onToast?.(`You have no ${WEAPONS[id].name.toLowerCase()}. The gunsmith sells one`); return; } if (guns.out && guns.id === id) return; if (free() === 'no') { guns.onToast?.('Not now'); return; } guns.id = id; guns.out = false; guns.load = -1; guns.aiming = guns.aiming && true; const aim = guns.aiming; toggleGun(); guns.aiming = aim; }
 /** the mouse wheel: the next one round, bare hands among them */
-export function turnGun(d) { const L = [null, ...ORDER], i = (L.indexOf(guns.out ? guns.id : null) + d + L.length) % L.length; chooseGun(L[i]); }
-export function nextGun() { if (free() === 'no') return; guns.id = ORDER[(ORDER.indexOf(guns.id) + 1) % ORDER.length]; guns.out = false; guns.load = -1; toggleGun(); }
+export function turnGun(d) { const L = [null, ...ORDER.filter(has)], i = (L.indexOf(guns.out ? guns.id : null) + d + L.length) % L.length; chooseGun(L[i]); }
+export function nextGun() { if (free() === 'no') return; const L = ORDER.filter(has); guns.id = L[(L.indexOf(guns.id) + 1) % L.length]; guns.out = false; guns.load = -1; toggleGun(); }
 export function putAway() { if (!guns.out) return; guns.out = guns.aiming = false; guns.load = -1; gunClick({ f: player.pos, dy: 1 }, 'draw'); }
 export function setAim(on) { const was = guns.aiming; guns.aiming = !!on && guns.out; if (guns.aiming && !was && guns.id === 'revolver' && guns.loaded.revolver) gunWork({ f: player.pos, dy: 1.35 }, 'revolver', 'Cock', 0.3); }
-export function reloadGun() { const G = GUNS[guns.id]; if (!guns.out || guns.load >= 0 || guns.loaded[guns.id] >= G.rounds || free() !== 'yes') return; guns.load = 0; }
+export function reloadGun() { const G = GUNS[guns.id]; if (!guns.out || guns.load >= 0 || guns.loaded[guns.id] >= G.rounds || free() !== 'yes') return; if (!mine.spare[guns.id]) { if (T - said > 4) { said = T; guns.onToast?.(guns.loaded[guns.id] ? 'These are your last bullets' : 'No bullets left. The gunsmith sells them'); } return; } guns.load = 0; }
 /** how much slower the view turns, looking down a telescope */
 export const gunSlow = () => scoped ? 0.24 : lerp(1, 0.62, guns.aim) * (guns.aim > 0.5 && guns.over ? 0.6 : 1);   // (slower again across somebody: easier to stay on them)
 
@@ -91,7 +92,7 @@ export function fireGun(camera) {
   raise = 1.1;   // (from the hip: brought up as it fires, and kept up a moment)
   const from = sightLine(camera), seen = living(_o, _d, from, 60);
   if (seen?.m && barred(seen.m) || seen?.a && oursAlone(seen.a)) { if (T - said > 3) { said = T; guns.onToast?.('You lower the gun.'); } raise = 0; guns.aiming = false; guns.cool = 0.5; seen.m?.body.be?.react?.('startle'); return false; }
-  if (!guns.loaded[guns.id]) { guns.cool = 0.35; gunClick(at, 'dry'); if (T - said > 4) { said = T; guns.onToast?.('Empty: loading'); } reloadGun(); return false; }
+  if (!guns.loaded[guns.id]) { guns.cool = 0.35; gunClick(at, 'dry'); if (mine.spare[guns.id] && T - said > 4) { said = T; guns.onToast?.('Empty: loading'); } reloadGun(); return false; }
   if (guns.aim < 0.5 && !guns.aiming) { guns.pending = 0.16; return true; }   // (up first)
   shoot(camera, G); return true;
 }
@@ -181,7 +182,7 @@ export function gunsBefore(dt) {
   raise = Math.max(0, raise - dt); guns.cool -= dt; bloom = Math.max(0, bloom - dt * 1.6);
   const up = guns.out && f === 'yes' && (guns.aiming || raise > 0) && guns.load < 0; guns.aim += ((up ? 1 : 0) - guns.aim) * (1 - Math.exp(-(up ? 13 : 9) * dt)); if (guns.aim < 0.002) guns.aim = 0; if (guns.aim > 0.998) guns.aim = 1;
   player.aimYaw = up ? cam.yaw + Math.PI : null; if (!up) player.legYaw = lerp(player.legYaw || 0, 0, 1 - Math.exp(-10 * dt)); player.gunOut = guns.out ? guns.id : null; player.gunLoad = guns.load;
-  if (guns.load >= 0) { const G = GUNS[guns.id], was = guns.load; guns.load += dt / G.load; const p = { f: player.pos, dy: 1.2 }, past = k => was < k && guns.load >= k; for (const [k, w] of WORKS[guns.id]) if (past(k)) gunWork(p, guns.id, w, 0.5); if (guns.load >= 1) { guns.load = -1; guns.loaded[guns.id] = G.rounds; } }
+  if (guns.load >= 0) { const G = GUNS[guns.id], was = guns.load; guns.load += dt / G.load; const p = { f: player.pos, dy: 1.2 }, past = k => was < k && guns.load >= k; for (const [k, w] of WORKS[guns.id]) if (past(k)) gunWork(p, guns.id, w, 0.5); if (guns.load >= 1) { guns.load = -1; fillUp(guns.id); } }
 }
 hooks.hands = (layer, model, dt) => {
   if (body !== model) { arms?.dispose(); arms = new Armed(layer, model); body = model; hand = 'none'; }
@@ -222,6 +223,6 @@ export const armsNow = () => arms;
 let el = null, shown = '', overT = 0;
 function draw() {
   if (!el) { el = document.getElementById('gunui'); if (!el) return; el.x = el.querySelector('.xh'); el.n = el.querySelector('.rounds'); }
-  const on = guns.out, gap = on ? Math.round(6 + (1 - guns.aim) * 12 + bloom * 9) : 0, k = [on, scoped, gap, guns.loaded[guns.id], guns.load >= 0, guns.id, !!guns.over, guns.hitT > 0, guns.killed].join(); if (k === shown) return; shown = k;
-  el.hidden = !on; document.body.classList.toggle('armed', on); el.classList.toggle('scope', scoped); el.classList.toggle('on', !!guns.over); el.classList.toggle('hit', guns.hitT > 0); el.classList.toggle('kill', guns.hitT > 0 && guns.killed); el.x.style.setProperty('--g', gap + 'px'); if (on) { const n = GUNS[guns.id].rounds, l = guns.loaded[guns.id]; el.n.textContent = guns.load >= 0 ? 'Loading' : n > 10 ? `${l} / ${n}` : '\u25cf'.repeat(l) + '\u25cb'.repeat(n - l); el.n.setAttribute('aria-label', `${l} of ${n} loaded`); }
+  const on = guns.out, gap = on ? Math.round(6 + (1 - guns.aim) * 12 + bloom * 9) : 0, k = [on, scoped, gap, guns.loaded[guns.id], mine.spare[guns.id], guns.load >= 0, guns.id, !!guns.over, guns.hitT > 0, guns.killed].join(); if (k === shown) return; shown = k;
+  el.hidden = !on; document.body.classList.toggle('armed', on); el.classList.toggle('scope', scoped); el.classList.toggle('on', !!guns.over); el.classList.toggle('hit', guns.hitT > 0); el.classList.toggle('kill', guns.hitT > 0 && guns.killed); el.x.style.setProperty('--g', gap + 'px'); if (on) { const n = GUNS[guns.id].rounds, l = guns.loaded[guns.id]; el.n.textContent = guns.load >= 0 ? 'Loading' : (n > 10 ? l : '\u25cf'.repeat(l) + '\u25cb'.repeat(n - l)) + ' / ' + mine.spare[guns.id]; el.n.classList.toggle('low', l + mine.spare[guns.id] <= n); el.n.setAttribute('aria-label', `${l} of ${n} loaded, ${mine.spare[guns.id]} more`); }
 }

@@ -18,7 +18,7 @@ import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
-import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS, SMALL_SHOPS } from './shopData.js';
+import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS, SMALL_SHOPS, EXTRA_SHOPS } from './shopData.js';
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
@@ -211,7 +211,7 @@ const SOLIDS = [];
 // (stand: its top can be stood on once climbed: a wall, a bench, a roof. Not a rail or a post (too thin), not a
 // thing that blocks higher than it is drawn (a parapet over the valley), not a building's box (drawn far higher))
 function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1, stand = true) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.1 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.05 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
   SOLIDS.push(o); o.tilt = 0;
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
   return o;
@@ -245,6 +245,8 @@ export function townCollide(p, r, lift = 0) {
     p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
   }
 }
+/** every one of them (for the checks) */
+export const solidsAll = () => SOLIDS, solidFor = (...a) => solid(...a);
 // every solid box within r of a place: fn(box) (for the jeep, that has corners of its own: jeeps.js)
 let askN = 0;
 export function townNear(x, z, r, fn) {
@@ -850,6 +852,7 @@ function jetty(p, R) {
     drifting.push({ g, a: R() * 6.28, r: LAKE.r * (0.25 + R() * 0.35), w: (R() < 0.5 ? 1 : -1) * (0.012 + R() * 0.01), ph: R() * 6 });
   }
 }
+const TOES = 0.2;   // (m: how far over the edge of a wall or a ledge the middle of a body may be, and he still stands on it)
 // the jetty's deck to stand on
 export function townFloor(x, z, y) {
   let best = null;
@@ -869,7 +872,7 @@ export function townFloor(x, z, y) {
     if (!o.stand) continue;
     const dx = x - o.x, dz = z - o.z, v = dx * o.sn + dz * o.cs, tp = topAt(o, v);
     if (tp > y + 0.25 || tp < y - 0.6 || (best != null && tp <= best)) continue;
-    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + 0.05 && Math.abs(v) < o.hd + 0.05) best = tp;
+    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + TOES && Math.abs(v) < o.hd + TOES) best = tp;
   }
   return best;
 }
@@ -877,9 +880,9 @@ export function townFloor(x, z, y) {
 // anywhere from the knee to `maxUp` over the feet. Returns { top, enter, exit, stand, noVault } (exit null: it
 // goes on further than `far`, like a roof), or null. Its top is that of the highest thing at the first step it is
 // met, and the far edge is where nothing that high is left under the line.
-export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4) {
+export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4, ds = 0.05) {
   let enter = -1, top = -1e9, stand = false, off = null;
-  for (let s = 0.15; s <= far; s += 0.05) {
+  for (let s = 0.15; s <= far; s += ds) {
     const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
     let here = -1e9, st = false, nv = false;
     if (l) for (const o of l) {
@@ -890,7 +893,8 @@ export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4
     if (enter < 0) {
       if (here > -1e9) { if (nv) return { noVault: true }; enter = s; top = here; stand = st; }
       else if (s > reach) return null;
-    } else if (off == null) {   // (past its top: over the edge, or on to something lower, a bench's seat behind its back)
+    } else if (off == null && here > top + 0.6) return { top, enter, exit: null, stand };   // (something much higher stands on it or behind it: up here, and no further)
+    else if (off == null) {   // (past its top: over the edge, or on to something lower, a bench's seat behind its back)
       if (here < top - 0.3) { if (here < y + 0.3) return { top, enter, exit: s, stand }; off = s; }
     } else if (here < y + 0.3) return { top, enter, exit: s, stand, step: off };
     else if (s - off > 0.8) return { top, enter, exit: off, stand };
@@ -974,6 +978,11 @@ export function buildTown(scene, lite, renderer) {
   hl.plots.filter(p => p.shop && p.town === 'Meghtal').forEach((p, i) => { p.shop = MEGHTAL_SHOPS[i] || false; });
   for (const id in SMALL_SHOPS) hl.plots.filter(p => p.shop && p.town === id).forEach((p, i) => { p.shop = SMALL_SHOPS[id][i] || false; });
   if (thPad) hl.plots.filter(p => p.town === 'Sankri').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
+  for (const id in EXTRA_SHOPS) {   // (one house more, about the middle of the shops, and not up a long flight of steps)
+    const L = hl.plots.filter(p => p.town === id), S = L.filter(p => p.shop), x = S.reduce((a, p) => a + p.x, 0) / S.length, z = S.reduce((a, p) => a + p.z, 0) / S.length, far = p => Math.hypot(p.x - x, p.z - z) + Math.abs(p.y - (p.road ?? p.y)) * 25;
+    const open = p => [2, 5, 8].every(d => { const u = p.x + Math.sin(p.yaw) * (p.hd + d), v = p.z + Math.cos(p.yaw) * (p.hd + d); return !L.some(q => q !== p && Math.hypot(q.x - u, q.z - v) < Math.max(q.hw, q.hd) + 0.8); });   // (seen from the street, not behind another house)
+    const p = L.filter(p => !p.shop && p.hw > 2.6 && p.hd > 2.6 && open(p)).sort((a, b) => far(a) - far(b))[0]; if (p) p.shop = EXTRA_SHOPS[id];
+  }
   town.homes.length = 0; shareOut(hl.plots); for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, p.town === 'Sankri'); }
   if (chowkPad) chowk(chowkPad, R);
   if (flatsPad) chowk(flatsPad, R, '{Meghtal}', '{The Flats}');

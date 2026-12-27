@@ -152,6 +152,7 @@ function dangerZone(g, x, y, r) {
 const TRADES = [   // [name, the kinds of shop, colour, the sign on a square of 24]
   ['Barber', ['barber'], '#a8322a', 'M7 4L16.500 16.500M17 4L7.500 16.500M4 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0M15 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0'],
   ['Clothes', ['tailor'], '#3a6a8c', 'M8 4L3 8l2.500 3.500L7.500 10v10h9V10l2 1.500L21 8l-5-4a4 3.500 0 0 1-8 0z'],
+  ['Guns and bullets', ['gunsmith'], '#3a3f3a', 'M3 8h17v4h-8l-1 3H8l-1.500 5H3l2-8H3zM12 12v2.500'],
   ['Butcher', ['butcher'], '#8a2a4a', 'M3 6h12v9H7a4 4 0 0 1-4-4zM15 8.500h6M6.500 9.300h.1'],
   ['Groceries', ['kirana', 'kirana2'], '#4a7a3a', 'M3.500 10h17l-2 9.500h-13zM8 10l3-6M16 10l-3-6'],
   ['Chemist', ['chemist'], '#2e8a6a', 'M12 4.500v15M4.500 12h15'],
