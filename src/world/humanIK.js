@@ -76,6 +76,14 @@ export function plantFeet(rig, root, ground, on, dt, st) {
   return st.drop;
 }
 
+/** Down behind something, k 0..1: the hips low, the feet where they stood, the back bent over the knees. */
+export function crouch(rig, root, k, spine) {
+  if (!rig.ok || k < 0.01) return; root.updateMatrixWorld(true); const at = rig.feet.map(f => f.getWorldPosition(new THREE.Vector3())), across = new THREE.Vector3(-1, 0, 0).applyQuaternion(root.quaternion);
+  root.position.y -= 0.5 * k; root.position.x -= Math.sin(root.rotation.y) * 0.16 * k; root.position.z -= Math.cos(root.rotation.y) * 0.16 * k; root.updateMatrixWorld(true);
+  for (let i = 0; i < 2; i++) { const [up, low] = rig.legs[i ? 'R' : 'L'], foot = rig.feet[i], q = foot.getWorldQuaternion(new THREE.Quaternion()); save(rig, up); save(rig, low); save(rig, foot); solveLeg(up, low, foot, at[i], across); foot.quaternion.copy(foot.parent.getWorldQuaternion(_pq).invert().multiply(q)); foot.updateMatrixWorld(true); }
+  if (spine) { save(rig, spine); turnWorld(spine, _q.setFromAxisAngle(_n.copy(across).negate(), 0.62 * k)); }
+}
+
 // Sitting: the soles on the ground in front of the seat, whatever its height (the hips stay where they are)
 export function seatFeet(rig, root, ground) {
   if (!rig.ok) return; root.updateMatrixWorld(true);

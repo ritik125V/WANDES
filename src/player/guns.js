@@ -23,11 +23,12 @@ import { bleed } from '../world/blood.js';
 import { townSolid } from '../world/town.js';
 import { toWorld } from '../world/houses.js';
 
+// (what somebody stands: wits.js. Two or three balls of the revolver, one in the head; one of the rifle anywhere)
 // rounds: what it holds; gap: s between shots; load: s to load it; dmg: of one ball; cone: how wide it throws, rad (aimed, from the hip); far: m
 export const GUNS = {
-  revolver: { rounds: 6, gap: 0.5, load: 2.6, dmg: 34, balls: 1, cone: [0.004, 0.03], far: 220, kick: 1, fov: 44, vol: 0.8, tone: 'revolver' },
+  revolver: { rounds: 6, gap: 0.5, load: 2.6, dmg: 38, balls: 1, cone: [0.004, 0.03], far: 220, kick: 1, fov: 44, vol: 0.8, tone: 'revolver' },
   shotgun: { rounds: 2, gap: 0.45, load: 2.4, dmg: 13, balls: 9, cone: [0.028, 0.045], far: 90, kick: 1.5, fov: 46, vol: 1.1, tone: 'shotgun' },
-  rifle: { rounds: 5, gap: 1.35, load: 3.2, dmg: 80, balls: 1, cone: [0.0006, 0.04], far: 700, kick: 1.25, fov: 11, vol: 1, tone: 'rifle' },
+  rifle: { rounds: 5, gap: 1.35, load: 3.2, dmg: 170, balls: 1, cone: [0.0006, 0.04], far: 700, kick: 1.25, fov: 11, vol: 1, tone: 'rifle' },
 };
 const ORDER = ['revolver', 'shotgun', 'rifle'], LIFE = { horse: [0.6, 1.9], yak: [0.8, 1.8], sheep: [0.42, 1], goat: [0.38, 1], dog: [0.3, 0.7] };
 export const guns = { id: null, out: false, aiming: false, aim: 0, w: 0, loaded: { revolver: 6, shotgun: 2, rifle: 5 }, cool: 0, load: -1, seq: 0, tins: [], last: null, trigger: false, over: null, hitT: 0, killed: false, onToast: null, talking: () => false };
@@ -105,7 +106,7 @@ function shoot(camera, G) {
 export function report(at, G) { rouseNear(at, 24); gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 130); scarePeople(at, 42); emit('gunshot', { x: at.x, y: at.y, z: at.z }); }
 
 /** one of the valley's people has fired at you (people.js) */
-people.onShoot = (m, at, d, hit) => { const G = GUNS.revolver; flash(at, d, G); gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 90); scarePeople(at, 30); if (hit) return; const w = trace(at, d, 0.4, 60); if (w) strike(w, d); };
+people.onShoot = (m, at, d, hit) => { const G = GUNS.revolver; flash(at, d, G); gunshot({ x: at.x, y: at.y, z: at.z }, G.vol, G.tone); scareAnimals(at, 90); scarePeople(at, 30, true); if (hit) return; const w = trace(at, d, 0.4, 60); if (w) strike(w, d); };
 
 /** a friend in the room has fired: seen and heard here, from their gun */
 export function friendShot(arms, id, pos, yaw, pitch) { const G = GUNS[id]; if (!G) return; const at = arms?.muzzle(new THREE.Vector3()) || new THREE.Vector3(pos.x, pos.y + 1.4, pos.z), cp = Math.cos(pitch); arms?.kicked(G.kick); flash(at, new THREE.Vector3(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp), G); report(at, G); }
