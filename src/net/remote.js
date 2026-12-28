@@ -7,6 +7,7 @@ import { friendShot } from '../player/guns.js';
 import * as THREE from 'three';
 import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
+import { poseRemote, planeSeat } from '../world/planes.js';
 import { jeeps, SEAT, wheelGrip, SEATS, poseJeep, jeepFoot, jeepPlanes } from '../world/jeeps.js';
 import { proxyHorse, STIRRUP, setReins, rearSeat } from '../world/animals.js';
 import { clamp, lerp } from '../core/math.js';
@@ -110,11 +111,13 @@ export class Remote {
       J.remote = this.id; J.lit = !!b.hl;
     }
     for (const o of jeeps.list) if (o.remote === this.id && o !== J) o.remote = null;   // (got out)
+    const FL = b.m === 'drive' && Array.isArray(b.fl) ? poseRemote(this.id, Array.isArray(a.fl) ? a.fl : b.fl, b.fl, k, dt) : null;   // (or an aeroplane)
     if (!this.body) { this.tag.position.copy(this.pos).y += 2.1; return; }
     // on a horse: theirs (riding), or someone's (behind the rider)
     const H = this.mode === 'ride' ? this.horse?.a : this.mode === 'pillion' ? links.horseOf?.(b.on) : null;
     const sitting = this.mode === 'sit' && this.acts?.Sit && this.sitHip;
-    if (J) {
+    if (FL) { FL.body.updateMatrixWorld(true); planeSeat(FL, this.body.position); this.body.position.y -= this.hipH - 0.12; this.body.quaternion.copy(FL.body.getWorldQuaternion(_rq)); }
+    else if (J) {
       J.body.updateMatrixWorld(true);
       this.body.position.copy(SEATS[this.seatN] || SEAT).applyMatrix4(J.body.matrixWorld); this.body.position.y -= this.hipH - 0.12;
       this.body.quaternion.copy(J.body.getWorldQuaternion(_rq));

@@ -4,7 +4,7 @@
 // out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
-import { HALL, GUARDS, BEAT, hallAt } from './hallSite.js';
+import { HALL, GUARDS, BEAT, hallAt, FIELD, FIELDBEAT } from './hallSite.js';
 import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
@@ -111,7 +111,7 @@ function group(kind, route, opts = {}) {
 }
 
 // how many bodies at once: by the settings, fewer while the processor is short of time (never under four: whoever is near is real)
-const crowd = () => Math.max(4, Math.round(people.max * LOAD.crowd));
+const crowd = () => Math.max(4, Math.round(people.max * LOAD.crowd)) + (people.guards || 0);   // (guards: room for a few more where a whole gang is out against you, gangs.js)
 
 /* ---------- build ---------- */
 // (bodies: the wanderer is pushed out of anyone standing, walking or sitting; not out of someone knocked down)
@@ -252,7 +252,11 @@ export function buildPeople(scene, q = 1) {
   // the men who keep the gate and the yard of the gangs' big house, by day and by night (last of all): four at their posts, two who go round
   if (land.drive?.length) { const manly_ = ROLE_IDS('town').filter(i => !manly(i)), theirs = m => { m.gang = HALL.gang; m.guard = m.g.guard = true; return m; };
     for (const [u, v, a, rest] of GUARDS) { const [x, z] = hallAt(u, v); theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); }
-    const g = group('road', new Route(BEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 10, dir: 1, speed0: 0.95, base: 0, where: HALL.name }); theirs(person('town', g, HALL.name, manly_)); theirs(person('town', g, HALL.name, manly_)); }
+    const g = group('road', new Route(BEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 10, dir: 1, speed0: 0.95, base: 0, where: HALL.name }); theirs(person('town', g, HALL.name, manly_)); theirs(person('town', g, HALL.name, manly_));
+    // (and, after them: the men by the aeroplanes, two who walk the wire, and the head of them all before his door)
+    for (const [u, v, a, rest] of FIELD) { const [x, z] = hallAt(u, v); theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); }
+    const w = group('road', new Route(FIELDBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 40, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', w, HALL.name, manly_)); theirs(person('town', w, HALL.name, manly_));
+    const [cx, cz] = hallAt(1.1, -2.7), c = theirs(fixed(HALL.name, cx, cz, HALL.yaw, 'idle2', 'town', manly_)); c.chief = c.fixedName = true; c.name = HALL.chief; c.seed = 8; }
   // (nobody with their back in a wall: a step out of it)
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
@@ -313,7 +317,8 @@ const fineOf = (m, F) => { const [c, a] = (m.info?.g === 'f' ? FROCKS : SUITS)[m
 const ROUGH = [{ over: 1, outer: '#1d1b1a', shirt: '#8f8673', tails: null, braces: true }, { over: 2, outer: '#241f1b', shirt: '#5c5348', tails: { col: '#241f1b', hem: 'hip' }, braces: false }, { over: 1, outer: '#33241a', shirt: '#6f6a60', tails: null, braces: true }, { over: 2, outer: '#17181b', shirt: '#7b7263', tails: { col: '#17181b', hem: 'knee' }, braces: false }];
 const COLOURS = { Harlow: '#a3211c', Ravensby: '#2c5a86', Crossley: '#c07a1c', Pike: '#3f6b35', Mallory: '#6c2f74', Thorne: '#b8b0a0' };
 const roughOf = (m, F) => { const c = COLOURS[m.gang] || '#8a1f1a', r = ROUGH[m.seed % 4]; return { ...F, ...r, legs: ['#1f1d1b', '#2b2620', '#262a2e'][m.seed % 3], boots: '#120f0d', bootsHigh: true, breeches: false, hat: { kind: m.seed % 5 < 3 ? 'flat' : 'felt', col: r.outer, band: c }, scarf: true, accent: c, apron: null, shawl: false, pack: null, sack: null, basket: null }; };
-const fitOf = m => { const F = fitBy(m); return m.gang ? roughOf(m, F) : rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
+const chiefly = F => ({ ...F, over: 2, outer: '#e4dcc6', shirt: '#1c1a1b', accent: '#a8231c', legs: '#e4dcc6', boots: '#3a1a10', tails: { col: '#e4dcc6', hem: 'hip' }, hat: { kind: 'felt', col: '#e4dcc6', band: '#a8231c' }, scarf: false, braces: false, breeches: false, bootsHigh: false, apron: null, shawl: false, pack: null, sack: null, basket: null });
+const fitOf = m => { const F = fitBy(m); return m.chief ? chiefly(F) : m.gang ? roughOf(m, F) : rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
 const fitBy = m => { const cold = Math.round(COLD(m) * 4) / 4, wet = (weather.l?.rain || 0) > 0.25 ? 0.6 : 0; return outfitFor({ lid: m.info?.lid, g: m.info?.g || 'm', role: m.role, seed: m.seed ?? 1 }, { cold, wet, sun: wet ? 0 : 1 - cold }); };
 function play(m, name, fade = 0.35, once = false) {
   const inst = m.body; if (!inst) return;

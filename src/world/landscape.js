@@ -2,7 +2,7 @@
 // Flowers grow thickly only in a few gardens; the rest of the valley is plain meadow with thinner grass.
 // Trails link the places, routed over the ground the way people would walk it (round steep slopes, past the lake).
 // Both mean far fewer grass and flower cards drawn, which is most of the vegetation cost.
-import { HALL, hallAt, atHall, inHall, driveOf } from './hallSite.js';
+import { HALL, STRIPS, stripAt, hallAt, atHall, inHall, driveOf } from './hallSite.js';
 import * as THREE from 'three';
 import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
@@ -230,6 +230,8 @@ export function buildTrails(places) {
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
     // the gangs' big house: a drive on from the end of the road, a yard paved before it (hallSite.js)
     land.drive = driveOf(hl.roads); if (land.drive.length) { paint(rm, land.drive, 2.1, true); const [x, z] = hallAt(0, 0); paintRect(am, { x, z, yaw: HALL.yaw, hw: HALL.hw - 5, hd: HALL.hd - 1 }, 1.4); for (const [px, pz] of land.drive) markBuilt(px, pz, 12); markBuilt(HALL.x, HALL.z, 40); }
+    // the strips the aeroplanes use: worn down the middle, nothing growing on them nor where one stands
+    for (const S of STRIPS) if (!S.of || land.drive.length) { const L = []; for (let v = -S.len / 2 - 40; v <= S.len / 2 + 40; v += 2) { const on = Math.abs(v) <= S.len / 2; if (on) L.push(stripAt(S, 0, v)); for (const u of on ? [-12, 0, 10, 20] : [-6, 6]) markBuilt(...stripAt(S, u, v), 7); } paint(rm, L, S.hw * 0.72, true); }
     for (let k = 0; k < M * M; k++) { if (rm[k] > 0 || am[k] > 0) land.garden[k] = Math.round(land.garden[k] * (1 - Math.max(rm[k], am[k]) / 255)); }
   }
   land.trails = trails; GH = GW = null;

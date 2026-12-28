@@ -20,6 +20,7 @@ import { townCollide, townNear } from './town.js';
 import { coveredTop } from './jeeptop.js';
 import { engine, engineSet, horn, thud } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { planeCollide, leavePlane, stickAt, pedalAt } from './planes.js';
 import { cartModel, cartHorse, bolt, reinHand, NOSE as CART_NOSE, WHEEL_R, PACE } from './cart.js';
 
 export const jeeps = { list: [], prompt: '', onToast: null };
@@ -95,7 +96,7 @@ function splitWheel(fix) {
 }
 // where a hand holds the rim, in the world: it goes round with the wheel as far as an arm does, then slips on it
 export function wheelGrip(j, side, out) {
-  if (j.cart) return reinHand(j, side, out);
+  if (j.plane) return stickAt(j, side, out); if (j.cart) return reinHand(j, side, out);
   const a = (side === 'L' ? 0.3 : Math.PI - 0.3) - Math.max(-0.75, Math.min(0.75, j.steer * WHEEL.turn));
   out.copy(WHEEL.c).addScaledVector(WHEEL_U, Math.sin(a) * WHEEL.r); out.x += Math.cos(a) * WHEEL.r;
   return j.body.localToWorld(out);
@@ -130,6 +131,7 @@ function buildModel(o) {
 }
 // where a foot rests in the jeep, the ankle, in the world: the floor is at 0.48 (measured off the mesh), the driver's by the pedals
 export function jeepFoot(j, seat, side, out) {
+  if (j.plane) return pedalAt(j, side, out);
   const S = SEATS[seat] || SEAT, sg = side === 'L' ? 1 : -1, front = seat < 2;
   out.set(S.x + sg * (seat === 0 ? 0.115 : 0.1), 0.6, S.z + (front ? 0.7 : 0.42)); return j.body.localToWorld(out);
 }
@@ -293,6 +295,7 @@ function barred(j) {
 }
 // keep the wanderer (on foot) out of the jeeps
 export function jeepCollide(p, r) {
+  planeCollide(p, r);
   for (const j of jeeps.list) {
     if (p.y > j.y + 1.9) continue;
     const dx = p.x - j.pos.x, dz = p.z - j.pos.z, c = Math.cos(j.yaw), s = Math.sin(j.yaw);
@@ -470,7 +473,7 @@ export function jeepInteract(player) {
 }
 let hinted = false, drove = false;
 export function leaveJeep(player) {
-  const j = player.drive; if (!j) return; if (!hinted && !j.mine) { hinted = true; jeeps.onToast?.('Hold on to it: E beside it lets you make it yours, and then it is on your map'); }
+  const j = player.drive; if (!j) return; if (j.plane) { leavePlane(player); return; } if (!hinted && !j.mine) { hinted = true; jeeps.onToast?.('Hold on to it: E beside it lets you make it yours, and then it is on your map'); }
   player.drive = null; j.speed = 0; j.steer = 0; if (!j.cart) engine(false); if (hornOn && j.cart) hornOn = false; if (hornOn) { hornOn = false; horn(false); }
   for (const w of j.wheels) if (w.front) w.pivot.rotation.y = 0;
   const spot = stepOut(j, 0);
@@ -496,7 +499,7 @@ export function updateJeeps(dt, player, night, eye = player.pos) {
     for (const m of j.M.lamps) m.emissiveIntensity = on * 2.5; if (j.cart) cartHorse(j, dt, player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z), player.drive === j || !!j.npc);
   }
   let pr = '';
-  if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? player.drive.cart ? 'Get down from the cart' : 'Get out of the jeep' : '';
+  if (player.drive?.plane) pr = ''; else if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? player.drive.cart ? 'Get down from the cart' : 'Get out of the jeep' : '';
   else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = j.fall ? j.fall.up ? '' : `Set the ${j.cart ? 'cart' : 'jeep'} on its wheels` : j.loose ? '' : taken(j) ? (jeeps.boardPrompt?.(j) || (j.cart ? 'The cart is full' : 'The jeep is full')) : j.npc ? Math.abs(j.speed) > SLOW ? '' : `Take the ${j.cart ? 'cart' : 'jeep'} from ${j.npc.m?.name || 'the driver'}` : 'Drive ' + (j.mine ? j.cart ? 'your cart' : 'your jeep' : j.name) + '  (hold E: more)'; }
   jeeps.prompt = pr;
 }

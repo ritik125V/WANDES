@@ -29,7 +29,8 @@ import { share } from '../core/share.js';
 import { days } from '../player/rest.js';
 import { nav, setTarget, clearTarget } from '../ui/nav.js';
 import { place } from './names.js';
-import { HALL, atHall } from './hallSite.js';
+import { HALL, atHall, STRIPS, onStrip } from './hallSite.js';
+import { planes, ofGang } from './planes.js';
 
 const R = Math.random, soon = (a, b) => a + R() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** list: { name, town, h: their house, main }; cars; held: who has Lana, { gang, who, day }; known: the gangs that know where you live */
@@ -51,7 +52,7 @@ export function buildGangs(scene, toast) {
   gangs.onToast = toast; gangs.list.length = 0; gangs.cars = jeeps.list.filter(j => j.gang).map(j => ({ j, crew: [], mode: null, home: { x: j.pos.x, z: j.pos.z, yaw: j.yaw }, out: null, knocked: null }));
   for (const T of gangs.cars) { T.out = () => { const m = T.crew.find(c => c.seat === 0)?.m; if (m) { alight(T, T.crew.find(c => c.m === m)); } }; T.knocked = () => { T.halt = 0.8; const m = T.crew[0]?.m; if (m) sayTo(m, 'mad'); }; }
   const hall = houses.homes.find(h => h.def.type === 'manor');   // (first in the list: it is the Pikes' own)
-  if (hall) { hall.gang = HALL.gang; hall.men = 4; gangs.list.push({ name: HALL.gang, town: HALL.name, h: hall, main: true, hall: true, x: hall.x, z: hall.z }); board(scene, hall); }
+  if (hall) { hall.gang = HALL.gang; hall.men = 6; gangs.list.push({ name: HALL.gang, town: HALL.name, h: hall, main: true, hall: true, x: hall.x, z: hall.z }); board(scene, hall); }
   for (const town in GANG_OF) {
     gangHomes(houses.homes, town).forEach((h, i) => { h.gang = GANG_OF[town]; gangs.list.push({ name: h.gang, town, h, main: !i && !(hall && GANG_OF[town] === HALL.gang), x: h.x, z: h.z }); board(scene, h); });
   }
@@ -197,7 +198,7 @@ export function updateGangs(dt, p, busy) {
   // where you live: they follow you there, or ask about
   if (!gangs.known.has(name)) { findT ??= soon(100, 170); findT -= dt; if (findT <= 0 || home < 80 && gangs.cars.some(T => T.crew.length)) { gangs.known.add(name); raidT = Math.min(raidT, soon(18, 35)); tell(`The ${name} gang have found out where you live`, 5200); } }
   // you drive off: they come after you
-  if (p.drive && !quiet(name) && Math.abs(p.drive.speed) > 3 && !gangs.cars.some(T => T.mode && !/^(chase|left)$/.test(T.mode))) { if ((chaseT -= dt) <= 0) { const on = startChase(name); waited = on ? 0 : waited + 1; chaseT = on ? 25 : 1.3; } }   // (and a second jeep, a little later)
+  if (p.drive && !p.drive.plane && !quiet(name) && Math.abs(p.drive.speed) > 3 && !gangs.cars.some(T => T.mode && !/^(chase|left)$/.test(T.mode))) { if ((chaseT -= dt) <= 0) { const on = startChase(name); waited = on ? 0 : waited + 1; chaseT = on ? 25 : 1.3; } }   // (and a second jeep, a little later)
   if (gangs.known.has(name) && H) {   // (you have just had her out of there: they do not try it again before the day after next)
     if (home < ARMS) { kidT = 0; if (!busyCars && !p.drive && !quiet(name) && (raidT -= dt) <= 0) raidT = startRaid(name) ? soon(170, 260) : 6; }
     else if (home > 140 && !gangs.held && !(days.n < (gangs.freed ?? -9) + 2) && together.m && /^(home|wait|bed)$/.test(together.mode) && Math.hypot(together.m.pos.x - H.x, together.m.pos.z - H.z) < 40) { if ((kidT += dt) > (gangs.kidAfter ?? 55)) { kidT = 0; takeLana(name); } }
@@ -212,15 +213,23 @@ function inTheirs(dt, p, W) {
 }
 // The yard of the big house. The men there have their guns in their hands. Come in at the gate and you are told to go; stay, or take one of
 // their jeeps, and they shoot. At war with the Pikes, or with Lana held there (and for a while after you have her out), they shoot on sight.
-let yardT = 0, lookT = 0, told = 0, tooFar = true;
+// No other place is watched like it: a gun in your hand, or a hand on one of the aeroplanes, and there is no telling you to go. They all shoot.
+const FIELDS = STRIPS.filter(S => S.of), onGround = p => atHall(p.pos.x, p.pos.z, 1) || FIELDS.some(S => onStrip(S, p.pos.x, p.pos.z, 3));
+let yardT = 0, lookT = 0, told = 0, tooFar = true, nearT = 0, headless = false;
+function alarm(p, why) { const was = gangs.hot > 0; gangs.hot = Math.max(gangs.hot, 100); if (!was) { tell(why, 4200); emit('alarm', { at: HALL.name }); } }
+planes.onTake = j => { if (ofGang(j) && !share.on) alarm(player, 'They have seen you at the aeroplane. Every man of them is shooting'); };
 const sees = (m, p, d) => { _g.set(m.pos.x, m.pos.y + 1.5, m.pos.z); _d.set(p.pos.x - m.pos.x, p.pos.y + heartOf(p) - _g.y, p.pos.z - m.pos.z).normalize(); return !trace(_g, _d, 0.5, d - 1.0); };
 function yardStep(dt, p, W) {
-  if ((lookT -= dt) > 0) return; lookT = 0.35; const off = Math.hypot(p.pos.x - HALL.x, p.pos.z - HALL.z); if (off > 95) { if (!tooFar) { tooFar = true; yardT = told = 0; } return; } tooFar = false;
-  const L = people.list.filter(m => m.guard && !m.dead && m.body), free = m => !m.fight || /^(return|look)$/.test(m.fight.mode), inside = atHall(p.pos.x, p.pos.z, -0.5) && houseFloor(p.pos.x, p.pos.z, p.pos.y) === null, foes = W.includes(HALL.gang) || !!gangs.held || gangs.hot > 0;
+  if ((lookT -= dt) > 0) return; lookT = 0.35; const chief = people.list.find(m => m.chief); if (chief) { if (chief.dead && !headless) { headless = true; if (!chief.dead.gone) { lull(HALL.gang, 5400); if (days.n === chief.dead.day) tell(`${HALL.chief} is dead. The ${HALL.gang} gang have nobody to send them after you for a while`, 7000); } } else if (!chief.dead) headless = false; }
+  const off = Math.hypot(p.pos.x - HALL.x, p.pos.z - HALL.z); people.guards = off < 100 ? 6 : 0; if (off > 165) { if (!tooFar) { tooFar = true; yardT = told = 0; } return; } tooFar = false;
+  const L = people.list.filter(m => m.guard && !m.dead && m.body), free = m => !m.fight || /^(return|look)$/.test(m.fight.mode), field = FIELDS.some(S => onStrip(S, p.pos.x, p.pos.z, 1)), inside = (field || atHall(p.pos.x, p.pos.z, -0.5)) && houseFloor(p.pos.x, p.pos.z, p.pos.y) === null, foes = W.includes(HALL.gang) || !!gangs.held || gangs.hot > 0;
   for (const m of L) if (free(m) && m.dist < 60) handGun(m); if (p.knockedOut || share.on) return;
+  if (L.length && !p.drive?.S?.air) {
+    if (p.gunOut && (onGround(p) || off < 48 && L.some(m => m.dist < 22 && sees(m, p, m.dist)))) alarm(p, 'They have seen the gun. Every man of them is shooting');
+    const at = !p.drive && planes.list.find(j => ofGang(j) && Math.hypot(j.pos.x - p.pos.x, j.pos.z - p.pos.z) < 5.2); nearT = at ? nearT + 0.35 : 0; if (at && !(gangs.hot > 0)) { if (nearT > 0.3 && nearT < 0.8) { const m = L.filter(free).sort((a, b) => a.dist - b.dist)[0]; if (m) sayTo(m, 'oi'); tell('Get away from that aeroplane', 2600); } if (nearT > 3.2) alarm(p, 'They have seen you at the aeroplane. Every man of them is shooting'); } }
   const theirs = p.drive && p.drive.gang && gangs.cars.some(T => T.j === p.drive) && inside; yardT = inside ? yardT + 0.35 : Math.max(0, yardT - 0.7);
   if (!foes && !theirs) { const m = L.filter(m => free(m) && m.dist < 26).sort((a, b) => a.dist - b.dist)[0]; if (inside && m && told < 1 && yardT > 1) { told = 1; tell(`This is ${HALL.name}. Turn round and go, while you can`, 4600); sayTo(m, 'leave'); } else if (told === 1 && yardT > 11 && m) { told = 2; tell('They will not tell you again', 3200); sayTo(m, 'oi'); } if (told < 2 || yardT < 18) { if (!inside && yardT <= 0) told = 0; return; } }
-  for (const m of L) if (free(m) && m.dist < (foes ? 48 : 34) && (m.drawT = (m.drawT ?? soon(0, 0.9)) - 0.35) <= 0 && sees(m, p, m.dist)) { m.drawT = undefined; setOn(m, p, R() < 0.5 ? 'who' : 'asked'); }
+  for (const m of L) if (free(m) && m.dist < (gangs.hot > 0 ? 75 : foes ? 48 : 34) && (m.drawT = (m.drawT ?? soon(0, 0.9)) - 0.35) <= 0 && sees(m, p, m.dist)) { m.drawT = undefined; setOn(m, p, R() < 0.5 ? 'who' : 'asked'); }
 }
 on('blackout', () => { gangs.hot = 0; yardT = told = 0; sent = 0; shaken = false; setTimeout(() => { for (const T of gangs.cars) if (T.mode) dissolve(T); }, 2600); chaseT = 6; raidT = 40; kidT = 0; findT = null; });
 part('gangs', { get: () => ({ held: gangs.held, freed: gangs.freed ?? null, known: [...gangs.known] }), set: v => { gangs.freed = Number.isFinite(v?.freed) ? v.freed : undefined; gangs.held = v?.held && GANG_OF && Object.values(GANG_OF).includes(v.held.gang) ? v.held : null; gangs.known = new Set((v?.known || []).filter(n => Object.values(GANG_OF).includes(n))); } });

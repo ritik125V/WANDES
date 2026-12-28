@@ -10,6 +10,8 @@ import { hillPlaces, smallPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
+import { planes } from '../world/planes.js';
+import { STRIPS, stripAt, onStrip } from '../world/hallSite.js';
 import { net } from '../net/multiplayer.js';
 import { place, named } from '../world/names.js';
 
@@ -68,6 +70,7 @@ export function zoneInfo(p) {
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
   else if (land.drive?.length && atHall(p.x, p.z, 14)) name = 'Pike Hall';
+  else if (STRIPS.some(S => onStrip(S, p.x, p.z, 4))) name = STRIPS.find(S => onStrip(S, p.x, p.z, 4)).of ? 'Pike airstrip' : 'High airstrip';
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
   else if (small = SMALL.find(s => inTown(s.id) || hl?.pads.some(q => q.kind === 'square' && q.town === s.id && Math.hypot(q.x - p.x, q.z - p.z) < 20))) name = place(small.id);
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
@@ -127,7 +130,7 @@ function ways() {
   const hl = land.hills, trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []), line = (P, pts) => pts.forEach(([x, z], i) => P[i ? 'lineTo' : 'moveTo'](x, z));
   for (const t of land.trails) if (!(t.narrow && trekN.has(t.length))) line(t.narrow ? W.narrow : W.wide, t);
   if (!hl) return W; for (const t of hl.paths || []) line(W.narrow, t); for (const t of hl.treks) line(W.treks, t.pts); for (const r of hl.roads) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
-  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6]]) sq(a, b, c, d); }
+  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); for (const S of STRIPS) { const L = new Path2D(); line(L, [stripAt(S, 0, -S.len / 2), stripAt(S, 0, S.len / 2)]); W.roads.push([L, 11]); } const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 12.6], [-27.4, 17.4, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6]]) sq(a, b, c, d); }
   for (const p of hl.plots) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
   return W;
 }
@@ -238,6 +241,11 @@ function hillIcons(g, proj, k, labels) {
 }
 // the old jeeps where they stand: a little jeep seen from above, in its own colour, nose the way it faces
 function jeepIcons(g, proj, k, turn, labels, S) {
+  for (const j of planes.list) {   // (and the aeroplanes: a little cross with a tail)
+    if (j.wreck) continue; const [x, y] = proj(j.pos.x, j.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
+    g.save(); g.translate(x, y); g.rotate(-(j.yaw - turn) + Math.PI); g.lineWidth = 1.6 * k; g.strokeStyle = 'rgba(0,0,0,.6)'; g.fillStyle = j.K.c.body; g.beginPath(); g.roundRect(-1.5 * k, -8 * k, 3 * k, 16 * k, 1.4 * k); g.roundRect(-9 * k, -4.6 * k, 18 * k, 3.6 * k, 1.4 * k); g.roundRect(-3.8 * k, 5.4 * k, 7.6 * k, 2.4 * k, 1 * k); g.stroke(); g.fill(); g.restore();
+    if (labels) lab(g, k, 'Aeroplane', x, y + 18 * k, '#f2ecd2', 11);
+  }
   for (const j of jeeps.list) {
     if (!j.mine) continue;   // (only what you have made yours)
     const [x, y] = proj(j.pos.x, j.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;

@@ -33,7 +33,7 @@ export function updateSpeedo(j, gears) {
   const kmh = Math.abs(j.speed) * 3.6; smooth += (kmh - smooth) * 0.25;
   // (the dial is written only when its reading moves a visible step: each write makes the browser restyle it; T7)
   let g = 0; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
-  const gt = j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
+  const gt = j.plane ? Math.round(j.alt) + ' m' : j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
   if (gear.textContent !== gt) gear.textContent = gt;
   if (num.textContent !== nt) num.textContent = nt;
   const a2 = Math.round(ang(smooth) * 2); if (a2 === lastA) return; lastA = a2;

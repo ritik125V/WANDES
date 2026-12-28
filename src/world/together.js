@@ -267,6 +267,7 @@ export function tickTogether(dt, p, H) {
   if (share.on) { quiltAway(); bedS = null; goHome(); return; }
   if (T.mode === 'bed') return;
   if (!T.with()) return; const sat = p.drive || p.mount || (p.sit?.sp != null ? p.sit : null);
+  if (p.drive?.plane) { if (T.mode === 'seat') standWith(p); T.wait = 0; T.mode = 'with'; m.speed = 0; m.clip = 'idle'; return; }   // (there is one seat in it: she waits where she is)
   if (T.mode === 'with' && sat) { const d = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z); T.wait = (T.wait || 0) + dt; if (p.mount ? T.wait > 1.2 && d < 6 || T.wait > 4 : T.wait > 1 && d < 3.4 || T.wait > 3.5) { if (d < 60) { T.wait = 0; sitWith(p); } } } else if (T.mode === 'seat' && sat !== T.on) { if (sat) { T.on = null; standWith(p); } else standWith(p); } else T.wait = 0;
   if (p.pos && last && T.mode === 'with' && Math.hypot(p.pos.x - last.x, p.pos.z - last.z) > 12) arrive(p); last = { x: p.pos.x, z: p.pos.z };
   // what there is to say on the way

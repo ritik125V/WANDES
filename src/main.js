@@ -95,6 +95,7 @@ import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone,
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
+import { planes, buildPlanes, updatePlanes, planeInteract } from './world/planes.js';
 import { tease, TEMPER } from './world/tease.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
 import { updateVolumetric, vol } from './world/volumetric.js';
@@ -209,7 +210,7 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
-    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); jeeps.onToast = toast; buildTraffic(toast);
+    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); buildPlanes(scene); planes.onToast = toast; planes.onCrash = (j, dmg) => hurtPlayer(dmg, null, 'car'); jeeps.onToast = toast; buildTraffic(toast);
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; people.onToast = toast; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees); buildGangs(scene, toast); vision.onToast = toast; marks.gangs = () => gangs.list.map((g, i) => ({ ...g, held: gangs.held && keepOf(gangs.held.gang) === gangs.list[i] }));
@@ -477,7 +478,7 @@ function frame(now) {
   updateVegetation(dt, t, player.pos, camera, wind);
   updatePlants3D(camera);
   updateWater(dt, t, camera);
-  updateFauna(dt, t, player.pos, sky.day, camera); updateGround(dt, t, camera, player.drive); updateBirds(dt, t, player); mark('vegWaterFauna');
+  updateFauna(dt, t, player.pos, sky.day, camera); updateGround(dt, t, camera, player.drive?.plane ? null : player.drive); updateBirds(dt, t, player); mark('vegWaterFauna');
   setStarsClear(Math.max(0, 1 - 1.4 * weather.l.over)); updateSky(dt, t, camera); updateFarRanges(camera, scene.fog.density, far.fogBase || 0.00062); mark('sky');
   updateHouses(dt, t, player, camera, scene);
   updateTown(dt, t, player, camera);
@@ -489,13 +490,13 @@ function frame(now) {
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); updateStable(player); hunt(dt, player); restPrompt(player); if (started) { updateWife(dt, player, story.on); tg.comeAgain(); } mark('animals');
-  updateGlass(dt); updateJeeps(dt, player, sky.night, camera.position);
+  updatePlanes(dt, player, weather.l?.rain || 0.2, t); updateGlass(dt); updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive?.cart ? null : player.drive, GEARS);
-  updateNightLights(sky.night, player.drive?.cart ? null : player.drive || litJeep(), player.pos, toast, rdt);
+  updateNightLights(sky.night, player.drive?.cart || player.drive?.plane ? null : player.drive || litJeep(), player.pos, toast, rdt);
   if (started) { daysTick(sky.tod); combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
-  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || jeeps.prompt || seats.prompt || animals.prompt;
+  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? planes.prompt || jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || planes.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
-  const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
+  const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (planes.prompt || jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   const sp = storyPrompt(); showPrompt(sp || (pr && pr === people.prompt && !IS_TOUCH && (teasable(people.near) || besideHer()) ? 'Hold: ' + pr[0].toLowerCase() + pr.slice(1) : pr), keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
@@ -679,7 +680,7 @@ bindInput({
   onKey: code => {
     if (emoteWheel.open && /^Digit[1-9]$/.test(code)) { pickEmote(+code.slice(5) - 1); return; }   // (the wheel open: the numbers are its)
     if (emoteWheel.open && /^Key[BIQCF]$/.test(code)) { closeEmoteWheel(false); return; }
-    if (code === 'KeyH') { if (player.drive?.cart) return; if (player.drive) toast(toggleHeadlights() ? 'Headlights on' : 'Headlights off'); else $('help').classList.toggle('hide'); }   // (H: headlights at the wheel, as in GTA)
+    if (code === 'KeyH') { if (player.drive?.cart || player.drive?.plane) return; if (player.drive) toast(toggleHeadlights() ? 'Headlights on' : 'Headlights off'); else $('help').classList.toggle('hide'); }   // (H: headlights at the wheel, as in GTA)
     if (code === 'KeyN') toggleSound();
     if (code === 'KeyF') useF();   // (fullscreen: F11, or the Display settings)
     if (code === 'KeyU') toggleMusic();
@@ -777,7 +778,9 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Space</kbd></dt><dd>Jump; running at a low wall, rail or fence, vault over it (climb over one up to head height)</dd>
   <dt><kbd>X</kbd> held</dt><dd>The emote wheel: lean the mouse towards a wave, a bow, a dance and more, and let go. A short press leaves it open to click one. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
   <dt><kbd>Y</kbd></dt><dd>The vision: for three seconds you see whoever means you harm, through walls and trees, with how far off they are and whether they are armed. Then it needs two minutes (of real time) before the next</dd>
-  <dt>The gangs</dt><dd>Each town has one: men in black with the gang's colour round the neck, and a house or two with their board by the door (black squares on the map). Hurt one and all of them come, in their jeeps if you drive: two at the most, and slower than yours. Hold <kbd>Shift</kbd> and stay on the road to lose them, and they leave you be for some minutes. They may find out where you live, and if Lana is there alone, take her: go to their house, and <kbd>E</kbd> beside her sets her free. If you black out, it is over</dd>
+  <dt>Aeroplanes</dt><dd>Three of them: two on the strip beside Pike Hall, past Wrenfield, and one on a strip high in the mountains, far from any road (little aeroplanes on the map). <kbd>F</kbd> in and out. <kbd>Shift</kbd> faster, <kbd>Space</kbd> slower and the brakes; <kbd>W</kbd> nose up, <kbd>S</kbd> nose down; <kbd>A</kbd> and <kbd>D</kbd> lean it over, and it turns. Get up speed along the strip, then <kbd>W</kbd>. Let go of the keys and it flies on level. To land: <kbd>Space</kbd>, a little <kbd>S</kbd>, and somewhere flat</dd>
+  <dt>Pike Hall</dt><dd>The big house the gangs are run from: a wall, a gate, jeeps, two aeroplanes, and Silas Pike with all his men. Walk in and you are told to go. Take out a gun there, or touch an aeroplane or a jeep, and every one of them shoots. With Pike dead they send nobody after you for a while</dd>
+  <dt>The gangs</dt><dd>Each town has one: men in black with the gang's colour round the neck, and a house or two with their board by the door (black squares on the map). Hurt one and all of them come, in their jeeps if you drive: two at the most, and slower than yours. Hold <kbd>Shift</kbd> and stay on the road to lose them, and they leave you be for some minutes. They may find out where you live, and if Lana is there alone, take her to Pike Hall, whichever gang it was: go there, and <kbd>E</kbd> beside her sets her free. If you black out, it is over</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
   <dt><kbd>Tab</kbd> held</dt><dd>The weapon wheel: lean the mouse towards bare hands, the revolver, the rifle, the submachine gun or the shotgun and let go. You start with the revolver; the other guns, and bullets for all of them, are sold at the gunsmith\u2019s in Alderwick, Highmere and Blackthorn. With a gun out the mouse wheel (or <kbd>Z</kbd>) goes to the next</dd>
   <dt><kbd>C</kbd></dt><dd>Crouch, and up again: slower, lower, harder to hit. Running stands you up</dd>
@@ -829,9 +832,9 @@ $('credits').innerHTML = CREDITS;
 function useF() {
   if (rest.wait) { wakeUp(); return; }
   if (player.goto || !can(player, 'ride')) return;   // (already on the way to it)
-  if (player.carry) { leaveCarry(); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
+  if (player.carry) { leaveCarry(); return; } if (player.drive?.plane) { planeInteract(player); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
   if (player.sit || player.busy) return;
-  if (jeepInteract(player) || seatsInteract()) return;
+  if (planes.prompt && planeInteract(player) || jeepInteract(player) || seatsInteract()) return;
   if (/horse/i.test(animals.prompt)) animalInteract(player);
 }
 // E: everything else (and on foot, the vehicles too). At the wheel, E is the horn (held: see the jeep's driving)

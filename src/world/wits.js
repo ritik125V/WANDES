@@ -30,7 +30,7 @@ export const rich = m => grown(m) && !m.job && !m.gang && m.role === 'town' && !
 /** what somebody has in their pockets */
 export const pocket = m => m.role === 'child' || m.cast || m.profile ? 0 : rich(m) ? 90 + (m.seed * 31) % 111 : m.lent ? 24 + (m.seed || 0) % 20 : 2 + (m.seed || 0) % 10;
 /** what they stand: two or three rounds of the revolver (38 each), one of the rifle or of the shotgun close by */
-export const toughness = m => fierce(m) ? 150 : m.gang ? 100 + (m.seed * 37) % 14 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
+export const toughness = m => m.chief ? 240 : fierce(m) ? 150 : m.gang ? 100 + (m.seed * 37) % 14 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
 /** hit, and still on their feet: they go lame until the morning after next */
 export const lame = m => !!m.hurt || !!m.net?.fight && m.net.fight.hp < toughness(m) * 0.7;
 

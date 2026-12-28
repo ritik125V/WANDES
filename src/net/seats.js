@@ -23,7 +23,7 @@ const SPOT = 0.42;   // either half of a bench, from its middle
 // a seat's key: j<jeep>:<seat> (seat 0 is the driver), b<bench>:<half>, h<rider id> (behind that rider)
 export const claimOf = s => !s ? null : s.m === 'drive' ? `j${s.j}:0` : s.m === 'jeep' ? `j${s.j}:${s.st}` : s.m === 'pillion' ? `h${s.on}` : s.m === 'sit' && s.si != null ? `b${s.si}:${s.sp}` : null;
 export function myClaim() {
-  if (player.drive) return `j${jeeps.list.indexOf(player.drive)}:0`;
+  if (player.drive?.plane) return null; if (player.drive) return `j${jeeps.list.indexOf(player.drive)}:0`;
   const c = player.carry;
   if (c?.kind === 'jeep') return `j${c.j}:${c.st}`;
   if (c?.kind === 'pillion') return `h${c.on}`;

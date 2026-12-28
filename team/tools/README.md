@@ -67,7 +67,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `side-check.mjs`: `PART=wheels` (Tab, X and E only while held; a town's name once), `tease`, `people` (stepping out of your way), `give` (jeeps and carts drawing in), `crash` (over on their side, and up again). `PICS=1`.
 - `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
 - `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
-- `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe; `PICS=1`.
+- `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe, hall, rooms; `PICS=1`.
+- `plane-check.mjs`: the aeroplanes and how Pike Hall is watched. `PART=` look, fly (`ONE=0..2`), guard; `PICS=1`.
+- `errands-check.mjs`: customers, tea, work before the door, the keepers' way home. `PART=` shop, tea, keeper, dawn; `PICS=1`.
 - `auto-check.mjs`: the submachine gun, the wheel of five, how much the wanderer stands. `PICS=1`.
 - `climb-check.mjs`: a double Space at terraces before houses, at thin walls and at a ledge half a foot deep (`PART=terrace|thin|toe`, `N=` how many, `PICS=1`).
 - `gunsmith-check.mjs`: what you start with, what is sold, the 120 bullets, an empty gun. `PICS=1`.

@@ -975,3 +975,23 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **With no room at the shoulder the aiming camera leapt from side to side** by 45 cm. Now it goes behind the head and stays there a while.
 - Two people of a house on their way to the door no longer walk through each other. Three doors of Wrenfield could not be got up to, and two gateways stood on somebody's stair.
 - Check: `indoor-check.mjs` (N0=0..4).
+
+## Pike Hall (2026-12-28, asked for by the owner)
+
+- One big house for all the gangs' business, past Wrenfield (`hallSite.js`: the place, the level ground, the posts; `manor.js`: what stands in the yard; kind `manor` in `homes.js`, `homesIn.js`). Lana is always held there, tied to a chair in the store, whichever gang took her; not taken again before the day after next.
+- **Watched like nowhere else** (`yardStep` in `gangs.js`): fifteen outside and six in the rooms. A gun in the hand on their ground, a hand on an aeroplane or a jeep of theirs: they all shoot, for 100 s after. With empty hands you are told to go twice first. In a shared room they only stand there.
+- **Silas Pike**, in white, before his door: hard to kill; dead, the Pikes send nobody after you for an hour and a half of play. Near the Hall six more people may have bodies than the settings allow (`people.guards`).
+- Whoever is in the room you are in has a body before anybody outside.
+
+## Aeroplanes (2026-12-28, asked for by the owner)
+
+- Three, drawn in code (`planes.js`), no model from outside: a red biplane and a yellow high-wing by Pike Hall, a silver monoplane, the fastest, at (-320, -580), 750 m off. Two strips are made level as the map loads (`STRIPS` in `hallSite.js`).
+- **Easy on purpose** (`flight.js`, pure, tested): Shift and Space set the engine and it stays; W up, S down, A and D lean and turn; hands off, it flies level. It does not fall out of the sky when slow, only sinks. Near the ground it cannot be pushed down steeply.
+- Into a hill, a tree, a house or water: a wreck, and you are hurt, by how fast it was. The wreck is back on its strip after about a minute, when you do not see it. Left standing anywhere, it stays there and is saved.
+- At the controls `player.drive` is the aeroplane, with `.plane` set. One seat: Lana waits where she is. Friends in a room see it fly (`fl` in the state).
+
+## Shops, tea and keepers (2026-12-28, phase 2 of the daily life)
+
+- Customers go in at the door, three to a shop at most: one at the counter, one behind, one at the shelves (`errands.js`). The places are fitted to the furniture, and the middle of the counter is always left for you. Not in the barber's nor the gunsmith's.
+- A glass at the tea stall, a basket or a loaf home, pails of water, washing and beds before the doors (`errands.js`, `jobs.js`). Friends in a room do not see these things in the hands of people another game moves.
+- Keepers walk home at night and come back (`keepers.js`: `home`, not `away`, which means dead). Seen only within 75 m; otherwise they are where the hour has them.

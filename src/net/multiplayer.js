@@ -8,6 +8,7 @@ import { Remote, links } from './remote.js';
 import { Mesh } from './mesh.js';
 import { normCode, okState } from './code.js';
 import { player, character, cam } from '../player/player.js';
+import { planeState } from '../world/planes.js';
 import { jeeps, jeepState, poseJeep } from '../world/jeeps.js';
 import { sky, setTime } from '../world/sky.js';
 import { weather, setWeather, KINDS } from '../world/weather.js';
@@ -165,7 +166,7 @@ function localState() {
   const c = player.carry;
   const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : c ? (c.kind === 'jeep' ? 'jeep' : 'pillion') : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.kind || (player.vault.climb ? 'climb' : 'vault')) : player.landT > 0 ? 'land' : !player.ground && player.leap ? 'jump' : 'walk';   // (T16 F6: the move itself, hop, vault or climb; a jump; a hard landing)
   const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m, pu: player.punchSeq || 0, ps: player.punchSide || 'R' };
-  if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); if (jeeps.headOn) s.hl = 1; }
+  if (player.drive?.plane) { s.j = -1; s.fl = planeState(player.drive); } else if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); if (jeeps.headOn) s.hl = 1; }
   if (document.hidden || !net.playing) s.hid = 1;   // (nobody's people and animals can be moved from here)
   // the seat held (see seats.js): which jeep and place in it, whose horse, which bench and which half
   if (c?.kind === 'jeep') { s.j = c.j; s.st = c.st; }
@@ -205,7 +206,7 @@ export function netTick(dt) {
   lifeTick(dt, net.playing && !document.hidden);
   sendT -= dt; if (sendT <= 0) { sendT = Math.max(0, sendT + 1 / RATE); sendState(false); }
   // a jeep I got out of: where it stands, once at once and once when it has settled
-  if (wasDrive && player.drive !== wasDrive) left = { j: wasDrive, at: [t, t + 1.5] }; wasDrive = player.drive || null;
+  if (wasDrive && !wasDrive.plane && player.drive !== wasDrive) left = { j: wasDrive, at: [t, t + 1.5] }; wasDrive = player.drive || null;
   if (left && t >= left.at[0]) { left.at.shift(); movedJeep.set(jeeps.list.indexOf(left.j), t); if (player.drive !== left.j && !left.j.remote) say({ k: 'jeep', i: jeeps.list.indexOf(left.j), s: jeepState(left.j) }); if (!left.at.length) left = null; }
   if (net.state === 'host') { worldT -= dt; if (worldT <= 0 || weather.to !== worldWas) tellWorld(); }
 }
