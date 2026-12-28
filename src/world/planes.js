@@ -24,8 +24,8 @@ const KINDS = [
   { name: 'the red biplane', short: 'biplane', rack: 12, top: 36, stall: 13, pull: 5.2, turn: 1.75, sit: 0.2, half: 4.3, tail: -3.9, nose: 2.6, high: 2.7, seat: [0, 1.02, -0.75], c: { body: '#9a2a20', wing: '#e6d9b4', trim: '#e6d9b4', dark: '#3a2c22' } },
   { name: 'the yellow high-wing', short: 'high-wing', rack: 8, top: 31, stall: 10.5, pull: 4.6, turn: 1.5, sit: 0.16, half: 5.2, tail: -4.1, nose: 2.5, high: 2.35, seat: [0, 0.8, -0.12], c: { body: '#d9a526', wing: '#d9a526', trim: '#2d2a26', dark: '#2d2a26' } },
   { name: 'the silver monoplane', short: 'monoplane', rack: 16, top: 50, stall: 15.5, pull: 6.4, turn: 1.9, sit: 0.19, half: 4.7, tail: -4.4, nose: 2.7, high: 2.3, seat: [0, 1.16, -0.65], c: { body: '#b9bdbf', wing: '#b2b7ba', trim: '#24466e', dark: '#24466e' } },
-  // (the bomber: it carries the one great bomb. wide: half its body; cold: how long its engines want before it moves)
-  { name: 'the bomber', short: 'bomber', rack: 1, great: true, top: 42, stall: 16, pull: 5, turn: 1.15, sit: 0.17, half: 8.6, tail: -7.4, nose: 4.6, high: 3.4, wide: 0.8, cold: 9, seat: [0, 2.0, 1.75], c: { body: '#4f5540', wing: '#4a503c', trim: '#c9b98a', dark: '#2b2c26' }, props: [[-2.75, 1.62, 3.0, 1.45], [2.75, 1.62, 3.0, 1.45]] },
+  // (the bomber: it carries the great bombs, two of them. wide: half its body; cold: how long its engines want before it moves)
+  { name: 'the bomber', short: 'bomber', rack: 2, great: true, top: 42, stall: 16, pull: 5, turn: 1.15, sit: 0.17, half: 8.6, tail: -7.4, nose: 4.6, high: 3.4, wide: 0.8, cold: 9, seat: [0, 2.0, 1.75], c: { body: '#4f5540', wing: '#4a503c', trim: '#c9b98a', dark: '#2b2c26' }, props: [[-2.75, 1.62, 3.0, 1.45], [2.75, 1.62, 3.0, 1.45]] },
 ];
 /* ---------- drawing them ---------- */
 const mats = {}; const mat = () => mats.body ||= { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }), silver: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.55 }), glass: new THREE.MeshStandardMaterial({ color: '#cfe0e2', roughness: 0.05, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }), disc: new THREE.MeshBasicMaterial({ color: '#5a4a38', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }) };
@@ -90,7 +90,7 @@ function draw(K, i) {
   const B = new THREE.Mesh(mergeGeometries([...blades, hull([[-0.12, 0, 0.13, 0.13], [0.02, 0, 0.12, 0.12], [0.13, 0, 0.04, 0.04]], i === 2 ? '#24466e' : c.body === '#d9a526' ? '#2d2a26' : '#b8a878', 12)]), mats.body.body); B.castShadow = true; const disc = new THREE.Mesh(new THREE.CircleGeometry(len, 28), mats.body.disc); disc.visible = false; prop.add(B, disc); prop.position.set(px, py, pz); body.add(prop); return { prop, blades: B, disc }; });
   // the stick between the knees
   add(mergeGeometries([rod([0, 0.8, K.seat[2] + 0.42], [0, 1.28, K.seat[2] + 0.36], 0.014, '#2a2826'), rod([0, 1.26, K.seat[2] + 0.363], [0, 1.36, K.seat[2] + 0.35], 0.021, '#1c1a18')]), mats.body.body);
-  return { root, body, props: more };
+  root.name = 'planes'; return { root, body, props: more };
 }
 /* ---------- where they are ---------- */
 let scene = null; const saved = new Map(); const gAt = (x, z) => { const h = hAt(x, z); return h; };

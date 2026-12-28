@@ -1,6 +1,6 @@
 // Bombs, dropped by hand out of the old aeroplanes: a rack of them in each (planes.js: K.rack), filled again standing on any strip. While you
 // fly there is a ring on the ground where one would come down if you let it go now, as wide as it does harm; red when somebody or
-// something is in it. The bomber has one bomb, the great one, under a parachute: a hundred metres each way, and a cloud over it (mushroom.js).
+// something is in it. The bomber has two, great ones, under a parachute: a hundred metres each way, and a cloud over it (mushroom.js).
 // What they leave, and how it is put right in two or three days: ruins.js. How they fall: fallStep, pure, used by the ring and by the bomb alike, so it lands where the ring was.
 import * as THREE from 'three';
 import { hAt, waterAt } from './data.js';
@@ -114,13 +114,15 @@ export function buildBombs(sc, low = false) {
         float drag = (1.0 - exp(-1.7 * t)) / 1.7; vec3 p = aP.xyz + (aK.y > 1.5 ? vec3(aV.x * t, aV.y * t - 4.9 * t * t, aV.z * t) : aV.xyz * drag + (aK.y > 0.5 ? vec3(0.5, 0.9, 0.3) * t : vec3(0.0)));
         float s = aK.x * (aK.y > 1.5 ? 1.0 : aK.y > 0.5 ? 0.7 + 2.2 * sqrt(f) : 0.6 + 0.9 * sqrt(f)), a = aK.z + (aK.y > 0.5 ? t * 0.25 : 0.0); vec2 o = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * s;
         vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += o; gl_Position = projectionMatrix * mv; vC = vec4(aC.rgb, aC.a * (1.0 - f) * smoothstep(0.0, 0.03, f)); }`,
-    fragmentShader: `uniform float uLight; varying vec4 vC; varying vec2 vP; varying float vK, vS, vF; float h(vec2 p){ return fract(sin(dot(p, vec2(12.7, 78.2))) * 4375.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
+    fragmentShader: `uniform float uLight; varying vec4 vC; varying vec2 vP; varying float vK, vS, vF; float h(vec2 p){ vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
       void main(){ float r = length(vP), e = n(vP * 2.2 + vS) * 0.6 + n(vP * 5.0 + vS) * 0.4, a = vC.a * smoothstep(1.0, 0.35, r + (e - 0.5) * 0.7) * smoothstep(1.0, 0.72, r); if (a < 0.01) discard;
         if (vK < 0.5) { vec3 c = mix(vC.rgb * 2.2, vec3(3.0, 2.3, 1.1), smoothstep(0.7, 0.1, r + vF)); gl_FragColor = vec4(c * a, a * 0.35); } else gl_FragColor = vec4(vC.rgb * uLight * (0.7 + 0.6 * e) * a, a); }` }));
   cloud.frustumCulled = false; cloud.visible = false; cloud.renderOrder = 6; scene.add(cloud);
   // the ring where it would fall: through whatever stands before it, or a wood would hide it
-  const r = []; for (const [a, b] of [[0.93, 1], [0.2, 0.25]]) r.push(new THREE.RingGeometry(a, b, 48)); const cross = [0, 1, 2, 3].map(k => new THREE.PlaneGeometry(0.035, 0.3).translate(0, 0.62, 0).rotateZ(k * Math.PI / 2)); ring = new THREE.Group(); const m = new THREE.MeshBasicMaterial({ color: '#fff3d0', transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
-  for (const q of [...r, ...cross]) { const o = new THREE.Mesh(q.rotateX(-Math.PI / 2), m); o.renderOrder = 20; o.frustumCulled = false; ring.add(o); } ring.userData.m = m; ring.visible = false; ring.scale.setScalar(bombs.wide); scene.add(ring);
+  // (but not through the aeroplane it is seen past: to the depth test it is all 32 m off)
+  const m = new THREE.MeshBasicMaterial({ color: '#fff3d0', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }); ring = new THREE.Group(); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvec4 at32 = projectionMatrix * vec4(0.0, 0.0, -32.0, 1.0); gl_Position.z = at32.z / at32.w * gl_Position.w;'); };
+  for (const [name, bands, w, l, o] of [['small', [[0.93, 1], [0.2, 0.25]], 0.035, 0.3, 0.62], ['great', [[0.982, 1], [0.06, 0.07]], 0.01, 0.14, 0.9]]) { const g = new THREE.Group(); g.name = name; for (const q of [...bands.map(([a, b]) => new THREE.RingGeometry(a, b, 96)), ...[0, 1, 2, 3].map(k => new THREE.PlaneGeometry(w, l).translate(0, o, 0).rotateZ(k * Math.PI / 2))]) { const e = new THREE.Mesh(q.rotateX(-Math.PI / 2), m); e.renderOrder = 20; e.frustumCulled = false; g.add(e); } ring.add(g); }
+  ring.userData.m = m; ring.visible = false; ring.scale.setScalar(bombs.wide); scene.add(ring);
 }
 const _n = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _q = new THREE.Quaternion();
 export function updateBombs(dt, player, day = 1) {
@@ -131,8 +133,8 @@ export function updateBombs(dt, player, day = 1) {
   }
   for (const j of planes.list) { j.bombs ??= j.K.rack; if (j.bombs < j.K.rack && !j.S.air && j.speed < 0.5 && planes.stripNear(j.pos.x, j.pos.z, 6)) { j.fillT = (j.fillT || 0) + dt; if (j.fillT > (j.K.great ? 25 : 0.7)) { j.fillT = 0; j.bombs++; if (j.bombs === j.K.rack && player.drive === j) bombs.onToast?.(j.K.great ? 'Another great bomb hangs in the belly' : 'The rack is full', 2400); } } }
   const j = player.drive?.plane ? player.drive : null, on = !!j && j.S.air && j.alt > 6 && !(j.K.great && !(j.bombs > 0)); if (!on) { ring.visible = false; bombs.aim = null; return; }
-  if (told !== j.K) { told = j.K; bombs.onToast?.(j.K.great ? `B or a click lets the nuclear bomb go. There is one. It wants ${bombs.high} metres of height, and takes everything inside the ring` : `B or a click lets a bomb go: it falls where the ring is. ${j.bombs} of them`, 6500); }
-  if (!j.K.great || (greatT -= dt) <= 0) { greatT = 0.1; bombs.aim = whereFrom(j); } const p = bombs.aim; ring.scale.setScalar(wideOf(j)); ring.visible = !!p; if (!p) return; const e = 2.5; _n.set(hAt(p.x - e, p.z) - hAt(p.x + e, p.z), 2 * e, hAt(p.x, p.z - e) - hAt(p.x, p.z + e)).normalize(); _q.setFromUnitVectors(UP, _n); ring.position.set(p.x, p.y + 0.3, p.z); ring.quaternion.copy(_q);
+  if (told !== j.K) { told = j.K; bombs.onToast?.(j.K.great ? `B or a click lets a nuclear bomb go. There are ${j.K.rack}. It wants ${bombs.high} metres of height, and takes everything inside the ring` : `B or a click lets a bomb go: it falls where the ring is. ${j.bombs} of them`, 6500); }
+  if (!j.K.great || (greatT -= dt) <= 0) { greatT = 0.1; bombs.aim = whereFrom(j); } const p = bombs.aim; ring.scale.setScalar(wideOf(j)); ring.children[0].visible = !j.K.great; ring.children[1].visible = !!j.K.great; ring.visible = !!p; if (!p) return; const e = 2.5; _n.set(hAt(p.x - e, p.z) - hAt(p.x + e, p.z), 2 * e, hAt(p.x, p.z - e) - hAt(p.x, p.z + e)).normalize(); _q.setFromUnitVectors(UP, _n); ring.position.set(p.x, p.y + 0.3, p.z); ring.quaternion.copy(_q);
   if ((aimT -= dt) <= 0) { aimT = 0.12; const R = wideOf(j), c = q => Math.abs(q.x - p.x) < R && Math.abs(q.z - p.z) < R && flat(q, p) < R; bombs.target = people.list.some(m => m.body && !m.dead && !m.room && !untouchable(m) && !m.cast && c(m.pos)) || jeeps.list.some(o => c(o.pos)) || planes.list.some(o => o !== j && !o.wreck && c(o.pos)) || animals.list.some(a => !a.dead && !oursAlone(a) && c(a.pos)); }
   const m = ring.userData.m; m.color.set(!(j.bombs > 0) ? '#8a8a8a' : bombs.target ? '#ff3b28' : '#fff3d0');
 }

@@ -1016,8 +1016,9 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 
 - The Hall stands in a hollow of its own at (180, -335), house and strip inside one wall with one gate, wire only at the ends of the strip (`FORT` in `hallSite.js`). 38 men, 15 of them with bodies at once; those last in the list were added last, so that everybody keeps their number.
 - The Pikes' aeroplanes start cold: 5 s, the bomber 9, while everybody shoots. Friends in a room are not shot at.
-- Bombs fall where the ring is (`fallStep`, pure). A small one does harm within 12 m, the bomber's one within 100 m; under its parachute, so that you get away. It cannot be let go below 45 m, nor over your own home. Children and the people of the story are never hurt.
+- Bombs fall where the ring is (`fallStep`, pure). A small one does harm within 12 m, the bomber's two within 100 m each; under its parachute, so that you get away. It cannot be let go below 45 m, nor over your own home. Children and the people of the story are never hurt.
 - **What is broken** (`ruins.js`) is one list of places, looked at by the shaders of the ground, grass, trees and houses: nothing is built anew. Houses fall in by moving their corners; what you walk into stays where it was. Day 0 and 1 as it was left, the second morning half mended, the third whole. The dead are replaced by the valley's own rule, the second morning.
+- **Whatever moves must not wear a material of the houses**, or it is pressed down with them as it goes over a ruin (the bomber lost its hull so). `markBurning` leaves out all under a root named planes, jeeps or character: name the root of anything new that moves.
 - With nothing burnt it costs nothing that can be measured.
 
 ## Starting from scratch (2026-12-28, asked for by the owner)

@@ -193,7 +193,7 @@ const KINDS = [
   { name: 'the gang\'s dark red jeep', paint: 0x3a1512, white: true, tint: 0x4a1d18, road: 'Wrenfield Road', dist: 40, fromEnd: true, gang: true },
 ];
 function makeJeep(scene, i, k, s) {
-    const m = k.cart ? cartModel(k, WHEELS) : buildModel(k); scene.add(m.root);
+    const m = k.cart ? cartModel(k, WHEELS) : buildModel(k); m.root.name = 'jeeps'; scene.add(m.root);
     const j = { id: i, name: k.name, color: '#' + new THREE.Color(k.paint).getHexString(), ...m, pos: new THREE.Vector3(s.x, gAt(s.x, s.z), s.z), yaw: s.yaw, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0, y: gAt(s.x, s.z), lean: 0, squat: 0, spin: 0, rpm: 800, prevY: 0, gang: !!k.gang };
     if (k.cart) { j.cart = true; j.coat = k.coat; j.nose = CART_NOSE; j.wr = WHEEL_R; } settle(j, 0, true); j.covered = !!k.top; j.other = !!k.other; j.mine = !!s.mine; j.stolen = !!s.stolen; jeeps.list.push(j);
     return j;

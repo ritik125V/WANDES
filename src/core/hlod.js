@@ -51,10 +51,10 @@ function farMesh(root, parts, name, at) {
     }
   }
   if (!geos.length) return null;
-  const m = new THREE.Mesh(thin(mergeGeometries(geos), at * 0.0004), farMat); geos.forEach(g => g.dispose());
+  const m = new THREE.Mesh(thin(mergeGeometries(geos), at * 0.0004), name === 'houses' ? farMat : farMoving); geos.forEach(g => g.dispose());
   m.name = name; m.castShadow = m.receiveShadow = true; m.visible = false; return m;
 }
-const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), farMoving = farMat.clone();   // (houses fall in when they are bombed, ruins.js; what drives about must not share their material)
 const shown = (o, root) => { for (let q = o; q && q !== root; q = q.parent) if (!q.visible) return false; return true; };
 
 /* Gives `root` a far copy. skip: children that keep being drawn at any distance (a body that moves, steam).

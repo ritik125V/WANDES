@@ -16,7 +16,7 @@ const MOST = 20, vecs = () => Array.from({ length: MOST }, () => new THREE.Vecto
 export const burnU = { uBurnA: { value: vecs() }, uBurnB: { value: vecs() }, uBurnN: { value: 0 }, uBurnH: { value: null } };
 Object.assign(fogGlow, burnU);   // (every material is given these: sky.js)
 const C = THREE.ShaderChunk, LIST = `uniform vec4 uBurnA[${MOST}]; uniform vec4 uBurnB[${MOST}]; uniform int uBurnN;`;
-C.fog_pars_fragment += `\n#if defined(USE_BURN) && defined(USE_FOG)\n${LIST}\nfloat bHash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5); }
+C.fog_pars_fragment += `\n#if defined(USE_BURN) && defined(USE_FOG)\n${LIST}\nfloat bHash(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float bNoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(bHash(i), bHash(i + vec3(1,0,0)), f.x), mix(bHash(i + vec3(0,1,0)), bHash(i + vec3(1,1,0)), f.x), f.y), mix(mix(bHash(i + vec3(0,0,1)), bHash(i + vec3(1,0,1)), f.x), mix(bHash(i + vec3(0,1,1)), bHash(i + 1.0), f.x), f.y), f.z); }\n#endif`;
 // USE_BURN: 1 a wall, 2 leaves, 3 grass and flowers, 4 the ground
 C.fog_fragment = `#if defined(USE_BURN) && defined(USE_FOG)
@@ -50,13 +50,15 @@ let shade = null; const walls = new Set();
 // (their own key is kept and added to: two materials patched here alike may have been patched differently before)
 function falls(m) { const was = m.onBeforeCompile, key = m.customProgramCacheKey() + '|ruin'; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.vertexShader = RUIN_PARS + s.vertexShader.replace('#include <begin_vertex>', RUIN_AT); }; m.customProgramCacheKey = () => key; }
 export function markBurning(scene) {
-  burnU.uBurnH.value = world.heightTex; const seen = new Set();
+  burnU.uBurnH.value = world.heightTex; const seen = new Set(), fallen = new Set();
   const mark = (m, k, fall) => { if (seen.has(m) || m.isMeshBasicMaterial) return; seen.add(m); if (m.isShaderMaterial && !(m.fog && m.fragmentShader.includes('<fog_fragment>') && m.vertexShader.includes('<fog_vertex>'))) return; m.defines = { ...m.defines, USE_BURN: k }; if (fall && !m.isShaderMaterial) falls(m); m.needsUpdate = true; };
   const moves = o => { for (let p = o; p; p = p.parent) if (p.isBone || p.isSkinnedMesh || /^(jeeps|planes|character)$/.test(p.name) || p.userData.moves) return true; return false; };
+  // (whatever moves is left alone, and every material it wears: an aeroplane over a fallen house was pressed down with it)
+  scene.traverse(o => { if (o.isMesh && moves(o)) for (const m of [].concat(o.material)) seen.add(m); });
   scene.traverse(o => {
     if (!o.isMesh || o.isSkinnedMesh) return; const n = o.name || o.parent?.name || '', L = [].concat(o.material);
     if (/^terrain/.test(n)) L.forEach(m => mark(m, 4)); else if (/^(cards|plants3d|beds)/.test(n)) L.forEach(m => mark(m, 3)); else if (/^trees/.test(n)) L.forEach(m => mark(m, m.alphaTest ? 2 : 1)); else if (/^rocks/.test(n)) L.forEach(m => mark(m, 1));
-    else if ((n === 'houses' || !o.name) && !o.isInstancedMesh && L.every(m => m.isMeshStandardMaterial) && !moves(o)) { L.forEach(m => mark(m, 1, true)); walls.add(o); }
+    else if ((n === 'houses' || !o.name) && !o.isInstancedMesh && L.every(m => m.isMeshStandardMaterial && !seen.has(m) || fallen.has(m)) && !moves(o)) { L.forEach(m => mark(m, 1, true)); L.forEach(m => fallen.add(m)); walls.add(o); }
   });
   for (const m of glassMats()) mark(m, 1, true); shadows();
 }
