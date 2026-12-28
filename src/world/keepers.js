@@ -61,6 +61,8 @@ export function rouse(e) {
 }
 /** a shot at `at`: those within r of it hear it over their counters */
 export function rouseNear(at, r) { for (const e of keepers()) if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < r) rouse(e); }
+/** those behind their counters whom nobody has roused, within r of the great bomb. Says who */
+export const keepersFall = (at, r) => all().filter(e => !e.m && !e.k.away && !gone.has(e.id) && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < r).map(e => { keeperDies(e.id); return e.id; });
 /** one whom you hurt, and you are in the shop again: hands up, and nothing is for sale (shops.js asks) */
 shops.cower = (s, player) => { const e = all().find(e => e.s === s), m = e && !e.k.away && rouse(e); if (m) { m.scar ||= e.k.scar; cower(m, player); } };
 /** he is not there to sell anything */

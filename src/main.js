@@ -97,6 +97,7 @@ import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
 import { planes, buildPlanes, updatePlanes, planeInteract } from './world/planes.js';
 import { bombs, buildBombs, updateBombs, dropBomb } from './world/bombs.js';
+import { markBurning } from './world/ruins.js';
 import { buildFort, updateFort } from './world/fort.js';
 import { tease, TEMPER } from './world/tease.js';
 import { buildNightLights, updateNightLights, toggleHeadlights, volLamps, headBeam } from './world/nightlights.js';
@@ -104,7 +105,7 @@ import { updateVolumetric, vol } from './world/volumetric.js';
 import { VIEW, VIEW_STEPS, LOAD } from './core/viewdist.js';
 import { letGoOnLeave, gone, sweep } from './core/letgo.js';
 import { makeGovernor, makeTarget, even } from './core/governor.js';
-import { part, save, saveNow, load, apply, autosave, forget, slot } from './core/save.js';
+import { part, save, saveNow, load, apply, autosave, forget, slot, startAgain, isOver } from './core/save.js';
 import { emit, on } from './core/events.js';
 import { can } from './player/modes.js';
 import { story, startStory, storyTick, storyCamera, storyPrompt, storyInteract } from './story/index.js';
@@ -212,7 +213,7 @@ async function boot() {
     buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
-    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); buildPlanes(scene); buildBombs(scene); buildFort(scene); planes.onToast = toast; planes.onCrash = (j, dmg) => hurtPlayer(dmg, null, 'car'); bombs.onToast = toast; bombs.onHurt = (dmg, from) => hurtPlayer(dmg, from, 'car'); bombs.shake = k => { cam.shake = Math.max(cam.shake || 0, k); }; jeeps.onToast = toast; buildTraffic(toast);
+    status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); buildPlanes(scene); buildBombs(scene, Q.trees < 1); buildFort(scene); planes.onToast = toast; planes.onCrash = (j, dmg) => hurtPlayer(dmg, null, 'car'); bombs.onToast = toast; bombs.onHurt = (dmg, from) => hurtPlayer(dmg, from, 'car'); bombs.shake = k => { cam.shake = Math.max(cam.shake || 0, k); }; jeeps.onToast = toast; buildTraffic(toast);
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; people.onToast = toast; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees); buildGangs(scene, toast); vision.onToast = toast; marks.gangs = () => gangs.list.map((g, i) => ({ ...g, held: gangs.held && keepOf(gangs.held.gang) === gangs.list[i] }));
@@ -249,7 +250,7 @@ async function boot() {
     camera.layers.enable(1);
     // the people too are brought in now, not when play has begun: each body and its shaders cost the frame it came in
     status('Waking the townsfolk', 0.985); await Promise.race([folk, pause(15000)]);
-    try { await compileScene(); } catch (e) { console.warn(e); }
+    markBurning(scene); try { await compileScene(); } catch (e) { console.warn(e); }
     await sweep(true);
     capTextures(scene, renderer, params.has('fulltex') ? null : texLimit(Q));
     status('Looking round the valley', 0.995); requestAnimationFrame(frame); await Promise.race([lookRound(), pause(9000)]);
@@ -404,10 +405,10 @@ function setWhere(q) {
 part('where', { get: getWhere, set: setWhere });
 part('weather', { get: () => ({ to: weather.to, natural: weather.mode === 'natural' }), set: v => { if (v.natural && weather.mode === 'natural' && KINDS[v.to]) setWeather(v.to, 0); } });
 part('health', { get: () => ({ hp: Math.round(vitals.hp), en: Math.round(vitals.en) }), set: v => { vitals.hp = Math.max(20, v.hp); vitals.en = v.en; } });
-const mayKeep = () => started && !story.ended && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
+const mayKeep = () => started && !isOver() && !story.ended && !player.knockedOut && (!TEST || params.has('save'));   // (not from the middle of a fall, nor over a player's own save in tests)
 addEventListener('pagehide', () => { if (mayKeep()) saveNow(); });
 letGoOnLeave(renderer, [scene]);   // (after the save: core/letgo.js)
-function saveResume() { try { if (started) { sessionStorage.setItem('wl-resume', JSON.stringify({ ...getWhere(), story: story.on && !story.ended })); if (mayKeep()) saveNow(); } } catch (e) { } }
+function saveResume() { try { if (started && !isOver()) { sessionStorage.setItem('wl-resume', JSON.stringify({ ...getWhere(), story: story.on && !story.ended })); if (mayKeep()) saveNow(); } } catch (e) { } }
 const userCap = () => capUser < 0 ? Math.min(onBattery || SOFTWARE ? 30 : 60, Math.max(30, screenHz)) : capUser;
 function frameCap() {
   if (TEST && !params.has('cap')) return 0;
@@ -740,6 +741,15 @@ function gpuNote() {
     : `Drawing on <b>${gpuName().replace(/[<>&]/g, '')}</b>, the graphics built into the processor: slower, and it heats the processor.` + (other ? ` Your <b>${other.replace(/[<>&]/g, '')}</b> is sitting idle.` : '') + ' <button>Use the graphics card</button>' };
 }
 
+/* your game: from the beginning again, if you mean it */
+{
+  const box = $('again'), yes = box.querySelector('.yes'), no = box.querySelector('.no');
+  $('mAgain').onclick = () => { $('againDay').textContent = started || saved ? `You are on day ${days.n}.` : ''; box.showModal(); no.focus(); };
+  no.onclick = () => box.close(); box.onclick = e => { if (e.target === box) box.close(); };   // (a click beside it: no)
+  for (const n of ['keydown', 'keyup']) box.addEventListener(n, e => e.stopPropagation());   // (Esc closes this, not the menu behind it)
+  box.addEventListener('close', () => $('mAgain').focus()); box.addEventListener('cancel', e => { if (isOver()) e.preventDefault(); });
+  yes.onclick = async () => { yes.disabled = no.disabled = true; yes.textContent = 'Starting again\u2026'; await startAgain(); location.reload(); };
+}
 /* the menu: time and weather, sound, display, controls (graphics and travel fill their own panes) */
 const WEATHER_OPTS = [['natural', 'Natural'], ...Object.entries(KINDS).map(([k, v]) => [k, v.label === 'Thunderstorm' ? 'Storm' : v.label])];
 const renderWorld = buildRows($('mWorld'), [
@@ -781,8 +791,8 @@ $('mControls').innerHTML = `<dl>
   <dt><kbd>Space</kbd></dt><dd>Jump; running at a low wall, rail or fence, vault over it (climb over one up to head height)</dd>
   <dt><kbd>X</kbd> held</dt><dd>The emote wheel: lean the mouse towards a wave, a bow, a dance and more, and let go. A short press leaves it open to click one. Walk to stop one. In a room, stand next to a friend to hold hands; <kbd>Y</kbd> takes a hand held out to you, and walking apart lets go</dd>
   <dt><kbd>Y</kbd></dt><dd>The vision: for three seconds you see whoever means you harm, through walls and trees, with how far off they are and whether they are armed. Then it needs two minutes (of real time) before the next</dd>
-  <dt>Aeroplanes</dt><dd>Three of them: two on the strip inside the wall of Pike Hall, beyond Wrenfield, and one on a strip high in the mountains, far from any road (little aeroplanes on the map). <kbd>F</kbd> in and out. <kbd>Shift</kbd> faster, <kbd>Space</kbd> slower and the brakes; <kbd>S</kbd> nose up, <kbd>W</kbd> nose down; <kbd>A</kbd> and <kbd>D</kbd> lean it over, and it turns. Get up speed along the strip, then <kbd>S</kbd>. <kbd>B</kbd> or a click lets a bomb go: it falls where the ring is on the ground, red when there is somebody in it. The rack is filled again while you stand on a strip. Let go of the keys and it flies on level. To land: <kbd>Space</kbd>, a little <kbd>W</kbd>, and somewhere flat</dd>
-  <dt>Pike Hall</dt><dd>The big house the gangs are run from, alone in the hills beyond Wrenfield: a high wall with one gate, men on towers, jeeps, two aeroplanes, and Silas Pike. Go in and you have a few seconds to leave. Take out a gun there, touch an aeroplane or a jeep, or fly over low, and every one of them shoots. With Pike dead they send nobody after you for a while</dd>
+  <dt>Aeroplanes</dt><dd>Four of them: two little ones and the bomber on the strip inside the wall of Pike Hall, beyond Wrenfield, and one on a strip high in the mountains, far from any road (little aeroplanes on the map). <kbd>F</kbd> in and out. <kbd>Shift</kbd> faster, <kbd>Space</kbd> slower and the brakes; <kbd>S</kbd> nose up, <kbd>W</kbd> nose down; <kbd>A</kbd> and <kbd>D</kbd> lean it over, and it turns. Get up speed along the strip, then <kbd>S</kbd>. <kbd>B</kbd> or a click lets a bomb go: it falls where the ring is on the ground, red when there is somebody in it. The rack is filled again while you stand on a strip. The bomber has one nuclear bomb: let it go from high up and get away, for nothing within a hundred metres is left standing. What bombs break is put right in two or three days. Let go of the keys and it flies on level. To land: <kbd>Space</kbd>, a little <kbd>W</kbd>, and somewhere flat</dd>
+  <dt>Pike Hall</dt><dd>The big house the gangs are run from, alone in the hills beyond Wrenfield: a high wall with one gate, men on towers, jeeps, three aeroplanes with guards all round them, and Silas Pike. Their engines are cold: they take a few seconds before they pull. Go in and you have a few seconds to leave. Take out a gun there, touch an aeroplane or a jeep, or fly over low, and every one of them shoots. With Pike dead they send nobody after you for a while</dd>
   <dt>The gangs</dt><dd>Each town has one: men in black with the gang's colour round the neck, and a house or two with their board by the door (black squares on the map). Hurt one and all of them come, in their jeeps if you drive: two at the most, and slower than yours. Hold <kbd>Shift</kbd> and stay on the road to lose them, and they leave you be for some minutes. They may find out where you live, and if Lana is there alone, take her to Pike Hall, whichever gang it was: go there, and <kbd>E</kbd> beside her sets her free. If you black out, it is over</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
   <dt><kbd>Tab</kbd> held</dt><dd>The weapon wheel: lean the mouse towards bare hands, the revolver, the rifle, the submachine gun or the shotgun and let go. You start with the revolver; the other guns, and bullets for all of them, are sold at the gunsmith\u2019s in Alderwick, Highmere and Blackthorn. With a gun out the mouse wheel (or <kbd>Z</kbd>) goes to the next</dd>

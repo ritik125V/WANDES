@@ -101,6 +101,16 @@ export function blast(at) {
   noise(A.white, 'lowpass', 5200 * near, 160, 0.9, 0.9); noise(A.brown, 'lowpass', 900, 60, 3.2, 2.2); noise(A.white, 'bandpass', 2400 * near + 300, 700, 1.7, 0.07, 0.7, 0.3); for (const [w, v] of [[0.9, 0.5], [1.7, 0.3], [2.7, 0.16]]) noise(A.brown, 'lowpass', 420, 60, 2.4, v, w, 0.35);
   const o = A.ctx.createOscillator(), g = g_(0); o.frequency.setValueAtTime(82, t); o.frequency.exponentialRampToValueAtTime(24, t + 0.7); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.7, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); run(o, g, h.in); o.start(t); o.stop(t + 1.2); setTimeout(() => h.close(1), (d / 343 + 6) * 1000);
 }
+/** the great one: a crack that splits the air, a blow so low that it is felt, a roar that will not end, the hills throwing it back again and again; near it, the ears ring */
+export function greatBlast(at) {
+  if (!A?.ctx || !A.sound) return; const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 1, 'thunder'); if (!h.chain) return; const near = Math.max(0.3, 1 - d / 1100);
+  const noise = (buf, hz, to, len, v, at0 = 0, rise = 0.01, rate = 1) => { const n = A.ctx.createBufferSource(), f = f_('lowpass', hz), g = g_(0), q = t + at0; n.buffer = buf; n.loop = true; n.playbackRate.value = rate; f.frequency.setValueAtTime(hz, q); f.frequency.exponentialRampToValueAtTime(to, q + len); g.gain.setValueAtTime(0.0001, q); g.gain.linearRampToValueAtTime(v, q + rise); g.gain.exponentialRampToValueAtTime(0.0001, q + len); run(n, f, g, h.in); n.start(q, Math.random() * 2); n.stop(q + len + 0.05); };
+  noise(A.white, 9000 * near, 300, 1.4, 1.5 * near, 0, 0.002); noise(A.white, 2600 * near, 120, 5, 0.75, 0.05, 0.1); noise(A.brown, 1200, 55, 9, 3.4); noise(A.brown, 500, 45, 19, 2.6, 0.9, 2.2, 0.55);
+  for (const [w, v, l] of [[2.4, 1.5, 5], [4.6, 1.1, 6], [7.5, 0.8, 7], [11, 0.5, 8], [15.5, 0.3, 8]]) noise(A.brown, 420, 50, l, v, w, 0.7, 0.7);
+  for (const [hz, to, len, v] of [[95, 19, 3.6, 2.2], [46, 24, 7, 1.3]]) { const o = A.ctx.createOscillator(), g = g_(0); o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len); run(o, g, h.in); o.start(t); o.stop(t + len + 0.1); }
+  if (d < 420) { const o = A.ctx.createOscillator(), g = g_(0), p = h.in; o.frequency.value = 3650; g.gain.setValueAtTime(0.0001, t + 0.2); g.gain.linearRampToValueAtTime(0.022, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 6.5); run(o, g, p); o.start(t + 0.2); o.stop(t + 6.6); }
+  setTimeout(() => h.close(1), (d / 343 + 25) * 1000);
+}
 /** its whistle on the way down, secs long */
 export function bombWhistle(at, secs) {
   if (!A?.ctx || !A.sound) return; const h = hold(at, 0.3, 'shot'); if (!h.chain) return; const t = A.ctx.currentTime, o = A.ctx.createOscillator(), g = g_(0); o.type = 'triangle'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(520, t + secs); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.3); g.gain.linearRampToValueAtTime(0.09, t + secs); run(o, g, h.in); o.start(t); o.stop(t + secs); o.onended = () => h.close(0.1);

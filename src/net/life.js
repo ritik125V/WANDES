@@ -6,6 +6,7 @@
 // and once, surely, through the room: a death, a door. The keeper of the room tells of the sky and the jeeps left standing too.
 import { breakPane } from '../world/glass.js';
 import { blast } from '../world/bombs.js';
+import { ruinsNow, ruinsAre } from '../world/ruins.js';
 import { share, yields } from '../core/share.js';
 import { people, byNid, goneWith, diesToo, deadNow, deadAre } from '../world/people.js';
 import { animals, fallsToo, beastsDead, beastsAre, ownHorse, proxyHorse } from '../world/animals.js';
@@ -128,14 +129,14 @@ export function lifeEvent(m) {
   else if (m.e === 'dead' && nums([m.x, m.z, m.y], 3)) { const p = byNid(m.i); if (p) diesToo(p, m.x, m.z, m.y, m.s); if (m.i >= 1000) { const h = houses.homes[(m.i - 1000) >> 1]; if (h) h.mourn = days.n + 1; goneWith(num(m.w) ? byNid(m.w) : null); } }
   else if (m.e === 'beast' && nums([m.x, m.z, m.y, m.s], 4)) fallsToo(m.i, m.x, m.z, m.y, m.s);
   else if (m.e === 'keeper') keeperDies(String(m.i));
-  else if (m.e === 'bomb' && nums([m.x, m.y, m.z], 3)) blast(m.x, m.y, m.z, false, player);
+  else if (m.e === 'bomb' && nums([m.x, m.y, m.z], 3)) blast(m.x, m.y, m.z, false, player, !!m.g);
   else if (m.e === 'glass' && Number.isInteger(m.i)) breakPane(m.i, null, true);
 }
 /** all of it, for one who comes and for the room to keep; and the same, taken as it is */
-export const lifeAll = () => ({ d: days.n, dead: deadNow(), beasts: beastsDead(), keepers: keepersDead(), mourn: houses.homes.map((h, i) => h.mourn >= days.n - 1 ? [i, h.mourn - days.n] : 0).filter(Boolean), doors: doorsOpen(), G: people.groups.filter(g => g.nid < 900 && g.members.length).map(g => tellGroup(g)), A: animals.list.filter(a => a.nid != null && !a.dead).map(a => tellBeast(a)), W: skyState() });
+export const lifeAll = () => ({ d: days.n, dead: deadNow(), beasts: beastsDead(), keepers: keepersDead(), mourn: houses.homes.map((h, i) => h.mourn >= days.n - 1 ? [i, h.mourn - days.n] : 0).filter(Boolean), doors: doorsOpen(), ruins: ruinsNow(), G: people.groups.filter(g => g.nid < 900 && g.members.length).map(g => tellGroup(g)), A: animals.list.filter(a => a.nid != null && !a.dead).map(a => tellBeast(a)), W: skyState() });
 export function lifeIs(o) {
   if (!L || !o || !num(o.d)) return; share.now = performance.now() / 1000; share.day = o.d - days.n; const list = (l, n) => (Array.isArray(l) ? l : []).filter(p => nums(p, n)).slice(0, 300);
-  deadAre(list(o.dead, 7)); beastsAre(list(o.beasts, 7)); for (const k of Array.isArray(o.keepers) ? o.keepers : []) keeperDies(String(k)); for (const [i, n] of list(o.mourn, 2)) if (houses.homes[i]) houses.homes[i].mourn = days.n + n; doorsAre(list(o.doors, 2));
+  deadAre(list(o.dead, 7)); beastsAre(list(o.beasts, 7)); for (const k of Array.isArray(o.keepers) ? o.keepers : []) keeperDies(String(k)); for (const [i, n] of list(o.mourn, 2)) if (houses.homes[i]) houses.homes[i].mourn = days.n + n; doorsAre(list(o.doors, 2)); if (o.ruins) ruinsAre(o.ruins);
   if (share.now - L.since < 10) { for (const p of list(o.G, 8)) group('', p, true); for (const p of list(o.A, 12)) beast('', p, true); }   // (just come: everybody where they are now)
   if (Array.isArray(o.W)) skyIs(o.W);
 }

@@ -68,7 +68,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
 - `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
 - `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe, hall, rooms; `PICS=1`.
-- `plane-check.mjs`: the aeroplanes and how Pike Hall is watched. `PART=` look, fly (`ONE=0..2`), guard; `PICS=1`.
+- `plane-check.mjs`: the aeroplanes and how Pike Hall is watched. `PART=` look, fly (`ONE=0..3`), wall, bomb, ruin, great, guard; `PICS=1`. (Two browsers at once at the most: three lose the graphics context.)
+- `again-check.mjs`: starting from scratch in Settings; needs `&save` in the address.
+- `life-net.mjs PART=4`: bombs, seen by a friend in the room.
 - `errands-check.mjs`: customers, tea, work before the door, the keepers' way home. `PART=` shop, tea, keeper, dawn; `PICS=1`.
 - `auto-check.mjs`: the submachine gun, the wheel of five, how much the wanderer stands. `PICS=1`.
 - `climb-check.mjs`: a double Space at terraces before houses, at thin walls and at a ledge half a foot deep (`PART=terrace|thin|toe`, `N=` how many, `PICS=1`).

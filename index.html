@@ -460,6 +460,7 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
       <button role="tab" data-tab="graphics">Graphics</button>
       <button role="tab" data-tab="display">Display</button>
       <button role="tab" data-tab="controls">Controls</button>
+      <button role="tab" data-tab="game">Your game</button>
       <button role="tab" data-tab="credits">Credits</button>
     </nav>
   </div>
@@ -473,11 +474,18 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
     <section role="tabpanel" data-pane="graphics"><h3>Graphics</h3><div id="gfx"></div></section>
     <section role="tabpanel" data-pane="display"><h3>Display</h3><div class="rows" id="mDisplay"></div></section>
     <section role="tabpanel" data-pane="controls"><h3>Controls</h3><div id="mControls"></div></section>
+    <section role="tabpanel" data-pane="game"><h3>Your game</h3><p class="sub">The game is kept by itself as you play. Here you can throw it away and begin again from the first morning.</p><button id="mAgain" class="danger">Start from scratch</button></section>
     <section role="tabpanel" data-pane="credits"><h3>Credits</h3><div id="credits"></div></section>
   </div>
   <aside id="mInfo" aria-live="polite"><h4></h4><p></p><img src="/assets/ui/mark.svg" alt=""></aside>
   <div class="mfoot"><span><kbd>Esc</kbd> back to the valley</span><span><kbd>←</kbd><kbd>→</kbd> pages</span><span>↻ rebuilds the valley when applied</span></div>
 </div>
+<dialog id="again" aria-labelledby="againT" aria-describedby="againP">
+  <h3 id="againT">Start from scratch?</h3>
+  <p id="againP"><span id="againDay"></span> Your money, guns, jeeps, animals, and all that has happened in the valley will be gone for good. This cannot be undone.</p>
+  <p class="keep">Your settings, your name, your wanderer’s looks and your postcards stay.</p>
+  <div><button class="no">Keep my game</button><button class="yes">Start from scratch</button></div>
+</dialog>
 <div id="bigmap" role="dialog" aria-modal="true" aria-label="Map">
   <canvas id="bmap" aria-label="Map of the valley. Click a place to set a marker."></canvas>
   <p>Click anywhere to travel there <span>·</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close</p>

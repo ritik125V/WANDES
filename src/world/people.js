@@ -4,7 +4,7 @@
 // out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
-import { HALL, GUARDS, BEAT, hallAt, FIELD, FIELDBEAT, SENTRIES, WALLBEAT } from './hallSite.js';
+import { HALL, GUARDS, BEAT, hallAt, FIELD, FIELDBEAT, SENTRIES, WALLBEAT, WATCH, BOMBBEAT } from './hallSite.js';
 import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
@@ -260,7 +260,10 @@ export function buildPeople(scene, q = 1) {
     const [cx, cz] = hallAt(1.1, -2.7), c = theirs(fixed(HALL.name, cx, cz, HALL.yaw, 'idle2', 'town', manly_)); c.chief = c.fixedName = true; c.name = HALL.chief; c.seed = 8;
     // (then the gate in the wall, the towers, and two who walk along the wall. post: on a tower, and they stay there whatever happens)
     for (const [u, v, a, rest, up] of SENTRIES) { const [x, z] = hallAt(u, v), m = theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); if (up) { m.post = m.fx.y = HALL.y + up; m.pos.set(x, m.post, z); } }
-    const q = group('road', new Route(WALLBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 20, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', q, HALL.name, manly_)); theirs(person('town', q, HALL.name, manly_)); }
+    const q = group('road', new Route(WALLBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 20, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', q, HALL.name, manly_)); theirs(person('town', q, HALL.name, manly_));
+    // (and more by the aeroplanes)
+    for (const [u, v, a, rest] of WATCH) { const [x, z] = hallAt(u, v); theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); }
+    const b = group('road', new Route(BOMBBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 5, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', b, HALL.name, manly_)); theirs(person('town', b, HALL.name, manly_)); }
   // (nobody with their back in a wall: a step out of it)
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)

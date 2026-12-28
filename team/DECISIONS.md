@@ -986,7 +986,7 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 ## Aeroplanes (2026-12-28, asked for by the owner)
 
 - Three, drawn in code (`planes.js`), no model from outside: a red biplane and a yellow high-wing by Pike Hall, a silver monoplane, the fastest, at (-320, -580), 750 m off. Two strips are made level as the map loads (`STRIPS` in `hallSite.js`).
-- **Easy on purpose** (`flight.js`, pure, tested): Shift and Space set the engine and it stays; W up, S down, A and D lean and turn; hands off, it flies level. It does not fall out of the sky when slow, only sinks. Near the ground it cannot be pushed down steeply.
+- **Easy on purpose** (`flight.js`, pure, tested): Shift and Space set the engine and it stays; S up, W down (the owner's wish), A and D lean and turn; hands off, it flies level. It does not fall out of the sky when slow, only sinks. Near the ground it cannot be pushed down steeply.
 - Into a hill, a tree, a house or water: a wreck, and you are hurt, by how fast it was. The wreck is back on its strip after about a minute, when you do not see it. Left standing anywhere, it stays there and is saved.
 - At the controls `player.drive` is the aeroplane, with `.plane` set. One seat: Lana waits where she is. Friends in a room see it fly (`fl` in the state).
 
@@ -1011,3 +1011,15 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Hair of the leads has a shader of its own (`strand` in `humanShade.js`): the shine follows the strands. Before, it lay on them like wax and turned them grey in the sun.
 - Fingers are never flat: a little bent and moving when the hand is free, half shut in a run (`relax` in `behaviour.js`). New things to do when standing about: shading the eyes, folded arms, a hand on the hip, playing with her braid.
 - The wanderer of free roam has the living part too (`neutral` in `profiles.js`), at the speeds he always had.
+
+## Pike Hall a fortress, bombs, the bomber (2026-12-28, asked for by the owner)
+
+- The Hall stands in a hollow of its own at (180, -335), house and strip inside one wall with one gate, wire only at the ends of the strip (`FORT` in `hallSite.js`). 38 men, 15 of them with bodies at once; those last in the list were added last, so that everybody keeps their number.
+- The Pikes' aeroplanes start cold: 5 s, the bomber 9, while everybody shoots. Friends in a room are not shot at.
+- Bombs fall where the ring is (`fallStep`, pure). A small one does harm within 12 m, the bomber's one within 100 m; under its parachute, so that you get away. It cannot be let go below 45 m, nor over your own home. Children and the people of the story are never hurt.
+- **What is broken** (`ruins.js`) is one list of places, looked at by the shaders of the ground, grass, trees and houses: nothing is built anew. Houses fall in by moving their corners; what you walk into stays where it was. Day 0 and 1 as it was left, the second morning half mended, the third whole. The dead are replaced by the valley's own rule, the second morning.
+- With nothing burnt it costs nothing that can be measured.
+
+## Starting from scratch (2026-12-28, asked for by the owner)
+
+- Settings, Your game. It asks first, with "Keep my game" chosen. It throws away both saves (valley and story), the purse and the jeeps, and shuts the saving until the page has loaded again, or the page going away would write the old game back. Settings, name, looks and postcards stay.

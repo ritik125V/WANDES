@@ -7,6 +7,7 @@ import { insideOf } from './daily.js';
 import { clear } from './homesIn.js';
 import { houses, toWorld } from './houses.js';
 import { sky } from './sky.js';
+import { ruinedAt } from './ruins.js';
 import { days, roomDay } from '../player/rest.js';
 import { share, mine } from '../core/share.js';
 
@@ -63,6 +64,7 @@ export function spotIs(m, i) { const h = m.house, s = h.spots[i]; if (!s || s ==
 export function updateResidents(h, dt, player, open) {
   const own = h.owners && !(h.mourn >= days.n) ? insideOf(h).slice(0, 2) : null, minds = own && !own.length && minded(h, roomDay(), sky.tod), key = own ? 'o' + (minds ? 'm' : own.map(m => m.nid)) : roomDay() + ':' + Math.floor(sky.tod / 3);
   if (h.folk) for (const m of [...h.folk]) if (m.left) out(h, m);
+  if (ruinedAt(h.x, h.z)?.great) { if (!h.within && h.folk?.length) leaveHome(h); return; }   // (it has fallen in: nobody lives there till it is built up again)
   if (own) {
     if (h.asked !== key && !h.within && !open) { leaveHome(h); h.asked = key; if (own.length && !h.folk?.length) comeHome(h, own.length, own); else if (minds && !h.folk?.length) comeHome(h, 1); }
     else if (h.within && h.asked !== key) {   // (somebody comes home while you are in the room: in at the door)

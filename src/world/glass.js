@@ -35,6 +35,8 @@ function shape(i) {
   const geo = a => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }, o = new THREE.Group(); o.matrixAutoUpdate = false; o.matrix.copy(p.m);
   const add = (a, m) => { const q = new THREE.Mesh(geo(a), m); q.name = 'glass'; q.receiveShadow = true; o.add(q); }; if (H.length) add(H, hole); add(P, clear); o.updateMatrixWorld(true); return o;
 }
+/** what is left in a broken window: for ruins.js */
+export const glassMats = () => [hole, clear].filter(Boolean);
 const waiting = [];
 function shut(i, day) { if (!panes[i] || broken.has(i)) return; if (broken.size >= MOST * 2) mend(broken.keys().next().value); const o = shape(i); scene.add(o); broken.set(i, { o, day }); }
 function mend(i) { const b = broken.get(i); if (!b) return; b.o.removeFromParent(); for (const m of b.o.children) m.geometry.dispose(); broken.delete(i); }

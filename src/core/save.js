@@ -28,16 +28,16 @@ export function apply(q, only = null) { for (const [k, p] of parts) if (q.parts[
 let dbP = null;
 const db = () => dbP ||= new Promise((ok, no) => { const r = indexedDB.open('wanderlust', 1); r.onupgradeneeded = () => r.result.createObjectStore('saves'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); r.onblocked = () => no(new Error('blocked')); });
 const tx = async (mode, f) => { const d = await db(); return new Promise((ok, no) => { const t = d.transaction('saves', mode), q = f(t.objectStore('saves')); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
-let turn = 0, busy = false;
+let turn = 0, busy = false, over = false;
 export const slot = { name: 'free' };   // ('free': the valley; 'story': the chapter. Each its own world)
 const quick = s => 'wl-save-' + s;
 export async function save() {
-  if (busy) return false; busy = true;
+  if (busy || over) return false; busy = true;
   const r = pack(), s = slot.name;
-  try { await tx('readwrite', o => o.put(r, `${s}:${turn ^= 1}`)); emit('save', { at: r.at }); return true; }
+  try { await tx('readwrite', o => over || o.put(r, `${s}:${turn ^= 1}`)); emit('save', { at: r.at }); return true; }
   catch (e) { return saveNow(); } finally { busy = false; }   // (no IndexedDB, a private window: the quick copy will do)
 }
-export function saveNow() { try { localStorage.setItem(quick(slot.name), JSON.stringify(pack())); return true; } catch (e) { return false; } }
+export function saveNow() { if (over) return false; try { localStorage.setItem(quick(slot.name), JSON.stringify(pack())); return true; } catch (e) { return false; } }
 export async function load(s = slot.name) {
   const l = []; try { l.push(JSON.parse(localStorage.getItem(quick(s)))); } catch (e) { /* none */ }
   try { for (const i of [0, 1]) l.push(await tx('readonly', o => o.get(`${s}:${i}`))); } catch (e) { /* none */ }
@@ -45,5 +45,9 @@ export async function load(s = slot.name) {
   return newest(l);
 }
 export async function forget(s = slot.name) { try { localStorage.removeItem(quick(s)); } catch (e) { /* none */ } try { for (const i of [0, 1]) await tx('readwrite', o => o.delete(`${s}:${i}`)); } catch (e) { /* none */ } }
+/** the game from its very beginning: everything that is kept of it is thrown away, and from here on nothing more is written (the page is loaded
+    again after this). What is not the game stays: the settings, your name, how the wanderer looks, the postcards */
+export const isOver = () => over;
+export async function startAgain() { over = true; await forget('free'); await forget('story'); for (const k of ['wl-purse', 'wl-jeeps']) try { localStorage.removeItem(k); } catch (e) { /* none */ } try { sessionStorage.removeItem('wl-resume'); } catch (e) { /* none */ } }
 let since = 0;
 export function autosave(dt, ok) { since += dt; if (since > 30 && ok) { since = 0; save(); } }

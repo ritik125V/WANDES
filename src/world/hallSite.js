@@ -27,7 +27,7 @@ const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     x, z the middle; it runs along its yaw, len long and 2 hw wide; y its height there, g how much it climbs in a metre; flat: what is made
     level round it [across from, across to]; planes: which, and where: [kind, across, along, which way it faces] */
 export const STRIPS = [
-  { name: 'the Pikes\u2019 airstrip', of: HALL.gang, x: hallAt(-48, 0)[0], z: hallAt(-48, 0)[1], yaw: HALL.yaw, y: HALL.y, g: 0, len: 180, hw: 6, flat: [-17, 20], planes: [[0, 12.8, 9, -Math.PI / 2], [1, 12.8, -9, -Math.PI / 2]] },
+  { name: 'the Pikes\u2019 airstrip', of: HALL.gang, x: hallAt(-48, 0)[0], z: hallAt(-48, 0)[1], yaw: HALL.yaw, y: HALL.y, g: 0, len: 180, hw: 6, flat: [-17, 20], planes: [[0, 12.8, 9, -Math.PI / 2], [1, 12.8, -9, -Math.PI / 2], [3, 13.5, -52, -Math.PI / 2]] },
   { name: 'the high airstrip', x: -320, z: -580, yaw: 0.79, y: 153, g: -0.031, len: 180, hw: 6, flat: [-12, 18], planes: [[2, 11, -48, -Math.PI / 2]] },
 ];
 /** u across (as u of the yard), v along a strip, in the world: [x, z] */
@@ -45,6 +45,8 @@ export function levelHall(H, n, half) {
   const F = FORT, R = 160, B = 30; for (let j = Math.max(0, Math.floor(HALL.z - R + half)); j <= Math.min(n - 1, HALL.z + R + half); j++) for (let i = Math.max(0, Math.floor(HALL.x - R + half)); i <= Math.min(n - 1, HALL.x + R + half); i++) {
     const [u, v] = inHall(i - half, j - half), d = Math.hypot(Math.max(0, F.u0 - 3 - u, u - F.u1 - 3), Math.max(0, Math.abs(v) - F.v1 - 3)), k = j * n + i; if (d < B) H[k] += (HALL.y - H[k]) * (1 - sm(0, B, d)); }
 }
+/** and more of them, after all the others again: round the bomber, by the other two aeroplanes, behind the gate; and two who go round the bomber */
+export const WATCH = [[-28.6, -42, -1.2, 'look'], [-28.6, -62, -1.9, 'idle'], [-42.5, -42.5, 1.9, 'idle2'], [-42.5, -61.5, 1.2, 'look'], [-42.6, 14, 1.6, 'look'], [-42.6, -14, 1.6, 'idle'], [8.2, 91, 0, 'idle'], [15.8, 91, 0, 'look'], [-20.5, -32, -1.2, 'idle2'], [18, 58, 0.3, 'idle']], BOMBBEAT = [[-44, -40], [-26.5, -38.5], [-25.6, -65], [-44, -66]];
 /** where their jeeps stand: [u, v, which way they face]; the first two are those that come after you */
 export const STANDS = [[-12.5, 6.5, 0.9], [12.5, 6.5, -0.9], [-19.6, -4.2, Math.PI / 2], [-19.6, 0.2, Math.PI / 2], [-19.6, 4.6, Math.PI / 2]];
 /** the men on guard: where, which way they look, how they stand; and the beat of the two that go round */

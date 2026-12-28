@@ -3,7 +3,7 @@
 // Sankri. F (or E) to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
 // Space the handbrake, E the horn, F to get out. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
 import { HALL, STANDS, hallAt } from './hallSite.js';
-import { slot } from '../core/save.js';
+import { slot, isOver } from '../core/save.js';
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
 import { VIEW } from '../core/viewdist.js';
@@ -214,7 +214,7 @@ export async function buildJeeps(scene) {
 }
 /** yours, or no longer: the ones that are yours are on your map, and nobody takes them away */
 export function markMine(j, on) { j.mine = on; if (on && j.other) j.stolen = true; save(); }
-function save() { if (slot.name !== 'free') return; try {   /* (where the story leaves them is not where you did) */ localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3), ...(j.mine && { mine: 1 }), ...(j.stolen && { stolen: 1 }) })))); } catch (e) { } }
+function save() { if (slot.name !== 'free' || isOver()) return; try {   /* (where the story leaves them is not where you did) */ localStorage.setItem('wl-jeeps', JSON.stringify(jeeps.list.map(j => ({ x: +j.pos.x.toFixed(2), z: +j.pos.z.toFixed(2), yaw: +j.yaw.toFixed(3), ...(j.mine && { mine: 1 }), ...(j.stolen && { stolen: 1 }) })))); } catch (e) { } }
 
 /* ---------- on the ground ---------- */
 const local = (j, u, v) => { const c = Math.cos(j.yaw), s = Math.sin(j.yaw); return [j.pos.x + u * c + v * s, j.pos.z - u * s + v * c]; };
@@ -450,6 +450,7 @@ export function jeepInteract(player) {
   if (player.drive) { if (Math.abs(player.drive.speed) > 1.5) return true; leaveJeep(player); return true; }
   if (player.mount || player.sit || player.carry) return false;
   const j = nearest(player, 3.4); if (!j) return false;
+  if (j.charred) { jeeps.onToast?.(j.cart ? 'There is nothing left of it but black boards' : 'Burnt out. It goes nowhere'); return true; }
   if (j.fall) { if (raise(j)) { jeeps.onRaise?.(j); } return true; }
   if (j.loose) { jeeps.onToast?.('The horse has to come back to it first'); return true; }
   // a friend at the wheel: in beside them (net/seats.js finds a free seat)
@@ -500,6 +501,6 @@ export function updateJeeps(dt, player, night, eye = player.pos) {
   }
   let pr = '';
   if (player.drive?.plane) pr = ''; else if (player.drive) pr = Math.abs(player.drive.speed) < 1.5 ? player.drive.cart ? 'Get down from the cart' : 'Get out of the jeep' : '';
-  else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = j.fall ? j.fall.up ? '' : `Set the ${j.cart ? 'cart' : 'jeep'} on its wheels` : j.loose ? '' : taken(j) ? (jeeps.boardPrompt?.(j) || (j.cart ? 'The cart is full' : 'The jeep is full')) : j.npc ? Math.abs(j.speed) > SLOW ? '' : `Take the ${j.cart ? 'cart' : 'jeep'} from ${j.npc.m?.name || 'the driver'}` : 'Drive ' + (j.mine ? j.cart ? 'your cart' : 'your jeep' : j.name) + '  (hold E: more)'; }
+  else if (!player.mount && !player.sit && !player.carry) { const j = nearest(player, 3.4); if (j) pr = j.charred ? '' : j.fall ? j.fall.up ? '' : `Set the ${j.cart ? 'cart' : 'jeep'} on its wheels` : j.loose ? '' : taken(j) ? (jeeps.boardPrompt?.(j) || (j.cart ? 'The cart is full' : 'The jeep is full')) : j.npc ? Math.abs(j.speed) > SLOW ? '' : `Take the ${j.cart ? 'cart' : 'jeep'} from ${j.npc.m?.name || 'the driver'}` : 'Drive ' + (j.mine ? j.cart ? 'your cart' : 'your jeep' : j.name) + '  (hold E: more)'; }
   jeeps.prompt = pr;
 }

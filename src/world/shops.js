@@ -12,7 +12,7 @@ import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam, sitDown, standUp } from '../player/player.js';
 import { keeperModel, keeperOf } from './chaiwala.js';
-import { part, slot } from '../core/save.js';
+import { part, slot, isOver } from '../core/save.js';
 import { SHOP_KINDS, TASTE, GOODS, WANTS, shopPlan } from './shopData.js';
 import { OUTFITS } from '../player/look.js';
 import { days, blink } from '../player/rest.js';
@@ -32,7 +32,7 @@ const START = 120, FULL = 60;   // (enough for a few meals and a haircut; the re
 
 /* ---- the purse and the bag (kept between visits) ---- */
 const purse = (() => { try { const p = JSON.parse(localStorage.getItem('wl-purse')); if (p && typeof p.money === 'number') return { money: p.money, bag: p.bag || [] }; } catch (e) { } return { money: START, bag: [] }; })();
-export const savePurse = () => { if (slot.name !== 'free') return; try {   /* (the story's purse is its own, in its own save) */ localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
+export const savePurse = () => { if (slot.name !== 'free' || isOver()) return; try {   /* (the story's purse is its own, in its own save) */ localStorage.setItem('wl-purse', JSON.stringify(purse)); } catch (e) { } };
 export const getPurse = () => purse;
 /** a fresh purse, for a mode of its own (the story); the valley's stays where it is kept */
 export function newPurse() { purse.money = START; purse.bag = []; }

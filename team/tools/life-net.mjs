@@ -1,9 +1,18 @@
 // One valley for two: the same houses, people and animals in both games, moving alike; a fight, a death, a beast shot, a door and a
 // jeep moved, seen by the other; what is written arrives, and typing it walks nobody.
-//   node team/tools/life-net.mjs   (PART=1: who is where, a fight, a death; PART=2: at home, a beast, a door, the chat; both if not said. PART=3: a third who comes late, and one who goes.
+//   node team/tools/life-net.mjs   (PART=1: who is where, a fight, a death; PART=2: at home, a beast, a door, the chat; both if not said. PART=3: a third who comes late, and one who goes; PART=4: bombs.
 //   GAME, RELAY, ONLINE: two.mjs)
 import { pair, wait } from './two.mjs';
-if (process.env.PART === '3') await pair(late, true); else await pair(async ({ A, B, ok, till, F }) => {
+// PART=4: a bomb of each kind let go in one game: what the other has of it
+const bombs = async ({ A, B, ok, till }) => {
+  await wait(4000); const T = await A(`(()=>{const p=__wl.people.list.filter(m=>m.where==='Nainital'&&!m.cast&&m.role!=='child'&&!m.g.away)[0];return[p.pos.x,p.pos.y,p.pos.z]})()`);
+  for (const g of [A, B]) await g(`(async()=>{const own=f=>import(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/src/'+f)).pop());window.BO=await own('world/bombs.js');window.RU=await own('world/ruins.js');return 1})()`);
+  await A(`__wl.teleport(${T[0]}+260,${T[2]});0`); await B(`__wl.teleport(${T[0]}+240,${T[2]}+30);0`); await wait(3000);
+  await A(`BO.blast(${T.join()},true,__wl.player,true);0`); ok('the great one: the ground and the houses are so in the other too', await till(B, `RU.ruins.list.some(r=>r.great)`, 5000));
+  const dead = `JSON.stringify(__wl.people.list.filter(m=>m.dead&&m.nid<900).map(m=>m.nid).sort((a,b)=>a-b))`; await wait(5000); const [a, b] = [await A(dead), await B(dead)]; ok('and the same people are dead', a.length > 2 && a === b, [a, b]);
+  const jp = await A(`(()=>{const j=__wl.jeeps.list.find(j=>!j.npc&&!j.remote&&!j.charred&&Math.hypot(j.pos.x-(${T[0]}),j.pos.z-(${T[2]}))>200);return[j.pos.x+1.5,j.pos.y,j.pos.z]})()`); await A(`BO.blast(${jp.join()},true,__wl.player);0`); ok('and a small one', await till(B, `RU.ruins.list.length===2`, 5000), await B(`RU.ruins.list`)); const burnt = `JSON.stringify(RU.ruinsNow().b.map(q=>q.slice(0,2)).sort())`; ok('the same jeeps and aeroplanes burnt out', await A(burnt) !== '[]' && await A(burnt) === await B(burnt), [await A(burnt), await B(burnt)]);
+};
+if (process.env.PART === '4') await pair(bombs); else if (process.env.PART === '3') await pair(late, true); else await pair(async ({ A, B, ok, till, F }) => {
   const seen = g => g('__wl.lifeSeen()'), slack = +!!process.env.RELAY;
   // how far apart the two games have things: [median, 95th of a hundred, worst], and which
   const apart = async (what, by = () => true) => {

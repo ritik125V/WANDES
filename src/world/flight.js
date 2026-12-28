@@ -28,6 +28,7 @@ export function fly(s, K, inp, dt, gAt) {
   const rise = (g - g0) / Math.max(dt, 1e-3), hit = Math.max(0, rise) - s.vy; s.hit = hit; s.y = g; if (hit > 7 || Math.abs(s.roll) > 0.6 || Math.abs(rise) > s.speed * 0.45 + 1) return 'crash';
   if (s.up < 0.4 && s.vy > 0) return ''; s.air = false; s.vy = 0; return 'land';
 }
-/** a bomb falling: { x, y, z, vx, vy, vz, t }. It keeps the way it had from the aeroplane, and the air holds it back a little */
-export function fallStep(b, dt) { b.vy -= 9.8 * dt; const k = 1 - 0.03 * dt; b.vx *= k; b.vy *= k; b.vz *= k; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt; return b; }
+/** a bomb falling: { x, y, z, vx, vy, vz, t }. It keeps the way it had from the aeroplane, and the air holds it back a little. chute: the great one,
+    under a parachute that opens soon after: slowly, and nearly straight down, so that whoever let it go is well away */
+export function fallStep(b, dt) { b.vy -= 9.8 * dt; if (b.chute && b.t > 0.7) { const h = Math.max(0, 1 - 1.1 * dt); b.vx *= h; b.vz *= h; b.vy += (-9 - b.vy) * Math.min(1, 1.8 * dt) + 9.8 * dt; } const k = 1 - 0.03 * dt; b.vx *= k; b.vy *= k; b.vz *= k; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt; return b; }
 const lerpTurn = v => 1.25 / (1 + v * 0.05);

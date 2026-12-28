@@ -108,7 +108,7 @@ jeeps.onKnock = (j, v, px, pz) => {
 // on foot, and nobody's quarrel: back to it if it still stands there; else off along the road, and home as soon as nobody looks
 function afoot(T, m, dt, p) {
   m.speed = 0; if (m.seated) { const j = T.j; _v.copy(SEATS[0]).applyMatrix4(j.body.matrixWorld); m.pos.set(_v.x, j.pos.y + 0.35, _v.z); m.yaw = j.yaw; return; }
-  if (m.dead) return; const j = T.j, mineNow = p.drive === j || j.remote || j.mine || j.npc, d = Math.hypot(j.pos.x - m.pos.x, j.pos.z - m.pos.z); m.clip = 'idle';
+  if (m.dead) return; const j = T.j, mineNow = p.drive === j || j.charred || j.remote || j.mine || j.npc, d = Math.hypot(j.pos.x - m.pos.x, j.pos.z - m.pos.z); m.clip = 'idle';
   const walk = (x, z, v) => { const dx = x - m.pos.x, dz = z - m.pos.z, l = Math.hypot(dx, dz) || 1, st = Math.min(l, v * dt); m.pos.x += dx / l * st; m.pos.z += dz / l * st; m.pos.y = hAt(m.pos.x, m.pos.z); m.yaw += wrap(Math.atan2(dx, dz) - m.yaw) * (1 - Math.exp(-7 * dt)); m.speed = v; return l; };
   if ((T.back -= dt) > 0) return;
   if (!mineNow && d < 90 && Math.abs(j.speed) < 0.3) { const [x, z] = stepOut(j, 0); if (walk(x, z, d > 12 ? 2.9 : 1.4) < 0.5) { if (j.fall) { raise(j); T.back = 2; m.speed = 0; } else if (j.loose) { T.back = 1; m.speed = 0; } else { T.dirSet = false; sitIn(T); } } return; }
@@ -136,7 +136,7 @@ export function updateTraffic(dt, p, busy) {
     const far = Math.hypot(j.pos.x - p.pos.x, j.pos.z - p.pos.z);
     if (T.m?.hid && !T.m.dead) { uncast(T.m); T.m = null; T.again = days.n + 1; }   // (run off, indoors)
     // somebody new, a day later, if you have not kept it
-    if (!T.m) { if (j.mine || j.remote || p.drive === j) continue; if (j.stolen) T.again ??= days.n + 1; if (T.again && (days.n < T.again || far < 90)) continue; T.again = undefined; if (j.fall || j.loose || j.push) standAt(j, j.pos.x, j.pos.z, j.yaw); if (j.stolen) { j.stolen = false; T.s = near(T, j.pos.x, j.pos.z).s; lane(T, T.s); standAt(j, _o.x, _o.z, Math.atan2(_o.tx * T.dir, _o.tz * T.dir)); } hire(T); }
+    if (!T.m) { if (j.charred || j.mine || j.remote || p.drive === j) continue; if (j.stolen) T.again ??= days.n + 1; if (T.again && (days.n < T.again || far < 90)) continue; T.again = undefined; if (j.fall || j.loose || j.push) standAt(j, j.pos.x, j.pos.z, j.yaw); if (j.stolen) { j.stolen = false; T.s = near(T, j.pos.x, j.pos.z).s; lane(T, T.s); standAt(j, _o.x, _o.z, Math.atan2(_o.tx * T.dir, _o.tz * T.dir)); } hire(T); }
     if (j.npc !== T) { if (p.drive === j || j.remote) j.stolen = true; continue; }
     drive(T, j, dt, far); people.cars.push(j); if (far < 6 && Math.abs(j.speed) > 3 && !p.drive && !p.mount && !p.carry && Math.abs(p.pos.y - j.pos.y) < 2 && jeepTouches(j, p.pos.x, p.pos.z, 0.3)) people.onRun?.(j);
   }
