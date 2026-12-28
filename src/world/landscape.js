@@ -2,7 +2,7 @@
 // Flowers grow thickly only in a few gardens; the rest of the valley is plain meadow with thinner grass.
 // Trails link the places, routed over the ground the way people would walk it (round steep slopes, past the lake).
 // Both mean far fewer grass and flower cards drawn, which is most of the vegetation cost.
-import { HALL, STRIPS, stripAt, hallAt, atHall, inHall, driveOf } from './hallSite.js';
+import { HALL, FORT, STRIPS, stripAt, hallAt, driveOf } from './hallSite.js';
 import * as THREE from 'three';
 import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
@@ -216,8 +216,6 @@ export function buildTrails(places) {
   }
   placeHouses(places, trails, used);
   if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
-  // (round the back of the gangs' big house, not through its wall)
-  if (land.hills?.roads.some(r => r.town === HALL.town)) for (const t of trails) for (const p of t) if (atHall(p[0], p[1], 6)) { const [u, v] = inHall(p[0], p[1]); [p[0], p[1]] = hallAt(u, v > 0 && Math.abs(u) > HALL.hw ? v : -HALL.hd - 7); }
   for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
   placeBarns(trails); for (const h of [...land.houses, ...land.barns]) clearYard(pm, h);
   carBridges.length = 0; for (const f of land.fords) { const b = besideFord(f); if (b) { carBridges.push(b); paint(pm, b.track, 2.3); } }
@@ -229,7 +227,7 @@ export function buildTrails(places) {
     for (const t of hl.paths || []) { const tp = t.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.9); }
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
     // the gangs' big house: a drive on from the end of the road, a yard paved before it (hallSite.js)
-    land.drive = driveOf(hl.roads); if (land.drive.length) { paint(rm, land.drive, 2.1, true); const [x, z] = hallAt(0, 0); paintRect(am, { x, z, yaw: HALL.yaw, hw: HALL.hw - 5, hd: HALL.hd - 1 }, 1.4); for (const [px, pz] of land.drive) markBuilt(px, pz, 12); markBuilt(HALL.x, HALL.z, 40); }
+    land.drive = driveOf(hl.roads); if (land.drive.length) { paint(rm, land.drive, 2.1, true); const [x, z] = hallAt(0, 0); paintRect(am, { x, z, yaw: HALL.yaw, hw: HALL.hw - 5, hd: HALL.hd - 1 }, 1.4); { const [px, pz] = hallAt(-5, 60); paintRect(am, { x: px, z: pz, yaw: HALL.yaw, hw: 27, hd: 32 }, 2.5); } for (const [px, pz] of land.drive) markBuilt(px, pz, 12); for (let u = FORT.u0; u <= FORT.u1; u += 8) for (let v = FORT.v0; v <= FORT.v1; v += 8) markBuilt(...hallAt(u, v), 8); }
     // the strips the aeroplanes use: worn down the middle, nothing growing on them nor where one stands
     for (const S of STRIPS) if (!S.of || land.drive.length) { const L = []; for (let v = -S.len / 2 - 40; v <= S.len / 2 + 40; v += 2) { const on = Math.abs(v) <= S.len / 2; if (on) L.push(stripAt(S, 0, v)); for (const u of on ? [-12, 0, 10, 20] : [-6, 6]) markBuilt(...stripAt(S, u, v), 7); } paint(rm, L, S.hw * 0.72, true); }
     for (let k = 0; k < M * M; k++) { if (rm[k] > 0 || am[k] > 0) land.garden[k] = Math.round(land.garden[k] * (1 - Math.max(rm[k], am[k]) / 255)); }
@@ -238,6 +236,7 @@ export function buildTrails(places) {
   land.road = rm; land.paved = am;
   // for the plants and trees: anywhere trodden, driven or built on
   const all = new Uint8Array(M * M); for (let k = 0; k < M * M; k++) all[k] = Math.max(pm[k], rm[k], am[k]);
+  if (land.drive?.length) { const [cx, cz] = hallAt((FORT.u0 + FORT.u1) / 2, 0); paintRect(all, { x: cx, z: cz, yaw: HALL.yaw, hw: (FORT.u1 - FORT.u0) / 2 + 5, hd: FORT.v1 + 5 }, 2, 100); }   // (no tree inside their wall, nor one to climb over it by)
   land.path = all;
   // one texture for the GPU: R trail, G garden, B road, A paved ground
   const d = new Uint8Array(M * M * 4);

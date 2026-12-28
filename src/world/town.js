@@ -6,7 +6,7 @@
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills). The parts are in
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
-import { yardOf, hallPlot } from './manor.js';
+import { yardOf, fortOf, hallPlot } from './manor.js';
 import { HALL } from './hallSite.js';
 import { home, shareOut } from './homes.js';
 import { paneOfBox } from './glass.js';
@@ -1045,7 +1045,7 @@ export function buildTown(scene, lite, renderer) {
   for (const r of hl.roads) if (r.town) { let i = Math.max(4, r.street - 5); const over = i => hl.plots.some(p => { const q = r.pts[i], dx = q[0] - p.x, dz = q[1] - p.z, c = Math.cos(p.yaw), n = Math.sin(p.yaw); return Math.abs(dx * c - dz * n) < p.hw + 1.2 && Math.abs(dx * n + dz * c) < p.hd + r.w / 2 + 3; }); while (i > 4 && over(i)) i--;   // (back along the road till no pier stands on anybody's stair)
     const [x, z, y] = r.pts[i], a = r.pts[i - 2], b = r.pts[i + 2]; gateway(x, y, z, Math.atan2(b[0] - a[0], b[1] - a[1]), r.w / 2 + 0.9, r.town); }
   for (const p of hl.pads) if (p.kind === 'square') chowk(p, R, `{${p.town}}`, 'Market Square');
-  if (land.drive?.length) { frame(HALL.x, HALL.y, HALL.z, HALL.yaw); yardOf(TOOLS, painted('PIKE HALL', 'Keep out', { bg: '#191513', fg: '#b3261d' })); const p = hallPlot(); frame(p.x, p.y, p.z, p.yaw); house(p, false); }   // (last of the houses, so that the others keep their numbers)
+  if (land.drive?.length) { frame(HALL.x, HALL.y, HALL.z, HALL.yaw); yardOf(TOOLS, painted('PIKE HALL', 'Keep out', { bg: '#191513', fg: '#b3261d' })); const p = hallPlot(); frame(p.x, p.y, p.z, p.yaw); house(p, false); frame(HALL.x, HALL.y, HALL.z, HALL.yaw); fortOf(TOOLS, painted('PIKE LAND', 'Turn back', { bg: '#191513', fg: '#b3261d' }), painted('KEEP OUT', 'You will be shot', { bg: '#d9d0ba', fg: '#a3231b' })); }   // (last of the houses, so that the others keep their numbers)
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   buildAreas(mats);

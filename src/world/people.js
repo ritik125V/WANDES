@@ -4,7 +4,7 @@
 // out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
-import { HALL, GUARDS, BEAT, hallAt, FIELD, FIELDBEAT } from './hallSite.js';
+import { HALL, GUARDS, BEAT, hallAt, FIELD, FIELDBEAT, SENTRIES, WALLBEAT } from './hallSite.js';
 import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
@@ -257,7 +257,10 @@ export function buildPeople(scene, q = 1) {
     // (and, after them: the men by the aeroplanes, two who walk the wire, and the head of them all before his door)
     for (const [u, v, a, rest] of FIELD) { const [x, z] = hallAt(u, v); theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); }
     const w = group('road', new Route(FIELDBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 40, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', w, HALL.name, manly_)); theirs(person('town', w, HALL.name, manly_));
-    const [cx, cz] = hallAt(1.1, -2.7), c = theirs(fixed(HALL.name, cx, cz, HALL.yaw, 'idle2', 'town', manly_)); c.chief = c.fixedName = true; c.name = HALL.chief; c.seed = 8; }
+    const [cx, cz] = hallAt(1.1, -2.7), c = theirs(fixed(HALL.name, cx, cz, HALL.yaw, 'idle2', 'town', manly_)); c.chief = c.fixedName = true; c.name = HALL.chief; c.seed = 8;
+    // (then the gate in the wall, the towers, and two who walk along the wall. post: on a tower, and they stay there whatever happens)
+    for (const [u, v, a, rest, up] of SENTRIES) { const [x, z] = hallAt(u, v), m = theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); if (up) { m.post = m.fx.y = HALL.y + up; m.pos.set(x, m.post, z); } }
+    const q = group('road', new Route(WALLBEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 20, dir: 1, speed0: 1.0, base: 0, where: HALL.name }); theirs(person('town', q, HALL.name, manly_)); theirs(person('town', q, HALL.name, manly_)); }
   // (nobody with their back in a wall: a step out of it)
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
@@ -484,7 +487,7 @@ export function updatePeople(dt, t, player, camera) {
       if (m.pose) { inst.arms ||= armsOf(inst.root); m.pose(inst, lived); }
       if (F?.up > 0.01 && !down) { inst.arms ||= armsOf(inst.root); handsUp(inst.arms, inst.root, F.up, t, m.seed); }
       if (F?.low > 0.01 && !down) { inst.arms ||= armsOf(inst.root); crouch(inst.rig, inst.root, F.low, inst.arms.spine); }
-      if (inst.gunOn && inst.armed) { const f = F && !m.act && (/^(shoot|siege)$/.test(F.mode) || F.mode === 'ride' && F.armed) ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: F?.mode === 'ride' ? F.aimYaw : m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead) { inst.gunOn = false; inst.armed.wear(null); } }
+      if (inst.gunOn && inst.armed) { const f = F && !m.act && (/^(shoot|siege)$/.test(F.mode) || F.mode === 'ride' && F.armed) ? 1 : 0; inst.armed.pose(lived, { want: f, aim: f ? F.gaim : 0, yaw: F?.mode === 'ride' ? F.aimYaw : m.yaw, pitch: F?.pitch || 0, load: F?.load ?? -1 }); if (!F && !m.dead && !m.guard) { inst.gunOn = false; inst.armed.wear(null); } }
       // (human realism) near you: feet on the ground under each of them, and a look at you when you are close and in
       // front of them
       if (m.dist < 22 && !down && !m.hold) {
@@ -936,10 +939,10 @@ function shootStep(m, F, dt, player, d, face, toward) {
   _g.set(m.pos.x, y, m.pos.z); _gd.set(player.pos.x - m.pos.x, ty - y, player.pos.z - m.pos.z).normalize(); F.sightT = (F.sightT || 0) - dt; if (F.sightT <= 0) { F.sightT = 0.2; const w = (F.shut = safe(m, player)) || guarded(player, m.pos.x, m.pos.z) || trace(_g, _gd, 0.5, d - 0.4); F.clear = !w; } F.lost = F.clear ? 0 : F.lost + dt;
   if (F.load >= 0) { F.load += dt / 2.8; if (F.load >= 1) { F.load = -1; F.left = 6; } }
   // (an empty gun: behind something, if there is anything near, and out again when it is loaded)
-  if (F.load >= 0 && !m.room && !lame(m)) { if (!F.hole && (F.tryK = (F.tryK ?? 0) + 1) < 24) F.hole = coverAt(m, player.pos, F.tryK); if (F.hole && Math.hypot(F.hole.x - m.pos.x, F.hole.z - m.pos.z) > 0.4) { toward(F.hole.x, F.hole.z, 3.2); m.speed = 3.2; F.gaim *= 0.8; return; } F.duck = true; if (F.hole) { m.speed = 0; return; } } else if (F.duck) { F.duck = false; F.hole = null; F.tryK = 0; F.lost = 0; }
+  if (F.load >= 0 && !m.room && !m.post && !lame(m)) { if (!F.hole && (F.tryK = (F.tryK ?? 0) + 1) < 24) F.hole = coverAt(m, player.pos, F.tryK); if (F.hole && Math.hypot(F.hole.x - m.pos.x, F.hole.z - m.pos.z) > 0.4) { toward(F.hole.x, F.hole.z, 3.2); m.speed = 3.2; F.gaim *= 0.8; return; } F.duck = true; if (F.hole) { m.speed = 0; return; } } else if (F.duck) { F.duck = false; F.hole = null; F.tryK = 0; F.lost = 0; }
   // (closer if they cannot see you or are far off, a step back if you come at them, and still to fire)
   if (leaping(m, F, dt, 3.2)) return; if (F.shut && d < 17) { F.gaim *= Math.exp(-4 * dt); return; }   // (you are in a house: they wait outside for a while, and then they go)
-  const go = !m.room && (!F.clear || d > (F.feud ? 24 : 19)) ? lame(m) ? 1.9 : 3.2 : 0; if (go) { if (closeIn(m, F, dt, player, go, toward)) return; } else if (d < 4 && !m.room) { tryMove(m, (m.pos.x - player.pos.x) / d * dt, (m.pos.z - player.pos.z) / d * dt); }
+  const go = !m.room && !m.post && (!F.clear || d > (F.feud ? 24 : 19)) ? lame(m) ? 1.9 : 3.2 : 0; if (go) { if (closeIn(m, F, dt, player, go, toward)) return; } else if (d < 4 && !m.room) { tryMove(m, (m.pos.x - player.pos.x) / d * dt, (m.pos.z - player.pos.z) / d * dt); }
   F.gaim += ((go || F.load >= 0 ? 0 : 1) - F.gaim) * (1 - Math.exp(-6 * dt)); F.cool -= dt;
   if (F.cool > 0 || F.load >= 0 || F.gaim < 0.9 || !F.clear) return;
   if (F.left <= 0) { F.load = 0; return; } F.left--; F.cool = F.gang ? 1 + R() * 0.9 : F.feud ? 0.55 + R() * 0.45 : (0.85 + R() * 0.9) * (fierce(m) ? 0.6 : 1); if (F.says) { say(m, F.says, 0.95, lastCam); F.says = null; } const muz = inst.armed?.muzzle(new THREE.Vector3()) || _g.clone(); inst.armed?.kicked(1);
@@ -971,6 +974,7 @@ function lookStep(m, F, dt, player, d, face, toward) {
 }
 // a step, unless it would go into a wall (then along it)
 function tryMove(m, dx, dz) {
+  if (m.post) { m.pos.y = m.post; return; }   // (on a tower)
   const x = m.pos.x + dx, z = m.pos.z + dz;
   if (m.room) {   // (indoors: within the room, on its floor)
     const q = m.room, ex = x - q.x, ez = z - q.z, u = clamp(ex * q.cs - ez * q.sn, -q.hw, q.hw), v = clamp(ex * q.sn + ez * q.cs, -q.hd, q.hd); m.pos.set(q.x + u * q.cs + v * q.sn, q.y, q.z - u * q.sn + v * q.cs); return;

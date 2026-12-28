@@ -1258,9 +1258,9 @@ export function updateCamera(dt, camera, clockT) {
     for (const k in moodFace) delete moodFace[k]; if (be) Object.assign(moodFace, be.face(face.rich)); for (const k in moodWas) if (!(k in moodFace) && !(k in OWN)) delete FACE_WANT[k]; for (const k in moodFace) { moodWas[k] = 1; FACE_WANT[k] = Math.max(k in OWN ? FACE_WANT[k] || 0 : 0, moodFace[k]); }
     faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
-  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv;
+  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv && !player.drive?.plane;   // (nobody is drawn at the controls of an aeroplane)
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive?.plane ? null : player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
-  if (model && !cam.fpv) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
+  if (model?.visible) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
     const S = cam.show; tmp.set(S.x + Math.cos(cam.yaw) * S.side, S.y, S.z - Math.sin(cam.yaw) * S.side); cam.tgt.lerp(tmp, 1 - Math.exp(-7 * dt)); S.now = S.now === undefined ? S.dist * 1.7 : S.now + (S.dist - S.now) * (1 - Math.exp(-5 * dt));
     placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, S.now, dt, false); camera.lookAt(cam.tgt); return;

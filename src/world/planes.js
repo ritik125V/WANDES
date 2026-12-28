@@ -21,9 +21,9 @@ export const planes = { list: [], prompt: '', onToast: null, onCrash: null, onTa
 /* ---------- the three kinds ---------- */
 // (seat: the hips; wheel: where the hands are, on the stick; half: half the span)
 const KINDS = [
-  { name: 'the red biplane', short: 'biplane', top: 36, stall: 13, pull: 5.2, turn: 1.75, sit: 0.2, half: 4.3, tail: -3.9, nose: 2.6, high: 2.7, seat: [0, 1.02, -0.75], c: { body: '#9a2a20', wing: '#e6d9b4', trim: '#e6d9b4', dark: '#3a2c22' } },
-  { name: 'the yellow high-wing', short: 'high-wing', top: 31, stall: 10.5, pull: 4.6, turn: 1.5, sit: 0.16, half: 5.2, tail: -4.1, nose: 2.5, high: 2.35, seat: [0, 0.8, -0.12], c: { body: '#d9a526', wing: '#d9a526', trim: '#2d2a26', dark: '#2d2a26' } },
-  { name: 'the silver monoplane', short: 'monoplane', top: 50, stall: 15.5, pull: 6.4, turn: 1.9, sit: 0.19, half: 4.7, tail: -4.4, nose: 2.7, high: 2.3, seat: [0, 1.16, -0.65], c: { body: '#b9bdbf', wing: '#b2b7ba', trim: '#24466e', dark: '#24466e' } },
+  { name: 'the red biplane', short: 'biplane', rack: 12, top: 36, stall: 13, pull: 5.2, turn: 1.75, sit: 0.2, half: 4.3, tail: -3.9, nose: 2.6, high: 2.7, seat: [0, 1.02, -0.75], c: { body: '#9a2a20', wing: '#e6d9b4', trim: '#e6d9b4', dark: '#3a2c22' } },
+  { name: 'the yellow high-wing', short: 'high-wing', rack: 8, top: 31, stall: 10.5, pull: 4.6, turn: 1.5, sit: 0.16, half: 5.2, tail: -4.1, nose: 2.5, high: 2.35, seat: [0, 0.8, -0.12], c: { body: '#d9a526', wing: '#d9a526', trim: '#2d2a26', dark: '#2d2a26' } },
+  { name: 'the silver monoplane', short: 'monoplane', rack: 16, top: 50, stall: 15.5, pull: 6.4, turn: 1.9, sit: 0.19, half: 4.7, tail: -4.4, nose: 2.7, high: 2.3, seat: [0, 1.16, -0.65], c: { body: '#b9bdbf', wing: '#b2b7ba', trim: '#24466e', dark: '#24466e' } },
 ];
 /* ---------- drawing them ---------- */
 const mats = {}; const mat = () => mats.body ||= { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }), silver: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, metalness: 0.55 }), glass: new THREE.MeshStandardMaterial({ color: '#cfe0e2', roughness: 0.05, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false }), disc: new THREE.MeshBasicMaterial({ color: '#5a4a38', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }) };
@@ -113,7 +113,7 @@ export function planeInteract(player) {
   if (player.drive || player.mount || player.sit || player.carry) return false; const j = near(player); if (!j || j.wreck) return false;
   if (j.remote) { planes.onToast?.('Somebody has it already'); return true; }
   const side = Math.sign((player.pos.x - j.pos.x) * Math.cos(j.yaw) - (player.pos.z - j.pos.z) * Math.sin(j.yaw)) || 1, x = j.pos.x + Math.cos(j.yaw) * side * 1.15 + Math.sin(j.yaw) * -1.5, z = j.pos.z - Math.sin(j.yaw) * side * 1.15 + Math.cos(j.yaw) * -1.5;
-  planes.onTake?.(j); const inside = () => { if (player.drive || j.remote || j.wreck) return; player.drive = j; player.speed = 0; j.on = true; j.S.thr = 0; engine(true, { f: j.pos, dy: 1 }); if (!told) { told = true; planes.onToast?.('Shift faster, Space slower. W nose up, S nose down, A and D lean and turn. Get up speed, then W. F to get out', 9000); } };
+  planes.onTake?.(j); const inside = () => { if (player.drive || j.remote || j.wreck) return; player.drive = j; player.speed = 0; j.on = true; j.S.thr = 0; engine(true, { f: j.pos, dy: 1 }); if (!told) { told = true; planes.onToast?.('Shift faster, Space slower. S nose up, W nose down, A and D lean and turn. Get up speed, then S. F to get out', 9000); } };
   if (!player.walkTo) { inside(); return true; } player.walkTo(x, z, j.yaw - side * 0.9, inside); return true;
 }
 export function leavePlane(player, thrown = false) {
@@ -121,7 +121,7 @@ export function leavePlane(player, thrown = false) {
   if (!thrown && j.S.air) { put(j, j.home); }   // (taken out of it in the air, by a journey on the map: it is back on its strip)
   j.S.speed = 0; j.speed = 0; for (const u of [1.7, -1.7]) { const x = j.pos.x + Math.cos(j.yaw) * u - Math.sin(j.yaw) * 1.4, z = j.pos.z - Math.sin(j.yaw) * u - Math.cos(j.yaw) * 1.4; player.pos.set(x, gAt(x, z), z); if (!townBlocked(x, z, player.pos.y)) break; } player.speed = 0; player.vy = 0; player.riseT = 1.5; save();
 }
-function put(j, o) { Object.assign(j.S, newFlight(j.K, { x: o.x, z: o.z, yaw: o.yaw })); j.S.y = gAt(o.x, o.z); j.wreck = 0; j.windDown = 0; show(j, 0); }
+function put(j, o) { Object.assign(j.S, newFlight(j.K, { x: o.x, z: o.z, yaw: o.yaw })); j.S.y = gAt(o.x, o.z); j.wreck = 0; j.windDown = 0; j.bombs = j.K.rack; show(j, 0); }
 /* ---------- at the controls ---------- */
 const _p = new THREE.Vector3(), _q = new THREE.Vector3(); let warned = 0;
 const reach = (j, u, v) => [j.pos.x + u * Math.cos(j.yaw) + v * Math.sin(j.yaw), j.pos.z - u * Math.sin(j.yaw) + v * Math.cos(j.yaw)];
@@ -132,7 +132,7 @@ function strikes(j) {
   return false;
 }
 export function flyStep(dt, player, f, side, fast, slow) {
-  const j = player.drive, s = j.S, v0 = s.speed, inp = { up: f, side, fast, slow }, r = Math.hypot(s.x, s.z), n = Math.max(1, Math.ceil(dt * 60)); let ev = '';
+  const j = player.drive, s = j.S, v0 = s.speed, inp = { up: -f, side, fast, slow }, r = Math.hypot(s.x, s.z), n = Math.max(1, Math.ceil(dt * 60)); let ev = '';
   // the edge of the country, and the top of the sky
   if (r > 850 && s.air) { const back = Math.atan2(-s.x, -s.z), d = Math.atan2(Math.sin(back - s.yaw), Math.cos(back - s.yaw)); if (Math.abs(d) > 0.5) { inp.side = d > 0 ? -1 : 1; if (performance.now() - warned > 9000) { warned = performance.now(); planes.onToast?.('Nothing but mountains that way. You turn back'); } } } if (s.y > 430 && inp.up > 0) inp.up = 0;
   const old = { x: s.x, y: s.y, z: s.z }, caught = !s.air && strikes(j);   // (standing in a bush already: it may roll out of it)
@@ -148,6 +148,8 @@ export function flyStep(dt, player, f, side, fast, slow) {
 function crash(j, player) {
   const hard = clamp(j.S.speed / 30, 0.35, 1); thud(0.6); const y = Math.max(gAt(j.S.x, j.S.z), waterAt(j.S.x, j.S.z) - 0.6); j.S.speed = 0; j.S.vy = 0; j.S.air = false; j.S.y = y; j.S.pitch = -0.28; j.S.roll = 0.22; j.wreck = 70; j.S.thr = 0; leavePlane(player, true); j.windDown = 0; show(j, 0); planes.onCrash?.(j, 40 + 75 * hard);
 }
+/** one that stands there, struck by a bomb */
+export function wreckPlane(j) { if (j.on || j.wreck) return; j.S.pitch = -0.28; j.S.roll = 0.22; j.S.speed = 0; j.wreck = 70; j.windDown = 0; show(j, 0); }
 /** each frame: those that stand, what F would do here, and a wreck brought home when nobody sees it */
 export function updatePlanes(dt, player, wind = 0, t = 0) {
   planes.prompt = ''; if (!planes.list.length) return; for (const s of socks) { s.rotation.y = 2.2 + Math.sin(t * 0.23) * 0.4; s.rotation.x = 0.75 - 0.6 * clamp(wind, 0, 1) + Math.sin(t * 2.1) * 0.06; }
@@ -170,4 +172,5 @@ export function poseRemote(by, a, b, k, dt) { const j = planes.list[b[0]]; if (!
 /** is this one the gang's, on their ground? */
 export const ofGang = j => !!j?.home.S.of && onStrip(j.home.S, j.pos.x, j.pos.z, 12);
 export const stripNear = (x, z, m = 0) => STRIPS.find(S => onStrip(S, x, z, m)) || null;
-part('planes', { get: () => planes.list.filter(j => !j.S.air && !j.wreck && !j.remote).map(j => [j.i, +j.S.x.toFixed(2), +j.S.z.toFixed(2), +j.S.yaw.toFixed(3)]), set: l => { for (const e of Array.isArray(l) ? l : []) if (Array.isArray(e) && e.length === 4 && e.every(Number.isFinite) && Math.hypot(e[1], e[2]) < 900) { saved.set(e[0], { x: e[1], z: e[2], yaw: e[3] }); const j = planes.list[e[0]]; if (j) put(j, saved.get(e[0])); } } });
+planes.stripNear = stripNear;
+part('aeroplanes', { get: () => planes.list.filter(j => !j.S.air && !j.wreck && !j.remote).map(j => [j.i, +j.S.x.toFixed(2), +j.S.z.toFixed(2), +j.S.yaw.toFixed(3)]), set: l => { for (const e of Array.isArray(l) ? l : []) if (Array.isArray(e) && e.length === 4 && e.every(Number.isFinite) && Math.hypot(e[1], e[2]) < 900) { saved.set(e[0], { x: e[1], z: e[2], yaw: e[3] }); const j = planes.list[e[0]]; if (j) put(j, saved.get(e[0])); } } });

@@ -1,5 +1,5 @@
-// How the old aeroplanes fly: made easy on purpose. The engine is set by Shift and Space and stays where it is put; W and S lift and
-// lower the nose, A and D lean it over, and a leaning aeroplane turns; let go of everything and it flies on straight and level. Pure,
+// How the old aeroplanes fly: made easy on purpose. The engine is set by Shift and Space and stays where it is put; S pulls the nose up and W
+// pushes it down (planes.js turns the keys into `up`), A and D lean it over, and a leaning aeroplane turns; let go of everything and it flies on straight and level. Pure,
 // tested. Angles: pitch up and lean to the right are +; yaw as everything's (the nose is at sin, cos of it).
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 /** K: { top (m/s, the engine full), stall (it flies from here on), pull (m/s2), turn, sit (how its tail hangs when it stands) } */
@@ -28,4 +28,6 @@ export function fly(s, K, inp, dt, gAt) {
   const rise = (g - g0) / Math.max(dt, 1e-3), hit = Math.max(0, rise) - s.vy; s.hit = hit; s.y = g; if (hit > 7 || Math.abs(s.roll) > 0.6 || Math.abs(rise) > s.speed * 0.45 + 1) return 'crash';
   if (s.up < 0.4 && s.vy > 0) return ''; s.air = false; s.vy = 0; return 'land';
 }
+/** a bomb falling: { x, y, z, vx, vy, vz, t }. It keeps the way it had from the aeroplane, and the air holds it back a little */
+export function fallStep(b, dt) { b.vy -= 9.8 * dt; const k = 1 - 0.03 * dt; b.vx *= k; b.vy *= k; b.vz *= k; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.t += dt; return b; }
 const lerpTurn = v => 1.25 / (1 + v * 0.05);

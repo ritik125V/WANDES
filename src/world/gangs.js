@@ -29,7 +29,7 @@ import { share } from '../core/share.js';
 import { days } from '../player/rest.js';
 import { nav, setTarget, clearTarget } from '../ui/nav.js';
 import { place } from './names.js';
-import { HALL, atHall, STRIPS, onStrip } from './hallSite.js';
+import { HALL, offFort } from './hallSite.js';
 import { planes, ofGang } from './planes.js';
 
 const R = Math.random, soon = (a, b) => a + R() * (b - a), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -214,21 +214,25 @@ function inTheirs(dt, p, W) {
 // The yard of the big house. The men there have their guns in their hands. Come in at the gate and you are told to go; stay, or take one of
 // their jeeps, and they shoot. At war with the Pikes, or with Lana held there (and for a while after you have her out), they shoot on sight.
 // No other place is watched like it: a gun in your hand, or a hand on one of the aeroplanes, and there is no telling you to go. They all shoot.
-const FIELDS = STRIPS.filter(S => S.of), onGround = p => atHall(p.pos.x, p.pos.z, 1) || FIELDS.some(S => onStrip(S, p.pos.x, p.pos.z, 3));
-let yardT = 0, lookT = 0, told = 0, tooFar = true, nearT = 0, headless = false;
+// Outside the wall you are told to turn back; inside it, on foot or on wheels, you have a few seconds. Nor may you fly low over it.
+const onGround = p => offFort(p.pos.x, p.pos.z) < 3, LOW = 55;
+on('bomb', at => { if (!share.on && offFort(at.x, at.z) < 25) alarm(player, 'A bomb on Pike land. Every man of them is shooting'); });
+let yardT = 0, lookT = 0, told = 0, tooFar = true, nearT = 0, headless = false, turned = false, flownT = 0;
 function alarm(p, why) { const was = gangs.hot > 0; gangs.hot = Math.max(gangs.hot, 100); if (!was) { tell(why, 4200); emit('alarm', { at: HALL.name }); } }
 planes.onTake = j => { if (ofGang(j) && !share.on) alarm(player, 'They have seen you at the aeroplane. Every man of them is shooting'); };
 const sees = (m, p, d) => { _g.set(m.pos.x, m.pos.y + 1.5, m.pos.z); _d.set(p.pos.x - m.pos.x, p.pos.y + heartOf(p) - _g.y, p.pos.z - m.pos.z).normalize(); return !trace(_g, _d, 0.5, d - 1.0); };
 function yardStep(dt, p, W) {
   if ((lookT -= dt) > 0) return; lookT = 0.35; const chief = people.list.find(m => m.chief); if (chief) { if (chief.dead && !headless) { headless = true; if (!chief.dead.gone) { lull(HALL.gang, 5400); if (days.n === chief.dead.day) tell(`${HALL.chief} is dead. The ${HALL.gang} gang have nobody to send them after you for a while`, 7000); } } else if (!chief.dead) headless = false; }
-  const off = Math.hypot(p.pos.x - HALL.x, p.pos.z - HALL.z); people.guards = off < 100 ? 6 : 0; if (off > 165) { if (!tooFar) { tooFar = true; yardT = told = 0; } return; } tooFar = false;
-  const L = people.list.filter(m => m.guard && !m.dead && m.body), free = m => !m.fight || /^(return|look)$/.test(m.fight.mode), field = FIELDS.some(S => onStrip(S, p.pos.x, p.pos.z, 1)), inside = (field || atHall(p.pos.x, p.pos.z, -0.5)) && houseFloor(p.pos.x, p.pos.z, p.pos.y) === null, foes = W.includes(HALL.gang) || !!gangs.held || gangs.hot > 0;
+  const off = offFort(p.pos.x, p.pos.z); people.guards = off < 70 ? 11 : 0; if (off > 130) { if (!tooFar) { tooFar = true; yardT = told = 0; } return; } tooFar = false;
+  const L = people.list.filter(m => m.guard && !m.dead && m.body), free = m => !m.fight || /^(return|look)$/.test(m.fight.mode), air = !!p.drive?.S?.air, inside = off === 0 && !air && houseFloor(p.pos.x, p.pos.z, p.pos.y) === null, foes = W.includes(HALL.gang) || !!gangs.held || gangs.hot > 0;
   for (const m of L) if (free(m) && m.dist < 60) handGun(m); if (p.knockedOut || share.on) return;
-  if (L.length && !p.drive?.S?.air) {
-    if (p.gunOut && (onGround(p) || off < 48 && L.some(m => m.dist < 22 && sees(m, p, m.dist)))) alarm(p, 'They have seen the gun. Every man of them is shooting');
+  if (air) { flownT = off < 4 && p.drive.alt < LOW ? flownT + 0.35 : 0; if (flownT > 2.4) alarm(p, 'You are too low over Pike land. They are shooting at the aeroplane'); } else flownT = 0;
+  if (L.length && !air) {
+    if (p.gunOut && (onGround(p) || off < 30 && L.some(m => m.dist < 22 && sees(m, p, m.dist)))) alarm(p, 'They have seen the gun. Every man of them is shooting');
     const at = !p.drive && planes.list.find(j => ofGang(j) && Math.hypot(j.pos.x - p.pos.x, j.pos.z - p.pos.z) < 5.2); nearT = at ? nearT + 0.35 : 0; if (at && !(gangs.hot > 0)) { if (nearT > 0.3 && nearT < 0.8) { const m = L.filter(free).sort((a, b) => a.dist - b.dist)[0]; if (m) sayTo(m, 'oi'); tell('Get away from that aeroplane', 2600); } if (nearT > 3.2) alarm(p, 'They have seen you at the aeroplane. Every man of them is shooting'); } }
   const theirs = p.drive && p.drive.gang && gangs.cars.some(T => T.j === p.drive) && inside; yardT = inside ? yardT + 0.35 : Math.max(0, yardT - 0.7);
-  if (!foes && !theirs) { const m = L.filter(m => free(m) && m.dist < 26).sort((a, b) => a.dist - b.dist)[0]; if (inside && m && told < 1 && yardT > 1) { told = 1; tell(`This is ${HALL.name}. Turn round and go, while you can`, 4600); sayTo(m, 'leave'); } else if (told === 1 && yardT > 11 && m) { told = 2; tell('They will not tell you again', 3200); sayTo(m, 'oi'); } if (told < 2 || yardT < 18) { if (!inside && yardT <= 0) told = 0; return; } }
+  if (!foes && !theirs) { const m = L.filter(m => free(m) && m.dist < 26).sort((a, b) => a.dist - b.dist)[0]; if (!inside && !air && off < 16 && m && !turned) { turned = true; tell('This is Pike land. Turn back. Inside the wall they shoot', 5000); sayTo(m, 'leave'); } if (off > 45) turned = false;
+    if (inside && m && told < 1 && yardT > 0.6) { told = 1; tell(`This is ${HALL.name}. Out, now, or they shoot`, 4600); sayTo(m, 'leave'); } else if (told === 1 && yardT > 4.5 && m) { told = 2; tell('They will not tell you again', 2600); sayTo(m, 'oi'); } if (told < 2 || yardT < 7.5) { if (!inside && yardT <= 0) told = 0; return; } }
   for (const m of L) if (free(m) && m.dist < (gangs.hot > 0 ? 75 : foes ? 48 : 34) && (m.drawT = (m.drawT ?? soon(0, 0.9)) - 0.35) <= 0 && sees(m, p, m.dist)) { m.drawT = undefined; setOn(m, p, R() < 0.5 ? 'who' : 'asked'); }
 }
 on('blackout', () => { gangs.hot = 0; yardT = told = 0; sent = 0; shaken = false; setTimeout(() => { for (const T of gangs.cars) if (T.mode) dissolve(T); }, 2600); chaseT = 6; raidT = 40; kidT = 0; findT = null; });

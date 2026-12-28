@@ -116,6 +116,7 @@ export class Remote {
     // on a horse: theirs (riding), or someone's (behind the rider)
     const H = this.mode === 'ride' ? this.horse?.a : this.mode === 'pillion' ? links.horseOf?.(b.on) : null;
     const sitting = this.mode === 'sit' && this.acts?.Sit && this.sitHip;
+    if (!!FL !== !!this.flies) { this.flies = !!FL; this.body.visible = !FL; }   // (nobody is drawn in an aeroplane, only their name over it)
     if (FL) { FL.body.updateMatrixWorld(true); planeSeat(FL, this.body.position); this.body.position.y -= this.hipH - 0.12; this.body.quaternion.copy(FL.body.getWorldQuaternion(_rq)); }
     else if (J) {
       J.body.updateMatrixWorld(true);

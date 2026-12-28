@@ -94,6 +94,22 @@ export function gunshot(at, vol = 1, kind = 'rifle') {
     n.buffer = A.white; g.gain.setValueAtTime(0.0001, t1); g.gain.linearRampToValueAtTime(v, t1 + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.9 + i * 0.35); run(n, f_('lowpass', 900 - i * 200), g, q.in); n.start(t1, Math.random()); n.stop(t1 + 1.8); n.onended = () => q.close(2);
   }
 }
+/** a bomb going off at { x, y, z }: a blow under everything, the roar, earth coming down again, and the hills after it */
+export function blast(at) {
+  if (!A?.ctx || !A.sound) return; const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'thunder'); if (!h.chain) return; const near = Math.max(0.25, 1 - d / 500);
+  const noise = (buf, type, hz, to, len, v, at0 = 0, rise = 0.004) => { const n = A.ctx.createBufferSource(), f = f_(type, hz), g = g_(0), q = t + at0; n.buffer = buf; n.loop = true; f.frequency.setValueAtTime(hz, q); f.frequency.exponentialRampToValueAtTime(to, q + len); g.gain.setValueAtTime(0.0001, q); g.gain.linearRampToValueAtTime(v, q + rise); g.gain.exponentialRampToValueAtTime(0.0001, q + len); run(n, f, g, h.in); n.start(q, Math.random() * 2); n.stop(q + len + 0.05); return n; };
+  noise(A.white, 'lowpass', 5200 * near, 160, 0.9, 0.9); noise(A.brown, 'lowpass', 900, 60, 3.2, 2.2); noise(A.white, 'bandpass', 2400 * near + 300, 700, 1.7, 0.07, 0.7, 0.3); for (const [w, v] of [[0.9, 0.5], [1.7, 0.3], [2.7, 0.16]]) noise(A.brown, 'lowpass', 420, 60, 2.4, v, w, 0.35);
+  const o = A.ctx.createOscillator(), g = g_(0); o.frequency.setValueAtTime(82, t); o.frequency.exponentialRampToValueAtTime(24, t + 0.7); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.7, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); run(o, g, h.in); o.start(t); o.stop(t + 1.2); setTimeout(() => h.close(1), (d / 343 + 6) * 1000);
+}
+/** its whistle on the way down, secs long */
+export function bombWhistle(at, secs) {
+  if (!A?.ctx || !A.sound) return; const h = hold(at, 0.3, 'shot'); if (!h.chain) return; const t = A.ctx.currentTime, o = A.ctx.createOscillator(), g = g_(0); o.type = 'triangle'; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(520, t + secs); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.05, t + 0.3); g.gain.linearRampToValueAtTime(0.09, t + secs); run(o, g, h.in); o.start(t); o.stop(t + secs); o.onended = () => h.close(0.1);
+}
+/** a siren wound by hand: once up and down */
+export function siren(at) {
+  if (!A?.ctx || !A.sound) return; const h = hold(at, 0.7, 'shot'); if (!h.chain) return; const t = A.ctx.currentTime + distTo(at) / 343, g = g_(0), lp = f_('lowpass', 1500); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 1.2); g.gain.setValueAtTime(0.3, t + 3.2); g.gain.linearRampToValueAtTime(0.0001, t + 5.4);
+  let o; for (const k of [1, 1.26]) { o = A.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(150 * k, t); o.frequency.exponentialRampToValueAtTime(430 * k, t + 1.9); o.frequency.setValueAtTime(430 * k, t + 3); o.frequency.exponentialRampToValueAtTime(150 * k, t + 5.4); run(o, lp); o.start(t); o.stop(t + 5.5); } run(lp, g, h.in); o.onended = () => h.close(0.5);
+}
 // the small sounds of a gun and of what it hits: [Hz, sharpness, length s, how loud], one after another
 const CLICKS = { dry: [[2600, 6, 0.03, 0.5]], draw: [[700, 1, 0.12, 0.14], [2200, 5, 0.03, 0.1]], open: [[1500, 4, 0.05, 0.4], [600, 2, 0.09, 0.3], [3200, 8, 0.04, 0.16]], round: [[1900, 7, 0.035, 0.3], [1200, 5, 0.03, 0.2]], shut: [[900, 3, 0.07, 0.55], [2400, 6, 0.035, 0.4]], ground: [[420, 0.8, 0.13, 0.8]], stone: [[2300, 2, 0.07, 0.8], [3900, 12, 0.22, 0.25]], wood: [[620, 2.5, 0.09, 0.9]], water: [[1100, 0.8, 0.25, 0.6]], tin: [[2700, 14, 0.28, 0.9], [4300, 18, 0.2, 0.5]] };
 export function gunClick(at, kind, vol = 1) {

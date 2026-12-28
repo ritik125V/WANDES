@@ -1,5 +1,5 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
-import { hallAt, atHall } from '../world/hallSite.js';
+import { hallAt, FORT, offFort } from '../world/hallSite.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL, HILL, SMALL, hillLakeD } from '../world/layout.js';
@@ -69,7 +69,7 @@ export function zoneInfo(p) {
   const hm = land.houses.find(h => h.kind === 'home');
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
-  else if (land.drive?.length && atHall(p.x, p.z, 14)) name = 'Pike Hall';
+  else if (land.drive?.length && offFort(p.x, p.z) < 10) name = STRIPS.some(S => S.of && onStrip(S, p.x, p.z, 2)) ? 'Pike airstrip' : 'Pike Hall';
   else if (STRIPS.some(S => onStrip(S, p.x, p.z, 4))) name = STRIPS.find(S => onStrip(S, p.x, p.z, 4)).of ? 'Pike airstrip' : 'High airstrip';
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
   else if (small = SMALL.find(s => inTown(s.id) || hl?.pads.some(q => q.kind === 'square' && q.town === s.id && Math.hypot(q.x - p.x, q.z - p.z) < 20))) name = place(small.id);
@@ -130,7 +130,7 @@ function ways() {
   const hl = land.hills, trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []), line = (P, pts) => pts.forEach(([x, z], i) => P[i ? 'lineTo' : 'moveTo'](x, z));
   for (const t of land.trails) if (!(t.narrow && trekN.has(t.length))) line(t.narrow ? W.narrow : W.wide, t);
   if (!hl) return W; for (const t of hl.paths || []) line(W.narrow, t); for (const t of hl.treks) line(W.treks, t.pts); for (const r of hl.roads) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
-  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); for (const S of STRIPS) { const L = new Path2D(); line(L, [stripAt(S, 0, -S.len / 2), stripAt(S, 0, S.len / 2)]); W.roads.push([L, 11]); } const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 12.6], [-27.4, 17.4, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6]]) sq(a, b, c, d); }
+  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); for (const S of STRIPS) { const L = new Path2D(); line(L, [stripAt(S, 0, -S.len / 2), stripAt(S, 0, S.len / 2)]); W.roads.push([L, 11]); } const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 12.6], [-27.4, 17.4, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6], [FORT.u1 - 0.8, FORT.v0, FORT.u1 + 0.8, FORT.v1], [FORT.u0 - 0.8, FORT.v0, FORT.u0 + 0.8, FORT.v1], [FORT.u0, FORT.v0 - 0.8, FORT.u1, FORT.v0 + 0.8], [FORT.u0, FORT.v1 - 0.8, FORT.gu - FORT.gate, FORT.v1 + 0.8], [FORT.gu + FORT.gate, FORT.v1 - 0.8, FORT.u1, FORT.v1 + 0.8], [22.5, 38.5, 29.5, 53.5], [22.5, 62.5, 29.5, 77.5]]) sq(a, b, c, d); }
   for (const p of hl.plots) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
   return W;
 }
