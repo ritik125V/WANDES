@@ -16,7 +16,7 @@ export const LEAD_FACE = {
 const COAT = i => ({ bones: [`coat${i}_0`, `coat${i}_1`, `coat${i}_2`], stiff: 7, drag: 5, hit: 'legs', pad: 0.042, ring: 1 });
 const HAIR = n => ({ bones: [`hair${n}_0`, `hair${n}_1`, `hair${n}_2`], stiff: 9, drag: 6, hit: 'neck', pad: 0.012 });
 export const LEADS = {
-  hero: { name: 'The traveller', g: 'm', file: 'hero.glb', bare: [[0, 0.83, 0.205, 1], [0.795, 0.83, 1, 1]], legs: [0.088, 0.072],
+  hero: { name: 'The traveller', g: 'm', file: 'hero.glb', bare: [[0, 0.83, 0.205, 1], [0.795, 0.83, 1, 1]], legs: [0.1, 0.088],
     chains: [...[0, 1, 2, 3, 4, 5, 6, 7].map(COAT), ...['L', 'R', 'B'].map(HAIR), { bones: ['satchel'], tip: [0, -0.24, 0], stiff: 22, drag: 7, hit: 'legs', pad: 0.05 }, { bones: ['holster'], tip: [0, -0.2, 0], stiff: 30, drag: 9, hit: 'legs', pad: 0.03 }] },
   wife: { name: 'His wife', g: 'f', file: 'wife.glb', bare: [[0, 0, 0.19, 0.245], [0.81, 0, 1, 0.245]], legs: [0.085, 0.066],
     chains: [...[0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ bones: [0, 1, 2, 3].map(k => `skirt${i}_${k}`), stiff: 6, drag: 5, hit: 'legs', pad: 0.045, ring: 1 })),

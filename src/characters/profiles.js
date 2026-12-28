@@ -22,7 +22,7 @@ export const PROFILES = {
     move: { walk: 1.42, run: 4.9, cadence: 0.93, brake: 0.88, turn: 0.86, style: ['walkHeavy', 0.22] },
     posture: { chest: 0.045, neck: -0.02, shoulders: -0.035, open: 0.06, arms: 0.075, elbow: 0.06, sink: 0.004 },
     gait: { arms: 0.1, twist: 0.05, sway: 0.006, roll: 0.012, width: 1.14, bounce: 0.004, nod: 0.012 },
-    idle: { shift: [0.03, 7, 14], breath: [0.013, 13], look: 0.6, fidget: ['rollShoulders', 'thumbInBelt', 'rubJaw'], every: [14, 30] },
+    idle: { shift: [0.03, 7, 14], breath: [0.013, 13], look: 0.6, fidget: ['rollShoulders', 'thumbInBelt', 'rubJaw', 'foldArms', 'shadeEyes'], every: [10, 22] },
     gestures: { any: ['openPalm', 'smallPoint', 'thumbInBelt'], warm: ['handToHeart', 'openPalm'], sad: ['rubJaw', 'handToHeart'], hard: ['chop', 'smallPoint'], afraid: ['stay'] },
     mood: 0.75, face: 0.75, react: 0.6,
     voice: { id: 'husband', breath: 0.82, effort: ['hah', 'heave', 'grunt'], pain: ['ugh', 'agh', 'grit'] },
@@ -30,9 +30,9 @@ export const PROFILES = {
   wife: {
     g: 'f', label: 'Wife',
     move: { walk: 1.32, run: 4.4, cadence: 1.04, brake: 1, turn: 1.05, style: null },
-    posture: { chest: 0.03, neck: -0.035, shoulders: -0.045, open: 0.03, arms: -0.035, elbow: 0.2, sink: 0 },
+    posture: { chest: 0.03, neck: -0.035, shoulders: -0.045, open: 0.03, arms: 0.085, elbow: 0.24, sink: 0 },   // (arms: clear of the skirt)
     gait: { arms: -0.05, twist: 0.035, sway: 0.016, roll: 0.035, width: 0.72, bounce: 0.003, nod: 0.01 },
-    idle: { shift: [0.026, 5, 10], breath: [0.009, 15], look: 0.8, fidget: ['tuckHair', 'claspHands', 'smoothSleeve'], every: [10, 22] },
+    idle: { shift: [0.026, 5, 10], breath: [0.009, 15], look: 0.8, fidget: ['tuckHair', 'claspHands', 'smoothSleeve', 'playBraid', 'handOnHip'], every: [8, 17] },
     gestures: { any: ['softPalm', 'claspHands', 'tiltHead'], warm: ['handToHeart', 'softPalm', 'tiltHead'], sad: ['handToMouth', 'holdSelf', 'handToHeart'], hard: ['softPalm', 'holdSelf'], afraid: ['handToMouth', 'holdSelf'] },
     mood: 1, face: 1.1, react: 0.9,
     voice: { id: 'wife', breath: 1.12, effort: ['hah', 'heave'], pain: ['ah', 'oh'] },

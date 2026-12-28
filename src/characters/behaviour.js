@@ -14,6 +14,7 @@ import { GESTURES } from './gestures.js';
 
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _a = V(), _b = V(), _c = V(), _f = V(), _n = V(), _s = V(), _q = Q(), _r = Q(), _t = Q(), _m = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+const FIST = new THREE.Vector3(0, 0, -1);   // (as contact.js closes a grip)
 const KEYS = ['chest', 'neck', 'shoulders', 'open', 'arms', 'elbow', 'sink', 'tilt', 'turn', 'rock', 'swing'];
 const ease = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const between = ([a, b]) => a + Math.random() * (b - a);
@@ -28,7 +29,8 @@ export class Behaviour {
     this.ok = !!(this.p && this.hip && this.s1 && this.head && this.arm.L && this.arm.R && this.foot.L && this.foot.R && this.thigh.L && this.thigh.R); if (!this.ok) return;
     // each bone's parents up to the root, so that a turn in the body's own space needs no world matrices
     this.up = new Map(); for (const b of [this.hip, this.s1, this.s2, this.neck, this.head, ...['L', 'R'].flatMap(s => [this.clav[s], this.arm[s], this.fore[s], this.foot[s]])]) if (b) { const c = []; for (let p = b.parent; p && p !== root; p = p.parent) c.push(p); this.up.set(b, c); }
-    this.touched = [this.hip, this.s1, this.s2, this.neck, this.head, ...['L', 'R'].flatMap(s => [this.clav[s], this.arm[s], this.fore[s], this.hand[s], this.thigh[s], this.calf[s], this.foot[s]])].filter(Boolean); this.was = this.touched.map(b => b.quaternion.clone()); this.hipWas = this.hip.position.clone(); this.held = false;
+    this.fing = { L: [], R: [] }; for (const s of ['L', 'R']) for (const n of [1, 2, 3, 4]) for (const j of ['', '1', '2']) { const b = by[`Bip01_${s}_Finger${n}${j}`]; if (b) this.fing[s].push([b, n, j === '' ? 0 : +j]); }
+    this.touched = [...this.fing.L.map(f => f[0]), ...this.fing.R.map(f => f[0]), this.hip, this.s1, this.s2, this.neck, this.head, ...['L', 'R'].flatMap(s => [this.clav[s], this.arm[s], this.fore[s], this.hand[s], this.thigh[s], this.calf[s], this.foot[s]])].filter(Boolean); this.was = this.touched.map(b => b.quaternion.clone()); this.hipWas = this.hip.position.clone(); this.held = false;
     root.updateMatrixWorld(true); this.foot.L.getWorldPosition(_a); this.hip.getWorldPosition(_b); const s = root.getWorldScale(_s).y || 1; this.leg = Math.max(0.3, (_b.y - _a.y) / s); this.k = this.leg / 0.82;   // (sizes are given for an adult)
     this.armLen = (this.arm.L.getWorldPosition(_a).distanceTo(this.fore.L.getWorldPosition(_b)) + _b.distanceTo(this.hand.L.getWorldPosition(_c))) / s;
     this.cur = Object.fromEntries(KEYS.map(k => [k, 0])); this.pace = 1; this.deep = 1; this.shake = 0; this.mood = 'calm'; this.t = Math.random() * 60; this.br = 0; this.breath = 0;
@@ -42,7 +44,7 @@ export class Behaviour {
   /** something sudden: 'startle', 'flinch', 'nod', 'sigh', 'laugh', 'shakeHead'; k: how strongly */
   react(name, k = 1) { const R = REACTIONS[name]; if (!R || !this.ok) return false; this.re = { R, t: 0, k: k * (name === 'nod' || name === 'shakeHead' ? 1 : this.p.react) }; if (/startle|flinch/.test(name)) this.g = null; return true; }
   /** a gesture by its name in gestures.js; hand 'L' or 'R' (left out: either) */
-  gesture(name, hand = Math.random() < 0.7 ? 'R' : 'L') { const G = GESTURES[name]; if (!G || !this.ok) return 0; this.g = { G, name, t: 0, s: hand, T: G.T * (0.9 + Math.random() * 0.25) }; return this.g.T; }
+  gesture(name, hand = Math.random() < 0.7 ? 'R' : 'L') { const G = GESTURES[name]; if (!G || !this.ok) return 0; this.g = { G, name, t: 0, s: G.only || hand, T: G.T * (0.9 + Math.random() * 0.25) }; return this.g.T; }
   /** one that goes with what is being said */
   gestureFor(mood = this.mood) { const L = this.p.gestures, m = { smile: 'warm', happy: 'warm', angry: 'hard', distressed: 'sad' }[mood] || mood, a = (L[m] || L.any).filter(g => !GESTURES[g].quiet); return this.gesture(a[Math.random() * a.length | 0]); }
   /** how the face should be now: weights for face.js */
@@ -105,7 +107,16 @@ export class Behaviour {
     // the head: steady over what the chest does
     const nk = now('neck') * w + beat * w + chest * 0.35 + G.nod * Math.abs(this.sw) * W, tl = now('tilt') * w - tip * 0.6, ty = this.lk.x * free + now('turn') * Math.sin(this.t * 9) - tw * 0.6;
     this.turn(this.neck, nk * 0.45, ty * 0.35, tl * 0.5); this.turn(this.head, nk * 0.55, ty * 0.65, tl * 0.5);
-    if (lv === 0) this.hands(dt, g, gw * aw); else this.hw.L = this.hw.R = 0;
+    if (lv === 0) { this.hands(dt, g, gw * aw); this.relax(aw, run, g, gw); } else this.hw.L = this.hw.R = 0;
+  }
+
+  // the fingers of a hand that holds nothing: easy and a little bent, the small one most, never quite still; half shut in a run,
+  // opened when the hand says something
+  relax(w, run, g, gw) {
+    if (w < 0.05) return; for (const s of ['L', 'R']) {
+      const shows = g?.G.hand && (s === g.s || g.G.both) ? gw * 0.75 : 0, k = w * (0.3 + 0.55 * run) * (1 - shows), sg = s === 'L' ? 0 : 1.7;
+      for (const [b, n, j] of this.fing[s]) b.quaternion.multiply(_r.setFromAxisAngle(FIST, k * (0.62 + 0.17 * n + 0.13 * Math.sin(this.t * 0.7 + n * 0.8 + sg)) * (j === 0 ? 0.8 : j === 1 ? 1.15 : 0.7)));
+    }
   }
 
   // the hips moved, tipped and lowered, the feet left where they are (or set down nearer the middle line)

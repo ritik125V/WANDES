@@ -35,7 +35,7 @@ function source(id) {
     const s = g.scene; let hip = 0.9; s.traverse(o => {
       if (o.name === 'Bip01') hip = o.position.y; if (!o.isMesh) return; const m = o.material, k = kindOf(m.name); o.frustumCulled = false; m.envMapIntensity = 0.8;
       if (!FOLK.relief && m.normalMap) { m.normalMap.dispose(); m.normalMap = null; } for (const t of [m.map, m.normalMap]) if (t) t.anisotropy = 8;
-      candleLit(m); m.userData.lit = true; if (k === 'hair') { m.side = THREE.DoubleSide; if (FOLK.softHair) { m.alphaHash = true; m.alphaTest = 0; } } humanShade(m, k, LEADS[id].bare); if (k === 'head') lids(o);
+      candleLit(m); m.userData.lit = true; if (k === 'hair') { m.side = THREE.DoubleSide; if (FOLK.softHair) { m.alphaHash = true; m.alphaTest = 0; } } humanShade(m, k === 'hair' ? 'strand' : k, LEADS[id].bare); if (k === 'head') lids(o);
     }); return { scene: s, hip, info: { id, g: LEADS[id].g } };
   }) });
   return cache.get(id);

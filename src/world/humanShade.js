@@ -99,6 +99,9 @@ const SURFACE = {
       normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
     #endif`,
   gear: 'float sk = 0.0;',
+  // (a lead's hair: each strand a little lighter or darker than the next, darker at the root, and brown where the light gets through)
+  strand: /* glsl */`normal *= faceDirection; float hs = strandOf(map, vMapUv), hj = fract(sin(floor(vMapUv.x * 760.0) * 12.9898) * 43758.5453), hw = clamp(1.6 - fwidth(vMapUv.x) * 500.0, 0.0, 1.0);
+    diffuseColor.rgb *= 0.75 * mix(0.35, 1.0, hs) * mix(1.0, 0.62 + 0.76 * hj, hw) * mix(0.6, 1.0, smoothstep(0.0, 0.22, vMapUv.y)) * vec3(1.12, 0.97, 0.86);`,
   hair: 'normal *= faceDirection; float hs = strandOf(map, vMapUv); diffuseColor.rgb *= 0.6 * mix(0.35, 1.0, hs);',
 };
 // how much of the sun gets here: what the lights gave against what the open sun would give (this is how the extra terms
@@ -116,6 +119,17 @@ const HAIR = k => /* glsl */`
           float s1 = pow(sqrt(max(1.0 - th * th, 0.0)), 90.0), s2 = pow(sqrt(max(1.0 - t2 * t2, 0.0)), 22.0);
           reflectedLight.directSpecular += sunCol * (vec3(0.075, 0.068, 0.06) * s1 * str + (base * 0.6 + 0.006) * s2 * str) * clamp(ndl * 1.6 + 0.2, 0.0, 1.0) * sh * ${k};
           reflectedLight.indirectSpecular *= mix(1.0, 0.3, ${k});   // (the sky mirrored in hair greyed it like a helmet)
+        }`;
+// the same shine, but along the way the strands run on this lock (from the picture: they are drawn down it), so that it breaks and
+// moves with the hair and does not lie on it like wax; at a grazing angle it fades
+const STRAND = /* glsl */`
+        {
+          vec3 pdx = dFdx(-vViewPosition), pdy = dFdy(-vViewPosition); vec2 tdx = dFdx(vMapUv), tdy = dFdy(vMapUv); vec3 T = pdy * tdx.x - pdx * tdy.x; T = normalize(T * sign(tdx.x * tdy.y - tdx.y * tdy.x + 1e-12) + normal * 1e-5); T = normalize(T - normal * dot(T, normal) + 1e-4);
+          float shift = (hs - 1.0) * 0.1 + (hj - 0.5) * 0.12 * hw, th = dot(T, Hh) + shift, t2 = th - 0.16, str = min(hs * hs * 0.6, 1.2) * mix(1.0, 0.35 + 1.3 * hj, hw);
+          float s1 = pow(sqrt(max(1.0 - th * th, 0.0)), 160.0), s2 = pow(sqrt(max(1.0 - t2 * t2, 0.0)), 34.0), edge = smoothstep(0.05, 0.45, ndv);
+          reflectedLight.directDiffuse *= 0.8;
+          reflectedLight.directSpecular *= 0.15; reflectedLight.directSpecular += sunCol * (vec3(0.05, 0.043, 0.036) * s1 + (base * 0.75 + vec3(0.006, 0.0042, 0.003)) * s2) * str * edge * clamp(ndl * 1.5 + 0.25, 0.0, 1.0) * sh;
+          reflectedLight.indirectSpecular *= 0.12;
         }`;
 const SKIN = /* glsl */`
         if (sk > 0.0) {
@@ -135,13 +149,13 @@ export function humanShade(mat, kind, bare = []) {
   done.add(mat);
   patchMaterial(mat, 'human7-' + kind + bare.flat().join(), s => {
     s.uniforms.sunDir = skyUniforms.sunDir; s.uniforms.sunCol = skyUniforms.sunCol; s.uniforms.tHuman = { value: detailTex() };
-    const light = kind === 'hair' ? HAIR('1.0') : kind === 'head' ? SKIN.replace('GLOSS', '(0.6 + 1.2 * oil + 2.0 * lips)') + `
+    const light = kind === 'strand' ? STRAND : kind === 'hair' ? HAIR('1.0') : kind === 'head' ? SKIN.replace('GLOSS', '(0.6 + 1.2 * oil + 2.0 * lips)') + `
         reflectedLight.directDiffuse += sunCol * vec3(0.55, 0.1, 0.045) * pow(max(dot(Vv, -Ls), 0.0), 3.0) * ear * sk;   // sun through the ears
         float scalp = isHair;
-        if (scalp > 0.0) ${HAIR('scalp')}` : SKIN.replace('GLOSS', '0.7') + `
+        ${bare.length ? 'if (scalp > 0.0) { reflectedLight.directDiffuse *= mix(1.0, 0.45, scalp); reflectedLight.indirectDiffuse *= mix(1.0, 0.7, scalp); reflectedLight.directSpecular *= 1.0 - 0.93 * scalp; reflectedLight.indirectSpecular *= 1.0 - 0.9 * scalp; }   // (a lead\u2019s scalp lies under real locks: it must not shine through them)' : "if (scalp > 0.0) " + HAIR('scalp')}` : SKIN.replace('GLOSS', '0.7') + `
         reflectedLight.indirectDiffuse += base * pow(1.0 - ndv, 3.0) * ${kind === 'gear' ? '0.25' : '0.45 * (1.0 - sk)'};`;
     // (strands thin out in the small mips: held up, so far hair does not go bald)
-    if (kind === 'hair') s.fragmentShader = s.fragmentShader.replace('#include <alphahash_fragment>', '#ifdef USE_ALPHAHASH\n diffuseColor.a = clamp(diffuseColor.a * 1.35, 0.0, 1.0);\n#endif\n#include <alphahash_fragment>');
+    if (kind === 'hair' || kind === 'strand') s.fragmentShader = s.fragmentShader.replace('#include <alphahash_fragment>', '#ifdef USE_ALPHAHASH\n diffuseColor.a = clamp(diffuseColor.a * 1.35, 0.0, 1.0);\n#endif\n#include <alphahash_fragment>');
     const skinAt = kind === 'lead' ? `float leadSkin(vec2 p) { ${bare.map(b => `if (p.x > ${b[0].toFixed(4)} && p.y > ${b[1].toFixed(4)} && p.x < ${b[2].toFixed(4)} && p.y < ${b[3].toFixed(4)}) return 1.0;`).join(' ')} return 0.0; }\n` : '';
     s.fragmentShader = GLSL + skinAt + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE[kind])
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n      {${LIT}${light}\n      }`);
