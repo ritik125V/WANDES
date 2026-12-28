@@ -31,7 +31,7 @@ export default async ({ ev, sleep, log, shot }) => {
   // the avenger (PART=revenge): not a word of warning, out of somewhere you were not looking, and a good shot
   if (part === 'revenge') {
     await ev(`(()=>{window.SAID=[];const t=document.getElementById('toast');new MutationObserver(()=>SAID.push(t.textContent)).observe(t,{childList:true,characterData:true,subtree:true});window.HITS=[];const a=PP.people.onAttack,s=PP.people.onShoot;window.SHOTS=0;PP.people.onAttack=(m,d,k)=>{HITS.push(+d.toFixed(1));BA.vitals.hp=100};PP.people.onShoot=(...q)=>{if(q[0]===window.K)SHOTS++;s(...q)}})()`);
-    await ev('town()'); await sleep(600); await ev(`PP.hitPerson(M,400,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')`); ok('somebody means to avenge them', await ev('__wl.feuds.list.length===1')); await sleep(5000);
+    await ev('town()'); await sleep(600); await ev(`(()=>{if(!M.body)window.M=__wl.people.list.filter(m=>m.body&&!m.dead&&!m.cast&&!m.lent&&!m.gang&&!m.inside&&m.role!=='child').sort((a,b)=>a.dist-b.dist)[0]})()`); await ev(`PP.hitPerson(M,400,{x:__wl.player.pos.x,z:__wl.player.pos.z},'gun')`); ok('somebody means to avenge them', await ev('__wl.feuds.list.length===1')); await sleep(5000);
     ok('you are told who will', await ev(`SAID.some(t=>t.includes(PP.byNid(__wl.feuds.list[0].nid).name)&&/will take revenge/.test(t))||SAID`)); await ev('SAID.length=0');
     for (let n = 0; n < 3; n++) {
       await ev(`(async()=>{const w=__wl,f=w.feuds.list[0],k=window.K=PP.byNid(f.nid);BA.vitals.hp=100;k.fight=null;k.hurt=null;f.busy=false;f.t=1e9;w.teleport(f.x+${[70, -45, 20][n]},f.z+${[30, 60, -80][n]},f.x,f.z);await S(1500);f.t=0;HITS.length=0;SHOTS=0})()`);

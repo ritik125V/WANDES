@@ -1003,3 +1003,11 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Cloth has stripes, checks, panes, sprigs, herringbone and knitted bands (`patAt` in `clothes.js`, `F.pat`); bowlers and berets beside the hats there were.
 - The shopkeepers are ten different men with the one keeper's gestures (`keeperOf` in `chaiwala.js`).
 - Those of the story, Lana and the wanderer are left as they are made (`looksOf` in `people.js`).
+
+## Lana and the traveller, better made (2026-12-28, asked for by the owner)
+
+- Still the prototypes, and still the same two people: only better made and livelier. Both are built again by `scripts/leads/wife.mjs` and `hero.mjs`; change them there, not the .glb.
+- His coat falls open below the belt, the hair is in more and narrower locks, the beard ends unevenly. Her yoke no longer lets the frock through, the skirt is narrower with deeper folds.
+- Hair of the leads has a shader of its own (`strand` in `humanShade.js`): the shine follows the strands. Before, it lay on them like wax and turned them grey in the sun.
+- Fingers are never flat: a little bent and moving when the hand is free, half shut in a run (`relax` in `behaviour.js`). New things to do when standing about: shading the eyes, folded arms, a hand on the hip, playing with her braid.
+- The wanderer of free roam has the living part too (`neutral` in `profiles.js`), at the speeds he always had.

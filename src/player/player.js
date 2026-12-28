@@ -155,7 +155,7 @@ function useModel(m) {
   gait = {}; for (const k of ['WalkSlow', 'Walk', 'Jog', 'Run', 'Sprint', 'WalkHill', 'WalkHurt', 'WalkStyle']) if (map[k]) gait[k] = measureGait(rig === 'biped' ? closeLoop(map[k]) : map[k]);
   step = {}; for (const k of ['WalkStart', 'WalkStop']) if (map[k] && gaitRoots?.[k[0].toLowerCase() + k.slice(1)] && body.feet[0] && body.feet[1]) step[k] = measureStep(map[k], gaitRoots[k[0].toLowerCase() + k.slice(1)].z);
   model.rotation.order = 'YXZ'; face = faceRig(model); layer = rig === 'biped' ? new BodyLayer(model) : null; if (layer && !layer.ok) layer = null;
-  ways = m.profile?.move || null; be = m.profile && layer ? new Behaviour(model, m.profile) : null; if (be && !be.ok) be = null;
+  ways = m.profile?.move || null; be = layer ? new Behaviour(model, m.profile || 'neutral') : null; if (be && !be.ok) be = null;   // (the wanderer of free roam walks at his own pace, but breathes, shifts his weight and has living hands too)
   ANCHOR.Walk = ways?.walk || WALK_SPEED; ANCHOR.Run = ways?.run || RUN_SPEED; ANCHOR.Sprint = ANCHOR.Run + 0.85;
   for (const [k, c] of Object.entries(map)) if (c) { acts[k] = mixer.clipAction(c); acts[k].play(); acts[k].setEffectiveWeight(k === 'Idle' ? 1 : 0); }
   for (const c of m.anims) if (/^M_/.test(c.name)) { acts[c.name] = mixer.clipAction(c); acts[c.name].setEffectiveWeight(0); }

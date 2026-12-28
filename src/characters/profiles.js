@@ -52,7 +52,7 @@ export const PROFILES = {
     g: 'm', label: 'Neutral',
     move: { walk: 1.4, run: 4.8, cadence: 1, brake: 1, turn: 1, style: null },
     posture: {}, gait: { arms: 0, twist: 0, sway: 0.006, roll: 0.01, width: 1, bounce: 0, nod: 0 },
-    idle: { shift: [0.024, 6, 12], breath: [0.01, 14], look: 0.7, fidget: ['rollShoulders', 'thumbInBelt'], every: [16, 32] },
+    idle: { shift: [0.024, 6, 12], breath: [0.01, 14], look: 0.7, fidget: ['rollShoulders', 'thumbInBelt', 'shadeEyes', 'handOnHip'], every: [14, 28] },
     gestures: { any: ['openPalm', 'smallPoint'], sad: ['handToHeart', 'rubJaw'], hard: ['chop'] },
     mood: 0.8, face: 1, react: 0.7,
     voice: { id: 'neutral', breath: 1, effort: [], pain: [] },
