@@ -2,7 +2,7 @@
 // Settled by their own number and the day alone, so it is the same in every game of a room, and can be asked for any hour without
 // having lived through the ones before it. Pure, tested. (Who is about on the roads and the treks: routine.js.)
 //   who: { u (0..1, their own number), child, keeps (they keep house: their work is at home) }
-//   an entry: { from, to, place, awake }; place: home, work, shop, tea, square, walk, school, play
+//   an entry: { from, to, place, awake }; place: home, work, yard, shop, tea, square, walk, school, play
 const frac = v => v - Math.floor(v);
 /** a number 0..1 of theirs for this day and this question */
 export const lot = (u, day, k) => frac(Math.sin((u * 997 + day * 31.7 + k * 12.9898) * 78.233) * 43758.5453);
@@ -23,11 +23,12 @@ export function agendaOf(who, day) {
     till(at(18.7, 1, 12), L(13) < 0.4 ? 'square' : L(13) < 0.65 ? 'tea' : 'walk');
     if (L(14) < 0.3) { till(at(19.6, 0.4, 15), 'home'); till(at(21, 0.6, 16), 'square'); }
   }
-  if (who.keeps) for (const e of out) if (e.place === 'work') e.place = 'home';
+  // (who keeps house: some mornings an hour or two before the door, at the washing or the beds, and otherwise in)
+  if (who.keeps) for (let i = 0; i < out.length; i++) if (out[i].place === 'work') { const e = out[i], n = e.from + 0.9 + L(21) * 1.4; if (e.from < 11 && L(20) < 0.7 && n < e.to - 0.3) out.splice(i, 1, { ...e, to: n, place: 'yard' }, { ...e, from: n, place: 'home' }); else e.place = 'home'; }
   till(Math.max(t + 0.1, bed), 'home'); till(24, 'home', false); return out;
 }
 // how much of the rain each place stands: above it they are at home instead (those at work, on a dry floor of their own, last)
-const DRY = { square: 0.2, play: 0.12, walk: 0.3, tea: 0.75, shop: 0.8, work: 0.45, school: 2, home: 2 };
+const DRY = { yard: 0.08, square: 0.2, play: 0.12, walk: 0.3, tea: 0.75, shop: 0.8, work: 0.45, school: 2, home: 2 };
 /** where they are to be now: { place, awake, i } (i: which entry of the day; a new one is a new errand) */
 export function nowOf(who, day, h, rain = 0) {
   h = ((h % 24) + 24) % 24; const A = agendaOf(who, day), i = Math.max(0, A.findIndex(e => h < e.to)), e = A[i];

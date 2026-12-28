@@ -9,6 +9,8 @@ import { buildBlood, bloodSeen } from './world/blood.js';
 import { scarePeople } from './world/people.js';
 import { bag, hunt, bagInteract, toggleBag } from './player/bag.js';
 import { jobsTick } from './world/jobs.js';
+import { keepersTick } from './world/keepers.js';
+import { errandsTick } from './world/errands.js';
 import * as tg from './world/together.js';
 import { feuds, updateFeuds, hunters, peace } from './world/revenge.js';
 import { CHASE, keepOf, gangs, buildGangs, updateGangs, takeLana, startRaid, freeHer, foesNear } from './world/gangs.js';
@@ -481,7 +483,7 @@ function frame(now) {
   updateTown(dt, t, player, camera);
   updateChai(dt, t, player, camera);
   updateShops(dt, t, player, camera); updateShutters(dt, player);  updateHomes(dt, player, camera); updateShopRooms(player, camera); updateCash(rdt);
-  updateTraffic(dt, player, story.on || !started); updatePeople(dt, t, player, camera); if (started) { updateFeuds(dt, player); updateGangs(dt, player, story.on); } jobsTick(player, (p, k) => ambience.knock(1, k === 'chop' ? 0.5 : 0.28, { f: { x: p.x, y: p.y, z: p.z }, dy: 0.7 }));
+  updateTraffic(dt, player, story.on || !started); updatePeople(dt, t, player, camera); if (started) { updateFeuds(dt, player); updateGangs(dt, player, story.on); } keepersTick(dt, player); errandsTick(); jobsTick(player, (p, k) => ambience.knock(1, k === 'chop' ? 0.5 : 0.28, { f: { x: p.x, y: p.y, z: p.z }, dy: 0.7 }));
   updateNav(dt, t, player, scene);
   // the marker's distance, on screen while one is set
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';

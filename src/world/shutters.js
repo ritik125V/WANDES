@@ -47,10 +47,10 @@ function sign(s, st) {
 export function updateShutters(dt, player) {
   houses.lamps.length = 0;
   for (const s of shops.list) {
-    const S = s.shutter; if (!S || !s.root.visible) { if (S) S.fresh = true; continue; } const kp = s.keeper, st = shutNow(S.i), held = kp?.lent && !kp.away || shops.open && shops.at === s || !!s.room?.within, to = st && !held ? 1 : 0, d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
+    const S = s.shutter; if (!S || !s.root.visible) { if (S) S.fresh = true; continue; } const kp = s.keeper, st = shutNow(S.i), held = kp?.lent && !kp.away && !S.pull && !kp.home || shops.open && shops.at === s || !!s.room?.within, to = st && !held ? 1 : 0, d = Math.hypot(s.x - player.pos.x, s.z - player.pos.z);
     if (S.k !== to) { const was = S.k, jump = S.fresh || d > 45; S.k = jump ? to : to > S.k ? Math.min(1, S.k + dt / SECS) : Math.max(0, S.k - dt / SECS); if (!jump && d < 30) { const q = Math.floor(S.k * 13); if (q !== Math.floor(was * 13)) gunClick({ x: s.x, y: s.y + 2, z: s.z }, 'tin', 0.5 * (S.k === 1 ? 2 : 1)); }
       const off = Math.round((1 - S.k) * ROWS); S.g.visible = S.k > 0.02; S.m.position.y = off * SLAT; S.m.geometry.setDrawRange(off * 24, (ROWS - off) * 24); S.g.children[1].position.y = 0.035 + off * SLAT; }
     S.fresh = false; s.shut = S.k > 0.4; if (S.k === 1 && st && d < 60) sign(s, st); if (S.sign) { S.sign.visible = S.k === 1; const lit = S.k === 1 && sky.day < 0.5; S.lamp.visible = lit; if (lit && d < 40) houses.lamps.push(S.light); }
-    if (kp && !kp.lent && S.k > 0.95) kp.body.visible = false;
+    if (kp && !kp.lent) S.pull = false; if (kp && !kp.lent && S.k > 0.95) kp.body.visible = false;
   }
 }

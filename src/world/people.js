@@ -35,6 +35,7 @@ import { humanRig, restore, plantFeet, seatFeet, lookToward, crouch } from './hu
 import { shelter, guarded, heartOf } from '../player/shelter.js';
 import { packs, fierce, rich, pickFierce, pickGangs, toughness, lame, doorNear, coverAt, leapOver } from './wits.js';
 import { atWork, working, workPose, WORDS as JOB_WORDS } from './jobs.js';
+import { errandsIn, holdPose } from './errands.js';
 import { goRound } from '../core/steer.js';
 import { doorSound } from '../audio/ambience.js';
 import { faceRig, updateFace, restFace, faceEvery } from './face.js';
@@ -256,7 +257,7 @@ export function buildPeople(scene, q = 1) {
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
   pickFierce(people.list); pickGangs(people.list); for (const m of people.list) if (m.gang) m.gait = 'walkHeavy';
-  buildDays({ people, unseen, release, placeFixed, playStep, holdIn, talking: () => people.talking, round: (m, fn) => { going = m; const o = fn(); going = null; return o; } });
+  errandsIn(scene); buildDays({ people, unseen, release, placeFixed, playStep, holdIn, talking: () => people.talking, round: (m, fn) => { going = m; const o = fn(); going = null; return o; } });
   people.ready = true;
 }
 function addShopStops(g) {
@@ -379,7 +380,7 @@ function backAgain(m) {
 }
 /** somebody who died in a friend's game. day: when (as you count them); still: they lay there before you came */
 export function diesToo(m, x, z, yaw, shot, day = days.n, still = false) {
-  if (!m || m.dead || m.cast || m.role === 'child') return; if (people.talking === m) endTalk(); m.pos.x = x; m.pos.z = z; if (!m.room) m.pos.y = hAt(x, z); m.yaw = yaw; m.fight = m.act = m.net = null; die(m, day, true); m.fight.fall = still ? 1 : 0; m.dead.shot = !!shot;
+  if (!m || m.dead || m.cast || m.role === 'child') return; if (people.talking === m) endTalk(); m.pos.x = x; m.pos.z = z; if (!m.room) m.pos.y = houses.shops.find(r => Math.abs((x - r.x) * r.cos - (z - r.z) * r.sin) < r.def.W / 2 - 0.2 && Math.abs((x - r.x) * r.sin + (z - r.z) * r.cos) < r.def.D / 2 - 0.2)?.floor ?? hAt(x, z); m.yaw = yaw; m.fight = m.act = m.net = null; die(m, day, true); m.fight.fall = still ? 1 : 0; m.dead.shot = !!shot;
   if (m.body) { if (still) lieDown(m, true); else { if (hasMoves(m.body)) move(m, 'knockedOut'); setTimeout(() => bodyFall(0.35, panOf(m)), 700); } }
 }
 /** the dead of the valley, for a friend who comes: [who, x, z, yaw, days since, shot, days since they were taken away or -1] */
@@ -470,6 +471,7 @@ export function updatePeople(dt, t, player, camera) {
       if (m.profile && inst.be) live(m, inst, lived, walking, player);
       if (F && !down && !mc) { inst.fb ||= fightBones(inst.root); fightPose(inst.fb, inst.root, F.guard, F.p, F.side, F.flinch); }
       if (m.job && !F && !m.act && m.speed < 0.05 && m !== people.talking && working(m)) { inst.arms ||= armsOf(inst.root); workPose(m, inst.arms, inst.root, t); }
+      else if ((m.bag || m.cup) && !F && !m.act && m !== people.talking) { inst.arms ||= armsOf(inst.root); holdPose(m, inst.arms, inst.root, t); }
       if (m.pose) { inst.arms ||= armsOf(inst.root); m.pose(inst, lived); }
       if (F?.up > 0.01 && !down) { inst.arms ||= armsOf(inst.root); handsUp(inst.arms, inst.root, F.up, t, m.seed); }
       if (F?.low > 0.01 && !down) { inst.arms ||= armsOf(inst.root); crouch(inst.rig, inst.root, F.low, inst.arms.spine); }

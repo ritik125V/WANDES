@@ -129,6 +129,8 @@ function play(kp, name, fade = 0.4, once = false) {
   kp.cur = name;
 }
 let near = null, order = null, camRef = null;
+/** somebody of the town has been served (daily.js) */
+shops.serves = s => { const kp = s.keeper; if (!kp || kp.lent || kp.cur !== 'idle' || order?.s === s) return; play(kp, 'offer', 0.35, true); setTimeout(() => { if (kp.cur === 'offer' && !shops.open) play(kp, 'idle', 0.5); }, 2400); };
 export function updateShops(dt, t, player, camera) {
   shops.prompt = ''; camRef = camera;
   if (item) { turn += dt * 0.7; item.rotation.y = turn; }
@@ -139,7 +141,7 @@ export function updateShops(dt, t, player, camera) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z), rd = Math.min(...s.reach.map(q => Math.hypot(q.x - p.x, q.z - p.z)));
     s.root.visible = d < 110 * VIEW.k * LOAD.far;
     const e = camera.position; s.far.update(Math.hypot(s.x - e.x, s.z - e.z));
-    if (s.keeper?.away) s.keeper.body.visible = false; if (s.keeper?.lent || s.shut) continue;   // (keepers.js has him)
+    if (s.keeper?.away || s.keeper?.home && !s.keeper.lent) s.keeper.body.visible = false; if (s.keeper?.lent || s.keeper?.home || s.shut) continue;   // (keepers.js has him)
     if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.k; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);
