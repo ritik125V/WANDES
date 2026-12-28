@@ -22,6 +22,7 @@ export class Sway {
       return { ...c, links, parent: bones[0].parent, q: new THREE.Quaternion(), o: V() };
     }).filter(Boolean);
     this.ring = this.chains.filter(c => c.ring); this.deep = Math.max(0, ...this.chains.map(c => c.links.length)); this.last = V(); this.fresh = true;
+    this.lie = 0;   // (0..1: the body is lying or getting into bed: a skirt goes with the legs, not down from the waist)
     this.planes = null;   // (in a jeep: its floor and its side, as [normal, distance]; what hangs stays inside)
   }
   reset() { this.fresh = true; }
@@ -31,12 +32,12 @@ export class Sway {
     for (const k in this.bars) for (const b of this.bars[k]) { b.a.updateWorldMatrix(true, false); b.b.updateWorldMatrix(true, false); b.p.setFromMatrixPosition(b.a.matrixWorld); b.q.setFromMatrixPosition(b.b.matrixWorld); }
     const at = _a.setFromMatrixPosition(this.chains[0].parent.matrixWorld); if (at.distanceToSquared(this.last) > 1) this.fresh = true; this.last.copy(at);
     dt = Math.min(dt, 0.05); const steps = dt > 0.022 ? 2 : 1, h = dt / steps;
-    for (const c of this.chains) { c.parent.matrixWorld.decompose(_b, c.q, _s); c.scale = _s.x; c.o.copy(c.links[0].bone.position).applyMatrix4(c.parent.matrixWorld); c.pull = 1 - Math.exp(-c.stiff * h); c.calm = Math.exp(-c.drag * h); }
+    for (const c of this.chains) { c.parent.matrixWorld.decompose(_b, c.q, _s); c.scale = _s.x; c.o.copy(c.links[0].bone.position).applyMatrix4(c.parent.matrixWorld); if (this.lie > 0) (c.hang ||= V()).copy(c.o); c.pull = 1 - Math.exp(-(c.stiff + (c.hit === 'legs' ? 26 * this.lie : 0)) * h); c.calm = Math.exp(-c.drag * h); }
     const ring = this.ring, still = this.fresh || simple;
     for (let k = 0; k < this.deep; k++) {   // link by link, all chains together: a skirt's chains hold one another
       for (const c of this.chains) {
         const l = c.links[k]; if (!l) continue; const L = l.L = l.off.length() * c.scale, x = l.x, v = l.v, o = c.o, bars = this.bars[c.hit] || [];
-        _q.copy(c.q).multiply(l.rest); l.w.copy(l.off).multiplyScalar(c.scale).applyQuaternion(_q).add(o);   // where the body would carry it
+        _q.copy(c.q).multiply(l.rest); l.w.copy(l.off).multiplyScalar(c.scale).applyQuaternion(_q); if (this.lie > 0 && c.hit === 'legs') this.along(c, k, l.w); l.w.add(o);   // where the body would carry it
         if (still) { x.copy(l.w); v.set(0, 0, 0); this.solve(x, o.x, o.y, o.z, L, bars, c.pad); }
         else for (let s = 0; s < steps; s++) {
           const px = x.x, py = x.y, pz = x.z; v.multiplyScalar(c.calm); v.y -= 9.8 * h * 0.55; v.addScaledVector(SWAY.wind, h);
@@ -52,6 +53,13 @@ export class Sway {
       for (const c of this.chains) { const l = c.links[k]; if (!l) continue; _q.copy(c.q).multiply(l.rest); _o.copy(l.off).applyQuaternion(_q).normalize(); _d.subVectors(l.x, c.o).normalize(); _r.setFromUnitVectors(_o, _d).multiply(_q); l.bone.quaternion.copy(_q.copy(c.q).invert().multiply(_r)); c.q.copy(_r); c.o.copy(l.x); }
     }
     this.fresh = false;
+  }
+  // lying down: a link of the skirt laid along the leg on its side of the body (along both, in the middle), a little out from it
+  along(c, k, w) {
+    const B = this.bars.legs, L = B[0], R = B[1], low = k >= c.links.length * 0.6; if (B.length < 4) return;
+    _s.subVectors(L.p, R.p); const n = _s.lengthSq() || 1, m = _b.addVectors(L.p, R.p).multiplyScalar(0.5), s = Math.min(1, Math.max(0, 0.5 + _o.subVectors(c.hang, m).dot(_s) / n));
+    const a = B[low ? 2 : 0], b = B[low ? 3 : 1], len = w.length(); _d.subVectors(a.q, a.p).normalize().multiplyScalar(s).addScaledVector(_s.subVectors(b.q, b.p).normalize(), 1 - s).normalize();
+    _o.addScaledVector(_d, -_o.dot(_d)).normalize(); _d.addScaledVector(_o, low ? 0.02 : 0.1).normalize(); w.multiplyScalar(1 / len).lerp(_d, this.lie).normalize().multiplyScalar(len);
   }
   // out of the bars (the end of the link, and its middle), at its own length from where it hangs
   solve(x, ox, oy, oz, L, bars, pad) {

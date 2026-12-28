@@ -1,11 +1,11 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
-import { HALF, M, LAKE, VAL, HILL, hillLakeD } from '../world/layout.js';
+import { HALF, M, LAKE, VAL, HILL, SMALL, hillLakeD } from '../world/layout.js';
 import { treesNear } from '../world/flora.js';
 import { land, gardenAt } from '../world/landscape.js';
 import { PEAK, MASSIF } from '../world/layout.js';
-import { hillPlaces } from '../world/town.js';
+import { hillPlaces, smallPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
@@ -49,6 +49,7 @@ export function buildPlaces() {
   // the hill town and the trek start (keys 9 and 0); Meghtal after them (in the list and on the map, no key)
   places.push(...hillPlaces());
   if (hm) places.push({ name: place('home'), col: '#d8a868', x: hm.x + Math.sin(hm.yaw) * 15, z: hm.z + Math.cos(hm.yaw) * 15, look: [hm.x, hm.z] });
+  places.push(...smallPlaces());
   return places;
 }
 export function bindTravel(travel) {
@@ -60,16 +61,17 @@ export function bindTravel(travel) {
 export function zoneInfo(p) {
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
   let name = place('Bugyal Meadows');
-  const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
+  let small = null; const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
   const inTown = n => hl && hl.plots.some(q => q.town === n && Math.hypot(q.x - p.x, q.z - p.z) < 30);
   const hm = land.houses.find(h => h.kind === 'home');
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
+  else if (small = SMALL.find(s => inTown(s.id) || hl?.pads.some(q => q.kind === 'square' && q.town === s.id && Math.hypot(q.x - p.x, q.z - p.z) < 20))) name = place(small.id);
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
   else if (hillLakeD(p.x, p.z) < HILL.r + 4) name = place('Megh Tal');
   else if (inTown('Sankri') || near('trailhead', 30)) name = place('Sankri'); else if (near('jetty', 18)) name = named('Boat House, {Naini Lake}'); else if (near('stall', 18)) name = hl.pads.find(q => q.kind === 'stall' && Math.hypot(q.x - p.x, q.z - p.z) < 18).name || 'Maggi Point', name = place(name);
-  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x > 100 && p.z < -150 ? named('The {Meghtal} Road') : 'The Hill Road';
+  else if (land.road && land.road[Math.round((p.z + HALF) / 2) * M + Math.round((p.x + HALF) / 2)] > 120) name = p.x < -340 && p.z < 190 ? place('Blackthorn Road') : p.z > -205 && p.z < -50 && p.x > 330 && p.x < 536 && p.y < 26 ? place('Wrenfield Road') : p.x > -70 && p.x < 160 && p.z < -430 ? place('Cedarfell Road') : p.x > 100 && p.z < -150 ? named('The {Meghtal} Road') : 'The Hill Road';
   else if (Math.hypot(p.x - MASSIF.x, p.z - MASSIF.z) < 300 && p.y > 90) name = place('Kedarkantha');
   else if (p.y > 150) name = place('Himalayan Ridge'); else if (lakeDist(p.x, p.z) < 22) name = place('Naini Lake');
   else if (mask(p.x, p.z, 6) < 16) name = place('Kosi River'); else if (gardenAt(p.x, p.z) > 0.3) name = nearestGarden(p).name; else if (trees > 8) name = place('Deodar Forest'); else if (p.y > 80) name = place('Dayara Bugyal');
@@ -99,7 +101,7 @@ const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base
 const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
 let MINI_R = 120, miniR = 120, lastT = 0;
 /** who is after you, and about: main.js sets it (revenge.js) */
-export const marks = { hunters: null, shops: null };
+export const marks = { hunters: null, shops: null, gangs: null };
 // the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
 const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
 const clampView = () => { const m = MR - MR / view.z * 0.9; const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(MR - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
@@ -150,6 +152,7 @@ function dangerZone(g, x, y, r) {
 const TRADES = [   // [name, the kinds of shop, colour, the sign on a square of 24]
   ['Barber', ['barber'], '#a8322a', 'M7 4L16.500 16.500M17 4L7.500 16.500M4 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0M15 18.500a2.500 2.500 0 1 0 5 0a2.500 2.500 0 1 0-5 0'],
   ['Clothes', ['tailor'], '#3a6a8c', 'M8 4L3 8l2.500 3.500L7.500 10v10h9V10l2 1.500L21 8l-5-4a4 3.500 0 0 1-8 0z'],
+  ['Guns and bullets', ['gunsmith'], '#3a3f3a', 'M3 8h17v4h-8l-1 3H8l-1.500 5H3l2-8H3zM12 12v2.500'],
   ['Butcher', ['butcher'], '#8a2a4a', 'M3 6h12v9H7a4 4 0 0 1-4-4zM15 8.500h6M6.500 9.300h.1'],
   ['Groceries', ['kirana', 'kirana2'], '#4a7a3a', 'M3.500 10h17l-2 9.500h-13zM8 10l3-6M16 10l-3-6'],
   ['Chemist', ['chemist'], '#2e8a6a', 'M12 4.500v15M4.500 12h15'],
@@ -176,6 +179,14 @@ function shopIcons(g, proj, r, sc, w, h, names) {
   const L = shopsShown(r * 1.9 / sc), put = [];
   for (const { s, T } of L) { const [x, y] = proj(s.x, s.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; g.drawImage(badge(T), x - r, y - r, 2 * r, 2 * r); if (names) put.push([s.name, x, y]); }
   const had = []; for (const [t, x, y] of put) { const hw = t.length * r * 0.3; if (had.some(q => Math.abs(q[1] - y) < r * 1.2 && Math.abs(q[0] - x) < q[2] + hw)) continue; had.push([x, y, hw]); lab(g, r / 9, t, x, y - r * 1.35, '#f3cf94', 13); }
+}
+// The houses the gangs keep: a black square with crossed red strokes, as on the board by their doors; in gold where they hold Lana
+function gangIcons(g, proj, r, w, h, names) {
+  for (const G of marks.gangs?.() || []) {
+    const [x, y] = proj(G.x, G.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; if (G.held) { const b = 0.5 + 0.5 * Math.sin(performance.now() / 260); g.fillStyle = `rgba(255,205,80,${0.25 + 0.25 * b})`; g.beginPath(); g.arc(x, y, r * (1.7 + 0.35 * b), 0, 7); g.fill(); }
+    g.fillStyle = '#16110f'; g.strokeStyle = G.held ? '#ffd257' : '#c2362b'; g.lineWidth = r * 0.18; g.beginPath(); g.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3); g.fill(); g.stroke(); g.strokeStyle = '#e2493a'; g.lineCap = 'round'; g.lineWidth = r * 0.24; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(x - s * r * 0.42, y - r * 0.42); g.lineTo(x + s * r * 0.42, y + r * 0.42); } g.stroke();
+    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
+  }
 }
 /** the key beside the big map: what is sold where; a click marks the nearest */
 function shopKey() {
@@ -225,6 +236,7 @@ function hillIcons(g, proj, k, labels) {
 // the old jeeps where they stand: a little jeep seen from above, in its own colour, nose the way it faces
 function jeepIcons(g, proj, k, turn, labels, S) {
   for (const j of jeeps.list) {
+    if (!j.mine) continue;   // (only what you have made yours)
     const [x, y] = proj(j.pos.x, j.pos.z); if (S && (x < -10 || y < -10 || x > S + 10 || y > S + 10)) continue;
     g.save(); g.translate(x, y); g.rotate(-(j.yaw - turn) + Math.PI);
     g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(-5.5 * k, -8.5 * k, 11 * k, 17 * k, 3 * k); g.fill();
@@ -232,7 +244,7 @@ function jeepIcons(g, proj, k, turn, labels, S) {
     g.fillStyle = 'rgba(20,24,28,.85)'; g.fillRect(-3.4 * k, -2.6 * k, 6.8 * k, 1.6 * k);    // the windscreen
     g.fillStyle = '#fff6d0'; g.fillRect(-3.6 * k, -7.4 * k, 1.6 * k, 1.2 * k); g.fillRect(2 * k, -7.4 * k, 1.6 * k, 1.2 * k);   // the lamps
     g.restore();
-    if (labels) lab(g, k, 'Jeep', x, y + 17 * k, '#f2ecd2', 11);
+    if (labels) lab(g, k, j.cart ? 'Your cart' : 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
   }
 }
 // the friends in the room: a dot in their colour, pointing the way they face, their name on the big map
@@ -386,7 +398,7 @@ export function drawMap(p, yaw, camYaw = 0) {
     const [x, y] = proj(pl.x, pl.z); if (x < -20 || y < -20 || x > S + 20 || y > S + 20) continue;
     if (pl.haunted) { hauntIcon(g, x, y, 1.1, now / 1000); continue; } spot(g, x, y, 6.5, pl.col);
   }
-  hillIcons(g, proj, 1.4, false); shopIcons(g, proj, 17, k, S, S, false);
+  hillIcons(g, proj, 1.4, false); shopIcons(g, proj, 17, k, S, S, false); gangIcons(g, proj, 15, S, S, false);
   jeepIcons(g, proj, 1.5, camYaw, false, S);
   friendIcons(g, proj, 1.4, camYaw, false, S);
   // the marker: on the map if near, else held at the edge pointing the way, with its distance
@@ -411,7 +423,7 @@ function drawBig(p, yaw) {
   showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
   hillIcons(g, proj, 1.4 * k, eye.z > 1.8);
-  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5);
+  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5); gangIcons(g, proj, (eye.z > 1.8 ? 14 : 9) * k, S, H, eye.z > 3);
   const put = [];
   places.forEach(pl => {
     const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);

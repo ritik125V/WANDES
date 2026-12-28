@@ -2,8 +2,10 @@
 // being hit (by people you picked a fight with, by friends in a room, by a jeep, by a bad fall), and blacking
 // out when health runs out (you come to at the nearest place, with the fight over).
 // Energy: running, jumping and punching spend it; it comes back when you stop. Run out and you can only walk.
-// Health: comes back slowly once nobody has hurt you for a while.
+// Health: comes back once nobody has hurt you for a while. (The bar is in hundredths; TOUGH is how much more than an ordinary body he stands.)
+import { glassStruck } from '../world/glass.js';
 import { clamp } from '../core/math.js';
+import { emit } from '../core/events.js';
 import { player, cam, character, hooks, playMove, stopMove, hasMove } from './player.js';
 import { people, hitPerson, jeepHits } from '../world/people.js';
 import { untouchable } from '../characters/profiles.js';
@@ -15,10 +17,10 @@ import { fightPose, PUNCH_T, STRIKE_T, PUNCHES } from '../world/fight.js';
 import { punchWhoosh, punchHit, bodyFall, sayLine, loadVoices } from '../audio/ambience.js';
 import { townCollide } from '../world/town.js';
 
-export const vitals = { hp: 100, en: 100, hurtT: 99, restT: 0, flinch: 0, flash: 0, hitCool: 0, onToast: null, onBlackout: null };
+export const vitals = { TOUGH: 2.2, hp: 100, en: 100, hurtT: 99, restT: 0, flinch: 0, flash: 0, hitCool: 0, onToast: null, onBlackout: null };
 export const punch = { t: -1, side: 'R', cool: 0, seq: 0, strike: STRIKE_T, len: PUNCH_T };
 
-const PUNCH_COST = 7, JUMP_COST = 4, RUN_COST = 2.8, REACH = 1.1;   // (T16 F5: the fist reaches ~0.8 m, plus a body: it once landed from 1.45 m)
+const PUNCH_COST = 5, JUMP_COST = 2.5, RUN_COST = 1.6, HEAL = 5, HEAL_AFTER = 5, REACH = 1.1;   // (T16 F5: the fist reaches ~0.8 m, plus a body: it once landed from 1.45 m)
 let el = null, tiredSaid = false, voices = false;
 
 const can = () => !(player.carry || player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
@@ -58,7 +60,7 @@ export function tryPunch() {
 }
 // hurt: a blow, a jeep, a fall. from: where it came from (to be knocked away from it)
 export function hurtPlayer(dmg, from, kind = 'fist') {
-  if (player.knockedOut || dmg <= 0) return;
+  if (player.knockedOut || dmg <= 0) return; dmg /= vitals.TOUGH;
   vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
   if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount) {
@@ -81,7 +83,7 @@ function blackout() {
   player.knockedOut = true; player.speed = 0; punch.t = -1;
   const mc = hasMove('knockedOut'); if (mc) playMove('knockedOut', 0.9, 1.25, null, true);
   setTimeout(() => bodyFall(0.4), mc ? 900 : 300);
-  vitals.onToast?.('You blacked out');
+  vitals.onToast?.('You blacked out'); emit('blackout');   // (whoever was after you has had what they came for: revenge.js, gangs.js)
   setTimeout(() => {
     vitals.onBlackout?.();   // (the game moves you to the nearest place)
     vitals.hp = 100; vitals.en = 100; vitals.hurtT = 99; player.knockedOut = false; vitals.fall = 0; stopMove();
@@ -110,6 +112,7 @@ export function combatTick(dt) {
       const o = inFront(player.yaw, REACH, 0.75), dmg = 13 + Math.random() * 7;
       if (o?.m) hitPerson(o.m, dmg, { x: player.pos.x, z: player.pos.z });
       else if (o?.r) { sendHit(o.r.id, Math.round(dmg)); o.r.flinch = 1; punchHit(0.32, 0); }
+      else glassStruck(player.pos, player.yaw);   // (a window in front of him)
     }
     if (punch.t > punch.len) punch.t = -1;
   }
@@ -117,13 +120,13 @@ export function combatTick(dt) {
   // energy: spent running (and swimming hard), back again once you stop for a moment
   const running = !player.drive && !player.mount && player.ground && player.speed > 2.8, swimHard = player.swimming && player.speed > 1.5;
   if (running || swimHard) { vitals.en -= (running ? RUN_COST * (player.speed > 5.3 ? 1.3 : 1) : 3) * dt; vitals.restT = 0; }
-  else { vitals.restT += dt; if (vitals.restT > 1.5) vitals.en += (player.speed < 0.3 || player.sit || player.drive || player.mount ? 7 : 3.5) * dt; }   // (a sprint lasts ~36 s; empty to full: ~14 s standing, ~29 s walking)
+  else { vitals.restT += dt; if (vitals.restT > 1.5) vitals.en += (player.speed < 0.3 || player.sit || player.drive || player.mount ? 12 : 6) * dt; }   // (a run lasts a minute, a sprint ~48 s; empty to full: ~8 s standing, ~17 s walking)
   vitals.en = clamp(vitals.en, 0, 100);
   if (vitals.en <= 0 && !player.tired) { player.tired = true; if (!tiredSaid) { tiredSaid = true; vitals.onToast?.('Out of breath. Stop for a moment to get your energy back.'); } }
   if (player.tired && vitals.en > 30) player.tired = false;
-  player.limp = vitals.hp < 35;   // (the run turns into a limp)
-  // health: back slowly once nobody has hurt you for 7 s
-  vitals.hurtT += dt; if (vitals.hurtT > 7 && vitals.hp < 100 && !player.knockedOut) vitals.hp = Math.min(100, vitals.hp + 2 * dt);
+  player.limp = vitals.hp < 25;   // (the run turns into a limp)
+  // health: back once nobody has hurt you for a while
+  vitals.hurtT += dt; if (vitals.hurtT > HEAL_AFTER && vitals.hp < 100 && !player.knockedOut) vitals.hp = Math.min(100, vitals.hp + HEAL * dt);
   // jeeps: one a friend drives running into you; yours running into people
   // (never the one you ride in, nor any where players cannot hurt each other)
   if (net.pvp && !player.drive && !player.mount && !player.carry && vitals.hitCool <= 0) for (const j of jeeps.list) {

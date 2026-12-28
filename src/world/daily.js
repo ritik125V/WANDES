@@ -14,22 +14,24 @@ import { share, mine } from '../core/share.js';
 import { goRound } from '../core/steer.js';
 import { nowOf, lot } from './agenda.js';
 import { houseThem } from './households.js';
+import { gangHomes } from './wits.js';
 import { wayTo, onRoad, findWay } from './ways.js';
 
-const TOWNS = { Nainital: 0, Sankri: 1, Meghtal: 2 }, SQUARE = { Nainital: 'chowk', Sankri: 'trailhead', Meghtal: 'flats' };
+const TOWNS = { Nainital: 0, Sankri: 1, Meghtal: 2 }, SQUARE = { Nainital: 'chowk', Sankri: 'trailhead', Meghtal: 'flats' };   // (which road is theirs; the small towns' roads say so themselves)
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), hyp = Math.hypot;
 let K = null, places = {}; export const daily = { on: false, groups: [], trips: 0, hops: 0 };
 
 /* ---------- once: who lives where, and where there is to go ---------- */
 /** kit: { people, unseen(x, z, player), release(m), placeFixed(m, dt, player), playStep(m, dt), talking() } */
 export function buildDays(kit) {
-  K = kit; daily.groups = []; places = {}; const hl = land.hills; if (!hl || !houses.homes.length) return;
+  K = kit; daily.groups = []; places = {}; const hl = land.hills; if (!hl || !houses.homes.length) return; hl.roads.forEach((r, i) => { if (r.town) TOWNS[r.town] = i; });
+  const theirs = new Set(Object.keys(TOWNS).flatMap(t => gangHomes(houses.homes, t)));   // (a gang's house is nobody else's home)
   const L = K.people.groups.filter(g => g.where in TOWNS && /^(fixed|road)$/.test(g.kind) && g.members.length && g.nid != null && !g.members.some(m => m.cast || m.profile || m.lent || m.home));
-  const at = houseThem(L.map(g => ({ nid: g.nid, town: g.where, n: g.members.length, child: g.members[0].role === 'child', extra: g.extra || 0 })), houses.homes.map(h => ({ town: h.def.town, seed: h.def.seed })));
+  const at = houseThem(L.map(g => ({ nid: g.nid, town: g.where, n: g.members.length, child: g.members[0].role === 'child', extra: g.extra || 0 })), houses.homes.map(h => ({ town: theirs.has(h) ? '' : h.def.town, seed: h.def.seed })));
   for (const h of houses.homes) h.owners = null;
   for (const t in TOWNS) {
-    const H = houses.homes.filter(h => h.def.town === t), near = (x, z) => H.some(h => hyp(h.x - x, h.z - z) < 60), school = H.find(h => h.def.type === 'villa') || H[0];
-    places[t] = { road: hl.roads[TOWNS[t]].pts, homes: H, shops: shops.list.filter(s => !s.tapri && s.spot && near(s.x, s.z)), tea: town.stalls.filter(s => near(s.x, s.z)), square: hl.pads.find(p => p.kind === SQUARE[t]), school };
+    const H = houses.homes.filter(h => h.def.town === t && !theirs.has(h)); if (!H.length) continue; const near = (x, z) => H.some(h => hyp(h.x - x, h.z - z) < 60), school = H.find(h => h.def.type === 'villa') || H[0];
+    places[t] = { road: hl.roads[TOWNS[t]].pts, homes: H, shops: shops.list.filter(s => !s.tapri && s.spot && near(s.x, s.z)), tea: town.stalls.filter(s => near(s.x, s.z)), square: hl.pads.find(p => SQUARE[t] ? p.kind === SQUARE[t] : p.town === t), school };
   }
   for (const g of L) {
     const i = at.get(g.nid); if (i == null) continue; const h = houses.homes[i], m0 = g.members[0], child = m0.role === 'child';
@@ -82,7 +84,9 @@ const restOf = (place, m, dice) => place === 'shop' ? (dice < 0.6 ? 'look' : 'id
 function settle(g, now) {
   const D = g.day, W = D.to, n = g.members.length; D.path = null; D.at = D.place; D.spot = W.h ? null : W; D.stay = 9 + ((D.n * 37 + g.nid * 11) % 23);
   g.play = false; if (W.h) { D.in = true; g.away = true; D.came = now ? -1e9 : performance.now(); for (const m of g.members) { m.inside = true; m.speed = 0; m.dist = 1e9; if (m.body) K.release(m); } return; }
-  D.in = false; const a = W.look ? Math.atan2(W.look.x - W.x, W.look.z - W.z) : lot(D.u, 1, D.n) * 6.28;
+  D.in = false; let a = W.look ? Math.atan2(W.look.x - W.x, W.look.z - W.z) : lot(D.u, 1, D.n) * 6.28;
+  // (two of them: turned about the place till neither stands with their back in a wall)
+  if (n > 1 && !W.post) for (let i = 0; i < 12; i++) { const b = a + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5, ok = e => !townSolid(W.x + Math.cos(b) * e, W.z - Math.sin(b) * e); if (ok(0.55) && ok(-0.55)) { a = b; break; } }
   g.members.forEach((m, k) => {
     m.inside = false; if (W.post) { const p = D.post[Math.min(k, D.post.length - 1)]; m.fx.x = p.x; m.fx.z = p.z; m.fx.y = p.y; m.fx.yaw = p.yaw; m.rest = p.rest; m.seat = p.seat; }
     else { const e = n > 1 ? (k ? 0.55 : -0.55) : 0; m.fx.x = W.x + Math.cos(a) * e; m.fx.z = W.z - Math.sin(a) * e; m.fx.y = W.y; m.rest = restOf(D.place, m, lot(D.u, D.n, 40 + k)); m.fx.yaw = n > 1 && /^talk/.test(m.rest) ? Math.atan2(-Math.cos(a) * e, Math.sin(a) * e) : a; }

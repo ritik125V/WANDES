@@ -1,12 +1,15 @@
 // Lana and you. Ask her along and she walks at your side, at your pace, and finds her own way when you turn or go through a door;
 // takes your hand; sits beside you in the jeep, on the bench, behind you on the horse; talks as you go. She is frightened by blood, and
-// remembers it. At night she comes to bed: sometimes she is there before you, sometimes a little after; in the morning she sleeps on.
+// remembers it. She goes to bed and gets up at hours of her own, some days before you, some days after.
 // What she says is in audio/lines.js (LANA; what he says to her: HIS). In a room with friends she stays at home (she is one for all).
 import * as THREE from 'three';
 import { LANA, HIS } from '../audio/lines.js';
 import { speak, preload } from '../audio/voice.js';
 import { people, showWords } from './people.js';
-import { houses, houseFloor, houseCollide, toWorld, roomNow } from './houses.js';
+import { houses, houseFloor, houseCollide, toWorld, toLocal, roomNow } from './houses.js';
+import { hoursOn, inBedAt, finder, openDoors, lieDown, hangFree, quiltTo, quiltAway, STAND, HIP } from './bedtime.js';
+import { days, rest } from '../player/rest.js';
+import { openEmoteWheel, closeEmoteWheel } from '../ui/emoteWheel.js';
 import { townFloor, townBlocked } from './town.js';
 import { hAt } from './data.js';
 import { waterAt } from './data.js';
@@ -15,7 +18,6 @@ import { rearSeat } from './animals.js';
 import { seats, spotPos } from '../net/seats.js';
 import { solveLeg, turnWorld } from './humanIK.js';
 import { bend } from './folk.js';
-import { point } from './scared.js';
 import { sideOf } from './fight.js';
 import { hooks } from '../player/player.js';
 import { sky } from './sky.js';
@@ -29,9 +31,9 @@ import { town } from './town.js';
 const pick = l => l[Math.random() * l.length | 0], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const together = { m: null, mode: 'home', love: 60, cross: 0, player: null, onToast: null, asleep: false, lines: 0,
   with: () => together.mode === 'with' || together.mode === 'seat',
-  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 5 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
+  near: () => { const T = together, p = T.player; return !!T.m && !!p && !share.on && T.mode !== 'bed' && T.mode !== 'held' && !p.mount && Math.hypot(T.m.pos.x - p.pos.x, T.m.pos.z - p.pos.z) < 5 && Math.abs(T.m.pos.y - p.pos.y) < 1.6; },
   end() { T.mode = 'home'; free(); if (T.player?.hand?.lana) T.player.hand = null; T.m = null; closeMenu(); } };
-const T = together; let trail = [], side = 1, talkT = 25, was = [], last = null, voice = null, bedS = null, inT = 0, lateSaid = -1, shotT = 0, sawT = 0;
+const T = together; let trail = [], side = 1, talkT = 25, was = [], last = null, voice = null, bedS = null, lateSaid = -1, shotT = 0, sawT = 0;
 seats.two = () => T.with() && !share.on;
 
 /* ---------- what she says ---------- */
@@ -44,34 +46,38 @@ function ask(his, hers, then) { const [text] = HIS[his], v = speak('husband', te
 
 /* ---------- asking her ---------- */
 const GIFTS = /candle|shawl|muffler|fudge|sweet|postcard|tile|bead|toy|bell|jam|cap|gloves/i;
-let el = null, chat = null, opts = [];
+let chat = null, opts = [];
 function options() {
-  const p = T.player, o = []; if (T.asleep) return [['Wake her', 'wake']];
+  const p = T.player, o = []; if (T.asleep) return [['Wake her', 'wake'], ['Let her sleep', 'no']];
   o.push([`Talk with ${T.m.name}`, 'chat']); if (share.on) return o;
   if (T.cross > 0) o.push(['Say you are sorry', 'sorry']); else o.push(['Say something kind', 'kind']);
   if (T.mode !== 'with') o.push(['Ask her along', 'follow']); else o.push(['Ask her to wait here', 'wait'], ['Send her home', 'home']);
   o.push([p.hand?.lana ? 'Let go of her hand' : 'Take her hand', 'hand']); if (getPurse().bag.some(b => GIFTS.test(b))) o.push([`Give her: ${getPurse().bag.find(b => GIFTS.test(b))}`, 'gift']); return o;
 }
+const ICON = { chat: '\ud83d\udcac', sorry: '\ud83d\ude4f', kind: '\u2764\ufe0f', follow: '\ud83d\udeb6', wait: '\u270b', home: '\ud83c\udfe1', hand: '\ud83e\udd1d', gift: '\ud83c\udf81', wake: '\u23f0', no: '\ud83c\udf19' };
 export function openMenu(m, talk) {
-  const p = T.player; if (!p || p.busy) return; chat = talk;
-  if (!el) { el = document.createElement('div'); el.id = 'lana'; el.className = 'glass'; el.setAttribute('role', 'dialog'); document.getElementById('hud').append(el); el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.dataset.i != null ? choose(+b.dataset.i) : closeMenu(); }); }
-  opts = options(); el.setAttribute('aria-label', m.name); el.innerHTML = `<header><div><b>${m.name}</b><small>${T.asleep ? 'Asleep' : T.cross > 0 ? 'Upset with you' : T.love > 85 ? 'Very much in love' : T.love > 45 ? 'Happy to see you' : 'A little distant'}</small></div><button class="x" aria-label="Close">\u2715</button></header><ol>${opts.map(([t], i) => `<li><button data-i="${i}"><kbd>${i + 1}</kbd><span>${t}</span></button></li>`).join('')}</ol>`;
-  el.hidden = false; T.open = true; p.busy = { cancel: closeMenu }; p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z); m.turnT = 6; addEventListener('keydown', onKey, true);
+  const p = T.player; if (!p || p.busy) return; if (T.mode === 'held') { T.onFree?.(); return; } chat = talk; opts = options(); T.open = true; m.turnT = 6; if (!T.asleep) p.yaw = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z);
+  openEmoteWheel(opts.map(([t, k], i) => ({ icon: ICON[k], label: t, go: () => choose(i) })), { title: m.name, sub: T.asleep ? 'Asleep' : T.cross > 0 ? 'Upset with you' : T.love > 85 ? 'Very much in love' : T.love > 45 ? 'Happy to see you' : 'A little distant', onClose: () => { T.open = false; } });
 }
-function onKey(e) { if (/^Digit[1-9]$/.test(e.code)) choose(+e.code.slice(5) - 1); else if (['Escape', 'KeyE', 'KeyQ'].includes(e.code)) closeMenu(); else if (/^(Key[WASD]|Arrow)/.test(e.code)) { closeMenu(); return; } else return; e.preventDefault(); e.stopImmediatePropagation(); }
-export function closeMenu() { if (!T.open) return; T.open = false; el.hidden = true; removeEventListener('keydown', onKey, true); if (T.player) T.player.busy = null; }
+export function closeMenu() { if (T.open) closeEmoteWheel(false); T.open = false; }
 const love = d => { T.love = clamp(T.love + d, 0, 100); };
 export function choose(i) {
-  const o = opts[i]; if (!o) return; closeMenu(); const k = o[1], p = T.player;
+  const o = opts[i]; if (!o || o[1] === 'no') { closeMenu(); return; } closeMenu(); const k = o[1], p = T.player;
   if (k === 'chat') { if (T.cross > 0) { ask('chat', 'cross'); return; } love(1); T.mode === 'home' && Math.random() < 0.5 ? chat?.() : ask('chat', 'chat'); }
   else if (k === 'kind') { love(2); ask(Math.random() < 0.5 ? 'kind' : 'kind2', 'kind'); }
   else if (k === 'sorry') { T.cross = Math.max(0, T.cross - 1); love(3); ask('sorry', T.cross > 0 ? 'cross' : 'hurt'); }
   else if (k === 'follow') { if (T.cross > 1) { ask('follow', 'cross'); return; } ask('follow', 'follow', join); }
   else if (k === 'wait') { ask('wait', 'wait'); if (p.hand?.lana) p.hand = null; T.mode = 'wait'; }
   else if (k === 'home') { ask('home', 'home'); if (p.hand?.lana) p.hand = null; T.mode = 'away'; }
-  else if (k === 'hand') lanaHand(p); else if (k === 'wake') { ask('wake', 'wake', getUp); }
+  else if (k === 'hand') lanaHand(p); else if (k === 'wake') { ask('wake', 'wake', () => getUp(true)); }
   else if (k === 'gift') { const B = getPurse().bag, n = B.findIndex(b => GIFTS.test(b)); if (n >= 0) { B.splice(n, 1); savePurse(); love(8); T.cross = 0; ask('gift', 'gift'); } }
 }
+/** the same from further off (the wheel on E): 'wait' or 'follow' */
+export function tell(k) { if (!T.m || T.open || T.mode === 'held') return; chat = null; opts = [['', k]]; choose(0); }
+/** taken from the house, and kept somewhere: { x, y, z, yaw } */
+export function hold(at) { const m = T.m; if (!m) return; if (T.mode === 'bed') { quiltAway(); bedS = null; } closeMenu(); free(); if (T.player?.hand?.lana) T.player.hand = null; T.mode = 'held'; T.held = at; m.path = []; m.at = null; m.label = 'Untie Lana'; m.clip = m.rest = 'idle'; m.ground = () => T.held.y; m.pos.set(at.x, at.y, at.z); m.yaw = at.yaw; }
+/** untied: she goes with you */
+export function setFree() { const m = T.m; if (!m || T.mode !== 'held') return; m.label = null; T.held = null; T.mode = 'wait'; T.cross = 0; love(10); join(); showWords(m, 'You came. I knew you would. Quick, let us get away from here!', 5.5); }
 /** she comes along */
 export function join() { const m = T.m, p = T.player; if (!m || share.on) return; if (T.mode === 'home') { m.at = null; m.path = []; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.5; m.pos.z += Math.cos(m.yaw) * 0.5; } } free(); T.mode = 'with'; m.clip = m.rest = 'idle'; m.ground = ground; m.pos.y = ground(m.pos.x, m.pos.z, m.pos.y); trail = [[p.pos.x, p.pos.z, p.pos.y]]; Object.assign(G, { go: false, sp: 0, lx: null, slotT: 0, idle: 3 }); preload(LANA.filter(([k]) => /walk|hand|jeep|town/.test(k)).map(([, t]) => ['wife', t])); }
 /** hand in hand, or let go */
@@ -84,12 +90,13 @@ export function lanaHand(p) {
 export const ground = (x, z, y = T.m?.pos.y ?? 0) => { const h = houseFloor(x, z, y + 0.6); return h != null && Math.abs(h - y) < 1.4 ? h : Math.max(hAt(x, z), townFloor(x, z, y + 0.5) ?? -1e9); };
 const clear = (x, z, y) => { if (townBlocked(x, z, y, 0.22) || waterAt(x, z) > ground(x, z, y) + 0.5) return false; _c.set(x, y, z); houseCollide(_c, 0.22); return Math.hypot(_c.x - x, _c.z - z) < 0.05; };
 const _c = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _Y = new THREE.Vector3(0, 1, 0);
-const free = () => { const m = T.m; if (!m) return; m.hold = m.pose = null; m.asleep = T.asleep = false; m.near1 = false; };
+const free = () => { const m = T.m; if (!m) return; m.hold = m.pose = null; m.asleep = T.asleep = false; m.near1 = false; if (m.body) hangFree(m.body); };
 function beside(p, gap) { const a = p.yaw; return [p.pos.x + Math.cos(a) * side * gap - Math.sin(a) * 0.06, p.pos.z - Math.sin(a) * side * gap - Math.cos(a) * 0.06]; }
 export function stepTogether(m, dt, p) {
   m.speed = 0; const turn = (y, k = 6) => { m.yaw += wrap(y - m.yaw) * (1 - Math.exp(-k * dt)); }; if (m.turnT > 0) m.turnT -= dt;
   if (T.mode === 'bed') { stepBed(m, dt, turn); return; } m.near1 = !!p.hand?.lana;
   if (T.mode === 'seat') return;
+  if (T.mode === 'held') { const A = T.held; if (!A) return; m.pos.set(A.x, A.y, A.z); m.clip = 'idle'; const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); turn(d < 7 ? Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) : A.yaw, 3); return; }   // (kept at a gang's house: gangs.js)
   if (T.mode === 'wait' || T.mode === 'away') {
     const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); m.clip = 'idle'; if (T.mode === 'wait') { if (d < 6) turn(Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z), 3); if (d > 90) goHome('Lana has gone home'); }
     else { if (d > 45) { goHome(); return; } const a = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z); walk(m, dt, m.pos.x + Math.sin(a) * 3, m.pos.z + Math.cos(a) * 3, 1.35, turn); if (T.awayT > 25) goHome(); T.awayT = (T.awayT || 0) + dt; } return;
@@ -188,49 +195,67 @@ export function handsMeet(body, model, p) { const m = T.m; if (!m?.body || T.mod
 hooks.drive = (body, model) => { const p = T.player; if (p?.hand?.lana && T.mode === 'seat' && p.drive && Math.abs(p.drive.steer) < 0.35) reach(armOf(body, 'R'), model, jeepHand(p.drive)); };
 
 /* ---------- to bed ---------- */
-// lying on her side with her face to you, the head on her pillow; the quilt over you both
-let quilt = null; const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), M4 = new THREE.Matrix4(), LIE = { p: new THREE.Vector3(), q: new THREE.Quaternion() }, SITS = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
-function lyingAt(H) {
-  const b = H.bed, dir = (u, v) => new THREE.Vector3(u * H.cos + v * H.sin, 0, -u * H.sin + v * H.cos), [px, pz] = toWorld(H, 4.4 + 0.42, -1.0 - 0.68), y = b.pillow.y;
-  Yv.copy(dir(0, -1)); Z.copy(dir(-1, 0)).multiplyScalar(0.94).add(_v.set(0, 0.34, 0)).normalize(); X.crossVectors(Yv, Z).normalize(); Z.crossVectors(X, Yv); LIE.q.setFromRotationMatrix(M4.makeBasis(X, Yv, Z)); LIE.p.set(px, y + 0.045, pz).addScaledVector(Yv, -1.6);
-}
-function makeQuilt(H) {
-  if (quilt) return; const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), C = ['#a5522e', '#c99a3a', '#e4d6b2', '#5f6a34', '#5a3322']; for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) for (let r = 0; r < 4; r++) { g.fillStyle = C[(i * 2 + k * 3 + r * (1 + (i + k) % 2)) % 5]; g.fillRect(i * 64 + r * 8, k * 64 + r * 8, 64 - r * 16, 64 - r * 16); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 1.6); const geo = new THREE.PlaneGeometry(1.86, 1.5, 48, 26); geo.rotateX(-Math.PI / 2); const P = geo.attributes.position, hump = (x, w, h) => h * Math.exp(-((x / w) ** 4));
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), foot = clamp((0.72 - z) / 0.25, 0, 1), r = 0.02 * Math.sin(x * 19 + z * 7) * Math.sin(z * 13); P.setY(i, 0.03 + (hump(x - 0.4, 0.25, 0.27 - 0.07 * (z + 0.75)) + hump(x + 0.42, 0.27, 0.2 - 0.05 * (z + 0.75))) * (0.35 + 0.65 * foot) + r - 0.4 * clamp((Math.abs(x) - 0.84) / 0.09, 0, 1) - 0.3 * clamp((z - 0.71) / 0.04, 0, 1)); } geo.computeVertexNormals();
-  quilt = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, side: THREE.DoubleSide })); quilt.castShadow = quilt.receiveShadow = true; const [x, z] = toWorld(H, 4.4, -1.0 + 0.33); quilt.position.set(x, H.bed.pillow.y - 0.1, z); quilt.rotation.y = H.yaw; T.m.body.root.parent.add(quilt);
-}
-/** she comes to bed with you. first: she was there before you. Returns false if she is not to be had tonight */
-export function toBed(H, first) {
-  const m = T.m; if (!m || share.on || !m.body && !m) return false; if (T.player.hand?.lana) T.player.hand = null; free(); T.mode = 'bed'; T.H = H; lyingAt(H); m.ground = null; m.path = []; m.near1 = true; m.room1 = H; bedS = { t: 0, first, step: first ? 'in' : 'come', way: [[3.0, 0.55], [5.62, 0.6], [5.62, -0.72]] };
-  const [x, z] = toWorld(H, 1.6, -1.5); m.pos.set(x, H.bed.y, z); m.yaw = H.yaw; m.clip = m.rest = 'idle'; if (first) lie(1); return true;
+// She keeps her own hours (bedtime.js): up the stairs, sits down on the bed, lies down, draws up the quilt and sleeps; and in the
+// morning the same the other way round, and down to the kitchen. Nobody waits for anybody: you may be there before her or after.
+export const hoursNow = (n = days.n) => hoursOn(n);
+const day = () => days.n, late = () => !share.on && inBedAt(sky.tod, day());
+/** in: she is in it already (you were not there to see her come) */
+function toBed(H, there) {
+  const m = T.m, p = T.player; if (p.hand?.lana) p.hand = null; if (T.open) closeMenu(); T.H = H; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.55; m.pos.z += Math.cos(m.yaw) * 0.55; m.pos.y = ground(m.pos.x, m.pos.z, H.floor); }
+  free(); T.mode = 'bed'; m.ground = null; m.path = []; m.at = null; m.clip = m.rest = 'idle'; m.pose = null; const [x, z] = toWorld(H, ...STAND), seek = there ? null : finder(H, m.pos, { x, z, y: H.bed.y });
+  if (there) { m.pos.set(x, H.bed.y, z); m.yaw = H.yaw + Math.PI / 2; bedS = { step: 'in', t: 9, k: 1, r: 1, q: 1 }; m.asleep = T.asleep = true; inBed(); return; }
+  bedS = { step: 'go', t: 0, k: 0, r: 0, q: 0, seek };
 }
 // (under the quilt the frock and the legs are drawn in to nothing, for their stiff folds would come through it; its own shape is what is seen)
 function tuck(inst, on) { if (!!inst.tucked === on) return; inst.tucked = on; inst.skirts ||= (() => { const l = []; inst.root.traverse(q => { if (q.isBone && /^skirt\d_0$/.test(q.name)) l.push(q); }); return l; })(); for (const b of [...inst.skirts, inst.rig?.legs.L[0], inst.rig?.legs.R[0]]) b?.scale.setScalar(on ? 0.01 : 1); }
-function lie(k) {   // k 0: sitting on the edge of the bed; 1: lying down
-  const m = T.m; bedS.k = k; m.hold = root => { const H = T.H, e = bedS?.k ?? 1, s = e * e * (3 - 2 * e), [x, z] = toWorld(H, 5.32, -0.72); SITS.p.set(x, H.bed.pillow.y - 0.12 - (m.body.sitHip ?? 0.5), z); SITS.q.setFromAxisAngle(_Y, H.yaw + Math.PI / 2); root.position.lerpVectors(SITS.p, LIE.p, s); root.position.y += Math.sin(s * Math.PI) * 0.12; root.quaternion.slerpQuaternions(SITS.q, LIE.q, s); m.pos.set(LIE.p.x, H.bed.y, LIE.p.z); if (!quilt && m.body) makeQuilt(H); if (quilt) { quilt.visible = s > 0.6; quilt.scale.y = clamp((s - 0.6) / 0.4, 0.2, 1); } };
-  m.pose = inst => { const s = bedS?.k ?? 1; tuck(inst, s > 0.8); for (const n of ['L', 'R']) { const [up, low] = inst.rig.legs[n]; bend(up, inst.root, 1, 0, 0, -0.55 * s); bend(low, inst.root, 1, 0, 0, 0.8 * s); } if (s > 0.4) { point(inst.arms.L[0], inst.arms.L[1], 0.1, -0.55, 0.75, inst.root, s); point(inst.arms.L[1], inst.arms.L[2], -0.35, 0.75, 0.35, inst.root, s); point(inst.arms.R[0], inst.arms.R[1], 0.1, -0.6, 0.7, inst.root, s); point(inst.arms.R[1], inst.arms.R[2], 0.1, 0.95, 0.15, inst.root, s); const br = Math.sin(performance.now() / 1000 * 1.4) * 0.012; bend(inst.arms.spine, inst.root, 1, 0, 0, br); } };
+function inBed() { const m = T.m; m.near1 = true; m.hold = () => { }; m.pose = inst => { const B = bedS; if (!B) return; tuck(inst, B.q > 0.93); lieDown(inst, T.H, B.k, B.r, B.k > 0.9 ? Math.sin(performance.now() / 1000 * 1.35) * 0.014 : 0); }; }
+function follow(m, dt, turn, B) {   // (true: she is there)
+  const w = B.way[0]; if (!w) return true; const dx = w[0] - m.pos.x, dz = w[1] - m.pos.z, l = Math.hypot(dx, dz); if (l < 0.08) { B.way.shift(); return !B.way.length; } openDoors(T.H, m.pos);
+  const p = T.player, block = !p.busy && Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z) < 0.7 && Math.abs(p.pos.y - m.pos.y) < 1 && (dx * (p.pos.x - m.pos.x) + dz * (p.pos.z - m.pos.z)) > 0; if (block && (B.held = (B.held || 0) + dt) < 2.5) { m.clip = 'idle'; return false; } if (!block) B.held = 0;
+  const st = Math.min(l, 1.1 * dt); m.pos.x += dx / l * st; m.pos.z += dz / l * st; const y = houseFloor(m.pos.x, m.pos.z, m.pos.y + 0.3) ?? m.pos.y; m.pos.y += (y - m.pos.y) * (1 - Math.exp(-14 * dt)); m.speed = 1.1; m.clip = 'idle'; turn(Math.atan2(dx, dz), 8); return false;
 }
 function stepBed(m, dt, turn) {
-  const B = bedS, H = T.H; if (!B) return; B.t += dt; m.speed = 0;
-  if (B.step === 'come') { if (!B.said && B.t > 0.9) { B.said = true; say('coming'); } const w = B.way[0]; if (!w) { B.step = 'sit'; B.t = 0; m.clip = m.rest = 'sit'; lie(0); return; } const [x, z] = toWorld(H, ...w), dx = x - m.pos.x, dz = z - m.pos.z, l = Math.hypot(dx, dz); if (l < 0.1) { B.way.shift(); return; } const st = Math.min(l, 1.25 * dt); m.pos.x += dx / l * st; m.pos.z += dz / l * st; m.pos.y = H.bed.y; m.speed = 1.25; turn(Math.atan2(dx, dz), 8); return; }
-  if (B.step === 'sit' && B.t > 0.9) { B.step = 'down'; B.t = 0; m.clip = m.rest = 'idle'; } if (B.step === 'down') { lie(Math.min(1, B.t / 1.7)); if (B.t >= 1.7) { B.step = 'in'; B.t = 0; } }
-  if (B.step === 'in' && !B.night && B.t > 0.5) { B.night = true; say('bed', { quiet: true }); B.at = B.t + 3.2; } if (B.night && B.t > B.at) { m.asleep = T.asleep = true; }
-  if (B.up) { lie(Math.max(0, 1 - (B.ut += dt) / 1.6)); m.asleep = T.asleep = false; if (B.ut > 1.6 && B.ut < 9) { B.ut = 9; m.clip = m.rest = 'sit'; B.st = 0; } if (B.ut >= 9 && (B.st += dt) > 0.7) { const [x, z] = toWorld(H, 5.62, -0.72); quilt && (quilt.visible = false); free(); bedS = null; m.pos.set(x, H.bed.y, z); trail = [[...toWorld(H, 5.62, 0.6), H.bed.y], [...toWorld(H, 3.0, 0.55), H.bed.y]]; T.mode = 'with'; m.ground = ground; m.clip = m.rest = 'idle'; } }
+  const B = bedS, H = T.H; if (!B) return; B.t += dt; m.speed = 0; const next = s => { B.step = s; B.t = 0; }, out = H.yaw + Math.PI / 2, near = Math.hypot(T.player.pos.x - m.pos.x, T.player.pos.z - m.pos.z) < 7 && Math.abs(T.player.pos.y - m.pos.y) < 1.5;
+  if (B.seek) { m.clip = 'idle'; const w = B.seek(); if (!w) return; B.seek = null; B.way = w; if (!w.length && B.step === 'go') { toBed(H, true); return; } }   // (she thinks for a moment which way to go)
+  if (B.step === 'go') { if (follow(m, dt, turn, B)) { next('turn'); if (near) say('bed', { quiet: true }); } }
+  else if (B.step === 'turn') { turn(out, 5); if (B.t > 0.8) { m.clip = m.rest = 'sit'; inBed(); next('sit'); } }
+  else if (B.step === 'sit') { turn(out, 9); B.r = Math.min(1, B.t / 0.9); if (B.t > 1.7) next('down'); }
+  else if (B.step === 'down') { B.k = Math.min(1, B.t / 2.9); if (B.t > 2.9) next('in'); }
+  else if (B.step === 'in') { B.k = 1; B.r = 1; B.q = Math.min(1, Math.max(B.q, (B.t - 0.2) / 1.3)); if (B.t > 1.6) m.asleep = T.asleep = true; if (B.t > 2 && !late() && !rest.on) getUp(false); else if (B.t > 2 && !late() && rest.wait && B.t > (B.wakes || 2)) getUp(false); }
+  else if (B.step === 'up') { if (B.t > 0.5) m.asleep = T.asleep = false; B.q = Math.max(0, 1 - Math.max(0, B.t - 0.5) / 0.9); B.k = 1 - Math.min(1, Math.max(0, B.t - 1.3) / 2.8); if (B.t > 4.1) { next('sat'); m.yaw = out; } }
+  else if (B.step === 'sat') { B.k = 0; if (B.t > 1.3) { next('rise'); m.clip = m.rest = 'idle'; } }
+  else if (B.step === 'rise') { B.r = Math.max(0, 1 - B.t / 0.9); if (B.t > 0.95) {
+    const mine = B.mine; quiltAway(); free(); const [x, z] = toWorld(H, ...STAND); m.pos.set(x, H.bed.y, z); m.yaw = out; if (mine) { bedS = null; T.mode = 'with'; m.ground = ground; trail = []; Object.assign(G, { go: false, sp: 0, lx: null, slotT: 0, idle: 3 }); } else { B.seek = finder(H, m.pos, H.spots.range); B.way = null; next('off'); } } }
+  else if (B.step === 'off') { if (!B.way.length || follow(m, dt, turn, B)) { bedS = null; const y = m.pos.y; goHome(); m.at = 'range'; m.path = []; m.there = true; if (Math.abs(y - H.floor) > 1) m.at = null; } }
+  if (bedS === B && B.k > 0) quiltTo(H, m.body?.root.parent, B.q, rest.on); else if (bedS === B) quiltAway();
 }
-/** is she lying down: the eyes may close */
-export const settled = () => T.mode !== 'bed' || !bedS || bedS.step === 'in' && !!bedS.night && bedS.t > 1.6;
-export function lookTo() { const m = T.m; if (T.mode !== 'bed' || !m) return null; return bedS?.step === 'in' ? _w.copy(LIE.p).addScaledVector(_v.set(0, 1, 0).applyQuaternion(LIE.q), 1.6).clone() : new THREE.Vector3(m.pos.x, m.pos.y + 1.3, m.pos.z); }
-export function getUp() { if (bedS && !bedS.up) { bedS.up = true; bedS.ut = 0; bedS.step = 'up'; } }
-export const nightPassed = () => { if (bedS) { bedS.step = 'in'; bedS.night = true; bedS.at = 0; bedS.k = 1; lie(1); T.m.asleep = T.asleep = true; T.cross = Math.max(0, T.cross - 1); love(2); inT = 0; } };
+/** where your eyes go in the morning, if she lies there still; null: she is up */
+export function lookTo() { const m = T.m; if (T.mode !== 'bed' || !m || !bedS || bedS.step === 'off') return null; if (bedS.k < 0.6) return new THREE.Vector3(m.pos.x, T.H.bed.y + 1.15, m.pos.z); const [x, z] = toWorld(T.H, HIP[0], HIP[1] - 0.72); return new THREE.Vector3(x, T.H.bed.pillow.y + 0.08, z); }
+/** she lies on that side of the bed: E there is for her, not for the bed */
+export const hers = p => { if (T.mode !== 'bed' || !T.H || !T.asleep) return false; const [u] = toLocal(T.H, p.pos.x, p.pos.z); return u > 5; };
+/** mine: you woke her, and she stays with you; else she goes down to the kitchen */
+export function getUp(mine = true) { if (!bedS || !/^(in|down)$/.test(bedS.step)) return; bedS.mine = mine; if (mine) T.woken = late(); bedS.step = 'up'; bedS.t = 0; }
+/** (for pictures: her held at one moment of it) */
+export function lieAt(k, q) { if (T.mode !== 'bed') toBed(houses.home, true); bedS.step = 'held'; T.m.clip = T.m.rest = 'sit'; Object.assign(bedS, { k, q, r: 1 }); T.m.asleep = T.asleep = q >= 1; }
+/** the first morning: she lies beside you, and wakes when she is told to (player/opening.js) */
+export function liesThere() { const H = houses.home; if (!T.m || T.mode === 'held' || share.on || !H?.bed) return; toBed(H, true); bedS.wakes = 1e9; }
+export function wakesNow() { if (T.asleep) { say('wake'); getUp(false); T.woken = late(); } }
+/** you have slept, and it is morning: is she up before you, just waking, or asleep still? */
+export function nightPassed() {
+  const m = T.m, H = houses.home; if (!m || T.mode === 'held' || share.on || !H?.bed) return; T.cross = Math.max(0, T.cross - 1); love(2); T.woken = false; const up = hoursOn(day()).up;
+  if (up < sky.tod - 0.3) { quiltAway(); bedS = null; if (T.mode !== 'home') goHome(); m.at = 'range'; m.path = []; m.there = true; m.pos.set(H.spots.range.x, H.floor, H.spots.range.z); return; }
+  toBed(H, true); if (up <= sky.tod) bedS.wakes = 9 + 3 + Math.random() * 2;
+}
 
 /* ---------- each frame ---------- */
 export function tickTogether(dt, p, H) {
-  T.player = p; const m = T.m; if (!m) return; T.ph = (T.ph || 0) + dt * (p.speed > 2.6 ? 9 : 5.4) * clamp(p.speed, 0, 1.3); if (m.body?.tucked && !m.hold) tuck(m.body, false); if (T.mode === 'home') { last = null; return; } m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1;
-  if (share.on) { if (quilt) quilt.visible = false; bedS = null; goHome(); return; }
-  if (T.mode === 'bed') {   // (you are up and gone downstairs: after a while she is up as well, and in the kitchen)
-    if (!p.busy && T.asleep) { inT += dt; if (inT > 25 && roomNow(H, p.pos) !== 'bedroom' && roomNow(H, p.pos) !== 'landing') { quilt && (quilt.visible = false); bedS = null; goHome(); } } return;
-  }
+  T.player = p; const m = T.m; if (!m) return; T.ph = (T.ph || 0) + dt * (p.speed > 2.6 ? 9 : 5.4) * clamp(p.speed, 0, 1.3); if (m.body?.tucked && !m.hold) tuck(m.body, false); if (!late()) T.woken = false;
+  if (T.mode === 'held') { last = null; m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1; if (share.on) { m.label = null; goHome(); } return; }
+  // (her bedtime: at home, or in the house with you; not while you sleep yourself, that is settled in the morning)
+  if (H?.bed && H.rooms && !rest.on && !T.woken && late() && (T.mode === 'home' || T.mode === 'with' && !!roomNow(H, p.pos) && !p.sit && !p.hand?.lana)) { if (T.mode === 'with') say('coming'); toBed(H, T.mode === 'home' && !(roomNow(H, p.pos) || Math.hypot(p.pos.x - H.x, p.pos.z - H.z) < 16)); return; }
+  if (T.mode === 'home') { last = null; return; } m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1;
+  if (share.on) { quiltAway(); bedS = null; goHome(); return; }
+  if (T.mode === 'bed') return;
   if (!T.with()) return; const sat = p.drive || p.mount || (p.sit?.sp != null ? p.sit : null);
   if (T.mode === 'with' && sat) { const d = Math.hypot(m.pos.x - p.pos.x, m.pos.z - p.pos.z); T.wait = (T.wait || 0) + dt; if (p.mount ? T.wait > 1.2 && d < 6 || T.wait > 4 : T.wait > 1 && d < 3.4 || T.wait > 3.5) { if (d < 60) { T.wait = 0; sitWith(p); } } } else if (T.mode === 'seat' && sat !== T.on) { if (sat) { T.on = null; standWith(p); } else standWith(p); } else T.wait = 0;
   if (p.pos && last && T.mode === 'with' && Math.hypot(p.pos.x - last.x, p.pos.z - last.z) > 12) arrive(p); last = { x: p.pos.x, z: p.pos.z };

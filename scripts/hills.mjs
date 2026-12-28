@@ -7,7 +7,7 @@
 //  - treks: footpaths up the mountains at a walkable grade, with a few stalls along the way
 // Everything is carved into the 1 m height grid and returned as data for the game.
 import { clamp, sm, lerp, rng } from '../src/core/math.js';
-import { HALF, N, M, MCELL, LAKE, MASSIF, TOWN, TOWN_UP, VILLAGE, JUNCTION, HILL, hillXZ, hillUV, hillLakeD } from '../src/world/layout.js';
+import { HALF, N, M, MCELL, LAKE, MASSIF, TOWN, TOWN_UP, VILLAGE, JUNCTION, HILL, SMALL, hillXZ, hillUV, hillLakeD } from '../src/world/layout.js';
 
 export function buildHills(H, WL, RD, log) {
   const hAt = (x, z) => { const gx = clamp(x + HALF, 0, N - 1.001), gz = clamp(z + HALF, 0, N - 1.001), i = gx | 0, j = gz | 0, fx = gx - i, fz = gz - j, k = j * N + i; return (H[k] * (1 - fx) + H[k + 1] * fx) * (1 - fz) + (H[k + N] * (1 - fx) + H[k + N + 1] * fx) * fz; };
@@ -508,11 +508,38 @@ export function buildHills(H, WL, RD, log) {
   }
   log(`benches: ${benches.length} (treks ${counts.slice(0, treks.length).join('+')}, town ${counts[treks.length]}, lake ${counts[treks.length + 1]}, road ${counts[treks.length + 2]}, Meghtal ${counts[treks.length + 3]})`);
 
+  /* ---- 4. the two small towns, after everything else (their own dice, and only ground that nothing has taken) ---- */
+  const RS = rng(9091), RHWS = 2.5, small = [];
+  for (const S of SMALL) {
+    for (let j = 0; j < GN; j++) for (let i = 0; i < GN; i++) { const k = j * GN + i, x = i * G - EXT, z = j * G - EXT; GH[k] = hAt(x, z); GS[k] = Math.hypot(hAt(x + 3, z) - hAt(x - 3, z), hAt(x, z + 3) - hAt(x, z - 3)) / 6; BLK[k] = Math.hypot(x, z) > 850 || wet(x, z, 10) || S.keep.some(q => Math.hypot(x - q[0], z - q[1]) < q[2]) ? 1 : 0; }
+    for (const p of [...pads, ...plots]) { const r = Math.hypot(p.hw, p.hd) + 5; for (let z = p.z - r; z <= p.z + r; z += G) for (let x = p.x - r; x <= p.x + r; x += G) if (Math.hypot(x - p.x, z - p.z) < r) BLK[cell(x, z)] = 1; }
+    for (const t of treks) for (const [x, z] of t.pts) BLK[cell(x, z)] = 1; for (const r of allRoads) for (const [x, z] of r) for (let a = -10; a <= 10; a += G) for (let b = -10; b <= 10; b += G) BLK[cell(x + a, z + b)] = 1;   // (off the other roads' shoulders)
+    // its street: along the slope, or as told; a slow bend in it either way
+    const street = []; { const go = sg => { let x = S.x, z = S.z, a = S.dir; const o = []; for (let d = 0; d <= S.half; d += 2) { if (S.dir === null) { let gx = 0, gz = 0; for (let k = 0; k < 16; k++) { const an = k / 16 * Math.PI * 2; for (const r of [9, 18]) { const h = hAt(x + Math.cos(an) * r, z + Math.sin(an) * r); gx += h * Math.cos(an); gz += h * Math.sin(an); } } let b = Math.atan2(gz, -gx); if (a !== null && Math.cos(b - a) < 0) b += Math.PI; if (a === null) { a = b; } else { let e = b - a; e = Math.atan2(Math.sin(e), Math.cos(e)); a += clamp(e, -0.05, 0.05); } if (!d && sg < 0) a += Math.PI; } else { if (!d && sg < 0) a += Math.PI; a += Math.sin(d / S.half * Math.PI) * 0.012 * sg; } if (d) o.push([x, z]); x += Math.sin(a) * 2; z += Math.cos(a) * 2; } return o; }; street.push(...go(-1).reverse(), [S.x, S.z], ...go(1)); }
+    // the road to it: from the nearest places on the road it leaves, the cheapest that can be built
+    const main = S.from === 1 ? r2 : r3, starts = S.from === 1 ? [main.length - 1] : main.map((q, i) => [i, Math.min(Math.hypot(q[0] - street[0][0], q[1] - street[0][1]), Math.hypot(q[0] - street.at(-1)[0], q[1] - street.at(-1)[1]))]).filter(q => q[0] % 8 === 0 && q[0] < iMall - 60 && q[1] < 330).sort((a, b) => a[1] - b[1]).slice(0, 60).map(q => q[0]);
+    // (the line and its heights, for one way of getting there; and what is wrong with it: legs side by side, ground already made at another height)
+    const lay = (raw, st, i) => { const line = shape([...raw, ...st.slice(2)], 2, 4); line[0] = [main[i][0], main[i][1]]; const onMain = line.map(([x, z], k) => { if (k > 24) return null; let b = null, bd = 5.2; for (const q of main) { const d = Math.hypot(q[0] - x, q[1] - z); if (d < bd) { bd = d; b = q[2]; } } return b; }), pr = profile(line, 9, 0.1, 2, null, k => onMain[k]); let bad = 0, sep = 99; pr.forEach((p, k) => { if (LOCK[Math.round(p[1] + HALF) * N + Math.round(p[0] + HALF)]) bad = Math.max(bad, Math.abs(hAt(p[0], p[1]) - p[2])); for (let q = 0; q < k - 12; q++) sep = Math.min(sep, Math.hypot(p[0] - pr[q][0], p[1] - pr[q][1])); }); return { pr, bad: Math.max(0, bad - 0.2) * 900 + Math.max(0, 14 - sep) * 80 }; };
+    let best = null; for (const i of starts) for (const flip of [false, true]) { const st = flip ? street.slice().reverse() : street, [ax, az] = main[i], [bx, bz] = st[0]; const open = []; for (let z = az - 14; z <= az + 14; z += G) for (let x = ax - 14; x <= ax + 14; x += G) if (!wet(x, z, 6) && BLK[cell(x, z)]) { BLK[cell(x, z)] = 0; open.push(cell(x, z)); }
+      let raw; try { raw = route(ax, az, bx, bz, road3Cost, null, 60); } catch (e) { continue; } finally { for (const k of open) BLK[k] = 1; } let c = 0; for (let k = 1; k < raw.length; k++) { const d = Math.hypot(raw[k][0] - raw[k - 1][0], raw[k][1] - raw[k - 1][1]); c += road3Cost(d, Math.abs(hAt(...raw[k]) - hAt(...raw[k - 1])) / d); } c += 40 * (1 - (() => { const p = raw.at(-3) || raw[0], u = [bx - p[0], bz - p[1]], v = [st[4][0] - bx, st[4][1] - bz]; return (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) || 1); })()); const { pr, bad } = lay(raw, st, i); c += bad; if (!best || c < best.c) best = { c, pr, st }; }
+    if (!best) throw new Error('no road to ' + S.id);
+    const { pr, st } = best;   // (level with the road it leaves until it is off it)
+    allRoads.push(pr); carveLines([pr], RHWS + 0.7, 1.6, 1.2, 22, RHWS + 1.1); const i0 = pr.length - st.length + 1;
+    // a square, about the middle of the street, and the houses either side of it; then a few behind
+    const mine = [], midI = i0 + (st.length >> 1); let sq = null; if (S.square) for (let k = 0; k < 40 && !sq; k++) for (const side of [1, -1]) { const i = clamp(midI + (k >> 1) * (k & 1 ? 2 : -2), i0, pr.length - 4), p = tryPad(pr, i, side, 7.5, 5, 0.3, 11, 0.8); if (p) { p.y = pr[i][2] - 0.1; p.kind = 'square'; p.town = S.id; pads.push(p); mine.push(p); sq = p; break; } }
+    for (let i = i0 - 4; i < pr.length - 2; i += 3) for (const side of [1, -1]) { if (RS() < 0.12 || mine.length > S.plots) continue; const p = tryPad(pr, i, side, 3.5 + RS() * 1.2, 3.5 + RS() * 1.0, 2.2, 10, 0.6); if (p) { p.kind = 'house'; p.town = S.id; p.shop = false; plots.push(p); mine.push(p); } }
+    for (const q of mine.slice()) { if (q.kind !== 'house' || q.y - q.road < -0.1 || RS() < 0.6 || mine.length > S.plots + 4) continue; const b = { x: q.x - Math.sin(q.yaw) * (q.hd * 2 + 3.2), z: q.z - Math.cos(q.yaw) * (q.hd * 2 + 3.2), yaw: q.yaw, hw: q.hw, hd: q.hd }; if (!clearOf(b, RHWS + 3)) continue; const [lo, hi] = padSpread(b); if (hi - lo > 9) continue; b.y = clamp(hAt(b.x, b.z), q.y + (hi - lo > 1.5 ? 1.0 : 0), q.y + 4.5); b.road = q.y; b.base = lo; b.kind = 'house'; b.town = S.id; b.row = 2; b.shop = false; plots.push(b); mine.push(b); }
+    if (sq) mine.filter(p => p.kind === 'house' && !p.row && p.y - p.road < 0.9).sort((a, b) => Math.hypot(a.x - sq.x, a.z - sq.z) - Math.hypot(b.x - sq.x, b.z - sq.z)).slice(0, 4).forEach(p => { p.shop = true; });
+    for (const p of mine) carvePad(p);
+    for (const p of mine) { const up = p.y - p.road; if (p.kind !== 'house' || up < 0.3) continue; const cs = Math.cos(p.yaw), sn = Math.sin(p.yaw), uw = p.hw + 0.3, r = Math.hypot(uw, p.hd + 2.2); for (let z = Math.floor(p.z - r); z <= p.z + r; z++) for (let x = Math.floor(p.x - r); x <= p.x + r; x++) { const dx = x - p.x, dz = z - p.z, u = dx * cs - dz * sn, v = dx * sn + dz * cs, c = (z + HALF) * N + x + HALF; if (Math.abs(u) > uw || v <= p.hd || v > p.hd + 2.2 || LOCK[c] && H[c] < p.road + 0.05 || distRoad(x, z) < RHWS + 0.8) continue; H[c] = p.road; LOCK[c] = 1; } }
+    small.push({ id: S.id, pts: pr, at: i0 }); log(`${S.id}: a road of ${(pr.length - st.length) * 2} m, a street of ${st.length * 2} m, ${mine.filter(p => p.kind === 'house').length} houses (${mine.filter(p => p.shop).length} shops), square ${!!sq}, ${pr[0][2].toFixed(0)} to ${pr.at(-1)[2].toFixed(0)} m`);
+  }
+
   // where the ground is built on (2 m grid): no forest or flower beds there
   const BUILT = new Float32Array(M * M);
   const stamp = (x, z, w) => { const i = Math.round((x + HALF) / MCELL), j = Math.round((z + HALF) / MCELL); if (i >= 0 && j >= 0 && i < M && j < M) BUILT[j * M + i] = Math.max(BUILT[j * M + i], w); };
   const rasterLine = (pts, hw, soft) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; for (let t = 0; t <= 1; t += 0.5) { const x = lerp(ax, bx, t), z = lerp(az, bz, t); for (let dz = -hw - soft; dz <= hw + soft; dz += MCELL) for (let dx = -hw - soft; dx <= hw + soft; dx += MCELL) { const d = Math.hypot(dx, dz); if (d <= hw + soft) stamp(x + dx, z + dz, 1 - sm(hw, hw + soft, d)); } } } };
-  rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4); rasterLine(r3, RHW3 + 2, 3);
+  rasterLine(r1, RHW + 2, 4); rasterLine(r2, RHW + 2, 4); rasterLine(r3, RHW3 + 2, 3); for (const s of small) rasterLine(s.pts, RHWS + 2, 3);
   for (const t of treks) rasterLine(t.pts, 1.2, 2);
   for (const t of paths) rasterLine(t, 1.0, 2);
   // a clearing in front of each bench, so the trees do not block the view
@@ -522,7 +549,7 @@ export function buildHills(H, WL, RD, log) {
   const r = v => Math.round(v * 100) / 100, P = a => a.map(p => p.map(r));
   const pad = p => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === 'number' ? r(v) : v]));
   return {
-    roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }, { name: 'Meghtal Road', w: RHW3 * 2, pts: P(r3), mall: iMall }],
+    roads: [{ name: 'Nainital Road', w: RHW * 2, pts: P(r1) }, { name: 'Sankri Road', w: RHW * 2, pts: P(r2) }, { name: 'Meghtal Road', w: RHW3 * 2, pts: P(r3), mall: iMall }, ...small.map(s => ({ name: s.id + ' Road', w: RHWS * 2, pts: P(s.pts), street: s.at, town: s.id, traffic: true }))],
     plots: plots.map(pad), pads: pads.map(pad), benches: benches.map(pad), treks: treks.map(t => ({ ...t, pts: P(t.pts) })), paths: paths.map(P), fields: fields.map(f => ({ ...f, step: STEP })), BUILT,
   };
 }

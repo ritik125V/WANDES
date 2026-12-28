@@ -50,13 +50,28 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `home-check.mjs`: every room and the garden of the cottage can be walked into with the doors open, none with them shut.
 - `guns-check.mjs`: taken out, aimed, fired, loaded, and who runs. `guns-net.mjs`: the same seen by a friend in a room (two browsers at once).
 - `houses-check.mjs`: the town's homes: kinds, neighbours, the way from the road to every door, in at the door, who is at home.
+- `indoor-check.mjs`: from random spots of the rooms, is whoever is on the crosshair hit (`N0=0..4`).
 - `ride-check.mjs`: the horse up ledges and over walls, getting off it, balls into the dead, rain and roofs, how many people.
 - `people-check.mjs`: hands up, onlookers, shopkeepers, beasts (`PART=aim|crowd|others|beasts`). `shops-check.mjs`: the shutters at night. `jeep-check.mjs`: speed, pull, bounce and edges.
-- `valley-check.mjs`: `PART=people` (toughness, limping, armed, revenge, the crowd), `PART=trade` (shops, work, hunt, bag, purse), `PART=lana` (along with you, hand in hand, jeep, the night, F to wake), `PART=seats` (Lana on the bench and the horse), `PART=smart` (over a wall, in at a door), `PART=revenge`, `PART=rob` (robbing, the gang, the red zone), `PART=scar` (whoever you hurt remembers), `PART=signs` (shops on the maps), `PART=map`.
+- `night-check.mjs`: `PART=night` (your sleep, Lana's own hours, her way to bed), `PART=up` (she gets up after you and walks down), `PART=moves` (crouch, cover), `PART=wheel` (the wheel on E); `PICS=1` takes pictures.
+- `preview-check.mjs`: `PART=hud` (purse on the screen, bag, emote wheel), `PART=shops` (haircuts, clothes and goods seen before they are paid for; `PICS=1` takes pictures).
+- `valley-check.mjs`: `PART=people` (toughness, limping, armed, revenge, the crowd), `PART=trade` (shops, work, hunt, bag, purse), `PART=lana` (along with you, hand in hand, jeep), `PART=seats` (Lana on the bench and the horse), `PART=smart` (over a wall, in at a door), `PART=revenge`, `PART=rob` (robbing, the gang, the red zone), `PART=scar` (whoever you hurt remembers), `PART=signs` (shops on the maps), `PART=map`.
 - `front-check.mjs`: posters, advice, title, Esc and the settings page, nothing asked of other sites.
 - `audio-check.mjs`: loudness by distance, direction, walls, thunder's delay, measured from what the game plays.
 - `audio-demo.mjs`: records the demonstrations in `team/audio-demos/` (`ONLY=rain`, `DEMO=folder`).
 - `../voice-compare/index.html`: the voices to choose from, side by side. Made by `scripts/voice/compare.py`.
+
+## Roads, houses, towns
+
+- `traffic-check.mjs`: the townspeople's jeeps and carts. `PART=roads`, `take`, `gang`, `cart` (`PICS=1`).
+- `side-check.mjs`: `PART=wheels` (Tab, X and E only while held; a town's name once), `tease`, `people` (stepping out of your way), `give` (jeeps and carts drawing in), `crash` (over on their side, and up again). `PICS=1`.
+- `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
+- `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
+- `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe; `PICS=1`.
+- `auto-check.mjs`: the submachine gun, the wheel of five, how much the wanderer stands. `PICS=1`.
+- `climb-check.mjs`: a double Space at terraces before houses, at thin walls and at a ledge half a foot deep (`PART=terrace|thin|toe`, `N=` how many, `PICS=1`).
+- `gunsmith-check.mjs`: what you start with, what is sold, the 120 bullets, an empty gun. `PICS=1`.
+- `opening-check.mjs`: the first morning, the town names, the telescope. `PART=open`, `skip`, `town`, `scope`.
 
 ## Play together
 

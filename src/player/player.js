@@ -19,6 +19,7 @@ import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.j
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose, armsPose } from './contact.js';
 import { spring, gaitBlend, makeArms, swingArms, clearOf } from './motion.js';
+import { shelter, shelterStep } from './shelter.js';
 import { moves, bindMoves, hasMove, playMove, stopMove, pauseMove, moveName, moveStep, moveOver } from './moves.js';
 import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
@@ -34,7 +35,7 @@ export const player = { carry: null, emote: null, hand: null, vault: null, pos: 
 // set by the fight and health code: laid over the clips (pose), a jump taken (jump), a landing at v m/s (land)
 export const hooks = { drive: null, pose: null, jump: null, land: null, say: null };   // (say: a short note on screen, like "Too high to climb")
 export { hasMove, playMove, stopMove, pauseMove, moveName };   // (moves.js)
-export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false };
+export const cam = { yaw: 0, pitch: 0.18, dist: 5.2, tgt: new THREE.Vector3(), lastInput: -10, shake: 0, fpv: false, show: null };
 let layer = null, lastMode = 'foot';   // (contact.js: hands on things, feet that stay put, no snapping between poses)
 let roots = null;   // the travelling moves' paths (moves-root.json, for this body's build): { vault: { fps, z[], y[] }, ... }
 // (walking moves that must be silent while seated, riding or driving)
@@ -409,7 +410,7 @@ function moveAlong(dt) {
     if (!V.landed && V.M.land && ct >= V.M.land) { V.landed = true; landing('rock', 4); motion.dip = 0.15; }
   } else if (V.kind === 'climb') {   // crouched on top: on to the far edge, then down (or on, onto a terrace)
     const k = clamp((V.t - V.dur) / 0.4, 0, 1), d0 = V.along(at(R, R.z, M.t1));
-    if (V.after === 'on') { const d1 = lerp(d0, Math.hypot(V.x1 - V.x0, V.z1 - V.z0), k), f = V.rock ? rockFloor(V.x0 + V.dx * d1, V.z0 + V.dz * d1, 1e3) : null; put(d1, f != null ? lerp(V.yEnd ??= player.pos.y, f, smooth(0, 1, k)) : lerp(V.top, V.lg, k)); if (k >= 1) endMove(1.0); }
+    if (V.after === 'on') { const d1 = lerp(d0, Math.hypot(V.x1 - V.x0, V.z1 - V.z0), k), f = V.rock ? rockFloor(V.x0 + V.dx * d1, V.z0 + V.dz * d1, 1e3) : null; put(d1, f != null ? lerp(V.yEnd ??= player.pos.y, f, smooth(0, 1, k)) : lerp(V.top, V.lg, k)); if (k >= 1) endMove(V.still ? 0 : 1.0); }
     else { put(lerp(d0, V.edge, k), V.top); if (k >= 1) { endMove(1.2); player.ground = false; player.vy = 0.5; } }   // (stepped off the edge: falls)
   } else { endMove(V.kind === 'climb' ? 1.2 : clamp(V.v || 0, 1.4, Math.max(1.4, V.runSpeed))); stopMove(); matchStride(); }
   if (model) animate(dt, 'rock', player.pos.y);
@@ -435,13 +436,23 @@ function endMove(speed) { const V = player.vault; player.vault = null; player.vy
    is climbed onto, and you stand up there. Otherwise a short note says why not: too high, too long, no room. ---- */
 const BODY_H = 1.78, MAX_CLIMB = 1.7 * BODY_H;
 const say = t => hooks.say?.(t);
+const TOE = 0.1;   // (m: half a foot, and it is enough: a wall or a ledge this deep is climbed)
+// Where to stand up there: a good step in from the edge where there is room, else as far in as whatever stands behind lets a
+// body; { s: how far from here, y: the ground there (its flags), tight }, or null if there is not even half a foot of it.
+function footing(x, z, dx, dz, v) {
+  const end = v.exit ?? 1e9, want = v.enter + (v.exit == null ? 0.7 : Math.min(0.7, (v.exit - v.enter) / 2)); let last = null, met = false;
+  for (let s = v.enter + 0.03; s <= Math.min(end, want + 0.2); s += 0.02) { const px = x + dx * s, pz = z + dz * s; if (townBlocked(px, pz, v.top + 0.15, 0.04)) { met = true; break; } last = s; }
+  if (last === null || (met ? last + 0.04 : end) - v.enter < TOE + 0.01) return null;
+  const s = met ? Math.min(want, Math.max(v.enter + 0.03, last - 0.24)) : want, f = v.rock ? null : townFloor(x + dx * s, z + dz * s, v.top - 0.1);
+  return { s, y: f != null && Math.abs(f - v.top) < 0.3 ? Math.max(f, v.top) : v.top, tight: (met ? last : end) - v.enter < 0.6, most: met ? last - 0.1 : null };
+}
 // (returns true: climbing; false: refused, with a note; 'none': nothing in reach yet, so a double press made a
 // moment early (running up to it, in the air of the first jump) keeps looking until it is)
 function tryClimb(surface, y0) {
   if (player.drive || player.mount || player.carry || player.swimming || player.knockedOut) return false;
   const dx = Math.sin(player.yaw), dz = Math.cos(player.yaw), x = player.pos.x, z = player.pos.z;
   const reach = 1.4 + Math.min(player.speed, 6) * 0.15;
-  const vt = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, reach), vr = rockClimbScan(x, z, y0, dx, dz, reach);
+  const vt = townClimbScan(x, z, y0, dx, dz, MAX_CLIMB + 0.4, reach, 4, 0.02), vr = rockClimbScan(x, z, y0, dx, dz, reach);
   const v = vr && (!vt || vt.noVault || vr.enter < vt.enter) ? vr : vt;   // (the nearer: a rock or the town's)
   if (!v) {
     // a house's wall (houses have their own walls, not the town's): far too high
@@ -457,11 +468,10 @@ function tryClimb(surface, y0) {
   if (v.exit != null && v.exit - v.enter <= VAULT.deep && h <= VAULT.climb && startVault(1, surface, { v, y: y0 })) return true;
   // onto it, to stand on top
   if (!v.stand) { say(v.exit == null || v.exit - v.enter > VAULT.deep ? 'Too long to climb over' : 'Can\u2019t climb this'); return false; }
-  const ahead = v.exit == null ? 0.7 : Math.min(0.7, (v.exit - v.enter) / 2);
-  const lx = x + dx * (v.enter + ahead), lz = z + dz * (v.enter + ahead);
-  if ((v.exit != null && v.exit - v.enter < 0.3) || townBlocked(lx, lz, v.top)) { say('No room up there'); return false; }
+  const f = footing(x, z, dx, dz, v); if (!f) { say('No room up there'); return false; }
+  const lx = x + dx * f.s, lz = z + dz * f.s; v.top = f.y;
   const vv = { rock: v.rock, top: v.top, enter: v.enter, exit: v.exit ?? v.enter + 2 };
-  if (startMove('climb', vv, y0, v.top, lx, lz, dx, dz)) { vaultSide = -vaultSide; return true; }
+  if (startMove('climb', vv, y0, v.top, lx, lz, dx, dz)) { player.vault.still = f.tight; if (f.most != null) player.vault.most = Math.max(f.s, f.most); vaultSide = -vaultSide; return true; }
   // (no motion capture for it: the shaped climb, up and onto the top)
   const approach = Math.max(0, v.enter - 0.5) / 1.5, dur = 1.6 + Math.max(0, h - VAULT.vault) * 0.4 + approach;
   player.vault = { t: 0, dur, x0: x, z0: z, y0, x1: lx, z1: lz, y1: v.top, top: v.top, climb: true, side: vaultSide, lead: approach / dur, runSpeed: 1.5, dx, dz, runD: Math.max(0, v.enter - 0.5) };
@@ -495,7 +505,7 @@ function startVault(mag, surface, given = null) {
   // begun there put the feet up to 25 cm into the face)
   const clamber = !thin && h > 0.75 && v.enter < 0.75 && player.speed < 1.8 && !globalThis.LAB?.noBack;
   const kind = h < VAULT.hop ? 'hop' : !clamber && (h < VAULT.vault || (thin && h < 1.2)) ? 'vault' : 'climb';
-  if (kind === 'climb' && thin) return false;
+  if (kind === 'climb' && thin && !(given && v.exit - v.enter >= TOE + 0.01)) return false;   // (asked for, by a double Space: over anything half a foot deep)
   // (T16 F3: up onto a terrace only where there is room to stand: a landing inside a house's wall pushed the climber
   // straight back off the edge)
   if (kind === 'climb' && terrace) for (const o2 of [0, 0.35, 0.7]) if (townBlocked(lx + dx * o2, lz + dz * o2, lg)) return false;
@@ -616,6 +626,10 @@ function contacts(dt) {
     else if (T.t > 0.6 && !T.low && layer.arm[T.side][0].getWorldPosition(_h2).distanceTo(T.at(_h)) > 0.8) T.t = Math.max(T.t, T.T - 0.4); }   // (a door swung out of reach: let go of it)
   const tk = player.touch ? smooth(0, 0.35, T.t) * (1 - smooth(T.T - 0.4, T.T, T.t)) : 0;
   if (tk > 0 && T.low) { layer.crouch(T.low * tk); bend(body.spine, model, 1, 0, 0, 0.8 * tk); }
+  if (shelter.low > 0.01 && m === 'foot' && player.ground) {   // (down low: the hips sunk between the feet, the back bent over the knees, the head up)
+    const w = shelter.low, still = 1 - smooth(0.2, 0.9, player.speed), aim = player.aimYaw != null ? 1 : 0; layer.crouch((0.36 + 0.12 * still) * w, -0.1 * w);
+    if (body.spine) bend(body.spine, model, 1, 0, 0, (shelter.at ? 0.22 : 0.52) * (1 - 0.7 * aim) * w); if (body.head) bend(body.head, model, 1, 0, 0, -(shelter.at ? 0.12 : 0.38) * (1 - 0.7 * aim) * w);
+  }
   const k = layer.blend(dt), settled = layer.moving ? smooth(0.45, 1, k) : 1; model.updateMatrixWorld(true);
   if (m === 'vault' && player.vault.R && player.vault.t > 0) clearLegs(player.vault);
   // no foot under what it stands on: sitting down and getting up, the edge of a slab, the top of a wall gone over
@@ -709,7 +723,8 @@ function stepPlayer(dt, clockT) {
   if (player.vault) { input.consumeJump(); vaulting(dt); return; }
   const out = player.knockedOut;   // (lying on the ground: no moving)
   const go = player.goto && !out ? steerTo(dt) : null;
-  const f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  let f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  const hid = shelterStep(dt, player, cam.yaw, f, s, run, player.aimYaw != null), CV = hid?.cover; if (CV) { f = s = mag = 0; run = false; }   // (behind something: shelter.js says where)
   if (out) input.consumeJump();
   if (player.mount) { ride(dt, f, s, run); return; }
   if (player.drive) { driving(dt, f, s, run); return; }
@@ -731,7 +746,7 @@ function stepPlayer(dt, clockT) {
     // walking: slower the steeper, up or down (down, only once it is steep enough to hold back)
     else target *= gr > 0 ? 1 - Math.min(0.32, gr * 0.36) : 1 - clamp((-gr - 0.25) * 0.5, 0, 0.25);
   }
-  const aiming = player.aimYaw != null; if (aiming) target = Math.min(target, 1.25);
+  const aiming = player.aimYaw != null; if (aiming) target = Math.min(target, 1.25); if (shelter.low > 0.3) target = Math.min(target, 1.15);
   if (player.limp && !run) target *= 0.6;   // (badly hurt: as fast as a limp goes)
   if (depth0 > 0.35) target *= depth0 > 1.25 ? 0.45 : 0.65;
   if (player.riseT > 0) { player.riseT -= dt; target = 0; player.speed = 0; }   // (getting up, or out: on your feet first)
@@ -782,12 +797,16 @@ function stepPlayer(dt, clockT) {
   if (!aiming && player.speed < 0.2) player.backward = false;
   const stepped = aiming ? null : stepSpeed(dt, mag, run, target);
   player.speed = stepped != null ? lerp(player.speed, stepped, 1 - Math.exp(-25 * dt)) : target < player.speed && player.speed > 1.2 && player.ground ? Math.max(target, player.speed - (ways?.brake || 1) * (target > 1 ? 7 : lerp(4.2, 6.2, clamp((player.speed - 1.5) / 3.5, 0, 1))) * dt) : lerp(player.speed, target, 1 - Math.exp(-(target > player.speed ? 7.5 : 5) * dt));   // (out of a run: braked over a few steps, about a second, not in one)
+  if (CV) {   // along what you are behind, or out at its end; standing, your back to it
+    const dx = hid.x - player.pos.x, dz = hid.z - player.pos.z, l = Math.hypot(dx, dz), st = Math.min(l, (hid.v ? 1.1 : 1.9) * dt); if (l > 1e-4) { player.pos.x += dx / l * st; player.pos.z += dz / l * st; } player.speed = lerp(player.speed, hid.v ? 0.95 : 0, 1 - Math.exp(-10 * dt));
+    if (!aiming) { let a = hid.yaw - player.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); player.yaw += clamp(a * 9, -6, 6) * dt; motion.yawV = 0; }
+  }
   // move in short substeps (<= 0.12 m) so walls are never stepped over at speed or at a low frame rate
-  const stepLen = player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
+  const stepLen = CV ? 0 : player.speed * dt, nSub = Math.max(1, Math.ceil(stepLen / 0.12)), sx = player.pos.x, sz = player.pos.z;
   for (let i = 0; i < nSub; i++) {
     const ox = player.pos.x, oz = player.pos.z;
     player.pos.x += player.dir.x * stepLen / nSub; player.pos.z += player.dir.y * stepLen / nSub;
-    treeColliders(player.pos, 0.27); rockCollide(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
+    if (CV) break; treeColliders(player.pos, 0.27); rockCollide(player.pos, 0.27); houseCollide(player.pos, 0.25); townCollide(player.pos, 0.27); jeepCollide(player.pos, 0.3);
     if (!player.mount && !player.sit && !player.carry) for (const src of bodySources) src(player.pos.x, player.pos.z, (x, z, r) => { const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz), min = r + 0.27; if (d < min && d > 1e-4) { player.pos.x = x + dx / d * min; player.pos.z = z + dz / d * min; } });   // (the body's own half-width, shoulder to shoulder: close enough to touch)
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
@@ -820,6 +839,7 @@ function stepPlayer(dt, clockT) {
   let spring = pressed && !dbl && player.ground && !player.swimming;
   if (spring && player.speed <= 2.4 && !(motion.load > 0)) { motion.load = 0.13; spring = false; }
   else if (motion.load > 0) { motion.load -= dt; spring = motion.load <= 0 && player.ground && !player.swimming; if (climbed || !player.ground) motion.load = 0; }
+  if ((climbed || spring) && (shelter.crouch || shelter.at)) { shelter.crouch = false; shelter.at = null; }
   if (climbed) { /* the climb has the body now */ }
   else if (spring) {
     jumpFrom.t = nowS; jumpFrom.y = player.pos.y;
@@ -1237,12 +1257,16 @@ export function updateCamera(dt, camera, clockT) {
     for (const k in moodFace) delete moodFace[k]; if (be) Object.assign(moodFace, be.face(face.rich)); for (const k in moodWas) if (!(k in moodFace) && !(k in OWN)) delete FACE_WANT[k]; for (const k in moodFace) { moodWas[k] = 1; FACE_WANT[k] = Math.max(k in OWN ? FACE_WANT[k] || 0 : 0, moodFace[k]); }
     faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
-  if (model) model.visible = !cam.fpv;
+  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv;
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
   if (model && !cam.fpv) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
+  if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
+    const S = cam.show; tmp.set(S.x + Math.cos(cam.yaw) * S.side, S.y, S.z - Math.sin(cam.yaw) * S.side); cam.tgt.lerp(tmp, 1 - Math.exp(-7 * dt)); S.now = S.now === undefined ? S.dist * 1.7 : S.now + (S.dist - S.now) * (1 - Math.exp(-5 * dt));
+    placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, S.now, dt, false); camera.lookAt(cam.tgt); return;
+  }
   if (cam.fpv) {
     // first person: from the eyes, looking where the mouse points
-    tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62;
+    tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62 - 0.58 * shelter.low;
     if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
     if (player.drive) { player.drive.body.updateMatrixWorld(true); tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += 0.84; }
     if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 0.76 : 0.8; }
@@ -1255,7 +1279,7 @@ export function updateCamera(dt, camera, clockT) {
     return;
   }
   if (player.drive ? player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55;
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
   if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 1.3 : 1.2; }
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
   const dist = cam.dist + (player.mount ? 1.8 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);

@@ -2,7 +2,7 @@
 // buy at the counter (or in the barber's chair: shops.js). Built with the homes' own tools (homesIn.js), when somebody comes near.
 import * as THREE from 'three';
 import { houses, lamp, toWorld } from './houses.js';
-import { furnish, fill, takeDown, under, partsIn } from './homesIn.js';
+import { furnish, fill, takeDown, under, standsTo, partsIn } from './homesIn.js';
 import { shops } from './shops.js';
 import { shopPlan } from './shopData.js';
 import { WAY } from './heritage.js';
@@ -12,16 +12,16 @@ const { bx, cy, ball, paper, jit, pick, seat, cup, kettle, books, add, THINGS, C
 let h = null, P = null, R = Math.random, X = 3, Z = 3, H = 2.75;
 
 /* ---- what stops you: a box w wide and d deep about (x, z), turned by ry ---- */
-function block(x, z, ry, w, d, tall = 2.3) {
+function block(x, z, ry, w, d, tall = 2.3, top = tall) {
   const r = Math.min(w, d) / 2, l = Math.max(w, d) / 2 - r, a = w >= d ? ry : ry + Math.PI / 2, c = Math.cos(a) * l, s = -Math.sin(a) * l;
-  if (l < 0.02) h.posts.push([x, z, r, -5, tall]); else h.walls.push([x - c, z - s, x + c, z + s, r, -5, tall]);
+  if (l < 0.02) h.posts.push([x, z, r, -5, tall, top]); else h.walls.push([x - c, z - s, x + c, z + s, r, -5, tall, top]);
 }
 // something with its back to a wall: 'b' (u: x), 'l' and 'r' (u: z); w wide, d deep
 function stand(side, u, w, d, fn, solid = true) {
-  const [x, z, ry] = side === 'b' ? [u, -Z + 0.03, 0] : side === 'l' ? [-X + 0.03, u, Math.PI / 2] : [X - 0.03, u, -Math.PI / 2]; under(x, z, ry, fn);
-  if (solid) block(x + Math.sin(ry) * d / 2, z + Math.cos(ry) * d / 2, ry, w, d);
+  const [x, z, ry] = side === 'b' ? [u, -Z + 0.03, 0] : side === 'l' ? [-X + 0.03, u, Math.PI / 2] : [X - 0.03, u, -Math.PI / 2]; const top = standsTo(() => under(x, z, ry, fn), true);
+  if (solid) block(x + Math.sin(ry) * d / 2, z + Math.cos(ry) * d / 2, ry, w, d, 2.3, top);
 }
-const free = (x, z, ry, w, d, fn, tall) => { under(x, z, ry, fn); block(x, z, ry, w, d, tall); };
+const free = (x, z, ry, w, d, fn, tall) => { const top = standsTo(() => under(x, z, ry, fn), true); block(x, z, ry, w, d, tall, top); };
 const row = (x0, x1, fn) => { for (let x = x0, n = 0; x < x1 && n < 60; n++) { const w = fn(x, x1 - x); if (!w) break; x += w; } };
 
 /* ---- the goods: each stands at y, its left edge at x, its middle at z, and says how much room it took ---- */
@@ -219,6 +219,21 @@ const S = {
     // walking sticks in a crock by the way out; strings of beads
     yield; { const [, b] = along(), x = X - 0.6, z = -Z + 0.45; cy('enamel', '#7a5a44', 0.17, 0.13, 0.45, x, 0.225, z, 16); for (let k = 0; k < 8; k++) { const a = k * 0.785; cy('wood', jit('#84603c'), 0.012, 0.014, 0.95, x + Math.cos(a) * 0.12, 0.62, z + Math.sin(a) * 0.12, 7, Math.sin(a) * 0.14, -Math.cos(a) * 0.14); ball('wood', jit('#5a3a24'), 0.028, x + Math.cos(a) * 0.19, 1.1, z + Math.sin(a) * 0.19); } h.posts.push([x, z, 0.25, -5, 1.2]); under(-X + 0.05, b + 0.25, Math.PI / 2, () => { for (let q = 0; q < 6; q++) for (let k = 0; k < 9; k++) ball('wood', jit(['#a5522e', '#c99a3a', '#4f6e78'][q % 3]), 0.016, -0.2 + q * 0.08, 1.95 - k * 0.042, 0.03); }); }
     yield; windows('#5a3a24', (a, b, y) => row(a, b, (q, r) => r < 0.32 ? 0 : of('bell', 'horse', 'vase', 'clock', 'bell', 'plate')(q, y, 0) + 0.04)); hang(-X * 0.4, 0); hang(X * 0.4, 0.3);
+  } },
+  gunsmith: { floor: ['plank', '#5f4632'], wall: ['lime', '#9d947a'], dado: '#3a4a3e', rail: 1, ceil: ['plank', '#6d523a'], beams: 5, *lay() {
+    const wood = () => jit('#6b4022', 0.14);
+    // a long gun lying along x, its butt at the left; upright: stood in a rack
+    const long = (x, y, z, l = 1.05, two = false) => { const c = wood(); for (const e of two ? [-1, 1] : [0]) cy('metal', '#34363a', 0.011, 0.012, l * 0.62, x + l * 0.68, y + 0.012, z + e * 0.012, 8, 0, Math.PI / 2); bx('wood', c, l * 0.3, 0.035, 0.034, x + l * 0.52, y - 0.014, z); bx('metal', '#3a3c40', l * 0.13, 0.045, 0.034, x + l * 0.34, y, z); bx('wood', c, l * 0.12, 0.034, 0.03, x + l * 0.24, y - 0.018, z, 0, 0, 0.24); bx('wood', c, l * 0.2, 0.085, 0.032, x + l * 0.1, y - 0.045, z, 0, 0, 0.14); cy('metal', '#34363a', 0.004, 0.004, 0.05, x + l * 0.32, y - 0.04, z, 5, 0, 0.3); };
+    const rack = (w, z) => { bx('wood', '#4a3020', w, 0.14, 0.24, 0, 0.07, z); bx('wood', '#4a3020', w, 0.05, 0.07, 0, 1.0, z - 0.05); for (let k = 0, n = Math.floor(w / 0.17); k < n; k++) { const x = -w / 2 + (k + 0.5) * w / n, c = wood(); bx('wood', c, 0.036, 0.26, 0.09, x, 0.27, z + 0.04, 0, -0.1); bx('metal', '#3a3c40', 0.036, 0.14, 0.05, x, 0.47, z); bx('wood', c, 0.036, 0.3, 0.036, x, 0.69, z - 0.01); cy('metal', '#34363a', 0.011, 0.011, 0.68, x, 0.92, z - 0.02, 8); } };
+    const box1 = (x, y, z) => { const w = 0.11 + R() * 0.05, t = 0.05 + R() * 0.03, n = 1 + R() * 3 | 0, c = jit(pick(['#34506e', '#4a5a3a', '#8a3a2a', '#6a5a3a', '#a88a4a'])); for (let k = 0; k < n; k++) { bx('cloth', c, w, t - 0.004, 0.13, x + w / 2, y + t * (k + 0.5), z); bx('cloth', '#e6dcc0', w * 0.7, t * 0.45, 0.003, x + w / 2, y + t * (k + 0.5), z + 0.066); } return w + 0.02; }; box1.small = '';
+    yield; const t = counter('#4a3020', '#6d4a30'); till(P.c0 + 0.35, t, P.cz); bx('cloth', '#3a4a3e', 0.95, 0.008, 0.36, P.c1 - 0.75, t + 0.004, P.cz); long(P.c1 - 1.2, t + 0.06, P.cz, 0.9, true); cy('metal', '#8f8a7c', 0.022, 0.022, 0.08, P.keep[0] + 0.12, t + 0.04, P.cz + 0.12, 10);
+    // behind him: bullets by the box, and over them the best guns, laid on pegs one over the other
+    yield; behind(0.34, w => { shelves(w, 0.32, [0.1, 0.42, 0.74], [box1, box1, box1], '#4a3020', { top: 1.05 }); bx('wood', '#3f2a1c', w, 1.25, 0.03, 0, 1.7, 0.015); for (let y = 0; y < 4; y++) for (let k = 0, n = Math.max(1, Math.floor(w / 1.25)); k < n; k++) { const x = -w / 2 + (k + 0.5) * w / n; long(x - 0.52, 1.28 + y * 0.28, 0.1, 1.05, y % 2 === 1); for (const e of [-0.25, 0.3]) cy('wood', '#8a6a48', 0.01, 0.01, 0.1, x + e, 1.245 + y * 0.28, 0.08, 6, Math.PI / 2); } });
+    yield; side('l', 0.4, l => rack(l - 0.1, 0.18)); yield; side('l', 0.1, l => { for (let k = 0, n = Math.max(1, Math.floor(l / 1.3)); k < n; k++) poster(-l / 2 + (k + 0.5) * l / n, 1.85, 0.02, 0.44, 0.6, '#5f6a4a', '#c8a878', '#3a2a1c'); });
+    yield; side('r', 0.36, l => { shelves(l, 0.34, [0.1, 0.46, 0.82, 1.18], [box1, of('tin', 'carton'), box1, of('tin', 'bottle', 'tin')], '#4a3020', { top: 1.5 }); for (let k = 0, n = Math.max(1, Math.floor(l / 0.95)); k < n; k++) { const x = -l / 2 + (k + 0.5) * l / n; bx('wood', '#5a3e29', 0.3, 0.38, 0.03, x, 1.95, 0.02); ball('cloth', '#cdbb98', 0.05, x, 1.97, 0.07, 1, 1.5, 0.8); for (const e of [-1, 1]) { cy('cloth', '#a88a5c', 0.007, 0.012, 0.26, x + e * 0.09, 2.13, 0.07, 6, 0, -e * 0.5); cy('cloth', '#a88a5c', 0.004, 0.007, 0.13, x + e * 0.17, 2.14, 0.08, 6, 0, -e * 1.1); } } });
+    // the bench he mends them at, with the vice; and a table of satchels and boxes
+    yield; islands((l, w, e) => { table(l, w, 0.82, '#5f4630'); if (e < 0) { bx('metal', '#4a4c4e', 0.16, 0.12, 0.1, -l / 2 + 0.25, 0.9, 0.12); cy('metal', '#8f8a7c', 0.009, 0.009, 0.2, -l / 2 + 0.25, 0.9, 0.22, 6, 0, Math.PI / 2); long(-l / 2 + 0.4, 0.92, -0.12, 0.95); for (let q = 0; q < 5; q++) { cy('wood', '#8a5a34', 0.014, 0.012, 0.09, l / 2 - 0.5 + q * 0.09, 0.856, 0.2, 7, Math.PI / 2); cy('metal', '#a8a498', 0.004, 0.004, 0.12, l / 2 - 0.5 + q * 0.09, 0.856, 0.1, 5, Math.PI / 2); } } else for (const z of [-0.18, 0.16]) row(-l / 2 + 0.06, l / 2 - 0.08, (q, r) => r < 0.2 ? 0 : box1(q, 0.845, z) + 0.03); row(-l / 2 + 0.1, l / 2 - 0.1, (q, r) => r < 0.35 ? 0 : G.carton(q, 0.24, 0) + 0.05); });
+    yield; windows('#4a3020', (a, b, y, e) => { bx('cloth', '#5a2f28', b - a, 0.012, 0.44, (a + b) / 2, y, 0); if (b - a > 1.1) { bx('wood', '#4a3020', 0.05, 0.34, 0.1, (a + b) / 2 - 0.3, y + 0.17, -0.05); bx('wood', '#4a3020', 0.05, 0.34, 0.1, (a + b) / 2 + 0.3, y + 0.17, -0.05); long((a + b) / 2 - 0.52, y + 0.38, -0.05, 1.05, e > 0); } row(a, b, (q, r) => r < 0.2 ? 0 : box1(q, y + 0.006, 0.12) + 0.08); }); hang(-X * 0.4, 0); hang(X * 0.4, 0.3);
   } },
   butcher: { floor: ['tiles', '#cfc6b6'], wall: ['lime', '#e0dccf'], dado: '#8aa09a', ceil: ['lime', '#e2ddd0'], beams: 0, *lay() {
     yield; const t = counter('#d8d2c4', '#e6e1d6', 'enamel', {}); scales(P.c0 + 0.45, t, P.cz); till(P.c1 - 0.35, t, P.cz);

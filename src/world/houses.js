@@ -25,6 +25,7 @@ import { weather } from './weather.js';
 import { patchMaterial } from './textures.js';
 import { clockTick, clockStrike, creak, doorSound, slam, hauntLevel, thud, knock, stepsElsewhere, whisper, skitter } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
+import { addPane } from './glass.js';
 import { buildHome } from './home.js';
 
 export const houses = { list: [], haunted: null, home: null, homes: [], shops: [], inside: 0, prompt: '', hall: false, lamps: [] };   // (lamps: other lights near by that shine on the same things: { at, I })
@@ -275,8 +276,9 @@ export function windowIn(kit, frame, glass, cx, cy, cz, ry, w, h, depth, style, 
   if (style === 'boards') { for (let i = 0; i < 3; i++) kit.box(frame, w + 0.35, 0.16, 0.05, ...at(0, -h / 3 + i * h / 3, depth / 2 + 0.03), 0, ry, (R() - 0.5) * 0.6, 0.8); return; }
   if (style === 'broken') { kit.box(frame, 0.04, h, 0.05, ...at(0.1, 0, 0), 0, ry, 0.3); return; }
   kit.box(frame, 0.04, h, 0.05, ...at(0, 0, 0), 0, ry, 0); kit.box(frame, w, 0.04, 0.05, ...at(0, 0, 0), 0, ry, 0);
-  kit.add(glass, new THREE.PlaneGeometry(w, h), ...at(0, 0, 0.005), 0, ry, 0);
+  kit.add(glass, new THREE.PlaneGeometry(w, h), ...at(0, 0, 0.005), 0, ry, 0); PANES.push([new THREE.Matrix4().makeRotationY(ry).setPosition(cx, cy, cz), w, h, glass === 'pane']);
 }
+const PANES = [];   // (of the house just being built, by its own measure)
 export function chair(k, mat, x, y0, z, ry, fallen = false) {
   const c = Math.cos(ry), s = Math.sin(ry);
   const parts = [[0.45, 0.05, 0.45, 0, 0.46, 0], [0.45, 0.55, 0.05, 0, 0.75, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, -0.2], [0.04, 0.46, 0.04, 0.2, 0.23, -0.2], [0.04, 0.46, 0.04, -0.2, 0.23, 0.2], [0.04, 0.46, 0.04, 0.2, 0.23, 0.2]];
@@ -643,7 +645,7 @@ export function buildHouses(scene) {
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw);
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : h.kind === 'home' ? buildHome(h, mats, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
-    scene.add(g); houses.list.push(h);
+    scene.add(g); houses.list.push(h); g.updateMatrixWorld(true); for (const [m, w, hh, see] of PANES.splice(0)) addPane(m.premultiply(g.matrixWorld), w, hh, 0.03, see);
     h.far = farCopy(g, { at: 90 * VIEW.k });   // (core/hlod.js: 41 to 90 draws each, at any distance)
     if (h.kind === 'haunted') houses.haunted = h; if (h.kind === 'home') houses.home = h;
   }
@@ -651,7 +653,7 @@ export function buildHouses(scene) {
 
 /* ---------- the wanderer and the houses ---------- */
 // world <-> house-local (x right, z out of the front door)
-const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
+export const toLocal = (h, x, z) => { const dx = x - h.x, dz = z - h.z; return [dx * h.cos - dz * h.sin, dx * h.sin + dz * h.cos]; };
 export const toWorld = (h, u, v) => [h.x + u * h.cos + v * h.sin, h.z - u * h.sin + v * h.cos];
 // a flight of solid stone steps out from a porch edge (local z0, at height top) down to the real ground,
 // however far it falls away; each tread is a floor. Returns the z where the flight ends.
@@ -671,6 +673,12 @@ export function flight(kit, h, mat, x, w, z0, top, fb, floors, R) {
 function nearHouse(x, z, r) { for (const h of houses.list) { const R = Math.max(r, h.reach || 0); if (Math.abs(x - h.x) < R && Math.abs(z - h.z) < R) return h; }
   // (the town's homes stand close together: the nearest one)
   let best = null, bd = r * r; for (const L of [houses.homes, houses.shops]) for (const h of L) { const dx = x - h.x, dz = z - h.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = h; } } return best;
+}
+/** the house (not a shop) whose walls stand round this point, stairs and all, or null; `out`: so much further out counts too, m */
+export function indoors(x, z, y, out = 0) {
+  const h = nearHouse(x, z, 16); if (!h?.rooms?.length || houses.shops.includes(h)) return null;
+  const b = h.bounds ||= h.rooms.reduce((b, r) => [Math.min(b[0], r[0]), Math.max(b[1], r[1]), Math.min(b[2], r[2]), Math.max(b[3], r[3]), Math.max(b[4], r[5])], [1e9, -1e9, 1e9, -1e9, -1e9]), [u, v] = toLocal(h, x, z), ry = y - h.floor;
+  return u > b[0] - out && u < b[1] + out && v > b[2] - out && v < b[3] + out && ry > -1.5 && ry < b[4] ? h : null;
 }
 const roomAt = (h, u, v, ry) => h.rooms.find(r => u > r[0] && u < r[1] && v > r[2] && v < r[3] && ry > r[4] && ry < r[5]);
 
@@ -696,20 +704,22 @@ export function houseFloor(x, z, y) {
   return best === null ? null : h.floor + best;
 }
 // push a circle (radius r) out of walls, doors and furniture at its height
-export function houseCollide(p, r) {
+// (ball: for a shot, whose height p.y is. Furniture keeps people off to the ceiling, but stops a ball only as high as it stands: the eighth of a
+// wall's numbers, the sixth of a post's)
+export function houseCollide(p, r, ball = false) {
   const h = nearHouse(p.x, p.z, 16); if (!h) return;
   let [u, v] = toLocal(h, p.x, p.z);
   const ry = p.y - h.floor;
   const segs = h.barred ? h.walls.concat(h.barred) : h.walls.slice();
   for (const d of h.doors) if (d.open < 0.35) segs.push([d.u, d.v, d.u + d.ex * d.w, d.v + d.ez * d.w, 0.04, (d.y || -4.9) - 0.1, d.y ? 50 : h.upper || h.airy ? 2.4 : 50]);
-  for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50] of segs) {
-    if (ry < y0 - 0.2 || ry > y1) continue;
+  for (const [x0, z0, x1, z1, th = 0, y0 = -5, y1 = 50, top] of segs) {
+    if (ry < y0 - 0.2 || ry > (ball ? top ?? y1 : y1)) continue;
     const ex = x1 - x0, ez = z1 - z0, l2 = ex * ex + ez * ez, t = clamp(((u - x0) * ex + (v - z0) * ez) / l2, 0, 1);
     const cx = x0 + ex * t, cz = z0 + ez * t, dx = u - cx, dz = v - cz, d = Math.hypot(dx, dz), m = r + th;
     if (d < m && d > 1e-4) { u = cx + dx / d * m; v = cz + dz / d * m; }
   }
-  for (const [px, pz, pr, y0 = -5, y1 = 50] of h.posts) {
-    if (ry < y0 - 0.2 || ry > y1) continue;
+  for (const [px, pz, pr, y0 = -5, y1 = 50, top] of h.posts) {
+    if (ry < y0 - 0.2 || ry > (ball ? top ?? y1 : y1)) continue;
     const dx = u - px, dz = v - pz, d = Math.hypot(dx, dz), m = pr + r; if (d < m && d > 1e-4) { u = px + dx / d * m; v = pz + dz / d * m; }
   }
   [p.x, p.z] = toWorld(h, u, v);
@@ -722,7 +732,7 @@ export function houseNear(x, z, r, fn) {
   for (const [px, pz, pr, y0 = -5, y1 = 50] of h.posts) { const [wx, wz] = toWorld(h, px, pz); fn({ x: wx, z: wz, cs: ux, sn: -uz, hw: pr, hd: pr, y0: h.floor + y0, y1: h.floor + y1 }); }
 }
 // (on the cottage's stairs neither floor's room will do: the well itself, both floors high, and less of the room at its foot the higher one is)
-const stairRoom = (h, u, v, ry) => { const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
+const stairRoom = (h, u, v, ry) => { const q = h.flight; if (q && (u - q.u) * q.s > 0 && v < q.hole && v > q.vt - 0.25) { const k = Math.floor(ry / q.FH + 1e-3); if (ry - k * q.FH > 0.15 && k < q.n - 1) return [-q.X, q.X, -q.Z, q.Z, -0.5, q.n * q.FH - 0.1]; } const s = h.stairs; return s && ry > 0.15 && ry < h.upper - 0.1 && u > s[0] && u < s[1] && v < s[3] ? [s[0] - 1.4, s[1] + clamp(2.6 - ry * 1.6, 0.35, 2.6), s[2], s[3] + 0.35, -0.5, h.upper + 2.6] : null; };
 // indoors the camera stays in the room: it slides in along its line to the wanderer
 export function houseCamera(camera, target) {
   if (houses.inside < 0.5) return;

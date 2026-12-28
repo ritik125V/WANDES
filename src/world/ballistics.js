@@ -6,13 +6,13 @@ import { treeColliders, rockFloor } from './flora.js';
 import { houseCollide } from './houses.js';
 
 const p = { x: 0, y: 0, z: 0 };
-const moved = (fn, x, y, z, r) => { p.x = x; p.y = y; p.z = z; fn(p, r); return Math.abs(p.x - x) + Math.abs(p.z - z) > 1e-5; };
+const moved = (fn, x, y, z, r, ball) => { p.x = x; p.y = y; p.z = z; fn(p, r, ball); return Math.abs(p.x - x) + Math.abs(p.z - z) > 1e-5; };
 /** what stands at a point: 'wood' (a trunk), 'stone' (rock, wall), or null */
 export function solidAt(x, y, z, over) {
   if (over < 9 && moved(treeColliders, x, y, z, 0.02)) return 'wood';
   if (over < 6) { const r = rockFloor(x, z, 1e6); if (r != null && y < r) return 'stone'; }
   if (over < 14 && townInside(x, y, z, 0)) return 'stone';
-  if (over < 10.5 && moved(houseCollide, x, y, z, 0.12)) return 'wood';
+  if (over < 10.5 && moved(houseCollide, x, y, z, 0.05, true)) return 'wood';
   return null;
 }
 /** along d (a unit vector) from o: { t, x, y, z, kind: 'ground' | 'water' | 'wood' | 'stone' }, or null for the sky */
@@ -23,7 +23,7 @@ export function trace(o, d, from = 0, far = 700) {
     if (w > g + 0.05 && y <= w) { const back = d.y < 0 ? (w - y) / -d.y : 0, a = Math.max(from, t - back); return { t: a, x: o.x + d.x * a, y: w, z: o.z + d.z * a, kind: 'water' }; }
     const k = solidAt(x, y, z, over); if (k) return { t: Math.max(from, t - 0.12), x: x - d.x * 0.12, y: y - d.y * 0.12, z: z - d.z * 0.12, kind: k };
     if (d.y > 0 && over > 60) return null;
-    t += over > 14 ? Math.min(6, (over - 13) * 0.4 + 0.2) : t > 300 ? 0.45 : 0.2;
+    t += over > 14 ? Math.min(6, (over - 13) * 0.4 + 0.2) : t > 300 ? 0.45 : t - from < 14 ? 0.1 : 0.2;
   }
   return null;
 }

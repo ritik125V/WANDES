@@ -7,6 +7,7 @@
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
 import { home, shareOut } from './homes.js';
+import { paneOfBox } from './glass.js';
 import { BEDS } from './beds.js';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -17,14 +18,15 @@ import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
-import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS } from './shopData.js';
+import { SHOP_KINDS, NAINITAL_SHOPS, SANKRI_SHOPS, MEGHTAL_SHOPS, SMALL_SHOPS, EXTRA_SHOPS } from './shopData.js';
 import { inView } from '../core/facing.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
 import { weld } from '../core/weld.js';
 import { place, named } from './names.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
-import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge } from './frontier.js';
+import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge, carBridge } from './frontier.js';
+import { carBridges, deckAt, SLOPE } from './bridges.js';
 
 export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
@@ -170,6 +172,7 @@ const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.c
 // a box in the current frame; detail = drawn only near
 let DRAWN = null;   // (the animation lab asks for every box and post as drawn, to measure how far a body goes into them)
 function box(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5, detail = true) { DRAWN?.push({ m: L(x, y, z, rx, ry, rz).clone(), h: [w / 2, h / 2, d / 2] }); if (mat === 'glassLit' || mat === 'bulb') detail = false;   // (lit windows and lamps: seen from far off at night)
+  if (mat === 'glass' || mat === 'glassLit') paneOfBox(L(x, y, z, rx, ry, rz).clone(), w, h, d);
   (detail ? K.detail : K.base).add(mat, boxUV(new THREE.BoxGeometry(w, h, d), s), L(x, y, z, rx, ry, rz), c); }
 const bbox = (mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0, s = 0.5) => box(mat, c, w, h, d, x, y, z, ry, rx, rz, s, false);
 function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0) {
@@ -208,7 +211,7 @@ const SOLIDS = [];
 // (stand: its top can be stood on once climbed: a wall, a bench, a roof. Not a rail or a post (too thin), not a
 // thing that blocks higher than it is drawn (a parapet over the valley), not a building's box (drawn far higher))
 function solid(x, z, yaw, hw, hd, y0 = -1e3, y1 = 1e3, noVault = false, top = y1, stand = true) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.1 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y0, y1, noVault, top, stand: stand && !noVault && top >= y1 - 0.05 && Math.min(hw, hd) >= 0.05 && top < 900 }, r = Math.hypot(hw, hd) + 0.8;
   SOLIDS.push(o); o.tilt = 0;
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!COLL.has(k)) COLL.set(k, []); COLL.get(k).push(o); }
   return o;
@@ -242,6 +245,8 @@ export function townCollide(p, r, lift = 0) {
     p.x = o.x + nu * o.cs + nv * o.sn; p.z = o.z - nu * o.sn + nv * o.cs;
   }
 }
+/** every one of them (for the checks) */
+export const solidsAll = () => SOLIDS, solidFor = (...a) => solid(...a);
 // every solid box within r of a place: fn(box) (for the jeep, that has corners of its own: jeeps.js)
 let askN = 0;
 export function townNear(x, z, r, fn) {
@@ -342,7 +347,7 @@ const TOOLS = { at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, 
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
 function house(p, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35, SD = 2.3, K1 = p.shop && SHOP_KINDS[p.shop], e = F.elements, X = e[12], Z = e[14], ax = [e[0], e[2]], az = [e[8], e[10]];
-  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
+  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, town: p.town, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
   // (a home: one of eight kinds, hollow, with a door that opens: homes.js; what is inside is made when somebody comes near: homesIn.js)
   if (!K1) { const o = home(TOOLS, p, { gAt: (u, v) => hAt(X + u * ax[0] + v * az[0], Z + u * ax[1] + v * az[1]) }); town.homes.push({ ...o, x: X, z: Z, y: p.y, yaw: p.yaw, town: p.town }); return; }
   // (Hollowford's oldest corner has houses of its own, laced with beams: heritage.js)
@@ -614,7 +619,7 @@ function chowk(p, R, name = '{Nainital}', title = '{The Mall}') {
   solidL(0, -D / 2, W / 2, 0.06, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);   // (the railing as drawn: its top rail at 0.95)
   solidL(-W / 2, -0.75, 0.06, (D - 1.5) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98); solidL(W / 2, -3, 0.06, (D - 6) / 2, 0, p.y - 2, p.y + 1.3, false, p.y + 0.98);
   for (const x of [-W / 3, 0, W / 3 - 2]) { seatHere(x, 0.5, -D / 2 + 1.2, p.yaw + Math.PI, place('The Mall')); bbox('wood', '#6a4a2a', 1.8, 0.07, 0.45, x, 0.46, -D / 2 + 1.2); bbox('wood', '#6a4a2a', 1.8, 0.4, 0.06, x, 0.75, -D / 2 + 1.42, 0, -0.15); for (const s of [-1, 1]) box('wood', '#4a3828', 0.09, 0.46, 0.45, x + s * 0.8, 0.23, -D / 2 + 1.2); seatSolid(x, -D / 2 + 1.2, 0.9, 0.225, 0.495, -D / 2 + 1.44, 0.95); }
-  board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0);
+  board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.2, 0); board(painted2(named(title), named(name) + ' \u00b7 ' + (Math.round(ELEV + p.y)).toLocaleString('en-US') + ' m above the sea'), 2.4, 0.6, -W / 2 + 2.2, 1.9, D / 2 - 1.28, Math.PI);
   for (const s of [-1, 1]) box('wood', '#4a3422', 0.1, 1.9, 0.1, -W / 2 + 2.2 + s * 1.1, 0.95, D / 2 - 1.25); for (const s of [-1, 1]) postL(-W / 2 + 2.2 + s * 1.1, D / 2 - 1.25, 1.9);
   // lamp posts at the corners
   for (const [x, z] of [[-W / 2 + 0.5, -D / 2 + 0.5], [W / 2 - 0.5, -D / 2 + 0.5], [-W / 2 + 0.5, D / 2 - 0.5]]) { lampPost(TOOLS, x, z, 3.3, 1, x < 0 ? 0 : Math.PI); solidL(x, z, 0.08, 0.08, 0, p.y - 1, p.y + 4, true); }   // (the post stops you)
@@ -847,11 +852,13 @@ function jetty(p, R) {
     drifting.push({ g, a: R() * 6.28, r: LAKE.r * (0.25 + R() * 0.35), w: (R() < 0.5 ? 1 : -1) * (0.012 + R() * 0.01), ph: R() * 6 });
   }
 }
+const TOES = 0.2;   // (m: how far over the edge of a wall or a ledge the middle of a body may be, and he still stands on it)
 // the jetty's deck to stand on
 export function townFloor(x, z, y) {
   let best = null;
   const d = town.deck;
   if (d) { const dx = x - d.x, dz = z - d.z, u = dx * d.cs - dz * d.sn, v = dx * d.sn + dz * d.cs; if (Math.abs(u) < d.hw && v > d.v0 && v < d.v1 && y > d.y - 0.9) best = d.y; }
+  const dk = deckAt(x, z); if (dk !== null && y > dk - 0.9 && !(best >= dk)) best = dk;   // (a bridge for the jeeps)
   // steps and landings: the highest tread under the feet that is no more than a step up
   const l = FLOORS.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
   if (l) for (const o of l) {
@@ -865,7 +872,7 @@ export function townFloor(x, z, y) {
     if (!o.stand) continue;
     const dx = x - o.x, dz = z - o.z, v = dx * o.sn + dz * o.cs, tp = topAt(o, v);
     if (tp > y + 0.25 || tp < y - 0.6 || (best != null && tp <= best)) continue;
-    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + 0.05 && Math.abs(v) < o.hd + 0.05) best = tp;
+    if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + TOES && Math.abs(v) < o.hd + TOES) best = tp;
   }
   return best;
 }
@@ -873,9 +880,9 @@ export function townFloor(x, z, y) {
 // anywhere from the knee to `maxUp` over the feet. Returns { top, enter, exit, stand, noVault } (exit null: it
 // goes on further than `far`, like a roof), or null. Its top is that of the highest thing at the first step it is
 // met, and the far edge is where nothing that high is left under the line.
-export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4) {
+export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4, ds = 0.05) {
   let enter = -1, top = -1e9, stand = false, off = null;
-  for (let s = 0.15; s <= far; s += 0.05) {
+  for (let s = 0.15; s <= far; s += ds) {
     const px = x + dx * s, pz = z + dz * s, l = COLL.get(Math.floor(px / CG) + ',' + Math.floor(pz / CG));
     let here = -1e9, st = false, nv = false;
     if (l) for (const o of l) {
@@ -886,7 +893,8 @@ export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4
     if (enter < 0) {
       if (here > -1e9) { if (nv) return { noVault: true }; enter = s; top = here; stand = st; }
       else if (s > reach) return null;
-    } else if (off == null) {   // (past its top: over the edge, or on to something lower, a bench's seat behind its back)
+    } else if (off == null && here > top + 0.6) return { top, enter, exit: null, stand };   // (something much higher stands on it or behind it: up here, and no further)
+    else if (off == null) {   // (past its top: over the edge, or on to something lower, a bench's seat behind its back)
       if (here < top - 0.3) { if (here < y + 0.3) return { top, enter, exit: s, stand }; off = s; }
     } else if (here < y + 0.3) return { top, enter, exit: s, stand, step: off };
     else if (s - off > 0.8) return { top, enter, exit: off, stand };
@@ -898,7 +906,7 @@ export function townClimbScan(x, z, y, dx, dz, maxUp = 3.2, reach = 1.6, far = 4
 function gateway(x, y, z, yaw, hw, id) {
   frame(x, y, z, yaw); for (const s of [-1, 1]) { bbox('vstone', '#b2a998', 0.9, 2.6, 0.9, s * hw, 1.3, 0, 0, 0, 0, 0.42); bbox('slate', '#98938a', 1.05, 0.1, 1.05, s * hw, 2.65, 0); bbox('wood', '#837a6c', 0.26, 2.5, 0.26, s * hw, 3.9, 0, 0, 0, 0, 0.8); box('wood', '#837a6c', 0.16, 1.3, 0.16, s * (hw - 0.5), 4.6, 0, 0, 0, s * 0.8); solidL(s * hw, 0, 0.45, 0.45, 0, y - 1, y + 6); }
   bbox('wood', '#837a6c', hw * 2 + 1.2, 0.3, 0.3, 0, 5.1, 0, 0, 0, 0, 0.8); for (const s of [1, -1]) slab(TOOLS, 'slate', '#8f8c86', [-hw - 0.8, 5.35, s * 0.62], [hw + 0.8, 5.35, s * 0.62], [hw + 0.8, 5.75, 0], [-hw - 0.8, 5.75, 0], 0.07, 0.75);
-  const alt = Math.round(ELEV + y).toLocaleString('en-US'), a = painted2(place(id), alt + ' m above the sea'), b = painted2('Safe Road', 'You are leaving ' + place(id)); box('wood', '#6e5a48', 3.3, 0.86, 0.08, 0, 4.42, 0); board(a, 3.2, 0.8, 0, 4.42, 0.05); board(b, 3.2, 0.8, 0, 4.42, -0.05, Math.PI);
+  const alt = Math.round(ELEV + y).toLocaleString('en-US'), a = painted2(place(id), alt + ' m above the sea'), b = painted2('Safe Road', 'You are leaving ' + place(id)); box('wood', '#6e5a48', 3.3, 0.86, 0.08, 0, 4.42, 0); board(b, 3.2, 0.8, 0, 4.42, 0.05); board(a, 3.2, 0.8, 0, 4.42, -0.05, Math.PI);   // (the road runs into the town along +z: who comes sees the back of it)
 }
 /* ---------- build ---------- */
 function townMats(lite, renderer) {
@@ -962,13 +970,19 @@ export function buildTown(scene, lite, renderer) {
   indexRoads(hl.roads); town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
-    roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i], len);
+    roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i] || r.town, len);
   });
   // the shops: Nainital's in plot order, and in Sankri the two houses nearest the road head
   town.shops = [];
   hl.plots.filter(p => p.shop && p.town === 'Nainital').forEach((p, i) => { p.shop = NAINITAL_SHOPS[i % NAINITAL_SHOPS.length]; });
   hl.plots.filter(p => p.shop && p.town === 'Meghtal').forEach((p, i) => { p.shop = MEGHTAL_SHOPS[i] || false; });
+  for (const id in SMALL_SHOPS) hl.plots.filter(p => p.shop && p.town === id).forEach((p, i) => { p.shop = SMALL_SHOPS[id][i] || false; });
   if (thPad) hl.plots.filter(p => p.town === 'Sankri').sort((a, b) => Math.hypot(a.x - thPad.x, a.z - thPad.z) - Math.hypot(b.x - thPad.x, b.z - thPad.z)).slice(0, SANKRI_SHOPS.length).forEach((p, i) => { p.shop = SANKRI_SHOPS[i]; });
+  for (const id in EXTRA_SHOPS) {   // (one house more, about the middle of the shops, and not up a long flight of steps)
+    const L = hl.plots.filter(p => p.town === id), S = L.filter(p => p.shop), x = S.reduce((a, p) => a + p.x, 0) / S.length, z = S.reduce((a, p) => a + p.z, 0) / S.length, far = p => Math.hypot(p.x - x, p.z - z) + Math.abs(p.y - (p.road ?? p.y)) * 25;
+    const open = p => [2, 5, 8].every(d => { const u = p.x + Math.sin(p.yaw) * (p.hd + d), v = p.z + Math.cos(p.yaw) * (p.hd + d); return !L.some(q => q !== p && Math.hypot(q.x - u, q.z - v) < Math.max(q.hw, q.hd) + 0.8); });   // (seen from the street, not behind another house)
+    const p = L.filter(p => !p.shop && p.hw > 2.6 && p.hd > 2.6 && open(p)).sort((a, b) => far(a) - far(b))[0]; if (p) p.shop = EXTRA_SHOPS[id];
+  }
   town.homes.length = 0; shareOut(hl.plots); for (const p of hl.plots) { frame(p.x, p.y, p.z, p.yaw); house(p, p.town === 'Sankri'); }
   if (chowkPad) chowk(chowkPad, R);
   if (flatsPad) chowk(flatsPad, R, '{Meghtal}', '{The Flats}');
@@ -992,6 +1006,11 @@ export function buildTown(scene, lite, renderer) {
     const s = Math.sin(f.yaw), c = Math.cos(f.yaw), e = [-1, 1].map(k => hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2)), w = waterAt(f.x, f.z), y = Math.max(e[0], e[1], w + 0.55) + 0.12; let lo = 1e9; for (let k = -1; k <= 1; k += 0.1) lo = Math.min(lo, hAt(f.x + s * k * f.L / 2, f.z + c * k * f.L / 2));
     frame(f.x, y, f.z, f.yaw); footbridge(TOOLS, f.L, y - lo + 0.3, i); floorL(0, 0, 0.82, f.L / 2, y); for (const k of [-1, 1]) { solidL(k * 0.8, 0, 0.06, f.L / 2, 0, y - 0.5, y + 1.0, false, undefined, false); const low = y - e[(k + 1) / 2]; for (let q = 0; q * 0.22 < low - 0.2; q++) { const v = k * (f.L / 2 + 0.2 + q * 0.4), h = -0.2 * (q + 1); bbox('stone', '#9a9286', 1.5, 0.5, 0.42, 0, h - 0.22, v); floorL(0, v, 0.75, 0.21, y + h); } }
     town.bridges.push({ ...f, y });
+  });
+  // the wider ones beside them, for the jeeps: rails you cannot drive through, along the deck and down the ramps (bridges.js: how high it is)
+  carBridges.forEach((b, i) => {
+    frame(b.x, b.y, b.z, b.yaw); carBridge(TOOLS, b, SLOPE, i); const rail = (v, hd, y) => { for (const k of [-1, 1]) solidL(k * (b.hw - 0.04), v, 0.07, hd, 0, y - 1.2, y + 0.92, false, undefined, false); };
+    rail(0, b.h, b.y); for (const [k, r] of [[-1, b.r0], [1, b.r1]]) for (let q = 0, n = Math.max(1, Math.round((r - 0.8) / 1.6)), l = (r - 0.8) / n; q < n; q++) rail(k * (b.h + (q + 0.5) * l), l / 2, b.y - (q + 0.5) * l * SLOPE);
   });
   console.log('town:', land.barns.length, 'barns,', land.fords.length, 'footbridges');
   // Meghtal's gateway, where the climb meets the Mall
@@ -1020,6 +1039,10 @@ export function buildTown(scene, lite, renderer) {
   }
   // strips of cloth across the path here and there (near the stalls)
   for (const st of town.stalls) { const a = new THREE.Vector3(st.x - 3, st.y + 3, st.z), b = new THREE.Vector3(st.x + 3, st.y + 2.6, st.z + 2); flags(a, b, 12, 0.3); for (const q of [a, b]) { frame(q.x, hAt(q.x, q.z), q.z, 0); bbox('wood', '#5a4a3a', 0.07, q.y - hAt(q.x, q.z) + 0.05, 0.07, 0, (q.y - hAt(q.x, q.z)) / 2, 0); } }
+  // the two small towns: a square, a gateway where the houses begin (last of all, so that the rest is drawn as it was)
+  for (const r of hl.roads) if (r.town) { let i = Math.max(4, r.street - 5); const over = i => hl.plots.some(p => { const q = r.pts[i], dx = q[0] - p.x, dz = q[1] - p.z, c = Math.cos(p.yaw), n = Math.sin(p.yaw); return Math.abs(dx * c - dz * n) < p.hw + 1.2 && Math.abs(dx * n + dz * c) < p.hd + r.w / 2 + 3; }); while (i > 4 && over(i)) i--;   // (back along the road till no pier stands on anybody's stair)
+    const [x, z, y] = r.pts[i], a = r.pts[i - 2], b = r.pts[i + 2]; gateway(x, y, z, Math.atan2(b[0] - a[0], b[1] - a[1]), r.w / 2 + 0.9, r.town); }
+  for (const p of hl.pads) if (p.kind === 'square') chowk(p, R, `{${p.town}}`, 'Market Square');
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   buildAreas(mats);
@@ -1092,4 +1115,8 @@ export function hillPlaces() {
   const fl = hl.pads.find(p => p.kind === 'flats');
   if (fl) out.push({ name: place('Meghtal'), col: '#7ab0e0', hill: 'town', x: fl.x + Math.sin(fl.yaw) * 2, z: fl.z + Math.cos(fl.yaw) * 2, look: [HILL.x, HILL.z] });
   return out;
+}
+/** the two small towns, for the map and the list of places (after all the others: the keys 1 to 0 stay what they were) */
+export function smallPlaces() {
+  return (land.hills?.pads || []).filter(p => p.kind === 'square').map((p, i) => ({ name: place(p.town), col: ['#c9b45a', '#8c7a9a', '#6f9a6a'][i], hill: 'town', x: p.x + Math.sin(p.yaw) * 2, z: p.z + Math.cos(p.yaw) * 2, look: [p.x + Math.sin(p.yaw) * 60, p.z + Math.cos(p.yaw) * 60] }));
 }

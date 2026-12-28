@@ -6,6 +6,7 @@ import { clamp, sm } from '../core/math.js';
 import { hAt, waterAt, lakeDist } from '../world/data.js';
 import { land } from '../world/landscape.js';
 import { HALF, M, MCELL } from '../world/layout.js';
+import { carBridges } from '../world/bridges.js';
 
 export const nav = { target: null, route: null, dist: 0, onArrive: null };
 
@@ -23,6 +24,7 @@ function prepare() {
     // what a step through here is worth: roads best, then paths, then open ground; fording is slow
     GC[k] = (road > 0.45 ? 0.3 : path > 0.35 ? 0.42 : 1) + (waterAt(x, z) > h + 0.2 ? 25 : 0);
   }
+  for (const b of carBridges) for (let v = -b.h - b.r0; v <= b.h + b.r1; v += 2) { const k = cellOf(b.x + b.s * v, b.z + b.c * v); GC[k] = 0.4; GH[k] = Math.max(GH[k], b.y - 0.5); }   // (over the water, not through it)
 }
 const cellOf = (x, z) => clamp(Math.round((z + EXT) / G), 0, GN - 1) * GN + clamp(Math.round((x + EXT) / G), 0, GN - 1);
 function plan(ax, az, bx, bz) {

@@ -11,7 +11,7 @@ export const input = {
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 
-export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim, onFire, onWheel }) {
+export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim, onFire, onWheel, onEmotes }) {
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }
@@ -19,11 +19,13 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
     if (!isActive()) return;
     if (e.code === 'Space') { jumpReq = true; e.preventDefault(); }
     if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) onWheel?.(true); return; }   // (held: the weapon wheel)
+    if (e.code === 'KeyX') { if (!e.repeat) onEmotes?.(true); return; }   // (held: the emotes)
     if (e.code === 'F3') e.preventDefault();   // (the stats, not the browser's find)
+    if (e.repeat && /^Key[ECQ]$/.test(e.code)) return;   // (held: once is enough)
     onKey(e.code);
   });
-  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); });
-  addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') onWheel?.(false); if (e.code === 'KeyX' || e.code === 'KeyE') onEmotes?.(false, e.code); });
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; onFire?.(false); onWheel?.(false); onEmotes?.('away'); });
   let dragging = false, lx = 0, ly = 0, locked = false;
   canvas.addEventListener('mousedown', e => {
     if (!isActive()) return;
@@ -59,7 +61,7 @@ export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, on
   document.getElementById('loadb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); e.preventDefault(); });
   document.getElementById('gunb')?.addEventListener('pointerdown', e => { if (isActive()) onWheel?.('tap'); e.preventDefault(); });
   document.getElementById('aimb')?.addEventListener('pointerdown', e => { const b = e.currentTarget; if (isActive()) onAim?.(b.classList.toggle('on')); e.preventDefault(); });
-  document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyX' })); e.preventDefault(); });
+  document.getElementById('emoteb')?.addEventListener('pointerdown', e => { if (isActive()) onEmotes?.('tap'); e.preventDefault(); });
   const rb = document.getElementById('runb');
   rb.addEventListener('click', () => { touchRun = !touchRun; rb.classList.toggle('on', touchRun); });
 }

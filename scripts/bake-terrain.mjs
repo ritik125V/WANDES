@@ -7,7 +7,7 @@ import { clamp, sm, lerp, rng, nz, fbm } from '../src/core/math.js';
 import { buildHills } from './hills.mjs';
 import { W, HALF, N, CELL, M, MCELL, PEAK, LAKE, VAL, LL, H_OFF, H_SCALE, RIVER_CTRL, HILL, base, hillShape, lakeCarve, hillLakeCarve, riverIndex, rAt } from '../src/world/layout.js';
 
-const OUT = join(new URL('..', import.meta.url).pathname, 'public/assets/world');
+const OUT = (process.env.OUT || join(new URL('..', import.meta.url).pathname, 'public/assets/world'));
 mkdirSync(OUT, { recursive: true });
 const t0 = Date.now(), log = m => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's', m);
 

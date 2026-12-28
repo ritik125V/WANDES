@@ -47,7 +47,7 @@ export function benchSeat(seat) {
 }
 
 /* ---------- jeeps ---------- */
-function freeJeepSeat(i, from = 1) { for (let st = from; st < 4; st++) if (!holder(`j${i}:${st}`)) return st; return -1; }
+function freeJeepSeat(i, from = 1) { for (let st = from; st < (jeeps.list[i]?.cart ? 2 : 4); st++) if (!holder(`j${i}:${st}`)) return st; return -1; }
 function boardJeep(j, st) {
   player.carry = { kind: 'jeep', j: jeeps.list.indexOf(j), st, seat: new THREE.Vector3(), quat: new THREE.Quaternion(), speed: 0 };
   place();

@@ -881,9 +881,84 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Esc opens the menu**, as P does (asked for by the owner; it used only to free the mouse). While the mouse is held the browser keeps Esc to itself: the mouse let go is the sign (`pointerlockchange` in `main.js`; `panelOpen` lists what has the screen).
 - Styles: `src/ui/retro.css`, over those in `index.html`. Check: `front-check.mjs`.
 
+## The bag, the purse, the emote wheel, and trying things on (2026-12-27)
+
+- **B opens the bag** (I still does): tiles with a picture of each thing. The pictures are the models of `world/wares.js`, drawn once each by the game's own renderer (`picture`). A new thing for sale without a model there gets a plain packet: add one to `MADE`.
+- **The purse stands at the top right** (`ui/cash.js`). It watches the purse itself, so whatever earns or spends need not tell it.
+- **X held is a wheel** (`ui/emoteWheel.js`), like the weapons on Tab; a tap leaves it open to click. Only emotes with a motion are shown. Bow, salute, propose and sit have none yet. The others are Rocketbox captures (MIT): `scripts/bake-emotes.mjs` makes `emotes.glb`.
+- **Everything is seen before it is paid for** (`choose`, `unshow` in `shops.js`): hair, clothes, caps and mufflers on you, anything else turning on the counter. What is tried on is worn but not saved, and comes off if the list is left without buying. `cam.show` is the camera on it.
+- **Haircuts are shaped from the hair modelled on the head** (`CUTS`, `shear` in `look.js`): how far it stands off, by direction. What is let out rises from the hairline and is evened over the mesh, or the coarse heads show notches. The normals are kept as small whole numbers: never `computeVertexNormals` on them (they turn to nought, and the screen goes black).
+- Check: `preview-check.mjs` (PART=hud, shops).
+
+## Your night, Lana's night, crouch, cover, and the wheel on E (2026-12-27)
+
+- **You go straight to sleep.** Nothing waits for Lana. In the morning your head turns to her if she lies there still or is just getting up.
+- **She keeps hours of her own** (`world/bedtime.js`, `hoursOn`): to bed between ten and midnight, up between six and eight, other ones every day, from the day's number, so a loaded game has the same ones. In a shared room she stays as she was: the hours are not sent.
+- **She walks to bed and down again**, by the stairs. The way is looked for on a grid of the house (`finder`), 1.5 ms a frame: all at once it took 170 ms and the picture stood still. She is only put in bed without walking when you are nowhere near.
+- **Lying down is made, not captured** (`lieDown`; the free libraries have none): `k` from 0 (sat on the edge) to 1 (on her back). The hips are held on the mattress throughout; `night-check` measures it. Her frock goes along her legs meanwhile (`Sway.lie`).
+- **Closed eyelids take the colour of the cheek** (`lids` in `leads.js`): the dark paint of the crease, stretched over the eye, passed for an eye wide open.
+- **C crouches, Q takes cover** (`player/shelter.js`). Cover is found by looking round for what is solid at half a metre up, so it works with trunks, rocks, walls, jeeps and stalls alike; free at 1.55 m it is low cover. In cover, shots and eyes from beyond it are stopped by `guarded`, because `trace` knows nothing of jeeps.
+- **E with nothing before you is a wheel** (`openActs` in `main.js`), and Lana's list is the same wheel (`ui/emoteWheel.js`, now for anything). The horse is called from it, no longer with C; a gun is drawn from it or with Tab, no longer with Q.
+- Check: `night-check.mjs` (PART=night, up, moves, wheel; `lie` only takes pictures).
+
+## Glass, stairs, carts (December 2026)
+
+- **Every pane is known by its place** (`world/glass.js`): the towns' panes are recorded as `town.box()` draws them, the cottage's and the old house's by `windowIn`, and those of the rooms by `buildHomes`. A new kind of window needs nothing more if it goes through one of these. A broken pane is an overlay (a dark hole and teeth of glass), since the walls are drawn in one mesh; the pane inside goes with the one outside.
+- **Houses are hollow all the way up** (`flightOf` in `homes.js`, `storey` in `homesIn.js`): all but the farm and the lodge have a stair along the wall away from the door, the same in every storey. The steps are floors only, not solids: with a box to each tread he walked round the stair as round anything in his way. The outer walls and bands are rings (`band`), or they are seen through the stair's hole.
+- **A cart is one of the jeeps** (`cart.js`, `cart: true` in `KINDS`): standing, being taken, being yours and traffic are the same code. Its bench is where a jeep's front seat is. `j.nose` is the horse's nose, `j.wr` its wheel.
+- Checks: `floors-check.mjs` (PART=climb with KIND=, glass), `traffic-check.mjs` (PART=roads, take, gang, cart), `opening-check.mjs` (PART=open, skip, town, scope).
+
+## Two small towns (December 2026)
+
+- **Wrenfield** (the eastern meadows, off the Highmere road) and **Blackthorn** (the western slope, past the old house) are `SMALL` in `layout.js`, laid out by the last section of `scripts/hills.mjs`: after the treks and benches, with their own dice, so that no older house, path, bench or road moves by a millimetre. Bake into another folder with `OUT=folder npm run bake` and compare before replacing `public/assets/world`.
+- Everything about them goes at the end of the lists: plots, roads, people, places. The number of a person or a house is what is saved, and what friends in a room call them by.
+- A road with `town` is a small town's: `street` is where its houses begin, `traffic: true` lets the townspeople's jeeps and carts use it. A new one also needs an entry in `names.js`, `GANG_OF` (`wits.js`), `TOWNS` (`frontier.js`), `LEAN` (`homes.js`) and `SMALL_SHOPS` (`shopData.js`).
+- **Cedarfell**, a village of nine houses at the forest's edge under Whitecrown, was laid the same way. The steep flank between the summit and Cedar Forest has no ground flat enough to build on; this is the nearest that has, tried against five others for the gentlest road.
+- Check: `towns-check.mjs` (TOWN=, PICS=1).
+
+## Held wheels, and people who give way (December 2026)
+
+- **The wheels are open only while their key is held** (Tab, X, E; asked for by the owner). Let go without leaning to anything, nothing is done. `emoteWheel.key` is the key that holds it; letting go of another does not shut it. Only a finger or a click on the prompt (`tapped`) opens one that waits. There is no wheel inside a wheel any more: nothing would be holding the second.
+- **E by somebody: talk or tease** (`world/tease.js`). `TEMPER.odds` 0.35 come at you, the others say they have no time and walk off (`off` in `fightStep`). Children and the story's people are simply spoken to.
+- **A town's name is painted once, ever**: `part('towns')` in the save, not a clock.
+- **On foot, people step aside** (`makeWay` for those who stand, `yieldTo` for those who walk). It goes by how you really move over the last frames (`pace`), so it is one rule for walking, running, riding and driving slowly. From 2.5 m/s a car or a horse is dodged at a run (`stepClear`). Who has stepped aside stays there while you are near: else they would step back into you, and could not be spoken to.
+- **Jeeps and carts draw in for you** (`giveWay` in `traffic.js`), whichever way you come, from further off the faster you are, or if you sound the horn. Very fast and straight at them, `traffic.nerves` (0.35) of the drivers go off the road.
+- **Run into, a vehicle is pushed** (`knock`, `slide` in `jeeps.js`); hard enough, it goes over (`topple`): a cart from 4.5 m/s, a jeep from 8.5 in the flank and 12 from behind or before. The driver is thrown and gets up again (`floorThem`), the horse breaks loose and comes back when the cart is upright: by you (F) or by its driver.
+- About one in seven is armed again: three in five of a gang carry a gun, not all of them.
+- Check: `side-check.mjs` (PART=wheels, tease, people, give, crash; PICS=1).
+
+## The gangs at war, bridges for jeeps, the vision (December 2026)
+
+- **Black out, and nobody is after you any more** (asked for by the owner). `emit('blackout')` in `combat.js` calls `peace()` in `revenge.js`: every feud, hunt, chase and raid ends. Lana, if she is held, stays held: she has to be fetched.
+- **A bridge for jeeps beside each footbridge** (`world/bridges.js`, sites from `besideFord` in `landscape.js`). The footbridges are too narrow. Whatever stands or drives on the ground there asks `gAt`, not the bare terrain.
+- **Gangs are men only, and look it** (`roughOf`, `manly` in `people.js`): black, the gang's colour at the neck and hat, a heavy walk. All of them carry a revolver; the one in seven of the rest is counted without them.
+- **Each town's gang has a house or two** (`world/gangs.js`), with its board by the door, men inside, and a black square on the maps.
+- **Hurt one and the whole gang comes**: on foot, or in their own jeeps when you drive, along the tracks you left. Stop, and they get down and shoot. At home they stand round the house and fire at it.
+- **They take Lana** only once they know the house and you are well away from it. You are told who has her and where; E beside her sets her free. It is in the save.
+- **Y is the vision** (`ui/vision.js`): 3 seconds, then 2 minutes of real time (5 at first; too long, said the owner) (`SECS`, `REST`). Y still takes a hand that a friend holds out; Lana's hand is on her own wheel.
+- Check: `gang-check.mjs` (PART=look, bridge, blackout, vision, chase, raid, kidnap, over; PICS=1).
+
+## Tougher, a chase you can get away from, a submachine gun, safe indoors (December 2026, asked for by the owner)
+
+- **The wanderer stands 2.2 times as much** (`vitals.TOUGH` in `combat.js`; the bar stays in hundredths, what hurts is divided), mends after 5 s at 5 a second, and runs nearly twice as long on one breath.
+- **A chase has limits** (`CHASE` in `gangs.js`): two jeeps in all, the second later; 48 km/h on a road and 32 off it, where yours does 60 and 40 with Shift. 90 m ahead for a few seconds, or 110 s of it, and they give up; then `lull()` keeps the whole gang off you for four minutes, unless you hurt one of them again. Whoever rides in their jeep keeps their body however far off (else the chase ended by itself, unannounced).
+- **The submachine gun** (`smg`; model by `scripts/weapons/make.mjs smg`): 32 rounds, ten a second while the button is held. `climb` keeps its kick from throwing the view up. It sounds with the revolver's recording, lighter. The wheel has five places, worked out from `ITEMS`; the shotgun is still to the left.
+- **Indoors you are safe from whoever is outside** (`indoors` in `houses.js`, `safe` in `people.js`): nobody hunting you comes in, and nobody outside can hit you. They wait at the door some 25 s and go. Men in a room of their own (a gang's house) still shoot.
+- Checks: `auto-check.mjs`; `gang-check.mjs` PART=escape, safe.
+
+## Climbing onto a narrow ledge; guns and bullets are bought (December 2026, asked for by the owner)
+
+- **Half a foot of width is enough to climb** (`TOE`, 10 cm, in `player.js`). He used to be set down 0.7 m in from the edge, which on a terrace 0.6 m deep was inside the house: "No room up there" at six terraces of seven. `footing()` now looks for the spot where a body fits; a body may stand 20 cm over an edge (`TOES` in `town.js`), since a wall behind the ledge holds it 27 cm off.
+- **Thin walls can be climbed too, but only when asked for** (a double Space): running at one still only vaults what is low.
+- **Bullets run out** (`player/arsenal.js`). Every gun was his from the first and loaded itself for ever; the submachine gun was too strong for that. It carries 120 at most, what is in it counted; the revolver 60, the rifle 30, the shotgun 24.
+- **You start with the revolver and 30 bullets.** The rest is bought at Thorne & Son, Gunsmiths, in Alderwick, Highmere and Blackthorn (there in place of the gift shop). A save from before this has the revolver only.
+- With `?test` every gun is there and full, so that the other checks need no shopping; `newArms()` gives the true beginning.
+- Checks: `climb-check.mjs` (PART=terrace, thin, toe), `gunsmith-check.mjs`, unit `arsenal.test.mjs`.
+- **A road is what gets you away** (asked for by the owner): your jeep does 60 km/h on a road, 75 with Shift; a gang's 52. Off the road theirs is as fast as yours, up hills too (`pace` in `gangs.js`, `upHill` in `jeeps.js`): 35, and 40 when you hold Shift. This replaces the speeds given further up. Checks: `jeep-check.mjs` (PART=road for the roads alone), `gang-check.mjs` PART=escape.
+
 ## A day of their own (2026-12-28)
 
-- **Everybody of the three towns lives somewhere** (`world/households.js`): a group of `people.js` is a household with a house in `houses.homes`. Hikers, the walkers on the roads between the towns, the story's people and Lana are left out.
+- **Everybody of the six towns lives somewhere** (`world/households.js`): a group of `people.js` is a household with a house in `houses.homes`. A gang's houses are nobody else's home (`gangHomes`). Hikers, the walkers on the roads between the towns, the story's people and Lana are left out.
 - **What they do is worked out, not remembered** (`world/agenda.js`): their number, the day and the hour give the place, the same in every game of a room and after any jump in time. About half of those without a trade keep house. Hard rain sends them home.
 - **`world/daily.js` moves them**, out at their own door, along the road (`ways.js`), in at another. Rows behind the first are reached by a lane between the houses, looked for once for each house while loading (0.12 s for all). `g.day.at` is where they are (`way`: walking), `m.inside` that they are behind a door.
 - **Whoever is in a room is somebody of the street** (`asThey` in `residents.js`, `m.owner`): killed there, they are gone from the street too (`goneWith`). Asleep means upstairs: nobody is seen. In some houses one person always minds the house by day; they are never seen outside.
@@ -891,3 +966,12 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **Whoever flees or fights within 60 m keeps their body** before those who stand nearer (`alarmed`).
 - The order of `people.list` is as it was: the saved dead are found by it.
 - Checks: `day-check.mjs` (PART=day, follow, home), `unit/daily.test.mjs`. No more than three browsers at once on a 4 GB card: with five the shaders fail.
+
+## Nothing unseen between the gun and somebody (2026-12-28, asked for by the owner)
+
+- One aim in three at somebody in the same room was stopped by something that could not be seen. Three causes, all gone:
+- **Furniture stopped a ball up to the ceiling.** It still keeps people off, but a ball only as high as it stands (`standsTo` in `homesIn.js`; the last number of a wall or a post in `houses.js`).
+- **The camera looks over the shoulder**: a door post or a corner stood before it and not before the gun. Whoever is on the crosshair with nothing between them and the gun is hit (`pastThePost` in `guns.js`).
+- **With no room at the shoulder the aiming camera leapt from side to side** by 45 cm. Now it goes behind the head and stays there a while.
+- Two people of a house on their way to the door no longer walk through each other. Three doors of Wrenfield could not be got up to, and two gateways stood on somebody's stair.
+- Check: `indoor-check.mjs` (N0=0..4).

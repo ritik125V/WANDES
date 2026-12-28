@@ -12,14 +12,25 @@ export const fierce = m => grown(m) && (m.fierce ?? hash(m) < 3);
 const hash = m => (m.seed * 7919 + 13) % 200;
 /** once everybody is there: the first of them by their numbers are the dangerous ones, so that there is always one, and never a gang */
 export function pickFierce(list) { const L = list.filter(grown).sort((a, b) => (a.role === 'hiker') - (b.role === 'hiker') || !!a.g.extra - !!b.g.extra || hash(a) - hash(b) || a.nid - b.nid), n = Math.max(1, Math.round(L.length * 0.018)); L.forEach((m, i) => { m.fierce = i < n; }); }
-/** who has a revolver on them: about one in seven (the dangerous ones among them) */
-export const packs = m => grown(m) && (fierce(m) || hash(m) < 30);
+/** who has a revolver on them: about one in seven (the dangerous ones among them, and all of a gang) */
+export const packs = m => grown(m) && (fierce(m) || !!m.armed || !!m.gang || hash(m) < 14);
+/** each town has its gang: up to five of the men you pass in the street, and some more at the house they keep (gangs.js). Only men, and you can
+ * tell them by their looks: ROUGH in people.js */
+export const GANG_OF = { Nainital: 'Harlow', Meghtal: 'Ravensby', Sankri: 'Crossley', Wrenfield: 'Pike', Blackthorn: 'Mallory', Cedarfell: 'Thorne' };
+/** the houses they keep: the furthest out of each town, two of them where there are many (known before anybody is given a house: daily.js) */
+export function gangHomes(homes, town) {
+  const L = homes.filter(h => h.def.town === town); if (!L.length) return []; const cx = L.reduce((s, h) => s + h.x, 0) / L.length, cz = L.reduce((s, h) => s + h.z, 0) / L.length;
+  return L.map(h => [Math.hypot(h.x - cx, h.z - cz) + h.def.W * h.def.D * 0.5, h]).sort((a, b) => b[0] - a[0]).map(a => a[1]).slice(0, L.length >= 8 ? 2 : 1);
+}
+export function pickGangs(list) {
+  for (const w in GANG_OF) { const L = list.filter(m => grown(m) && m.info?.g === 'm' && m.where === w && !m.fierce && m.nid != null).sort((a, b) => (!!a.job || a.role === 'porter') - (!!b.job || b.role === 'porter') || !!a.g.extra - !!b.g.extra || (a.seed * 3571 + 101) % 997 - (b.seed * 3571 + 101) % 997 || a.nid - b.nid); if (L.length >= 3) L.slice(0, 5).forEach(m => { m.gang = GANG_OF[w]; }); }
+}
 /** the well-off, about one in seven of the townspeople: you can tell by the suit or the frock (FINE in people.js) */
-export const rich = m => grown(m) && !m.job && m.role === 'town' && !fierce(m) && (m.seed * 5081 + 7) % 100 < 26;
+export const rich = m => grown(m) && !m.job && !m.gang && m.role === 'town' && !fierce(m) && (m.seed * 5081 + 7) % 100 < 26;
 /** what somebody has in their pockets */
 export const pocket = m => m.role === 'child' || m.cast || m.profile ? 0 : rich(m) ? 90 + (m.seed * 31) % 111 : m.lent ? 24 + (m.seed || 0) % 20 : 2 + (m.seed || 0) % 10;
 /** what they stand: two or three rounds of the revolver (38 each), one of the rifle or of the shotgun close by */
-export const toughness = m => fierce(m) ? 150 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
+export const toughness = m => fierce(m) ? 150 : m.gang ? 100 + (m.seed * 37) % 14 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
 /** hit, and still on their feet: they go lame until the morning after next */
 export const lame = m => !!m.hurt || !!m.net?.fight && m.net.fight.hp < toughness(m) * 0.7;
 
@@ -28,7 +39,7 @@ export const lame = m => !!m.hurt || !!m.net?.fight && m.net.fight.hp < toughnes
 export function doorNear(m, from, far = 46, any = false, not = null) {
   let best = null, bd = far; const fx = from.x - m.pos.x, fz = from.z - m.pos.z, fl = Math.hypot(fx, fz) || 1;
   for (const h of houses.homes) {
-    if (Math.abs(h.x - m.pos.x) > far + 8 || Math.abs(h.z - m.pos.z) > far + 8) continue; const d = h.doors[0]; if (!d || h.within || h.mourn || not?.has(h)) continue;
+    if (Math.abs(h.x - m.pos.x) > far + 8 || Math.abs(h.z - m.pos.z) > far + 8) continue; const d = h.doors[0]; if (!d || h.within || h.mourn || h.gang || not?.has(h)) continue;
     const u = d.u + d.ex * d.w / 2, v = d.v + d.ez * d.w / 2, [x, z] = toWorld(h, u, v + Math.sign(v || 1) * 0.9), dx = x - m.pos.x, dz = z - m.pos.z, l = Math.hypot(dx, dz);
     if (l > bd || Math.abs(h.floor - m.pos.y) > (any ? 14 : 5) || !any && h.floor - m.pos.y < -1.8 || !any && Math.hypot(x - from.x, z - from.z) < l * 0.8 || (!any && l > 3 && (dx * fx + dz * fz) / (l * fl) > 0.55)) continue; bd = l; best = { h, d, x, z };
   }

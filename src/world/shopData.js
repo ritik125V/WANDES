@@ -17,7 +17,7 @@ export const SHOP_KINDS = {
   },
   woollens: {
     name: 'Northfold Woollens', sub: 'Shawls \u00b7 Sweaters \u00b7 Caps', board: ['#5a3a62', '#f6e2b0'], icon: '\ud83e\uddf6', hello: 'Pure wool. Feel it for yourself.',
-    items: [['Woollen cap', 60, 'bag'], ['Hill cap', 45, 'bag'], ['Muffler', 70, 'bag'], ['Woollen gloves', 40, 'bag'], ['Thick socks', 25, 'bag'], ['Hill shawl', 220, 'bag']],
+    items: [['Woollen cap', 60, 'hat', 'beanie'], ['Hill cap', 45, 'hat', 'topi'], ['Red muffler', 70, 'scarf', '#8a2f2a'], ['Blue muffler', 70, 'scarf', '#34506e'], ['Mustard muffler', 70, 'scarf', '#b98a2e'], ['Woollen gloves', 40, 'bag'], ['Thick socks', 25, 'bag'], ['Hill shawl', 220, 'bag']],
   },
   bakery: {
     name: 'Miller & Daughter, Bakers', sub: 'Bread \u00b7 Buns \u00b7 Rusks', board: ['#e0b43a', '#3a1a0a'], icon: '\ud83e\udd50', hello: 'Fresh buns, just out.',
@@ -38,7 +38,7 @@ export const SHOP_KINDS = {
   // (hair: a new colour for it; trim: cut and shaved; wear: a suit of clothes; the tailor's rail changes with the days: shops.js)
   barber: {
     name: 'Alder & Son, Barbers', sub: 'Cuts \u00b7 Shaves \u00b7 Colour', board: ['#7a2430', '#f4ead0'], icon: '\u2702', hello: 'Take a seat. The usual?', look: 'chemist',
-    items: [['Haircut and shave', 18, 'trim'], ['Cut short', 24, 'cut', 'short'], ['Cropped close', 22, 'cut', 'crop'], ['Tonic, to let it grow', 26, 'cut', null], ['Hair dyed black', 30, 'hair', '#151110'], ['Hair dyed brown', 30, 'hair', '#4a2f1d'], ['Hair dyed chestnut', 34, 'hair', '#6e4628'], ['Hair dyed fair', 38, 'hair', '#d8b26a'], ['Hair dyed auburn', 38, 'hair', '#7a2e1e'], ['Leave it grey', 20, 'hair', '#9a9a98']],
+    items: [['Haircut and shave', 18, 'trim'], ['Cut short', 24, 'cut', 'short'], ['Cropped close', 22, 'cut', 'crop'], ['Short back and sides', 26, 'cut', 'sides'], ['Combed back', 28, 'cut', 'back'], ['Side parting', 28, 'cut', 'part'], ['Quiff', 34, 'cut', 'quiff'], ['Grown out, and shaped', 36, 'cut', 'full'], ['Set and lifted', 40, 'cut', 'lifted'], ['As it was, grown back', 20, 'cut', 'none'], ['Tonic, to let it grow', 26, 'cut', null], ['Hair dyed black', 30, 'hair', '#151110'], ['Hair dyed brown', 30, 'hair', '#4a2f1d'], ['Hair dyed chestnut', 34, 'hair', '#6e4628'], ['Hair dyed fair', 38, 'hair', '#d8b26a'], ['Hair dyed auburn', 38, 'hair', '#7a2e1e'], ['Leave it grey', 20, 'hair', '#9a9a98']],
   },
   tailor: {
     name: 'Fenwick Outfitters', sub: 'Suits \u00b7 Frocks \u00b7 Coats, off the rail', board: ['#c98a2e', '#2a1a10'], icon: '\ud83e\udde5', hello: 'New in from the city this week. Try one on.', look: 'woollens', items: [],
@@ -46,6 +46,11 @@ export const SHOP_KINDS = {
   butcher: {
     name: 'Garrick & Daughters, Butchers', sub: 'Meat bought and sold \u00b7 Hides', board: ['#8a2a22', '#f6ecd4'], icon: '\ud83e\udd69', hello: 'Anything from the hills? I pay fair for it.', look: 'mithai',
     items: [['Smoked sausage', 22, 'bag'], ['Pork pie', 18, 'bag'], ['Hot roast roll', 16, 'eat'], ['Beef dripping, a pot', 12, 'bag']],
+  },
+  // (gun: one of player/arsenal.js, once; ammo: how many bullets of which)
+  gunsmith: {
+    name: 'Thorne & Son, Gunsmiths', sub: 'Guns \u00b7 Bullets \u00b7 Repairs', board: ['#2f3a34', '#e8d9a8'], icon: '\ud83d\udd2b', hello: 'Keep it pointed at the floor. What do you need?', look: 'books',
+    items: [['Revolver bullets, 12', 15, 'ammo', 'revolver', 12], ['Shotgun shells, 6', 15, 'ammo', 'shotgun', 6], ['Rifle bullets, 5', 20, 'ammo', 'rifle', 5], ['Submachine gun bullets, 30', 60, 'ammo', 'smg', 30], ['Hammer shotgun', 220, 'gun', 'shotgun'], ['Hunting rifle with telescope', 340, 'gun', 'rifle'], ['Submachine gun', 750, 'gun', 'smg']],
   },
   // Meghtal's own (look: which shop's shelves and counter it is built like)
   momos: {
@@ -85,6 +90,9 @@ export const NAINITAL_SHOPS = ['kirana', 'butcher', 'barber', 'tailor', 'bakery'
 export const SANKRI_SHOPS = ['dhaba', 'kirana2'];
 // Meghtal's, in plot order along the Mall
 export const MEGHTAL_SHOPS = ['momos', 'tailor', 'curio', 'cafe', 'barber', 'fruits', 'butcher', 'books', 'chemist', 'woollens'];
+// and the small towns', from the square outwards
+export const EXTRA_SHOPS = { Nainital: 'gunsmith', Meghtal: 'gunsmith' };   // (in the house nearest to the other shops)
+export const SMALL_SHOPS = { Wrenfield: ['bakery', 'butcher', 'barber', 'kirana'], Blackthorn: ['kirana2', 'dhaba', 'tailor', 'gunsmith'], Cedarfell: ['dhaba', 'butcher', 'fruits'] };
 // what eating or drinking each thing feels like
 // what the hunt brings, and what it fetches where there is a use for it; and which shops have one
 export const GOODS = { Mutton: 24, Fleece: 38, 'Goat meat': 22, 'Goat hide': 30, 'Yak beef': 20, 'Yak hide': 70, 'Horse meat': 12, 'Horse hide': 48, 'Rough pelt': 10 };

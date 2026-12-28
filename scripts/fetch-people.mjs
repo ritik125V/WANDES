@@ -26,6 +26,8 @@ const GAITS = `gaits.glb: walkStart and walkStop from Microsoft Rocketbox (MIT).
 I. Mason, S. Starke, T. Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and
 Local Motion Phases" (2022), https://ianxmason.github.io/100style/, CC BY 4.0; changed: single cycles cut out, looped and
 retargeted to the Rocketbox skeleton.
+emotes.glb: from Microsoft Rocketbox (MIT), trimmed: claphands_01, cheer_01, gestic_laugh_loud, gestic_shrug_01, gestic_thoughtful_01,
+idle_stretch_arms_01, gestic_listen_accept_03, gestic_listen_deny_01, dancing_neutral, dancing_cool, dancing_silly.
 `;
 /* ---- the avatars ---- */
 const TEX = `
