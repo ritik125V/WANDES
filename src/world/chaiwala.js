@@ -18,6 +18,8 @@ import { fireAt } from '../audio/nature.js';
 import { pourSound, clinkSound, sipSound, loadVoices, sayLine, A } from '../audio/ambience.js';
 import { inView } from '../core/facing.js';
 import { wear, outfitFor } from './clothes.js';
+import { applyLook, lookOf } from './looks.js';
+import { loadBody } from './folk.js';
 
 export const chai = { prompt: '', stalls: [], ready: false };
 const BASE = import.meta.env.BASE_URL + 'assets/';
@@ -25,12 +27,22 @@ const PROPS = ['pot_enamel_01', 'metal_jug', 'tea_set_01', 'food_ginger_01', 'wi
 const LINES = Object.keys(CHAI);
 let man = null, props = {};
 export const keeperModel = () => man;   // (the shops borrow him for their shopkeepers)
+// Behind the counters stand men of many kinds, not one man everywhere: bodies of the valley's people, with the shopkeeper's own
+// gestures (the same skeleton; his is in centimetres, so only the turns are taken, and the height of the hips fitted)
+const KEEPERS = ['Male_Adult_07', 'Male_Adult_01', 'Gardener_Male_01', 'Male_Adult_12', 'Male_Adult_14', 'Male_Adult_18', 'Male_Adult_06', 'Male_Adult_09', 'Male_Adult_10', 'Male_Adult_15'], keepers = [];
+async function loadKeepers() { for (const [i, b] of (await Promise.all(KEEPERS.map(id => loadBody(id).catch(() => null)))).entries()) if (b) keepers.push({ id: KEEPERS[i], ...b }); }
+/** the nth keeper: { id, scene, animations } */
+export function keeperOf(n) {
+  if (!keepers.length || !man) return { id: 'keeper', scene: man.scene, animations: man.animations }; const K = keepers[n % keepers.length];
+  K.animations ||= man.animations.map(c => { const a = c.clone(); a.tracks = a.tracks.filter(t => /\.quaternion$/.test(t.name) || /^Bip01\.position$/.test(t.name)).map(t => { if (/\.position$/.test(t.name)) { t = t.clone(); const k = K.hip / (t.values[1] || 1); t.values = t.values.map(v => v * k); } return t; }); return a; });
+  return K;
+}
 
 export async function loadChai(onProgress) {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
   const all = [['man', 'people/chaiwala.glb'], ...PROPS.map(p => [p, 'stall/' + p + '.glb'])];
   let n = 0;
-  await Promise.all(all.map(([k, f]) => L.loadAsync(BASE + f).then(g => { if (k === 'man') man = g; else props[k] = g.scene; onProgress?.(++n / all.length); }).catch(e => console.warn('chai: could not load', f, e))));
+  await Promise.all([loadKeepers(), ...all.map(([k, f]) => L.loadAsync(BASE + f).then(g => { if (k === 'man') man = g; else props[k] = g.scene; onProgress?.(++n / all.length); }).catch(e => console.warn('chai: could not load', f, e)))]);
 }
 
 /* ---- small built pieces: the stove, the glass of chai, the steam ---- */
@@ -123,11 +135,11 @@ export function buildChai(scene) {
     set(prop('wooden_crate_01', 0.55), W * 0.02, D / 2 + 2.3, Math.PI - 0.5, 0.9);
     set(prop('metal_stool_01', 0.68), cx + 0.5, D / 2 + 0.35, 0, 0.8);
     // the uncle, behind the counter, facing out
-    const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
-    wear(body, outfitFor({ g: 'm', role: 'town', seed: 11 + chai.stalls.length * 9, job: 'tea' }, { cold: 0.6 }));
+    const seed = 11 + chai.stalls.length * 9, who = keeperOf(seed + 3), body = SkeletonUtils.clone(who.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+    { const L = lookOf({ id: who.id, seed }); wear(body, { ...outfitFor({ g: 'm', role: 'town', seed, job: 'tea' }, { cold: 0.6 }), stout: L.stout, glasses: L.glasses || null }); applyLook(body, L); }
     put(body, cx - 0.1, 0, cz - 0.62, 0);
     const mixer = new THREE.AnimationMixer(body), acts = {};
-    for (const c of man.animations) { acts[c.name] = mixer.clipAction(c); }
+    for (const c of who.animations) { acts[c.name] = mixer.clipAction(c); }
     acts.idle?.play();
     let head = null; const hands = []; body.traverse(b => { if (b.isBone) { if (/Head$/.test(b.name)) head = b; if (/_[LR]_Hand$/.test(b.name)) hands.push(b); } });
     const cup = chaiGlass(); cup.visible = false; scene.add(cup);

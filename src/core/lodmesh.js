@@ -13,6 +13,6 @@ export function shareLods(from, to) { const k = KNOWN.get(from); if (k) KNOWN.se
 /** gives the mesh a geometry of its own (the same buffers) and returns setLod(n), or null if it has no levels */
 export function ownLods(mesh) {
   const g0 = mesh.geometry, k = KNOWN.get(g0); if (!k) return null; const g = new THREE.BufferGeometry(); g.setIndex(k.all); for (const a in g0.attributes) g.setAttribute(a, g0.attributes[a]);
-  g.morphAttributes = g0.morphAttributes; g.morphTargetsRelative = g0.morphTargetsRelative; g.boundingSphere = g0.boundingSphere; g.boundingBox = g0.boundingBox; mesh.geometry = g; let level = -1;
+  g.morphAttributes = g0.morphAttributes; g.morphTargetsRelative = g0.morphTargetsRelative; g.boundingSphere = g0.boundingSphere; g.boundingBox = g0.boundingBox; mesh.geometry = g; mesh.userData.ownGeo = true; let level = -1;
   const set = n => { n = Math.min(n, k.lods.length - 1); if (n !== level) g.setDrawRange(...k.lods[level = n]); }; set(0); return set;
 }

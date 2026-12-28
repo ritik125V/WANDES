@@ -995,3 +995,11 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Customers go in at the door, three to a shop at most: one at the counter, one behind, one at the shelves (`errands.js`). The places are fitted to the furniture, and the middle of the counter is always left for you. Not in the barber's nor the gunsmith's.
 - A glass at the tea stall, a basket or a loaf home, pails of water, washing and beds before the doors (`errands.js`, `jobs.js`). Friends in a room do not see these things in the hands of people another game moves.
 - Keepers walk home at night and come back (`keepers.js`: `home`, not `away`, which means dead). Seen only within 75 m; otherwise they are where the hour has them.
+
+## Everybody's own face, build and cloth (2026-12-28, asked for by the owner)
+
+- There are 28 scanned heads and 180 people. `lookOf.js` (pure, tested) gives each, by number and always the same: nose, jaw, chin, cheeks, ears, skin, hair colour or grey, a beard of one of four kinds, lines, freckles, spectacles, height and girth. `looks.js` puts it on: the points of the head are moved once when a body is taken into use, the rest is in the shader. No new files to load.
+- All the scans share one layout of the picture, so a place on a face is a place on the picture (the same as `humanShade.js`). A head with another layout must not be given to `applyLook`.
+- Cloth has stripes, checks, panes, sprigs, herringbone and knitted bands (`patAt` in `clothes.js`, `F.pat`); bowlers and berets beside the hats there were.
+- The shopkeepers are ten different men with the one keeper's gestures (`keeperOf` in `chaiwala.js`).
+- Those of the story, Lana and the wanderer are left as they are made (`looksOf` in `people.js`).

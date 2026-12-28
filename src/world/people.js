@@ -20,6 +20,7 @@ import { part } from '../core/save.js';
 import { sky } from './sky.js';
 import { weather } from './weather.js';
 import { PEOPLE } from './peopleData.js';
+import { applyLook, lookOf } from './looks.js';
 import { SHOP_KINDS, SMALL_SHOPS } from './shopData.js';
 import { loadClips, loadBody, cloneFolk, clipsFor } from './folk.js';
 import { wear, outfitFor } from './clothes.js';
@@ -291,13 +292,13 @@ function acquire(m) {
   let inst = pool[m.id]?.pop(), inst0 = false;
   if (!inst) {
     const own = b.made ? { root: b.made, setLod: () => { } } : cloneFolk(b), root = own.root;
-    if (!b.made) inst0 = wear(root, fitOf(m));   // (before any clip moves it: the clothes are measured in the rest pose)
+    if (!b.made) inst0 = dressUp({ root }, m);   // (before any clip moves it: the clothes are measured in the rest pose)
     const mixer = new THREE.AnimationMixer(root);
     inst = { root, setLod: own.setLod, mixer, acts: {}, clips: ownClips(clipsFor(clips, b), b.brought, PROFILES[m.profile], b), sitHip: 0.5, dressed: inst0, face: faceRig(root), lead: root.userData.lead || null };
     const st = inst.clips.sit?.tracks.find(t => /^Bip01\.position$/.test(t.name)); if (st) inst.sitHip = st.values[1];
   }
   if (m.profile && inst.beP !== m.profile) { inst.be = new Behaviour(inst.root, m.profile); inst.beP = m.profile; if (!inst.be.ok) inst.be = null; }   // (their own way of being: characters/)
-  if (inst.dressed) wear(inst.root, fitOf(m));   // (a body used again: another person, or the same one in other weather)
+  if (inst.dressed && inst0 === false) dressUp(inst, m);   // (a body used again: another person, or the same one in other weather)
   m.body = inst; m.cur = ''; m.shadow = null; inst.mixer.stopAllAction(); inst.acts = {};
   sceneRef.add(inst.root); people.live++;
   play(m, m.clip, 0); if (m.dead) lieDown(m, true); return true;
@@ -318,6 +319,9 @@ const ROUGH = [{ over: 1, outer: '#1d1b1a', shirt: '#8f8673', tails: null, brace
 const COLOURS = { Harlow: '#a3211c', Ravensby: '#2c5a86', Crossley: '#c07a1c', Pike: '#3f6b35', Mallory: '#6c2f74', Thorne: '#b8b0a0' };
 const roughOf = (m, F) => { const c = COLOURS[m.gang] || '#8a1f1a', r = ROUGH[m.seed % 4]; return { ...F, ...r, legs: ['#1f1d1b', '#2b2620', '#262a2e'][m.seed % 3], boots: '#120f0d', bootsHigh: true, breeches: false, hat: { kind: m.seed % 5 < 3 ? 'flat' : 'felt', col: r.outer, band: c }, scarf: true, accent: c, apron: null, shawl: false, pack: null, sack: null, basket: null }; };
 const chiefly = F => ({ ...F, over: 2, outer: '#e4dcc6', shirt: '#1c1a1b', accent: '#a8231c', legs: '#e4dcc6', boots: '#3a1a10', tails: { col: '#e4dcc6', hem: 'hip' }, hat: { kind: 'felt', col: '#e4dcc6', band: '#a8231c' }, scarf: false, braces: false, breeches: false, bootsHigh: false, apron: null, shawl: false, pack: null, sack: null, basket: null });
+// (their own face and build, by their number; those of the story, and a head that is not one of the scans, stay as made)
+const looksOf = m => m.cast || !m.info || m.id.startsWith('cast:') ? null : m.looks?.of === m.id + m.seed ? m.looks : (m.looks = { ...lookOf({ id: m.id, g: m.info.g, role: m.role, seed: m.seed ?? 1, gang: m.gang }), of: m.id + m.seed });
+const dressUp = (inst, m) => { const L = looksOf(m), on = wear(inst.root, L ? { ...fitOf(m), ...(m.id === 'Female_Child_02' ? { hat: null } : {}), stout: L.stout, glasses: L.glasses || null } : fitOf(m)); if (on && L) applyLook(inst.root, L); return on; };
 const fitOf = m => { const F = fitBy(m); return m.chief ? chiefly(F) : m.gang ? roughOf(m, F) : rich(m) ? fineOf(m, F) : fierce(m) ? { ...F, ...DARK, skirt: m.info?.g === 'f' ? { col: '#17171a', long: 0.5, flare: 0.07 } : F.skirt, crown: F.crown, apron: null, shawl: false, pack: null, sack: null, basket: null } : F; };
 const fitBy = m => { const cold = Math.round(COLD(m) * 4) / 4, wet = (weather.l?.rain || 0) > 0.25 ? 0.6 : 0; return outfitFor({ lid: m.info?.lid, g: m.info?.g || 'm', role: m.role, seed: m.seed ?? 1 }, { cold, wet, sun: wet ? 0 : 1 - cold }); };
 function play(m, name, fade = 0.35, once = false) {

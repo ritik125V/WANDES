@@ -11,7 +11,7 @@ import { town } from './town.js';
 import { sky } from './sky.js';
 import { input } from '../ui/input.js';
 import { cam, sitDown, standUp } from '../player/player.js';
-import { keeperModel } from './chaiwala.js';
+import { keeperModel, keeperOf } from './chaiwala.js';
 import { part, slot } from '../core/save.js';
 import { SHOP_KINDS, TASTE, GOODS, WANTS, shopPlan } from './shopData.js';
 import { OUTFITS } from '../player/look.js';
@@ -23,6 +23,7 @@ import { ware, picture, known } from './wares.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { money, thing } from './names.js';
 import { wear, outfitFor } from './clothes.js';
+import { applyLook, lookOf } from './looks.js';
 import { arms, has, gain, stock, roomFor, count, MOST, ART } from '../player/arsenal.js';
 import { load as gunModel } from '../player/weapons.js';
 
@@ -100,12 +101,12 @@ export function buildShops(scene) {
     // the shopkeeper behind the counter, facing out
     let keeper = null;
     if (man) {
-      const body = SkeletonUtils.clone(man.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
-      wear(body, outfitFor({ g: 'm', role: 'town', seed: 31 + nth++ * 5, job: s.tapri ? 'tea' : 'shop' }, {}));
+      const seed = 31 + nth++ * 5, who = keeperOf(nth), body = SkeletonUtils.clone(who.scene); body.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
+      { const L = lookOf({ id: who.id, seed }); wear(body, { ...outfitFor({ g: 'm', role: 'town', seed, job: s.tapri ? 'tea' : 'shop' }, {}), stout: L.stout, glasses: L.glasses || null }); applyLook(body, L); }   // (one scan for them all: each a face of his own)
       const [kx, kz] = s.tapri ? [0.25, -0.45] : plan.keep;
       body.position.set(kx, s.B, kz); body.scale.setScalar(0.96 + R() * 0.08); root.add(body);
       const mixer = new THREE.AnimationMixer(body), acts = {};
-      for (const c of man.animations) acts[c.name] = mixer.clipAction(c);
+      for (const c of who.animations) acts[c.name] = mixer.clipAction(c);
       acts.idle?.play();
       let head = null; body.traverse(b => { if (b.isBone && /Head$/.test(b.name)) head = b; });
       root.updateMatrixWorld(true);
