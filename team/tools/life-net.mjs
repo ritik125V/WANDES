@@ -32,7 +32,7 @@ if (process.env.PART === '3') await pair(late, true); else await pair(async ({ A
   if (process.env.PART !== '1') {
   // who is at home, in a house of the town: the same people in the same places
   const H = await A(`__wl.houses.homes.findIndex(h=>h.def.town==='Nainital')`), h = `__wl.houses.homes[${H}]`, by = k => `{const h=${h};__wl.teleport(h.x+Math.sin(h.yaw)*(h.def.D/2+2)+Math.cos(h.yaw)*${k},h.z+Math.cos(h.yaw)*(h.def.D/2+2)-Math.sin(h.yaw)*${k})}0`, folk2 = `JSON.stringify((${h}.folk||[]).map(m=>[m.nid,m.id,m.name,m.seed]))`;
-  await A(by(1)); await B(by(-1)); let full = false; for (let d = 1; d < 9 && !full; d++) { await A(`${h}.asked=null;__wl.days.n=${d + 20};__wl.setTime(22);0`); full = await till(A, `!!${h}.folk?.length`, 1200); }
+  await A(by(1)); await B(by(-1)); let full = false; for (let d = 1; d < 40 && !full; d++) { if (!(await A(`(async()=>{const u=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/src/world/residents.js')).pop();return (await import(u)).atHome(${h},${d + 20},20.2)})()`))) continue; await A(`${h}.asked=null;__wl.days.n=${d + 20};__wl.setTime(20.2);0`); full = await till(A, `!!${h}.folk?.length`, 1200); }
   await wait(4600); await B(`${h}.asked=null;0`); await A(`${h}.asked=null;0`); await wait(600); ok('the same people at home', full && await A(folk2) === await B(folk2), [await A(folk2), await B(folk2)]);
   // a beast
   const beast = (await seen(B)).beasts.find(q => q[5] === 'sheep' && !q[4]), S = `__wl.animals.list[${beast[0]}]`; await B(`__wl.teleport(${beast[1]}+6,${beast[2]}+4);0`); await A(`__wl.teleport(${beast[1]}-8,${beast[2]}+5);0`); await wait(4000);

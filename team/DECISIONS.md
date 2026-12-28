@@ -880,3 +880,14 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The menu is a solid page** and the valley behind it is drawn six times a second (20 in a room). The governor does not count those frames.
 - **Esc opens the menu**, as P does (asked for by the owner; it used only to free the mouse). While the mouse is held the browser keeps Esc to itself: the mouse let go is the sign (`pointerlockchange` in `main.js`; `panelOpen` lists what has the screen).
 - Styles: `src/ui/retro.css`, over those in `index.html`. Check: `front-check.mjs`.
+
+## A day of their own (2026-12-28)
+
+- **Everybody of the three towns lives somewhere** (`world/households.js`): a group of `people.js` is a household with a house in `houses.homes`. Hikers, the walkers on the roads between the towns, the story's people and Lana are left out.
+- **What they do is worked out, not remembered** (`world/agenda.js`): their number, the day and the hour give the place, the same in every game of a room and after any jump in time. About half of those without a trade keep house. Hard rain sends them home.
+- **`world/daily.js` moves them**, out at their own door, along the road (`ways.js`), in at another. Rows behind the first are reached by a lane between the houses, looked for once for each house while loading (0.12 s for all). `g.day.at` is where they are (`way`: walking), `m.inside` that they are behind a door.
+- **Whoever is in a room is somebody of the street** (`asThey` in `residents.js`, `m.owner`): killed there, they are gone from the street too (`goneWith`). Asleep means upstairs: nobody is seen. In some houses one person always minds the house by day; they are never seen outside.
+- **Within 60 cm of a wall** (`townSolid`) nobody could take a step in a fight or in fright; now they can, away from it (`tryMove`).
+- **Whoever flees or fights within 60 m keeps their body** before those who stand nearer (`alarmed`).
+- The order of `people.list` is as it was: the saved dead are found by it.
+- Checks: `day-check.mjs` (PART=day, follow, home), `unit/daily.test.mjs`. No more than three browsers at once on a 4 GB card: with five the shaders fail.

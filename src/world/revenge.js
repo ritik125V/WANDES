@@ -18,7 +18,7 @@ const WORDS = ['blood', 'found', 'pay', 'forthem'], soon = (a, b) => a + Math.ra
 export function kinOf(dead, list = people.list) {
   let best = null, bs = 1e9;
   for (const m of list) {
-    if (m === dead || m.dead || m.cast || m.lent || m.home || m.profile || m.role === 'child' || m.nid == null || m.grudge || m.g.extra > people.more) continue;
+    if (m === dead || m === dead.owner || m.dead || m.cast || m.lent || m.home || m.profile || m.role === 'child' || m.nid == null || m.grudge || m.g.extra > people.more) continue;
     const s = Math.hypot(m.pos.x - dead.pos.x, m.pos.z - dead.pos.z) + (m.where === dead.where ? 0 : 5000) + (m.id === dead.id ? 40 : 0); if (s < bs) { bs = s; best = m; }
   }
   return best;

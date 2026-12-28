@@ -5,7 +5,7 @@
 //   everything else            a few at a time, all of it in about four seconds
 // and once, surely, through the room: a death, a door. The keeper of the room tells of the sky and the jeeps left standing too.
 import { share, yields } from '../core/share.js';
-import { people, byNid, diesToo, deadNow, deadAre } from '../world/people.js';
+import { people, byNid, goneWith, diesToo, deadNow, deadAre } from '../world/people.js';
 import { animals, fallsToo, beastsDead, beastsAre, ownHorse, proxyHorse } from '../world/animals.js';
 import { houses, doorIs, doorsOpen, doorsAre } from '../world/houses.js';
 import { keeperDies, keepersDead } from '../world/keepers.js';
@@ -123,7 +123,7 @@ export function lifeHeard(from, m) {
 export function lifeEvent(m) {
   if (!L || !num(m.i) && !num(m.h) && typeof m.i !== 'string') return;
   if (m.e === 'door') doorIs(m.h, m.d, !!m.o);
-  else if (m.e === 'dead' && nums([m.x, m.z, m.y], 3)) { const p = byNid(m.i); if (p) diesToo(p, m.x, m.z, m.y, m.s); if (m.i >= 1000) { const h = houses.homes[(m.i - 1000) >> 1]; if (h) h.mourn = days.n + 1; } }
+  else if (m.e === 'dead' && nums([m.x, m.z, m.y], 3)) { const p = byNid(m.i); if (p) diesToo(p, m.x, m.z, m.y, m.s); if (m.i >= 1000) { const h = houses.homes[(m.i - 1000) >> 1]; if (h) h.mourn = days.n + 1; goneWith(num(m.w) ? byNid(m.w) : null); } }
   else if (m.e === 'beast' && nums([m.x, m.z, m.y, m.s], 4)) fallsToo(m.i, m.x, m.z, m.y, m.s);
   else if (m.e === 'keeper') keeperDies(String(m.i));
 }

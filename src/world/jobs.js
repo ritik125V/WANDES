@@ -32,7 +32,7 @@ export const WORDS = {
 const list = []; let scene = null;
 export function atWork(sc, m, kind) { scene = sc; m.job = kind; const J = { m, kind, tool: null, thing: null, at: '' }; list.push(J); m.work = J; }
 const _l = new THREE.Vector3(), _r = new THREE.Vector3(), _d = new THREE.Vector3(), _Y = new THREE.Vector3(0, -1, 0);
-export const working = m => !!m.job && sky.tod > 6.5 && sky.tod < 19.5;
+export const working = m => !!m.job && (!m.g.day || m.g.day.at === 'work') && sky.tod > 6.5 && sky.tod < 19.5;
 /** the arms at it, and the tool in the hands; t: seconds */
 export function workPose(m, A, root, t) {
   const J = m.work; if (!A.L[2] || !A.R[2]) return; root.updateMatrixWorld(true); const k = m.seed % 7, aim = (s, up, low) => { point(A[s][0], A[s][1], ...up, root, 1); point(A[s][1], A[s][2], ...low, root, 1); };
@@ -51,7 +51,7 @@ export function workPose(m, A, root, t) {
 export function jobsTick(player, knock) {
   for (const J of list) {
     const m = J.m; if (J.live > 0) J.live--; else if (J.tool) J.tool.visible = false; if (J.hit) { J.hit = false; if (m.dist < 45) knock(m.pos, J.kind); }
-    if (!THING[J.kind] || !m.fx) continue; const near = Math.hypot(m.fx.x - player.pos.x, m.fx.z - player.pos.z) < 90; if (near && !J.thing) { J.thing = THING[J.kind](); J.thing.position.set(m.fx.x, m.fx.y ?? J.y ?? m.pos.y, m.fx.z); J.thing.rotation.y = m.fx.yaw; scene.add(J.thing); } if (J.thing) J.thing.visible = near;
+    const f = J.post || m.fx; if (!THING[J.kind] || !f) continue; const near = Math.hypot(f.x - player.pos.x, f.z - player.pos.z) < 90; if (near && !J.thing) { J.thing = THING[J.kind](); J.thing.position.set(f.x, f.y ?? J.y ?? m.pos.y, f.z); J.thing.rotation.y = f.yaw; scene.add(J.thing); } if (J.thing) J.thing.visible = near;
   }
 }
 export const jobs = list;

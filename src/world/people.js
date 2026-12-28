@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
 import { hAt, mask, waterAt } from './data.js';
 import { land, pathAt } from './landscape.js';
-import { town, townSolid, townFloor } from './town.js';
+import { town, townSolid, townFloor, townBlocked } from './town.js';
 import { houses } from './houses.js';
 import { pool as bloodPool, wash, washGround, bloodTick } from './blood.js';
 import { on } from '../core/events.js';
@@ -37,6 +37,8 @@ import { doorSound } from '../audio/ambience.js';
 import { faceRig, updateFace, restFace, faceEvery } from './face.js';
 import { VIEW, LOAD } from '../core/viewdist.js';
 import { isOut, partOf, playing } from './routine.js';
+import { buildDays, dayTick, stepDay } from './daily.js';
+import { holdIn } from './residents.js';
 import { bodySources } from '../core/bodies.js';
 import { Behaviour, levelAt } from '../characters/behaviour.js';
 import { PROFILES, untouchable } from '../characters/profiles.js';
@@ -236,6 +238,7 @@ export function buildPeople(scene, q = 1) {
   }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
   pickFierce(people.list);
+  buildDays({ people, unseen, release, placeFixed, playStep, holdIn, talking: () => people.talking, round: (m, fn) => { going = m; const o = fn(); going = null; return o; } });
   people.ready = true;
 }
 function addShopStops(g) {
@@ -334,7 +337,7 @@ function move(m, name, end) {
 // taken up their place in the valley, so it does not empty. (Children, the story's people and she who lives in the cottage
 // cannot be hurt: hitPerson.)
 function die(m, day = days.n, told = false) {
-  if (share.on && !told) setTimeout(() => share.ev?.(m.lent ? { e: 'keeper', i: m.id.slice(7) } : { e: 'dead', i: m.nid, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.yaw.toFixed(2), s: m.dead?.shot ? 1 : 0 }), 0);
+  if (share.on && !told) setTimeout(() => share.ev?.(m.lent ? { e: 'keeper', i: m.id.slice(7) } : { e: 'dead', i: m.nid, w: m.owner?.nid, x: +m.pos.x.toFixed(2), z: +m.pos.z.toFixed(2), y: +m.yaw.toFixed(2), s: m.dead?.shot ? 1 : 0 }), 0);
   const sat = m.clip === 'sit' || !!m.seat || !!m.seatWas, g = m.g; m.dead = { at: clock, day, g, k: g.members.indexOf(m), shot: false, seen: new Set() }; g.members.splice(m.dead.k, 1); if (!g.members.length) { const i = people.groups.indexOf(g); if (i >= 0) people.groups.splice(i, 1); }
   m.g = group('dead', null); m.g.members.push(m); m.seat = m.seatWas = null; m.speed = 0; (m.fight ||= { hp: 0, home: { x: m.pos.x, z: m.pos.z, yaw: m.yaw }, guard: 0, p: -1, side: 'R', flinch: 0, t: 0, lineT: 9 }).mode = 'down';
   if (people.talking === m) people.talking = null; if (sat && !told) tryMove(m, Math.sin(m.yaw) * 0.55, Math.cos(m.yaw) * 0.55);   // (off the seat, on to the floor before it)
@@ -350,7 +353,7 @@ on('dawn', ({ n }) => {
 });
 // somebody new in the place of one who died
 function backAgain(m) {
-  if (m.body) release(m); const { g, k } = m.dead; people.groups.splice(people.groups.indexOf(m.g), 1); if (!g.members.length) people.groups.push(g); g.members.splice(Math.min(k, g.members.length), 0, m); m.g = g; m.dead = m.fight = m.act = m.pool = m.hurt = m.hid = m.grudge = m.scar = null; m.fierce = undefined; m.placed = false; m.clip = m.rest = 'idle'; m.seed += 7; const N = NAMES[m.info?.g === 'f' ? 'f' : 'm']; if (!m.fixedName && N) m.name = N[m.seed % N.length];
+  if (m.body) release(m); const { g, k } = m.dead; people.groups.splice(people.groups.indexOf(m.g), 1); if (!g.members.length) people.groups.push(g); g.members.splice(Math.min(k, g.members.length), 0, m); m.g = g; m.dead = m.fight = m.act = m.pool = m.hurt = m.hid = m.grudge = m.scar = null; m.inside = !!g.day?.in; m.wp = undefined; m.fierce = undefined; m.placed = false; m.clip = m.rest = 'idle'; m.seed += 7; const N = NAMES[m.info?.g === 'f' ? 'f' : 'm']; if (!m.fixedName && N) m.name = N[m.seed % N.length];
 }
 /** somebody who died in a friend's game. day: when (as you count them); still: they lay there before you came */
 export function diesToo(m, x, z, yaw, shot, day = days.n, still = false) {
@@ -374,6 +377,7 @@ const _o = {}, _f = new THREE.Vector3();
 let frame = 0, greetGap = 0, bubbles = null;
 const steps = [], FACE_WANT = {}, ONLY_RICH = Object.keys(LEAD_FACE);
 let pickGap = 0, want = [];
+const alarmed = m => (m.net?.fight || m.fight && !m.dead) && m.dist < 60 ? 1 : 0;   // (whoever runs from something, or fights, is not gone from sight because others stand nearer)
 export function updatePeople(dt, t, player, camera) {
   people.prompt = '';
   if (!people.ready) return;
@@ -390,7 +394,7 @@ export function updatePeople(dt, t, player, camera) {
   pickGap -= dt;
   if (pickGap <= 0) {
     pickGap = 0.2;
-    want = people.list.filter(m => !m.g.away && !m.hid && m.dist < 110 * VIEW.k).sort((a, b) => !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || (b.net?.fight && b.dist < 60 ? 1 : 0) - (a.net?.fight && a.dist < 60 ? 1 : 0) || a.dist - b.dist);   // (one in a fight with a friend of yours is seen, however few have a body)
+    want = people.list.filter(m => !m.g.away && !m.hid && !m.inside && m.dist < 110 * VIEW.k).sort((a, b) => !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || (alarmed(b) - alarmed(a)) || a.dist - b.dist);   // (one in a fight with a friend of yours is seen, however few have a body)
     want.length = Math.min(want.length, Math.max(crowd(), want.filter(m => m.cast).length + 2));   // (the story's people always)
     const wantSet = new Set(want);
     for (const m of people.list) if (m.body && !wantSet.has(m) && ((m.g.away && !m.own) || m.dist > 125 * VIEW.k || people.live >= crowd())) release(m);
@@ -522,7 +526,7 @@ const unseen = (x, z, player) => { const d = Math.hypot(x - player.pos.x, z - pl
 function daily(dt, player) {
   dayT -= dt; if (dayT > 0) return; dayT = 0.5; const h = sky.tod, rain = weather.l.rain, part = partOf(h);
   people.groups.forEach((g, i) => {
-    const m = g.members[0]; if (!m || m.cast || m.dead) return;
+    const m = g.members[0]; if (!m || m.cast || m.dead) return; if (g.day) { dayTick(g, player); return; }
     g.u ??= ((g.nid ?? i) * 0.6180339) % 1; const kind = g.kind === 'fixed' && m.role === 'child' ? 'child' : g.kind;
     const out = !mine(g) && g.nid < 900 && g.netAway !== undefined ? !g.netAway : !people.quiet && isOut(kind, g.u, h, rain) && (share.on || !(g.extra > people.more));
     if (g.members.some(q => q.grudge) && g.away !== true) return;   // (somebody waiting for you does not go home)
@@ -546,7 +550,7 @@ function playStep(m, dt) {
 /* ---------- moving along ---------- */
 const DOWN8 = Array.from({ length: 8 }, (_, k) => [Math.sin(k * Math.PI / 4), Math.cos(k * Math.PI / 4)]);
 function stepGroup(g, dt, player) {
-  if (g.kind === 'dead') return;
+  if (g.kind === 'dead') return; if (g.day) { stepDay(g, dt, player); return; }
   if (g.kind === 'fixed') { for (const m of g.members) placeFixed(m, dt, player); return; }
   if (g.members.some(m => m.fight && m.fight.mode !== 'away' || m.hid && !m.scar)) g.hold = Math.max(g.hold, 1.5);
   if (g.state !== 'walk' || g.hold > 0) g.v = 0;
@@ -854,10 +858,12 @@ function tryMove(m, dx, dz) {
   if (m.room) {   // (indoors: within the room, on its floor)
     const q = m.room, ex = x - q.x, ez = z - q.z, u = clamp(ex * q.cs - ez * q.sn, -q.hw, q.hw), v = clamp(ex * q.sn + ez * q.cs, -q.hd, q.hd); m.pos.set(q.x + u * q.cs + v * q.sn, q.y, q.z - u * q.sn + v * q.cs); return;
   }
-  if (!townSolid(x, z)) { m.pos.x = x; m.pos.z = z; }
-  else if (!townSolid(m.pos.x + dx, m.pos.z)) m.pos.x += dx;
-  else if (!townSolid(m.pos.x, m.pos.z + dz)) m.pos.z += dz;
-  m.pos.y = hAt(m.pos.x, m.pos.z);
+  // (somebody already close by a wall, on a stair or a doorstep: out of there any way that no wall stops)
+  const y = m.pos.y, tight = townSolid(m.pos.x, m.pos.z), caught = tight && townBlocked(m.pos.x, m.pos.z, y), free = (x, z) => !townSolid(x, z) || tight && (caught || !townBlocked(x, z, y));
+  if (free(x, z)) { m.pos.x = x; m.pos.z = z; }
+  else if (free(m.pos.x + dx, m.pos.z)) m.pos.x += dx;
+  else if (free(m.pos.x, m.pos.z + dz)) m.pos.z += dz;
+  m.pos.y = m.g.day ? Math.max(hAt(m.pos.x, m.pos.z), townFloor(m.pos.x, m.pos.z, y + 0.5) ?? -1e9) : hAt(m.pos.x, m.pos.z);
 }
 function fightStep(m, dt, player, camera) {
   lastCam = camera;
@@ -1130,6 +1136,8 @@ export function resident({ role, where, x, z, y, yaw, room, not = [], dice, nid 
   const g = group('fixed', null, { where }), was = R; R = dice; let m; try { m = person(role, g, where, not, true); } finally { R = was; } g.nid = m.nid = nid; m.fx = { x, z, yaw, y }; m.pos.set(x, y, z); m.yaw = yaw; m.room = room; m.home = true; g.away = true; return m;
 }
 export function greetIn(m) { const h = hour(); say(m, h >= 17 && h < 22 && R() < 0.5 ? 'evening' : R() < 0.6 ? 'welcome' : 'hello', 0.8, lastCam); m.greetT = clock; }
+/** somebody shown in their own room has died there: they are not in the street either, until somebody new has come */
+export function goneWith(m, day = days.n) { if (!m || m.dead) return; if (m.body) release(m); die(m, day, true); m.dead.gone = day; m.g.away = true; m.dist = 1e9; }
 export function uncast(m) { release(m); if (m.lent) { delete pool[m.id]; delete bodies[m.id]; } people.list.splice(people.list.indexOf(m), 1); people.groups.splice(people.groups.indexOf(m.g), 1); if (people.near === m) people.near = null; }
 export function castClip(m, name, secs) { if (m.body?.clips[name]) { m.rest = name; if (secs) setTimeout(() => { if (m.rest === name) m.rest = 'idle'; }, secs * 1000); } }
 export function peopleInteract(player) {
