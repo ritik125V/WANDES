@@ -4,6 +4,7 @@
 // out at the top). Every person is a cheap point on a route; only the nearest few get a real body
 // (a pool of Rocketbox avatars, loaded after the start). They greet you when you stop and look at them (a bubble over
 // the head), step aside on a narrow path, and stop to talk when you press E.
+import { HALL, GUARDS, BEAT, hallAt } from './hallSite.js';
 import { unjolt, joltPose } from './jolt.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
@@ -247,6 +248,10 @@ export function buildPeople(scene, q = 1) {
     for (const seat of town.seats.filter(q => sq && Math.hypot(q.x - sq.x, q.z - sq.z) < 16).slice(0, 1)) { const m = fixed(id, seat.x, seat.z, seat.yaw, 'sit', 'village'); m.seat = seat; }
     let k = 0; for (const sh of town.shops.filter(s => s.town === id && s.spot)) { if (k > 1) break; const ox = sh.spot.x - sh.x, oz = sh.spot.z - sh.z, l = Math.hypot(ox, oz) || 1, fx = ox / l, fz = oz / l; for (const [a, o] of [[-3.6, 0.6], [3.6, 0.6], [-4.8, 0.8], [4.8, 0.8]]) { const x = sh.spot.x + fz * a + fx * o, z = sh.spot.z - fx * a + fz * o; if (townSolid(x, z) || townSolid(x + fx, z + fz) || taken(x, z) || Math.abs(hAt(x, z) - sh.y) > 0.6) continue; mark([x, z]); const m = fixed(id, x, z, Math.atan2(fx, fz), 'idle', 'village'); atWork(scene, m, wild ? ['chop', 'mend'][k] : ['hawk', 'sweep'][k]); k++; break; } }
   }
+  // the men who keep the gate and the yard of the gangs' big house, by day and by night (last of all): four at their posts, two who go round
+  if (land.drive?.length) { const manly_ = ROLE_IDS('town').filter(i => !manly(i)), theirs = m => { m.gang = HALL.gang; m.guard = m.g.guard = true; return m; };
+    for (const [u, v, a, rest] of GUARDS) { const [x, z] = hallAt(u, v); theirs(fixed(HALL.name, x, z, HALL.yaw + a, rest, 'town', manly_)); }
+    const g = group('road', new Route(BEAT.map(([u, v]) => { const [x, z] = hallAt(u, v); return [x, z, hAt(x, z)]; }), HALL.name), { s: 10, dir: 1, speed0: 0.95, base: 0, where: HALL.name }); theirs(person('town', g, HALL.name, manly_)); theirs(person('town', g, HALL.name, manly_)); }
   // (nobody with their back in a wall: a step out of it)
   for (const m of people.list) if (m.fx && !m.seat && !m.room && !m.job && SMALL_SHOPS[m.where] && townSolid(m.fx.x, m.fx.z)) out: for (let r = 0.4; r < 2.5; r += 0.4) for (let a = 0; a < 6.28; a += 0.52) { const x = m.fx.x + Math.sin(a) * r, z = m.fx.z + Math.cos(a) * r; if (!townSolid(x, z)) { m.fx.x = x; m.fx.z = z; m.pos.set(x, hAt(x, z), z); break out; } }
   people.list.forEach((m, i) => { m.nid = i; }); people.groups.forEach((g, i) => { g.nid = i; });   // (what they are called in everybody's game)
@@ -411,7 +416,7 @@ export function updatePeople(dt, t, player, camera) {
   pickGap -= dt;
   if (pickGap <= 0) {
     pickGap = 0.2;
-    want = people.list.filter(m => !m.g.away && !m.hid && !m.inside && m.dist < 110 * VIEW.k).sort((a, b) => !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || (alarmed(b) - alarmed(a)) || a.dist - b.dist);   // (one in a fight with a friend of yours is seen, however few have a body)
+    want = people.list.filter(m => !m.g.away && !m.hid && !m.inside && m.dist < 110 * VIEW.k).sort((a, b) => !!b.house?.within - !!a.house?.within || !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || (alarmed(b) - alarmed(a)) || a.dist - b.dist);   // (whoever is in the room with you, first of all; one in a fight with a friend of yours is seen, however few have a body)
     want.length = Math.min(want.length, Math.max(crowd(), want.filter(m => m.cast).length + 2));   // (the story's people always)
     const wantSet = new Set(want);
     for (const m of people.list) if (m.body && !wantSet.has(m) && m.fight?.mode !== 'ride' && ((m.g.away && !m.own) || m.dist > 125 * VIEW.k || people.live >= crowd())) release(m);
@@ -545,7 +550,7 @@ function daily(dt, player) {
   people.groups.forEach((g, i) => {
     const m = g.members[0]; if (!m || m.cast || m.dead || m.driver) return; if (g.day) { dayTick(g, player); return; }
     g.u ??= ((g.nid ?? i) * 0.6180339) % 1; const kind = g.kind === 'fixed' && m.role === 'child' ? 'child' : g.kind;
-    const out = !mine(g) && g.nid < 900 && g.netAway !== undefined ? !g.netAway : !people.quiet && isOut(kind, g.u, h, rain) && (share.on || !(g.extra > people.more));
+    const out = g.guard ? !people.quiet : !mine(g) && g.nid < 900 && g.netAway !== undefined ? !g.netAway : !people.quiet && isOut(kind, g.u, h, rain) && (share.on || !(g.extra > people.more));
     if (g.members.some(q => q.grudge) && g.away !== true) return;   // (somebody waiting for you does not go home)
     if (out !== !g.away && !g.members.some(q => q === people.talking || q.fight || q.hid) && g.members.every(q => unseen(q.pos.x, q.pos.z, player))) {
       g.away = !out; for (const q of g.members) if (g.away) { if (q.body) release(q); q.dist = 1e9; } else q.placed = false;

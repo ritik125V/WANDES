@@ -2,6 +2,7 @@
 // scripts/bake-jeep.mjs), the olive one parked on the Nainital road by the junction, a white one on the road into
 // Sankri. F (or E) to get in and drive: W/S throttle and brake (and reverse), A/D steer, Shift to put your foot down,
 // Space the handbrake, E the horn, F to get out. They stay where you leave them, and show on the maps. Left-hand drive, as the old Willys were.
+import { HALL, STANDS, hallAt } from './hallSite.js';
 import { slot } from '../core/save.js';
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
@@ -185,6 +186,9 @@ const KINDS = [
   // (the gangs': black, one with the top up. Whichever gang is after you comes in them: gangs.js)
   { name: 'the gang\'s black jeep', paint: 0x1c1c1e, white: true, tint: 0x2a2a2c, road: 'Nainital Road', dist: 38, fromEnd: true, gang: true },
   { name: 'the gang\'s covered jeep', paint: 0x2a1614, white: true, tint: 0x3a1c18, top: '#1d1b19', road: 'Meghtal Road', dist: 60, fromEnd: true, gang: true },
+  { name: 'the gang\'s old jeep', paint: 0x1f221e, white: true, tint: 0x2c302a, road: 'Wrenfield Road', dist: 20, fromEnd: true, gang: true },
+  { name: 'the gang\'s long jeep', paint: 0x17181b, white: true, tint: 0x24262a, top: '#26231f', road: 'Wrenfield Road', dist: 30, fromEnd: true, gang: true },
+  { name: 'the gang\'s dark red jeep', paint: 0x3a1512, white: true, tint: 0x4a1d18, road: 'Wrenfield Road', dist: 40, fromEnd: true, gang: true },
 ];
 function makeJeep(scene, i, k, s) {
     const m = k.cart ? cartModel(k, WHEELS) : buildModel(k); scene.add(m.root);
@@ -199,10 +203,11 @@ export async function buildJeeps(scene) {
   const hl = land.hills; if (!hl) return;
   try { await loadJeeps(); } catch (e) { console.warn('jeeps: could not load the model', e); return; }
   let saved = null; try { saved = JSON.parse(localStorage.getItem('wl-jeeps') || 'null'); } catch (e) { }
+  let g = 0; const stand = () => { const [u, v, a] = STANDS[g++ % STANDS.length], [x, z] = hallAt(u, v); return { x, z, yaw: HALL.yaw + a }; };   // (the gangs' stand in the yard of their big house: hallSite.js)
   KINDS.forEach((k, i) => {
     const road = hl.roads.find(r => r.name === k.road) || hl.roads[i % hl.roads.length]; if (!road) return;
-    const s = saved?.[i] && Number.isFinite(saved[i].x) && (!k.other || saved[i].stolen || saved[i].mine) ? saved[i] : verge(road, k.dist, k.fromEnd);
-    const j = makeJeep(scene, i, k, s); if (k.other) j.homeAt = verge(road, k.dist, k.fromEnd);
+    const own = k.gang && land.drive?.length ? stand() : verge(road, k.dist, k.fromEnd), s = saved?.[i] && Number.isFinite(saved[i].x) && (!k.other && !k.gang || saved[i].stolen || saved[i].mine) ? saved[i] : own;
+    const j = makeJeep(scene, i, k, s); if (k.gang) j.standAt = own; if (k.other) j.homeAt = verge(road, k.dist, k.fromEnd);
   });
 }
 /** yours, or no longer: the ones that are yours are on your map, and nobody takes them away */

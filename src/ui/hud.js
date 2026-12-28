@@ -1,4 +1,5 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
+import { hallAt, atHall } from '../world/hallSite.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL, HILL, SMALL, hillLakeD } from '../world/layout.js';
@@ -66,6 +67,7 @@ export function zoneInfo(p) {
   const hm = land.houses.find(h => h.kind === 'home');
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
+  else if (land.drive?.length && atHall(p.x, p.z, 14)) name = 'Pike Hall';
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
   else if (small = SMALL.find(s => inTown(s.id) || hl?.pads.some(q => q.kind === 'square' && q.town === s.id && Math.hypot(q.x - p.x, q.z - p.z) < 20))) name = place(small.id);
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
@@ -125,6 +127,7 @@ function ways() {
   const hl = land.hills, trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []), line = (P, pts) => pts.forEach(([x, z], i) => P[i ? 'lineTo' : 'moveTo'](x, z));
   for (const t of land.trails) if (!(t.narrow && trekN.has(t.length))) line(t.narrow ? W.narrow : W.wide, t);
   if (!hl) return W; for (const t of hl.paths || []) line(W.narrow, t); for (const t of hl.treks) line(W.treks, t.pts); for (const r of hl.roads) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
+  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6]]) sq(a, b, c, d); }
   for (const p of hl.plots) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
   return W;
 }
@@ -185,7 +188,7 @@ function gangIcons(g, proj, r, w, h, names) {
   for (const G of marks.gangs?.() || []) {
     const [x, y] = proj(G.x, G.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; if (G.held) { const b = 0.5 + 0.5 * Math.sin(performance.now() / 260); g.fillStyle = `rgba(255,205,80,${0.25 + 0.25 * b})`; g.beginPath(); g.arc(x, y, r * (1.7 + 0.35 * b), 0, 7); g.fill(); }
     g.fillStyle = '#16110f'; g.strokeStyle = G.held ? '#ffd257' : '#c2362b'; g.lineWidth = r * 0.18; g.beginPath(); g.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3); g.fill(); g.stroke(); g.strokeStyle = '#e2493a'; g.lineCap = 'round'; g.lineWidth = r * 0.24; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(x - s * r * 0.42, y - r * 0.42); g.lineTo(x + s * r * 0.42, y + r * 0.42); } g.stroke();
-    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
+    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : G.hall ? 'Pike Hall' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
   }
 }
 /** the key beside the big map: what is sold where; a click marks the nearest */

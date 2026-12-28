@@ -1,6 +1,7 @@
 // Loads the baked world (heights, water, masks, river) and answers queries about it.
 import * as THREE from 'three';
 import { clamp } from '../core/math.js';
+import { levelHall } from './hallSite.js';
 import { HALF, N, M, MCELL, H_OFF, H_SCALE, LAKE, HILL, hillLakeD, riverIndex } from './layout.js';
 
 export const world = {
@@ -25,6 +26,7 @@ export async function loadWorld(onProgress) {
   const [hb, wb, mb, mj] = await fetchWithProgress([base + 'height.bin', base + 'water.bin', base + 'masks.bin', base + 'meta.json'], onProgress);
   const h16 = new Uint16Array(hb), H = new Float32Array(N * N);
   for (let k = 0; k < H.length; k++) H[k] = h16[k] / H_SCALE - H_OFF;
+  levelHall(H, N, HALF);   // (the yard of the gangs' big house)
   const w16 = new Uint16Array(wb), WL = new Float32Array(M * M);
   for (let k = 0; k < WL.length; k++) WL[k] = w16[k] ? w16[k] / H_SCALE - H_OFF : -1000;
   world.H = H; world.WL = WL; world.MASK = new Uint8Array(mb);

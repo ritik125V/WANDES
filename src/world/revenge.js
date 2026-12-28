@@ -44,7 +44,7 @@ function rouse(m) {
 }
 function raise(m, gang, more) {
   const id = 'gang:' + gang, t = soon(12, 30); let n = 0; delete feuds.quiet[id];
-  for (const k of people.list) { if (k.gang !== gang || k.dead || k.home) continue; if (k.grudge) { k.grudge.until = Math.max(k.grudge.until, days.n + more); n++; continue; } if (k === m && m.fight || feuds.list.length >= MOST) continue; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + more, t: t + n++ * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); }
+  for (const k of people.list) { if (k.gang !== gang || k.dead || k.home || k.guard) continue; if (k.grudge) { k.grudge.until = Math.max(k.grudge.until, days.n + more); n++; continue; } if (k === m && m.fight || feuds.list.length >= MOST) continue; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + more, t: t + n++ * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); }
   return n;
 }
 people.onHurt = (m, kind, d = 0) => { if (m.gang && !(kind === 'gun' && d > FAR)) rouse(m); };

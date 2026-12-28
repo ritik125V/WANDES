@@ -40,7 +40,7 @@ export function buildDays(kit) {
     for (const m of g.members) { m.fx ||= { x: h.x, z: h.z, yaw: 0 }; m.fx = { ...m.fx }; m.house0 = h; if (m.work) m.work.post = { ...g.day.post[0] }; }
     (h.owners ||= []).push(g); daily.groups.push(g);
   }
-  const t0 = performance.now(); for (const h of houses.homes) laneOf(h); daily.lanesMs = Math.round(performance.now() - t0);   // (now, while it loads: many at once in play were felt)
+  const t0 = performance.now(); for (const h of houses.homes) if (places[h.def.town]) laneOf(h); daily.lanesMs = Math.round(performance.now() - t0);   // (now, while it loads: many at once in play were felt)
   daily.on = true;
 }
 /** what they mean to be doing at that hour */

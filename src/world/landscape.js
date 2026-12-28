@@ -2,6 +2,7 @@
 // Flowers grow thickly only in a few gardens; the rest of the valley is plain meadow with thinner grass.
 // Trails link the places, routed over the ground the way people would walk it (round steep slopes, past the lake).
 // Both mean far fewer grass and flower cards drawn, which is most of the vegetation cost.
+import { HALL, hallAt, atHall, inHall, driveOf } from './hallSite.js';
 import * as THREE from 'three';
 import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
@@ -29,12 +30,12 @@ const okSite = (x, z) => { const h = hAt(x, z); return h > 4 && h < 60 && mask(x
 /* 0. the hill country (baked with the ground: scripts/hills.mjs): roads, the town and village
    terraces, the treks. A coarse grid of where they are, so gardens and cabins keep clear. */
 const BG = 8, BN = Math.ceil(2 * HALF / BG);
-let builtGrid = null;
+let builtGrid = null, markBuilt = null;
 export const nearBuilt = (x, z) => !!builtGrid && builtGrid[clamp(Math.floor((z + HALF) / BG), 0, BN - 1) * BN + clamp(Math.floor((x + HALF) / BG), 0, BN - 1)] > 0;
 export function loadHills() {
   const hl = land.hills = world.meta.hills;
   builtGrid = new Uint8Array(BN * BN);
-  const mark = (x, z, r) => { for (let a = -r; a <= r; a += BG) for (let b = -r; b <= r; b += BG) { const i = Math.floor((x + a + HALF) / BG), j = Math.floor((z + b + HALF) / BG); if (i >= 0 && j >= 0 && i < BN && j < BN) builtGrid[j * BN + i] = 1; } };
+  const mark = markBuilt = (x, z, r) => { for (let a = -r; a <= r; a += BG) for (let b = -r; b <= r; b += BG) { const i = Math.floor((x + a + HALF) / BG), j = Math.floor((z + b + HALF) / BG); if (i >= 0 && j >= 0 && i < BN && j < BN) builtGrid[j * BN + i] = 1; } };
   for (const r of hl.roads) for (const [x, z] of r.pts) mark(x, z, 16);
   for (const t of hl.treks) for (const [x, z] of t.pts) mark(x, z, 8);
   for (const p of [...hl.plots, ...hl.pads]) mark(p.x, p.z, 24);
@@ -215,6 +216,8 @@ export function buildTrails(places) {
   }
   placeHouses(places, trails, used);
   if (location.search.includes('test')) window.__houseTrial = seed => placeHouses(places, trails.slice(), used, seed).map(h => h.kind);
+  // (round the back of the gangs' big house, not through its wall)
+  if (land.hills?.roads.some(r => r.town === HALL.town)) for (const t of trails) for (const p of t) if (atHall(p[0], p[1], 6)) { const [u, v] = inHall(p[0], p[1]); [p[0], p[1]] = hallAt(u, v > 0 && Math.abs(u) > HALL.hw ? v : -HALL.hd - 7); }
   for (const t of trails) paint(pm, t, t.narrow ? 0.8 : 1.3);
   placeBarns(trails); for (const h of [...land.houses, ...land.barns]) clearYard(pm, h);
   carBridges.length = 0; for (const f of land.fords) { const b = besideFord(f); if (b) { carBridges.push(b); paint(pm, b.track, 2.3); } }
@@ -225,6 +228,8 @@ export function buildTrails(places) {
     for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 1.2); }
     for (const t of hl.paths || []) { const tp = t.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.9); }
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
+    // the gangs' big house: a drive on from the end of the road, a yard paved before it (hallSite.js)
+    land.drive = driveOf(hl.roads); if (land.drive.length) { paint(rm, land.drive, 2.1, true); const [x, z] = hallAt(0, 0); paintRect(am, { x, z, yaw: HALL.yaw, hw: HALL.hw - 5, hd: HALL.hd - 1 }, 1.4); for (const [px, pz] of land.drive) markBuilt(px, pz, 12); markBuilt(HALL.x, HALL.z, 40); }
     for (let k = 0; k < M * M; k++) { if (rm[k] > 0 || am[k] > 0) land.garden[k] = Math.round(land.garden[k] * (1 - Math.max(rm[k], am[k]) / 255)); }
   }
   land.trails = trails; GH = GW = null;

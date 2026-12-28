@@ -27,6 +27,7 @@ import { on } from '../core/events.js';
 import { share } from '../core/share.js';
 import { getPurse, savePurse } from './shops.js';
 import { town } from './town.js';
+import { named } from './names.js';
 
 const pick = l => l[Math.random() * l.length | 0], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const together = { m: null, mode: 'home', love: 60, cross: 0, player: null, onToast: null, asleep: false, lines: 0,
@@ -74,10 +75,19 @@ export function choose(i) {
 }
 /** the same from further off (the wheel on E): 'wait' or 'follow' */
 export function tell(k) { if (!T.m || T.open || T.mode === 'held') return; chat = null; opts = [['', k]]; choose(0); }
-/** taken from the house, and kept somewhere: { x, y, z, yaw } */
-export function hold(at) { const m = T.m; if (!m) return; if (T.mode === 'bed') { quiltAway(); bedS = null; } closeMenu(); free(); if (T.player?.hand?.lana) T.player.hand = null; T.mode = 'held'; T.held = at; m.path = []; m.at = null; m.label = 'Untie Lana'; m.clip = m.rest = 'idle'; m.ground = () => T.held.y; m.pos.set(at.x, at.y, at.z); m.yaw = at.yaw; }
+// the rope round her and the chair, only while she is in it
+let rope = null;
+function tie(A) {
+  rope?.removeFromParent(); rope = null; if (!A?.sit || !houses.home?.group?.parent) return; rope = new THREE.Group(); const mat = new THREE.MeshStandardMaterial({ color: '#7d6842', roughness: 1 });
+  for (const [y, r, sx, sz] of [[0.75, 0.162, 1.04, 0.86], [0.79, 0.166, 1.05, 0.88], [0.83, 0.168, 1.06, 0.9], [0.3, 0.17, 1.1, 0.8]]) { const g = new THREE.TorusGeometry(r, 0.011, 6, 30); g.rotateX(Math.PI / 2); g.scale(sx, 1, sz); const q = new THREE.Mesh(g, mat); q.position.set(0, y, y < 0.5 ? 0.27 : -0.06); q.rotation.set(0.05, 0, (y * 37 % 1 - 0.5) * 0.12); rope.add(q); }
+  rope.position.set(A.x, A.floor, A.z); rope.rotation.y = A.yaw; houses.home.group.parent.add(rope);
+}
+const bound = inst => { for (const [n, g] of [['L', 1], ['R', -1]]) { bend(inst.arms[n][0], inst.root, 1, 0, 0, 0.62); bend(inst.arms[n][0], inst.root, 0, 0, 1, g * -0.05); bend(inst.arms[n][1], inst.root, 0, 1, 0, g * -0.5); } };
+const CRIES = [named('{raghav}? Is that you? In here!'), 'Over here, in the back! Be careful, there are more of them!', 'I am in here! They have tied me!'];
+/** taken from the house, and kept somewhere: { x, y, z, yaw }, and sit, floor: tied on a chair there */
+export function hold(at) { const m = T.m; if (!m) return; if (T.mode === 'bed') { quiltAway(); bedS = null; } closeMenu(); free(); if (T.player?.hand?.lana) T.player.hand = null; T.mode = 'held'; T.held = at; m.path = []; m.at = null; m.label = 'Untie Lana'; m.clip = m.rest = 'idle'; m.ground = () => T.held.y; m.pos.set(at.x, at.y, at.z); m.yaw = at.yaw; if (at.sit) { m.clip = m.rest = 'sit'; m.pose = bound; } tie(at); }
 /** untied: she goes with you */
-export function setFree() { const m = T.m; if (!m || T.mode !== 'held') return; m.label = null; T.held = null; T.mode = 'wait'; T.cross = 0; love(10); join(); showWords(m, 'You came. I knew you would. Quick, let us get away from here!', 5.5); }
+export function setFree() { const m = T.m; if (!m || T.mode !== 'held') return; const A = T.held; m.label = null; T.held = null; tie(null); if (A?.sit) { m.pos.set(A.x + Math.sin(A.yaw) * 0.55, A.floor, A.z + Math.cos(A.yaw) * 0.55); } T.mode = 'wait'; T.cross = 0; love(10); join(); showWords(m, 'You came. I knew you would. Quick, let us get away from here!', 5.5); }
 /** she comes along */
 export function join() { const m = T.m, p = T.player; if (!m || share.on) return; if (T.mode === 'home') { m.at = null; m.path = []; if (m.clip === 'sit') { m.pos.x += Math.sin(m.yaw) * 0.5; m.pos.z += Math.cos(m.yaw) * 0.5; } } free(); T.mode = 'with'; m.clip = m.rest = 'idle'; m.ground = ground; m.pos.y = ground(m.pos.x, m.pos.z, m.pos.y); trail = [[p.pos.x, p.pos.z, p.pos.y]]; Object.assign(G, { go: false, sp: 0, lx: null, slotT: 0, idle: 3 }); preload(LANA.filter(([k]) => /walk|hand|jeep|town/.test(k)).map(([, t]) => ['wife', t])); }
 /** hand in hand, or let go */
@@ -96,7 +106,7 @@ export function stepTogether(m, dt, p) {
   m.speed = 0; const turn = (y, k = 6) => { m.yaw += wrap(y - m.yaw) * (1 - Math.exp(-k * dt)); }; if (m.turnT > 0) m.turnT -= dt;
   if (T.mode === 'bed') { stepBed(m, dt, turn); return; } m.near1 = !!p.hand?.lana;
   if (T.mode === 'seat') return;
-  if (T.mode === 'held') { const A = T.held; if (!A) return; m.pos.set(A.x, A.y, A.z); m.clip = 'idle'; const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); turn(d < 7 ? Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) : A.yaw, 3); return; }   // (kept at a gang's house: gangs.js)
+  if (T.mode === 'held') { const A = T.held; if (!A) return; const d = Math.hypot(p.pos.x - A.x, p.pos.z - A.z); if (d < 11 && houseFloor(p.pos.x, p.pos.z, p.pos.y) !== null && !((A.cryT = (A.cryT ?? 0.5) - dt) > 0)) { A.cryT = 14 + Math.random() * 10; A.n = (A.n ?? -1) + 1; showWords(m, CRIES[A.n % 3], 4); } if (A.sit) { m.pos.set(A.x, A.floor + 0.54 - (m.body?.sitHip ?? 0.5), A.z); m.clip = 'sit'; m.yaw = A.yaw; return; } m.pos.set(A.x, A.y, A.z); m.clip = 'idle'; turn(d < 7 ? Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z) : A.yaw, 3); return; }   // (kept at a gang's house: gangs.js)
   if (T.mode === 'wait' || T.mode === 'away') {
     const d = Math.hypot(p.pos.x - m.pos.x, p.pos.z - m.pos.z); m.clip = 'idle'; if (T.mode === 'wait') { if (d < 6) turn(Math.atan2(p.pos.x - m.pos.x, p.pos.z - m.pos.z), 3); if (d > 90) goHome('Lana has gone home'); }
     else { if (d > 45) { goHome(); return; } const a = Math.atan2(m.pos.x - p.pos.x, m.pos.z - p.pos.z); walk(m, dt, m.pos.x + Math.sin(a) * 3, m.pos.z + Math.cos(a) * 3, 1.35, turn); if (T.awayT > 25) goHome(); T.awayT = (T.awayT || 0) + dt; } return;
@@ -250,7 +260,7 @@ export function nightPassed() {
 /* ---------- each frame ---------- */
 export function tickTogether(dt, p, H) {
   T.player = p; const m = T.m; if (!m) return; T.ph = (T.ph || 0) + dt * (p.speed > 2.6 ? 9 : 5.4) * clamp(p.speed, 0, 1.3); if (m.body?.tucked && !m.hold) tuck(m.body, false); if (!late()) T.woken = false;
-  if (T.mode === 'held') { last = null; m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1; if (share.on) { m.label = null; goHome(); } return; }
+  if (T.mode === 'held') { last = null; m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1; if (share.on) { m.label = null; tie(null); goHome(); } return; }
   // (her bedtime: at home, or in the house with you; not while you sleep yourself, that is settled in the morning)
   if (H?.bed && H.rooms && !rest.on && !T.woken && late() && (T.mode === 'home' || T.mode === 'with' && !!roomNow(H, p.pos) && !p.sit && !p.hand?.lana)) { if (T.mode === 'with') say('coming'); toBed(H, T.mode === 'home' && !(roomNow(H, p.pos) || Math.hypot(p.pos.x - H.x, p.pos.z - H.z) < 16)); return; }
   if (T.mode === 'home') { last = null; return; } m.sayLevel = voice && !voice.over && m.sayT > 0 ? voice.level() : -1;

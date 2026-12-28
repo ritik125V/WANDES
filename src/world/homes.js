@@ -7,6 +7,7 @@
 //   villa      four-square, a hipped roof, a columned porch, windows in ranks
 //   mason      red brick with stone bands, the gable in steps
 //   tower      narrow, a stone foot, timber above it, a pointed roof
+//   manor      the gangs' big house, and only that (manor.js): pillars two storeys high, round towers at its corners, wings
 //   byre       stone below, boards above, a stair up its side to a gallery
 import { rng } from '../core/math.js';
 import { WOOD, STONES, BX, pick, mix, slab, pane, gallery, roofOver, lendParts, stairs, yard } from './frontier.js';
@@ -15,7 +16,7 @@ import { beam, jit, props } from './heritage.js';
 export const KINDS = ['townhouse', 'weaver', 'farm', 'lodge', 'villa', 'mason', 'tower', 'byre'];
 // what each town has most of
 const LEAN = { Nainital: [5, 4, 1, 1, 4, 4, 3, 1], Sankri: [1, 2, 5, 3, 1, 1, 2, 5], Meghtal: [1, 2, 3, 6, 2, 1, 3, 4], Wrenfield: [1, 5, 4, 1, 3, 3, 1, 2], Blackthorn: [1, 1, 3, 6, 0, 1, 4, 4], Cedarfell: [0, 3, 2, 6, 1, 2, 5, 2] };
-const TH = 0.3, FH = 2.85, B = 0.35;   // (walls, a storey, the floor above the terrace)
+const TH = 0.3, B = 0.35; let FH = 2.85;   // (walls, the floor above the terrace, a storey: higher in the big house)
 let T = null, R = null;
 
 /** which kind stands where: by the town, by how wide the plot is, and unlike the nearest ones */
@@ -36,8 +37,8 @@ function ring(mat, col, W, D, y, h, dx, dw, dh, s = 0.42) {
 // The stair: along the wall away from the door, from near the front to near the back; the same in every storey, one over the other.
 // n: storeys; s: which side; u: its open edge; vf, vt: its foot and its top; hole: from where on the floor above is left out
 function flightOf(W, D, dx, n) {
-  const X = W / 2 - TH, Z = D / 2 - TH, vf = Z - 1.0, run = Math.min(2.76, 2 * Z - 1.75); if (n < 2 || run < 2.1) return null; const s = dx > 0 ? -1 : 1, w = 0.92;
-  return { n, s, w, u: s * (X - w), vf, vt: vf - run, run, hole: vf - 0.45, N: 12, X, Z };
+  const X = W / 2 - TH, Z = D / 2 - TH, vf = Z - 1.0, run = Math.min(2.76 * FH / 2.85, 2 * Z - 1.75); if (n < 2 || run < 2.1) return null; const s = dx > 0 ? -1 : 1, w = 0.92;
+  return { n, s, w, u: s * (X - w), vf, vt: vf - run, run, hole: vf - 0.45, N: Math.round(FH / 0.2375), X, Z };
 }
 // a band of stone round a house (round it, not through it: there are rooms behind)
 function band(mat, c, w, h, d, y, s, t = 0.42) { for (const e of [-1, 1]) { T.bbox(mat, c, w, h, t, 0, y, e * (d - t) / 2, 0, 0, 0, s); T.bbox(mat, c, t, h, d - 2 * t, e * (w - t) / 2, y, 0, 0, 0, 0, s); } }
@@ -78,10 +79,10 @@ function wayIn(dx, z, dw, dh, over, c = WOOD.dark) {
 
 /* ---- a home, whole. Returns what the inside needs to know ---- */
 export function home(tools, p, { gAt }) {
-  T = tools; const k = p.type, seed = 1970 + Math.round(p.x * 13 + p.z * 7), W0 = 2 * p.hw - 0.5, D0 = 2 * p.hd - 0.5, age = rng(seed)(); R = rng(seed + 1); lendParts(tools, R, age);
-  const stone = jit(pick(STONES), 0.1), dw = k === 'byre' ? 1.3 : k === 'villa' ? 1.15 : 1.0, dh = k === 'lodge' ? 1.95 : 2.05, wins = [], win = (s, t, y, o) => { const lv = Math.floor((y - B) / FH); if (lv >= 0) wins.push({ s, t, w: o.w, h: o.h, y: y - B - lv * FH, lv }); };   // (each by its storey)
+  T = tools; FH = p.type === 'manor' ? 3.6 : 2.85; const k = p.type, seed = 1970 + Math.round(p.x * 13 + p.z * 7), W0 = 2 * p.hw - 0.5, D0 = 2 * p.hd - 0.5, age = rng(seed)(); R = rng(seed + 1); lendParts(tools, R, age);
+  const stone = jit(pick(STONES), 0.1), dw = k === 'manor' ? 1.4 : k === 'byre' ? 1.3 : k === 'villa' ? 1.15 : 1.0, dh = k === 'manor' ? 2.4 : k === 'lodge' ? 1.95 : 2.05, wins = [], win = (s, t, y, o) => { const lv = Math.floor((y - B) / FH); if (lv >= 0) wins.push({ s, t, w: o.w, h: o.h, y: y - B - lv * FH, lv }); };   // (each by its storey)
   // (some do not fill their plot: a narrow tower, a lodge behind its porch)
-  const W = k === 'tower' ? Math.min(W0, 5.6) : k === 'townhouse' ? Math.min(W0, 7.4) : W0, D = D0 - ({ farm: 1.7, lodge: 1.9, villa: 1.4, byre: 1.3 }[k] || 0);   // (those with a porch or a gallery: room for it on the terrace)
+  const W = k === 'tower' ? Math.min(W0, 5.6) : k === 'townhouse' ? Math.min(W0, 7.4) : W0, D = D0 - ({ farm: 1.7, lodge: 1.9, villa: 1.4, byre: 1.3, manor: 2.6 }[k] || 0);   // (those with a porch or a gallery: room for it on the terrace)
   const side = R() < 0.5 ? 1 : -1, off = (W / 2 - 1.5) * side, z = D / 2, put = (x, y, ry, o, f = 0) => { pane(x, y, ry === 0 ? z + (o.dz || 0) + 0.01 : ry === Math.PI ? -z - 0.01 : 0, ry, o); win('f', x, y, o); };
   const onSide = (s, t, y, o, f = 0) => { pane(s * (W / 2 + (o.dx || 0) + 0.01), y, t, s * Math.PI / 2, o); win(s > 0 ? 'r' : 'l', t, y, o); };
   let H, dx = 0, jut = 0, wall, paint, below = 0;
@@ -126,6 +127,22 @@ export function home(tools, p, { gAt }) {
     const xs = W > 7.4 ? [-W * 0.36, -W * 0.19, W * 0.19, W * 0.36] : [-W * 0.32, W * 0.32], o = () => ({ w: W > 7.4 ? 0.62 : 0.8, h: 1.35, paint, lit: lit() }); for (const x of xs) { if (Math.abs(x) > 1.35) put(x, B + 1.55, 0, o()); put(x, B + FH + 1.5, 0, o(), 1); } for (const s of [1, -1]) { onSide(s, D * 0.18, B + 1.55, o()); onSide(s, D * 0.2, B + FH + 1.5, o(), 1); onSide(s, -D * 0.2, B + FH + 1.5, o(), 1); }
     for (const e of [-1, 1]) { T.cyl('lime', old('#efe9da'), 0.13, 0.11, 2.25, e * 1.0, B + 1.12, z + 0.85, 12, false); BX('stone', old('#d8d2c2'), 0.36, 0.12, 0.36, e * 1.0, B + 0.06, z + 0.85); BX('stone', old('#d8d2c2'), 0.34, 0.1, 0.34, e * 1.0, B + 2.26, z + 0.85); T.solidL(e, z + 0.85, 0.12, 0.12, 0, p.y - 1, p.y + B + 2.3, true, undefined, false); } T.bbox('lime', old('#efe9da'), 2.6, 0.26, 1.25, 0, B + 2.44, z + 0.55, 0, 0, 0, 0.5); T.bbox('vstone', mix(stone, '#d8d2c2', 0.5), 2.7, B + 0.8, 1.2, 0, (B - 0.8) / 2, z + 0.6, 0, 0, 0, 0.45); T.floorL(0, z + 0.6, 1.35, 0.6, p.y + B); for (const e of [-1, 1]) beam(paint, 0.05, 0.5, 0.05, e * 1.2, B + 2.8, z + 1.08); beam(paint, 2.45, 0.05, 0.05, 0, B + 3.04, z + 1.08); for (let q = 0; q < 11; q++) beam(paint, 0.025, 0.42, 0.025, -1.1 + q * 0.22, B + 2.8, z + 1.08);
     const r = hipped(W, D, H, 0.58, 'slate'); stack(W * 0.28, H + r * 0.3, -D * 0.1, 1.7); stack(-W * 0.28, H + r * 0.3, -D * 0.1, 1.7); wayIn(0, z, dw, dh, 'fan', paint); for (const e of [-1, 1]) props.pot(e * 1.75, B, z + 0.12, 1);
+  } else if (k === 'manor') {
+    // dark lime over stone, everything a size larger than a house wants to be, and not kept up
+    wall = '#b9ad93'; paint = '#2f3a34'; H = B + 2 * FH; const pale = '#dcd3bf', c = '#b5ac9a', hs = 2 * FH; ring('lime', wall, W, D, B, FH, 0, dw, dh, 0.36); band('lime', wall, W, FH, D, B + FH * 1.5, 0.36, 0.28); band('vstone', stone, W + 0.1, 0.9, D + 0.1, B + 0.45, 0.42, 0.1); quoins(hs, pale); band('stone', pale, W + 0.2, 0.2, D + 0.2, B + FH, 0.7, 0.3); band('stone', pale, W + 0.7, 0.32, D + 0.7, H - 0.1, 0.7, 0.5);
+    T.bbox('lime', wall, dw + 1.0, 0.9, 0.02, 0, B + 0.45, z + 0.06, 0, 0, 0, 0.36); BX('wood', '#1c1a18', dw, 0.95, 0.03, 0, B + 0.45, z - 0.5);
+    const o = (h = 1.8) => ({ w: 0.9, h, paint, lit: lit(), shut: false, frame: paint }), hood = (x, y, zz = z) => { BX('stone', pale, 1.35, 0.14, 0.24, x, y, zz + 0.08); for (const e of [-1, 1]) beam(pale, 0.78, 0.11, 0.2, x + e * 0.34, y + 0.22, zz + 0.08, 0, 0, -e * 0.42); };
+    for (const s of [-1, 1]) for (const x of [2.9, 4.75, 6.55]) { put(s * x, B + 1.6, 0, o()); hood(s * x, B + 2.78); put(s * x, B + FH + 1.6, 0, o(1.7), 1); } put(0, B + FH + 1.5, 0, { ...o(1.9), w: 1.2 }, 1); for (const s of [1, -1]) { onSide(s, 3.35, B + 1.6, { ...o(), w: 0.75 }); for (const t of [-2.8, 0, 2.8]) onSide(s, t, B + FH + 1.6, o(1.7), 1); } for (const x of [-6, -3, 0, 3, 6]) pane(x, B + FH + 1.6, -z - 0.01, Math.PI, o(1.7));
+    // the pillars, what they carry, and a balcony between them over the door
+    const pz = z + 1.75, ph = H - B - 0.45; for (const x of [-4.05, -1.75, 1.75, 4.05]) { T.cyl('lime', jit(pale, 0.05), 0.33, 0.27, ph - 0.5, x, B + 0.3 + (ph - 0.5) / 2, pz, 16, false); T.bbox('stone', c, 0.82, 0.3, 0.82, x, B + 0.15, pz, 0, 0, 0, 0.7); T.bbox('stone', c, 0.74, 0.22, 0.74, x, B + ph - 0.1, pz, 0, 0, 0, 0.7); T.solidL(x, pz, 0.3, 0.3, 0, p.y - 1, p.y + H, true, undefined, false); }
+    T.bbox('vstone', mix(stone, pale, 0.4), 9.4, B + 0.8, 2.35, 0, (B - 0.8) / 2, z + 1.17, 0, 0, 0, 0.45); T.floorL(0, z + 1.17, 4.7, 1.18, p.y + B); T.solidL(0, z + 1.17, 4.7, 1.17, 0, p.y - 3, p.y + B).step = 0.42; T.bbox('stone', c, 9.7, 0.18, 0.7, 0, 0.09, z + 2.65, 0, 0, 0, 0.6); T.floorL(0, z + 2.65, 4.85, 0.35, p.y + 0.18);
+    T.bbox('stone', pale, 9.3, 0.6, 2.5, 0, H - 0.2, z + 1.15, 0, 0, 0, 0.6); T.gable('lime', mix(wall, pale, 0.5), 9.3, 1.9, 0, H + 0.1, pz + 0.5); for (const e of [-1, 1]) slab(T, 'slate', '#6d6a66', [e * 5.05, H + 0.02, pz + 0.75], [e * 5.05, H + 0.02, z - 2.5], [0, H + 2.12, z - 2.5], [0, H + 2.12, pz + 0.75], 0.16, 0.75); T.cyl('stone', c, 0.5, 0.5, 0.1, 0, H + 0.85, pz + 0.52, 18, false, Math.PI / 2);
+    T.bbox('stone', c, 3.3, 0.16, 1.5, 0, B + FH - 0.02, z + 0.72, 0, 0, 0, 0.7); for (const e of [-1, 1]) beam(c, 0.2, 0.5, 0.9, e * 1.3, B + FH - 0.34, z + 0.45); beam('#2b2926', 3.2, 0.06, 0.06, 0, B + FH + 1.0, z + 1.4); for (let q = 0; q < 17; q++) beam('#2b2926', 0.025, 0.95, 0.025, -1.56 + q * 0.195, B + FH + 0.53, z + 1.4); for (const e of [-1, 1]) beam('#2b2926', 0.05, 0.06, 1.4, e * 1.58, B + FH + 1.0, z + 0.7);
+    // round towers at the front corners (outside the rooms), and a wing on either side, shut up
+    for (const e of [-1, 1]) { const x = e * (W / 2 + 1.62), tz = z - 0.35, th = H + 1.3; T.cyl('vstone', stone, 1.66, 1.56, th + 1, x, (th - 1) / 2, tz, 18, false); for (const y of [B + FH, H - 0.1]) T.cyl('stone', pale, 1.72, 1.72, 0.22, x, y, tz, 18, false); T.cyl('stone', pale, 1.7, 1.9, 0.3, x, th - 0.05, tz, 18, false); T.cyl('slate', '#5f5d5a', 2.05, 0.03, 3.2, x, th + 1.65, tz, 18, false); T.cyl('metal', '#2b2926', 0.025, 0.01, 0.9, x, th + 3.5, tz, 5, false); for (const y of [B + 1.6, B + FH + 1.6]) pane(x, y, tz + 1.62, 0, { w: 0.55, h: 1.5, paint, lit: lit(), shut: false, frame: paint }); T.solidL(x, tz, 1.45, 1.45, 0, p.y - 2, p.y + th, true, undefined, false);
+      const ww = 4.6, wx = e * (W / 2 + ww / 2), wd = 6.6, wz = -1.8, wh = FH + 0.2; T.bbox('lime', jit(wall, 0.04), ww, wh, wd, wx, B + wh / 2, wz, 0, 0, 0, 0.36); T.bbox('vstone', stone, ww + 0.14, B + 2.2, wd + 0.14, wx, (B - 0.4) / 2, wz, 0, 0, 0, 0.42); T.bbox('stone', pale, ww + 0.5, 0.24, wd + 0.5, wx, B + wh, wz, 0, 0, 0, 0.7); for (let q = 0; q < 12; q++) T.cyl('stone', pale, 0.07, 0.06, 0.5, wx - ww / 2 + 0.25 + q * (ww - 0.5) / 11, B + wh + 0.36, wz + wd / 2, 7); T.bbox('stone', pale, ww + 0.2, 0.12, 0.26, wx, B + wh + 0.66, wz + wd / 2, 0, 0, 0, 0.7); for (const u of [-1.1, 1.1]) { pane(wx + u, B + 1.75, wz + wd / 2 + 0.01, 0, o(1.7)); hood(wx + u, B + 2.85, wz + wd / 2); } T.solidL(wx, wz, ww / 2 + 0.05, wd / 2 + 0.05, 0, p.y - 2, p.y + B + wh + 0.1); }
+    const r = hipped(W, D, H + 0.05, 0.6, 'slate', 0.55); for (const e of [-1, 1]) { stack(e * W * 0.3, H + r * 0.35, -D * 0.12, 2.4); stack(e * W * 0.13, H + r * 0.6, -D * 0.2, 1.9); const x = e * 6.0, y = H + 0.75; T.bbox('lime', wall, 1.3, 1.5, 1.8, x, y + 0.35, z - 1.45, 0, 0, 0, 0.5); pane(x, y + 0.45, z - 0.54, 0, { w: 0.6, h: 0.95, paint, lit: lit(), shut: false, frame: paint }); T.gable('lime', wall, 1.3, 0.55, x, y + 1.1, z - 0.55); for (const s of [-1, 1]) slab(T, 'slate', '#6d6a66', [x + s * 0.85, y + 0.98, z - 0.35], [x + s * 0.85, y + 0.98, z - 3.2], [x, y + 1.72, z - 3.2], [x, y + 1.72, z - 0.35], 0.07, 0.75); } wayIn(0, z, dw, dh, 'fan', '#33302c'); for (const e of [-1, 1]) props.lantern(e * 1.75, B + 2.3, pz + 0.42, 0.9);
+    for (let q = 0; q < 12; q++) T.box('vstone', stone, 0.5 + R() * 0.8, 0.3 + R() * 0.5, 0.03, (R() - 0.5) * W * 0.9, B + 1.0 + R() * 0.3, z + 0.004, 0, 0, (R() - 0.5) * 0.3, 0.42); for (const e of [-1, 1]) yard.climber(e * (W / 2 - 0.5), z, 4.5);
   } else if (k === 'mason') {
     wall = old(jit(pick(['#b5644a', '#a85a44', '#bd7758']), 0.06)); paint = worn(pick(['#e2d9c4', '#4a6058', '#2f4a5a'])); const n = W > 6 || R() < 0.5 ? 2 : 3; dx = off * 0.8; H = B + n * FH; ring('brick', wall, W, D, B, FH, dx, dw, dh, 0.5); band('brick', wall, W, (n - 1) * FH, D, B + FH + (n - 1) * FH / 2, 0.5, 0.28); quoins(n * FH, old('#cbbfa6')); for (let f = 1; f <= n; f++) band('stone', old('#cbbfa6'), W + 0.14, 0.16, D + 0.14, B + f * FH - 0.02, 0.7);
     const o = () => ({ w: 0.78, h: 1.2, paint, lit: lit(), shut: false, frame: paint }), arch = (x, y, zz = z) => { for (let q = -3; q <= 3; q++) BX(q ? 'brick' : 'stone', q ? mix(wall, '#7a3a2a', 0.25) : old('#cbbfa6'), 0.15, 0.26, 0.07, x + q * 0.16, y + 0.86 - Math.abs(q) * 0.022, zz + 0.02, 0, 0, -q * 0.09); }; const wx = [-W * 0.3, W * 0.3, ...(W > 7 ? [0] : [])]; for (let f = 0; f < n; f++) for (const x of wx) { if (!f && Math.abs(x - dx) < 1.35) continue; put(x, B + f * FH + 1.5, 0, o(), f); arch(x, B + f * FH + 1.5); } for (const s of [1, -1]) for (let f = 0; f < n; f++) onSide(s, D * 0.16, B + f * FH + 1.5, o(), f);
@@ -147,5 +164,5 @@ export function home(tools, p, { gAt }) {
   stairs(p, W0, stone); if (p.y - p.road <= 0.3) { T.bbox('stone', '#a8a194', dw + 0.7, 0.5, 0.84, dx, B - 0.45, z + 0.7, 0, 0, 0, 0.7); T.floorL(dx, z + 0.7, dw / 2 + 0.35, 0.42, p.y + B - 0.2); }   // (one lower step: the ground dips before some of the doors, and nobody could get up to them)
   const up = /farm|lodge/.test(k) ? null : flightOf(W, D, dx, k === 'townhouse' || k === 'tower' ? 3 : k === 'mason' ? Math.round((H - B) / FH) : 2);
   solids(tools, p, W, D, dx, dw, dh, H, { jut, y0, up });
-  return { up, type: k, W, D, dx, dw, dh, B, FH, TH, seed, wins, paint, side };
+  const made = { up, type: k, W, D, dx, dw, dh, B, FH, TH, seed, wins, paint, side }; FH = 2.85; return made;
 }

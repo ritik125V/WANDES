@@ -3,7 +3,7 @@
 export default async ({ ev, sleep, log }) => {
   for (let i = 0; i < 150 && !(await ev('!!window.__wl').catch(() => 0)); i++) await sleep(300); await sleep(1500);
   const ok = (n, v) => log(`CHECK ${v === true ? 'ok  ' : 'FAIL'} ${n}${v === true ? '' : ' ' + JSON.stringify(v)}`), key = (c, d) => ev(`dispatchEvent(new KeyboardEvent('key${d ? 'down' : 'up'}',{code:'${c}',key:'${c}',bubbles:true}))`);
-  await ev(`(async()=>{const u=f=>performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('/src/world/'+f+'.js'));window.HO=await import(u('houses'));window.TW=await import(u('town'));window.RE=await import(u('residents'));window.PE=await import(u('people'));window.HH=HO.houses.homes;__wl.setWeather('clear',0);__wl.setTime(11)})()`);
+  await ev(`(async()=>{const u=f=>performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('/src/world/'+f+'.js'));window.HO=await import(u('houses'));window.TW=await import(u('town'));window.RE=await import(u('residents'));window.PE=await import(u('people'));window.HH=HO.houses.homes.filter(h=>h.def.type!=='manor');__wl.setWeather('clear',0);__wl.setTime(11)})()`);
   const st = await ev(`(()=>{const T={};let same=0;for(const h of HH){T[h.def.type]=(T[h.def.type]||0)+1;const n=HH.filter(o=>o!==h).sort((a,b)=>Math.hypot(a.x-h.x,a.z-h.z)-Math.hypot(b.x-h.x,b.z-h.z))[0];if(n.def.type===h.def.type)same++}return{n:HH.length,T,same,doors:HH.every(h=>h.doors.length===1)}})()`);
   log('  ', JSON.stringify(st)); ok('eight kinds, each house with a door, no house like the one next to it', Object.keys(st.T).length === 8 && st.n > 70 && st.same === 0 && st.doors || st);
   // every house: a body walked at its door by the game's own colliders, shut and then open
