@@ -14,7 +14,7 @@ test('what is hunted can be sold in every town; barber, outfitter, butcher and b
 test('some are well-off, never those at work, and only they are worth a gang', async () => {
   const w = src('world/wits.js'), cut = n => w.match(new RegExp(`export const ${n} = (.*?);\n`, 's'))[1], { rich, pocket } = new Function(`const hash = m => (m.seed * 7919 + 13) % 200, grown = m => !!m && !m.lent && m.role !== 'child' && !m.cast && !m.profile, fierce = m => grown(m) && (m.fierce ?? hash(m) < 3), rich = ${cut('rich')}, pocket = ${cut('pocket')}; return { rich, pocket }`)();
   const L = Array.from({ length: 1000 }, (_, seed) => ({ role: 'town', seed, fierce: false })), n = L.filter(rich).length; assert.ok(n > 150 && n < 350, n);
-  for (const m of L) { const p = pocket(m); assert.ok(rich(m) ? p >= 90 && p <= 200 : p > 0 && p < 60, p); } assert.ok(!L.some(m => rich({ ...m, job: 'sweep' }))); assert.equal(pocket({ role: 'child', seed: 1 }), 0); assert.ok(L.every(m => pocket({ ...m, lent: true }) < 60));
+  for (const m of L) { const p = pocket(m); assert.ok(rich(m) ? p >= 450 && p <= 1000 : p >= 10 && p < 300, p); } assert.ok(!L.some(m => rich({ ...m, job: 'sweep' }))); assert.equal(pocket({ role: 'child', seed: 1 }), 0); assert.ok(L.every(m => pocket({ ...m, lent: true }) < 300));
 });
 test('every kind of shop has a sign on the map, and a room of its own', () => {
   const hud = src('ui/hud.js'), T = hud.slice(hud.indexOf('const TRADES'), hud.indexOf('function badge')), inn = src('world/shopsIn.js');

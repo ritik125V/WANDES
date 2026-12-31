@@ -1,4 +1,5 @@
-"""The game's mark: a peak with a road up it, before a sun of rings; and its name, drawn out as shapes so that no font is needed.
+"""(The old name and mark, kept for the drawing: logo74.py makes those in use now.)
+The game's mark: a peak with a road up it, before a sun of rings; and its name, drawn out as shapes so that no font is needed.
   python scripts/ui/logo.py <Caprasimo-Regular.ttf> public/assets/ui        (needs fonttools; the font is under the SIL Open Font Licence)"""
 import sys
 from fontTools.ttLib import TTFont

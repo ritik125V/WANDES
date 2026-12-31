@@ -18,7 +18,7 @@ import { buildMushroom, updateMushroom, rise } from './mushroom.js';
 import { houses } from './houses.js';
 import { days } from '../player/rest.js';
 import { untouchable } from '../characters/profiles.js';
-import { blast as blastSound, greatBlast, bombWhistle } from '../audio/nature.js';
+import { blast as blastSound, greatBlast, bombWhistle, wantBlasts } from '../audio/nature.js';
 import { emit } from '../core/events.js';
 import { share } from '../core/share.js';
 import { fallStep } from './flight.js';
@@ -80,7 +80,7 @@ let white = null; function flash(k) {
 }
 
 /* ---------- what is seen of it: fire, smoke, earth thrown up, a scorched place ---------- */
-const N = 420, U = { uT: { value: 0 }, uLight: { value: 1 } }; let cloud = null, ci = 0, last = -99;
+const N = 900, U = { uT: { value: 0 }, uLight: { value: 1 } }; let cloud = null, ci = 0, last = -99;
 function bit(p, v, c, size, life, kind) {
   const a = cloud.geometry.attributes, j = ci; ci = (ci + 1) % N; a.aP.setXYZW(j, p[0], p[1], p[2], clock); a.aV.setXYZW(j, v[0], v[1], v[2], life); a.aC.setXYZW(j, c[0], c[1], c[2], c[3]); a.aK.setXYZW(j, size, kind, Math.random() * 6.283, Math.random());
   for (const q of [a.aP, a.aV, a.aC, a.aK]) { q.addUpdateRange(j * 4, 4); q.needsUpdate = true; } last = clock; cloud.visible = true;
@@ -121,7 +121,7 @@ export function buildBombs(sc, low = false) {
       void main(){ float t = uT - aP.w, f = t / aV.w; vP = uv * 2.0 - 1.0; vK = aK.y; vS = aK.w * 40.0; vF = f; if (f < 0.0 || f > 1.0) { gl_Position = vec4(0., 0., 2., 1.); return; }
         float drag = (1.0 - exp(-1.7 * t)) / 1.7; vec3 p = aP.xyz + (aK.y > 1.5 ? vec3(aV.x * t, aV.y * t - 4.9 * t * t, aV.z * t) : aV.xyz * drag + (aK.y > 0.5 ? vec3(0.5, 0.9, 0.3) * t : vec3(0.0)));
         float s = aK.x * (aK.y > 1.5 ? 1.0 : aK.y > 0.5 ? 0.7 + 2.2 * sqrt(f) : 0.6 + 0.9 * sqrt(f)), a = aK.z + (aK.y > 0.5 ? t * 0.25 : 0.0); vec2 o = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * s;
-        vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += o; gl_Position = projectionMatrix * mv; vC = vec4(aC.rgb, aC.a * (1.0 - f) * smoothstep(0.0, 0.03, f)); }`,
+        vec4 mv = viewMatrix * vec4(p, 1.0); mv.xy += o; gl_Position = projectionMatrix * mv; vC = vec4(aC.rgb, aC.a * (1.0 - f) * smoothstep(0.0, 0.06, t)); }`,
     fragmentShader: `uniform float uLight; varying vec4 vC; varying vec2 vP; varying float vK, vS, vF; float h(vec2 p){ vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
       void main(){ float r = length(vP), e = n(vP * 2.2 + vS) * 0.6 + n(vP * 5.0 + vS) * 0.4, a = vC.a * smoothstep(1.0, 0.35, r + (e - 0.5) * 0.7) * smoothstep(1.0, 0.72, r); if (a < 0.01) discard;
         if (vK < 0.5) { vec3 c = mix(vC.rgb * 2.2, vec3(3.0, 2.3, 1.1), smoothstep(0.7, 0.1, r + vF)); gl_FragColor = vec4(c * a, a * 0.35); } else gl_FragColor = vec4(vC.rgb * uLight * (0.7 + 0.6 * e) * a, a); }` }));
@@ -140,7 +140,7 @@ export function updateBombs(dt, player, day = 1) {
     b.m.position.set(b.x, b.y, b.z); b.m.rotation.set(Math.atan2(-b.vy, Math.hypot(b.vx, b.vz)), b.yaw, 0, 'YXZ'); if (hit) { b.m.removeFromParent(); bombs.list.splice(i, 1); if (b.t < (b.chute ? 62 : 16)) blast(b.x, b.y, b.z, true, player, b.chute); } else if (b.chute) { const o = b.m.getObjectByName('chute'), k = Math.min(1, Math.max(0.02, (b.t - 0.5) / 0.9)); o.visible = b.t > 0.5; o.scale.set(k, k, 0.4 + 0.6 * k); }
   }
   for (const j of planes.list) { j.bombs ??= j.K.rack; if (j.bombs < j.K.rack && !j.S.air && j.speed < 0.5 && planes.stripNear(j.pos.x, j.pos.z, 6)) { j.fillT = (j.fillT || 0) + dt; if (j.fillT > (j.K.great ? 25 : 0.7)) { j.fillT = 0; j.bombs++; if (j.bombs === j.K.rack && player.drive === j) bombs.onToast?.(j.K.great ? 'Another great bomb hangs in the belly' : 'The rack is full', 2400); } } }
-  const j = player.drive?.plane ? player.drive : null, on = !!j && j.S.air && j.alt > 6 && !!j.K.rack && !(j.K.great && !(j.bombs > 0)); if (!on) { ring.visible = false; bombs.aim = null; return; }
+  if (player.drive?.plane || player.drive?.tank) wantBlasts(); const j = player.drive?.plane ? player.drive : null, on = !!j && j.S.air && j.alt > 6 && !!j.K.rack && !(j.K.great && !(j.bombs > 0)); if (!on) { ring.visible = false; bombs.aim = null; return; }
   if (told !== j.K) { told = j.K; bombs.onToast?.(j.K.great ? `B: the bombsight, to set a target. A click lets a nuclear bomb go at once. There are ${j.K.rack}. It wants ${bombs.high} metres of height, and takes everything inside the ring` : `B: the bombsight, to set a target. A click lets a bomb go at once, where the ring is. ${j.bombs} of them`, 6500); }
   if (!j.K.great || (greatT -= dt) <= 0) { greatT = 0.1; bombs.aim = whereFrom(j); } const p = bombs.aim; ring.scale.setScalar(wideOf(j)); ring.children[0].visible = !j.K.great; ring.children[1].visible = !!j.K.great; ring.visible = !!p && !bombs.sighting; if (!p) return; const e = 2.5; _n.set(hAt(p.x - e, p.z) - hAt(p.x + e, p.z), 2 * e, hAt(p.x, p.z - e) - hAt(p.x, p.z + e)).normalize(); _q.setFromUnitVectors(UP, _n); ring.position.set(p.x, p.y + 0.3, p.z); ring.quaternion.copy(_q);
   if ((aimT -= dt) <= 0) { aimT = 0.12; const R = wideOf(j), c = q => Math.abs(q.x - p.x) < R && Math.abs(q.z - p.z) < R && flat(q, p) < R; bombs.target = people.list.some(m => m.body && !m.dead && !m.room && !untouchable(m) && !m.cast && c(m.pos)) || jeeps.list.some(o => c(o.pos)) || planes.list.some(o => o !== j && !o.wreck && c(o.pos)) || animals.list.some(a => !a.dead && !oursAlone(a) && c(a.pos)); }

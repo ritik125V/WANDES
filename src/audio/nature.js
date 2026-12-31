@@ -5,7 +5,7 @@
 //                  as it rains out there, so a shower is heard coming, from the side it comes from
 //   thunder        from the place of the strike, late by its distance; a crack and a long roll near, a low murmur far off
 import { clamp, sm } from '../core/math.js';
-import { takeOne, hasTake } from './recorded.js';
+import { takeOne, hasTake, engineLoop, wantLoops } from './recorded.js';
 import { motor, motorReady } from './motor.js';
 import { hold, place, distTo, space } from './space.js';
 import { clap, KIND } from './acoustics.js';
@@ -94,16 +94,36 @@ export function gunshot(at, vol = 1, kind = 'rifle') {
     n.buffer = A.white; g.gain.setValueAtTime(0.0001, t1); g.gain.linearRampToValueAtTime(v, t1 + 0.06); g.gain.exponentialRampToValueAtTime(0.0001, t1 + 0.9 + i * 0.35); run(n, f_('lowpass', 900 - i * 200), g, q.in); n.start(t1, Math.random()); n.stop(t1 + 1.8); n.onended = () => q.close(2);
   }
 }
+/** the blasts as recorded and laid together (scripts/sound/boom.mjs): fetched once somebody sits in what can drop or fire one */
+export const wantBlasts = () => wantLoops('boom');
+// one of them, from where it is, as late as it is far; lp: how much of the treble the way has left of it
+function boomTake(name, at, vol, wet, { rate = 1, late = 0, lp = 0 } = {}) {
+  const q = engineLoop(name); if (!q) return false; const h = hold(at, wet, 'thunder'); if (!h.chain) return true; const t = A.ctx.currentTime + 0.005 + late, n = A.ctx.createBufferSource(), g = g_(vol); n.buffer = q.buf; n.playbackRate.value = rate; lp ? run(n, f_('lowpass', lp), g, h.in) : run(n, g, h.in); n.start(t, q.at, q.len); n.onended = () => h.close(1); return true;
+}
+let lastBomb = 0;
+function realBlast(at) {
+  wantBlasts(); if (!engineLoop('bomb0')) return false; const d = distTo(at), late = d / 343, close = Math.max(0, 1 - d / 420), r = 0.93 + Math.random() * 0.12; lastBomb = (lastBomb + 1 + (Math.random() * 2 | 0)) % 3;
+  if (close > 0) boomTake('bomb' + lastBomb, at, 2.0 * Math.sqrt(close), 0.6, { rate: r, late, lp: 1500 + 15000 * close * close }); if (close < 0.75) boomTake('bombFar', at, 2.0 * (1 - close), 0.8, { rate: r, late: late + 0.01 });
+  if (d < 900) for (let i = 0; i < 2; i++) { const a = Math.random() * 6.283, w = 260 + i * 240 + Math.random() * 120, p = { x: at.x + Math.cos(a) * w, y: at.y + 40, z: at.z + Math.sin(a) * w }; boomTake('bombFar', p, 0.9 - i * 0.3, 0.9, { rate: 0.86 - i * 0.08, late: (w + distTo(p)) / 343, lp: 800 - i * 250 }); }   // (the hills)
+  return true;
+}
+function realGreat(at) {
+  wantBlasts(); if (!engineLoop('great')) return false; const d = distTo(at), late = d / 343, close = Math.max(0, 1 - d / 1500);
+  if (close > 0) boomTake('great', at, 2.3 * Math.sqrt(close), 0.5, { late, lp: 1200 + 16000 * close }); if (close < 0.7) boomTake('greatFar', at, 2.4 * (1 - close), 0.7, { late: late + 0.02 });
+  return true;
+}
 /** a bomb going off at { x, y, z }: a blow under everything, the roar, earth coming down again, and the hills after it */
 export function blast(at) {
-  if (!A?.ctx || !A.sound) return; const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'thunder'); if (!h.chain) return; const near = Math.max(0.25, 1 - d / 500);
+  if (!A?.ctx || !A.sound) return; if (realBlast(at)) return; const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 0.9, 'thunder'); if (!h.chain) return; const near = Math.max(0.25, 1 - d / 500);
   const noise = (buf, type, hz, to, len, v, at0 = 0, rise = 0.004) => { const n = A.ctx.createBufferSource(), f = f_(type, hz), g = g_(0), q = t + at0; n.buffer = buf; n.loop = true; f.frequency.setValueAtTime(hz, q); f.frequency.exponentialRampToValueAtTime(to, q + len); g.gain.setValueAtTime(0.0001, q); g.gain.linearRampToValueAtTime(v, q + rise); g.gain.exponentialRampToValueAtTime(0.0001, q + len); run(n, f, g, h.in); n.start(q, Math.random() * 2); n.stop(q + len + 0.05); return n; };
   noise(A.white, 'lowpass', 5200 * near, 160, 0.9, 0.9); noise(A.brown, 'lowpass', 900, 60, 3.2, 2.2); noise(A.white, 'bandpass', 2400 * near + 300, 700, 1.7, 0.07, 0.7, 0.3); for (const [w, v] of [[0.9, 0.5], [1.7, 0.3], [2.7, 0.16]]) noise(A.brown, 'lowpass', 420, 60, 2.4, v, w, 0.35);
   const o = A.ctx.createOscillator(), g = g_(0); o.frequency.setValueAtTime(82, t); o.frequency.exponentialRampToValueAtTime(24, t + 0.7); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1.7, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); run(o, g, h.in); o.start(t); o.stop(t + 1.2); setTimeout(() => h.close(1), (d / 343 + 6) * 1000);
 }
+// near the great one the ears ring after it
+function ring_(at) { const d = distTo(at); if (d > 420) return; const t = A.ctx.currentTime + d / 343, h = hold(at, 0, 'thunder'); if (!h.chain) return; const o = A.ctx.createOscillator(), g = g_(0); o.frequency.value = 3650; g.gain.setValueAtTime(0.0001, t + 0.2); g.gain.linearRampToValueAtTime(0.022, t + 0.9); g.gain.exponentialRampToValueAtTime(0.0001, t + 6.5); run(o, g, h.in); o.start(t + 0.2); o.stop(t + 6.6); o.onended = () => h.close(0.5); }
 /** the great one: a crack that splits the air, a blow so low that it is felt, a roar that will not end, the hills throwing it back again and again; near it, the ears ring */
 export function greatBlast(at) {
-  if (!A?.ctx || !A.sound) return; const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 1, 'thunder'); if (!h.chain) return; const near = Math.max(0.3, 1 - d / 1100);
+  if (!A?.ctx || !A.sound) return; const real = realGreat(at); if (real) { ring_(at); return; } const d = distTo(at), t = A.ctx.currentTime + d / 343 + 0.01, h = hold(at, 1, 'thunder'); if (!h.chain) return; const near = Math.max(0.3, 1 - d / 1100);
   const noise = (buf, hz, to, len, v, at0 = 0, rise = 0.01, rate = 1) => { const n = A.ctx.createBufferSource(), f = f_('lowpass', hz), g = g_(0), q = t + at0; n.buffer = buf; n.loop = true; n.playbackRate.value = rate; f.frequency.setValueAtTime(hz, q); f.frequency.exponentialRampToValueAtTime(to, q + len); g.gain.setValueAtTime(0.0001, q); g.gain.linearRampToValueAtTime(v, q + rise); g.gain.exponentialRampToValueAtTime(0.0001, q + len); run(n, f, g, h.in); n.start(q, Math.random() * 2); n.stop(q + len + 0.05); };
   noise(A.white, 9000 * near, 300, 1.4, 1.5 * near, 0, 0.002); noise(A.white, 2600 * near, 120, 5, 0.75, 0.05, 0.1); noise(A.brown, 1200, 55, 9, 3.4); noise(A.brown, 500, 45, 19, 2.6, 0.9, 2.2, 0.55);
   for (const [w, v, l] of [[2.4, 1.5, 5], [4.6, 1.1, 6], [7.5, 0.8, 7], [11, 0.5, 8], [15.5, 0.3, 8]]) noise(A.brown, 420, 50, l, v, w, 0.7, 0.7);

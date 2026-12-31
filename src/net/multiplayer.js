@@ -19,7 +19,7 @@ export const MAX = 4;
 const RATE = 20, FAR = 200, QUIET = 12;   // (states a second; m, beyond which fewer do; s without a word before a friend is taken from sight)
 const env = import.meta.env || {}, ROOMS = (env.VITE_ROOMS_URL || (env.DEV ? `ws://${location.hostname}:${+new URLSearchParams(location.search).get('roomsport') || 8787}` : '')).replace(/^http/, 'ws').replace(/\/+$/, '');
 // roster: everybody else in the room (id -> { id, name, look, color, lost }); remotes: those of them seen in the hills
-export const net = { playing: false, onChat: null, onHit: null, onHand: null, onGoTo: null, state: 'off', code: '', myId: '', color: '#e9c46a', name: '', error: '', pvp: false, cut: false, roster: new Map(), remotes: new Map(), onChange: null, onToast: null, scene: null };
+export const net = { playing: false, onChat: null, onHit: null, onHand: null, state: 'off', code: '', myId: '', color: '#e9c46a', name: '', error: '', pvp: false, cut: false, roster: new Map(), remotes: new Map(), onChange: null, onToast: null, scene: null };
 try { net.name = localStorage.getItem('wl-name') || ''; } catch (e) { }
 let ws = null, mesh = null, token = '', keeper = '', sendT = 0, tickN = 0, lastTick = 0, worldT = 0, worldWas = '', relayWas = '', relayT = 0, wasDrive = null, left = null, retry = 0, retryT = 0, joinT = 0, unheard = 0;
 const forced = /[?&]relay\b/.test(location.search);   // (?relay: as if no straight link could be made, to test the way through the room)

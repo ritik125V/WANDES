@@ -28,7 +28,7 @@ export function pickGangs(list) {
 /** the well-off, about one in seven of the townspeople: you can tell by the suit or the frock (FINE in people.js) */
 export const rich = m => grown(m) && !m.job && !m.gang && !m.army && m.role === 'town' && !fierce(m) && (m.seed * 5081 + 7) % 100 < 26;
 /** what somebody has in their pockets */
-export const pocket = m => m.role === 'child' || m.cast || m.profile ? 0 : rich(m) ? 90 + (m.seed * 31) % 111 : m.lent ? 24 + (m.seed || 0) % 20 : 2 + (m.seed || 0) % 10;
+export const pocket = m => m.role === 'child' || m.cast || m.profile ? 0 : 5 * (rich(m) ? 90 + (m.seed * 31) % 111 : m.lent ? 24 + (m.seed || 0) % 20 : 2 + (m.seed || 0) % 10);
 /** what they stand: two or three rounds of the revolver (38 each), one of the rifle or of the shotgun close by */
 export const toughness = m => m.army ? 110 : fierce(m) ? 150 : m.gang ? 100 + (m.seed * 37) % 14 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
 /** hit, and still on their feet: they go lame until the morning after next */

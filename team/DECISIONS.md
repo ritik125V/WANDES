@@ -1096,3 +1096,15 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - `VIEW.small`: people, vehicles, houses' parts and small things stop at 1.5 times the normal distance; hills, trees and shadows still go by `VIEW.k`.
 - Measuring without a frame limit shows a slow frame every ninth or so: the processor waiting for the graphics chip, not a hitch. Look for hitches with `cap=48`, and with `document.hasFocus` true (a window in the background is held at 20).
 - `people-check` PART=crowd fails when an armed bystander shoots back. It did so before this work too.
+
+## Lowkey '74, the coal train, a shorter wait at the start (31 December)
+- The game is called Lowkey '74 ("something Gen Z and an old school vibe", the owner). `scripts/ui/logo74.py` draws the name and the mark as outlines; the old ones came from `logo.py`. The saves (`wanderlust` in the browser's own store) and the rooms' server keep their names, or everybody's game would be lost.
+- The second train is a coal train in place of the diesel: an old black engine, tender, one coach (so it can still be ridden), three trucks of coal, three vans, a guard's van. Both trains use recordings cut beat by beat (`scripts/sound/train.mjs`); what was made in code stays until they have come.
+- Loading, Cinematic, dev server: about 21 s before, 16.7 s after. Far copies of the jeeps: each shape is thinned once and only the paint worked out for the others (`core/hlod.js`, `weld.js` says which corner came from where). The driver is no longer asked for a report on every shader (only in tests, or with `?glcheck`). The blood's pictures are worked out after the title has come.
+
+## Before the launch: no fast travel, five times the money (31 December)
+- No fast travel for the player (the owner): the Travel page of the menu, keys 1 to 0, J, F on the big map, Travel on the phone pad and "Go to" a friend are all gone. The marker and its purple route stay. `travel()` and `teleport()` stay inside for the start of a game, waking after a blackout, and the checks.
+- What is in the pockets of people (`pocket` in `wits.js`) is five times what it was: about 10 to 55 for most, 450 to 1000 for the well-off. A gang takes offence from 300 on (it was 60), so the same people as before are worth a gang.
+- The rooms' server lets in `lokey74.r8r.in` too (`server/wrangler.jsonc`; it counts only once deployed). The saves belong to an address: whoever played at the old one begins again at the new one.
+- A gang's jeep that followed your tracks stopped the game with an error when you took another car more than 25 m from them (`follow` in `gangs.js`).
+- Bombs, shells and the nuclear bomb use real blasts and close thunder (`scripts/sound/boom.mjs`; `realBlast`, `realGreat` in `nature.js`): near and far ones mixed by how far you are, late by the speed of sound, the hills answering. What was made in code stays until they have come.

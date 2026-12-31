@@ -58,7 +58,7 @@ const T = new Float64Array(M + 1), V = new Float64Array(M + 1), stops = [];
   V[M] = V[0]; let t = 0; for (let i = 0; i < M; i++) { T[i] = t; const n = at.indexOf(i); if (n >= 0) { stops.push({ n, i, t }); t += STAND; } t += 2 * (S[i + 1] - S[i]) / (V[i] + V[i + 1]); } T[M] = t;
 }
 export const ROUND = T[M];   // (seconds for the whole loop)
-export const TRAINS = [{ id: 'steam', at: 0 }, { id: 'diesel', at: 0.5 }];
+export const TRAINS = [{ id: 'steam', at: 0 }, { id: 'coal', at: 0.5 }];
 /** where the front of a train is, how fast it goes, and whether it stands at a station (its number) */
 export function trainAt(n, now, o = {}) {
   const t = (((now + TRAINS[n].at * ROUND) % ROUND) + ROUND) % ROUND; let a = 0, b = M; while (b - a > 1) { const m = (a + b) >> 1; if (T[m] <= t) a = m; else b = m; }

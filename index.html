@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Long Way to Alderwick</title>
-<meta name="description" content="A mountain country in 1970: drive it, ride it, hunt it, and walk it hand in hand. A game in the browser.">
+<title>Lowkey ’74</title>
+<meta name="description" content="A mountain country in 1974: drive it, ride it, hunt it, and walk it hand in hand. A game in the browser.">
 <meta name="theme-color" content="#1c1210">
 <link rel="icon" type="image/svg+xml" href="/assets/ui/mark.svg">
 <link rel="preload" as="image" href="/assets/ui/road-land.webp">
@@ -104,8 +104,6 @@ input[type=range]{width:120px;accent-color:#f4a9c8;height:44px}
 #wp{position:absolute;left:50%;top:clamp(14px,2.4vw,26px);transform:translateX(-50%);padding:7px 14px 7px 11px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;color:#ffe6a0;pointer-events:none}
 #wp[hidden]{display:none}
 #wp i{width:10px;height:10px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ffc63a;box-shadow:0 0 8px #ffc63a}
-#bigmap .travelto{padding:10px 16px;border-radius:12px;border:1px solid var(--line);color:inherit;font:inherit;font-weight:600;cursor:pointer}
-#bigmap .travelto:hover{background:rgba(255,255,255,.12)}
 #bigmap .zoombtns{position:absolute;right:clamp(12px,2vw,24px);top:calc(clamp(12px,2vw,24px) + 64px);display:flex;flex-direction:column;gap:8px}
 #bigmap .zoombtns button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);color:inherit;font:600 24px/1 Manrope,sans-serif;cursor:pointer}
 #bigmap .zoombtns button:hover{background:rgba(255,255,255,.12)}
@@ -265,7 +263,6 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 #mp .mpbtn:hover:not(:disabled){background:#fff}
 #mp .mpbtn:disabled{opacity:.5;cursor:progress}
 #mp .mpbtn.ghost{background:transparent;color:var(--ink);border-color:var(--line);margin-top:14px}
-#mp .mpbtn.go{min-height:32px;padding:0 14px;font-size:13px;margin-left:auto}
 #mp .mplist{max-width:460px}
 #mp .mpcheck input{min-height:0;width:18px;height:18px}
 #mp .mpcheck{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;cursor:pointer}
@@ -278,11 +275,6 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 #mp .mplist i{width:10px;height:10px;border-radius:50%;flex:none}
 #mp .mplist small{color:var(--soft);font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px}
 #mp .mperr{color:#ff9a8a;min-height:20px;font-size:14px}
-#travel{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}
-#travel button{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.04);cursor:pointer;text-align:left;font-size:15px}
-#travel button:hover{background:rgba(255,255,255,.1)}
-#travel i{width:12px;height:12px;border-radius:50%;flex:none}
-#travel small{margin-left:auto;color:var(--soft)}
 #who{margin-top:8px}
 #who .wkind{max-width:460px;margin-bottom:14px}
 #who .wgrid{display:grid;grid-template-columns:minmax(220px,330px) minmax(0,1fr);gap:20px;align-items:start}
@@ -370,7 +362,7 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
   <div id="load">
     <div id="slides" aria-hidden="true"><div class="slide on"><img src="/assets/ui/road-land.webp" alt=""><img src="/assets/ui/road-people.webp" alt=""></div></div>
     <div class="lshade"></div>
-    <div class="lbrand"><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></div>
+    <div class="lbrand"><img src="/assets/ui/title.svg" alt="Lowkey ’74"></div>
     <div class="ldots" id="ldots" role="group" aria-label="Posters"></div>
     <div id="lcap" aria-hidden="true"></div>
     <div id="lready"><h2>Before you set out</h2><ul style="margin:0;padding:0;list-style:none"></ul></div>
@@ -382,8 +374,8 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
   </div>
   <div id="title" hidden>
     <div class="tcol">
-      <h1><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></h1>
-      <p class="lead">A mountain country in 1970: a lake town, a road over the pass, a cottage with the lamp lit. Go where you like. Mind who you cross.</p>
+      <h1><img src="/assets/ui/title.svg" alt="Lowkey ’74"></h1>
+      <p class="lead">A mountain country in 1974: a lake town, a road over the pass, a cottage with the lamp lit. Go where you like. Mind who you cross.</p>
       <nav aria-label="Main menu">
         <button id="go" data-act="play" disabled>Enter the valley</button>
         <small id="goSub" hidden></small>
@@ -414,7 +406,7 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
   <div id="wp" class="glass" hidden><i></i><span></span></div>
   <div id="fade"></div>
   <div id="town" aria-live="polite" hidden></div>
-  <div id="open" hidden><i></i><i></i><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"><p></p><span>Any key to skip</span></div>
+  <div id="open" hidden><i></i><i></i><img src="/assets/ui/title.svg" alt="Lowkey ’74"><p></p><span>Any key to skip</span></div>
   <div id="lids"><i></i><i></i></div><div id="sleepclock" class="glass" hidden><b></b><span></span></div>
   <div id="hurt" aria-hidden="true"></div>
   <canvas id="vision" aria-hidden="true" hidden></canvas>
@@ -422,11 +414,11 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
   <div id="corner">
     <div id="place" aria-live="polite"><div class="row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg><b>Valley of Flowers</b><time></time></div><small></small></div>
     <div id="vitals" role="img" aria-label="Health and energy"><div class="vb hp" title="Health"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg><span><b></b></span></div><div class="vb en" title="Energy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><span><b></b></span></div><div class="vb ready" id="visionb" title="Vision (Y): three seconds, then two minutes until the next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.600-6.500 10-6.500S22 12 22 12s-3.600 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="2.800"/></svg><em>Y</em></div></div>
-    <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">click map to travel</div></div>
+    <div id="mapbox" class="glass"><canvas id="map" width="360" height="360" aria-label="Map, click for the full map"></canvas><div id="maptip">M for the full map</div></div>
   </div>
   <div id="help" class="glass">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> hold: emotes &nbsp; <kbd>B</kbd> bag &nbsp; <kbd>Y</kbd> vision<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> use, hold: talk, tease, what else &nbsp; <kbd>F</kbd> jeep / horse / train &nbsp; <kbd>C</kbd> crouch &nbsp; <kbd>Q</kbd> cover &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>E</kbd> use, hold: talk, tease, what else &nbsp; <kbd>F</kbd> jeep / horse / train &nbsp; <kbd>C</kbd> crouch &nbsp; <kbd>Q</kbd> cover &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="mark"></div><div class="tube" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs>
     <linearGradient id="scBrass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c878"/><stop offset=".22" stop-color="#8f6728"/><stop offset=".45" stop-color="#d9b362"/><stop offset=".62" stop-color="#6a4818"/><stop offset=".85" stop-color="#b98d42"/><stop offset="1" stop-color="#4a3010"/></linearGradient>
@@ -458,11 +450,10 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 </div>
 <div id="menu" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <div class="mside">
-    <h2 id="mTitle"><img src="/assets/ui/title.svg" alt="Long Way to Alderwick"></h2>
+    <h2 id="mTitle"><img src="/assets/ui/title.svg" alt="Lowkey ’74"></h2>
     <div class="mstat" id="mStat"></div>
     <button class="resume">Resume</button>
     <nav role="tablist" aria-orientation="vertical" aria-label="Menu sections">
-      <button role="tab" data-tab="travel">Travel</button>
       <button role="tab" data-tab="who">Character</button>
       <button role="tab" data-tab="mp">Play together</button>
       <button role="tab" data-tab="world">Time &amp; weather</button>
@@ -476,7 +467,6 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
     </nav>
   </div>
   <div class="mmain">
-    <section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Go straight to a place. Or open the map (M), click anywhere to set a marker, and follow the purple route; J takes you straight there.</p><div id="travel"></div></section>
     <section role="tabpanel" data-pane="who"><h3>Character</h3><p class="sub">Who walks the hills: put together your own wanderer, face, hair, clothes, hat and gear. Every change is worn at once, and remembered next time.</p><div id="who" role="radiogroup" aria-label="Character"></div></section>
     <section role="tabpanel" data-pane="mp"><h3>Play together</h3><p class="sub">Walk the hills with friends: one of you creates a room, up to three friends join with its code.</p><div id="mp"></div></section>
     <section role="tabpanel" data-pane="world"><h3>Time &amp; weather</h3><div class="rows" id="mWorld"></div></section>
@@ -499,7 +489,7 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 </dialog>
 <div id="bigmap" role="dialog" aria-modal="true" aria-label="Map">
   <canvas id="bmap" aria-label="Map of the valley. Click a place to set a marker."></canvas>
-  <p>Click anywhere to travel there <span>·</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close</p>
+  <p>Click to set a marker <span>·</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close</p>
   <button class="x" aria-label="Close the map"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 <div id="err" class="glass"></div>

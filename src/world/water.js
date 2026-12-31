@@ -26,9 +26,11 @@ function stale(c) {
 function waterNormalMap(size = 512) {
   const d = new Uint8Array(size * size * 4), waves = [];
   for (let i = 0; i < 48; i++) { const a = Math.random() * 6.283, f = 1 + Math.floor(Math.random() * (i < 12 ? 4 : i < 30 ? 10 : 24)); waves.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), Math.random() * 6.283, 1 / (f ** 1.15)]); }
+  // (whole waves only, so each takes just `size` different values: looked up, not worked out twelve million times)
+  for (const w of waves) w.push(Float64Array.from({ length: size }, (_, n) => Math.cos(2 * Math.PI * n / size + w[2]) * w[3] * 2 * Math.PI / size)); const M = size - 1;
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let dx = 0, dy = 0;
-    for (const [kx, ky, ph, amp] of waves) { const t = 2 * Math.PI * (kx * x + ky * y) / size + ph, c = Math.cos(t) * amp * 2 * Math.PI / size; dx += c * kx; dy += c * ky; }
+    for (let q = 0; q < 48; q++) { const w = waves[q], c = w[4][(w[0] * x + w[1] * y) & M]; dx += c * w[0]; dy += c * w[1]; }
     const k = (y * size + x) * 4, s = 18; let nx = -dx * s, ny = -dy * s, l = Math.hypot(nx, ny, 1);
     d[k] = (nx / l * 0.5 + 0.5) * 255; d[k + 1] = (ny / l * 0.5 + 0.5) * 255; d[k + 2] = (1 / l * 0.5 + 0.5) * 255; d[k + 3] = 255;
   }

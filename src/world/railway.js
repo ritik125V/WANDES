@@ -11,7 +11,7 @@ import { steam } from './bombs.js';
 import { sky } from './sky.js';
 import { bodySources } from '../core/bodies.js';
 import { clamp } from '../core/math.js';
-import { trainSound, trainSet, chuff, clack, whistle, bell } from '../audio/train.js';
+import { trainSound, trainSet, chuff, clack, knock, whistle, bell } from '../audio/train.js';
 
 export const railway = { trains: [], prompt: '', onToast: null, onHit: null, onJeep: null, onRide: null, chunks: [], board: null, ready: false };
 export const clockNow = () => Date.now() / 1000 + (railway.shift || 0);   // (the wall clock: the same for everybody in a room)
@@ -67,7 +67,7 @@ export function buildRailway(sc, { hAt }) {
 
 /* ---------- every frame ---------- */
 function setCar(T, c) {   // (each goes by its two bogies, so that it leans into the bends as a real one does)
-  const s = T.now.s - c.at, h = c.len / 2 - 2.6; railPos(s + h, _a); railPos(s - h, _b); c.x = (_a.x + _b.x) / 2; c.y = (_a.y + _b.y) / 2; c.z = (_a.z + _b.z) / 2; const dx = _a.x - _b.x, dy = _a.y - _b.y, dz = _a.z - _b.z; c.yaw = Math.atan2(dx, dz); c.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); const v = T.now.v, j = v > 1 ? (Math.sin(s * 0.34 + c.at) * 0.0055 + Math.sin(s * 0.9 + c.at) * 0.0022 + Math.max(0, 1 - ((s + c.at) % 18.3) / 0.9) * 0.004) * Math.min(1, v / 12) : 0; c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(c.pitch, c.yaw, j);
+  const s = T.now.s - c.at, h = Math.max(1.35, c.len / 2 - 2.6); railPos(s + h, _a); railPos(s - h, _b); c.x = (_a.x + _b.x) / 2; c.y = (_a.y + _b.y) / 2; c.z = (_a.z + _b.z) / 2; const dx = _a.x - _b.x, dy = _a.y - _b.y, dz = _a.z - _b.z; c.yaw = Math.atan2(dx, dz); c.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); const v = T.now.v, j = v > 1 ? (Math.sin(s * 0.34 + c.at) * 0.0055 + Math.sin(s * 0.9 + c.at) * 0.0022 + Math.max(0, 1 - ((s + c.at) % 18.3) / 0.9) * 0.004) * Math.min(1, v / 12) : 0; c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(c.pitch, c.yaw, j);
 }
 const ORDER = [];
 /** before you are placed (net/seats.js): where the trains are now. player.carry of kind 'train' is a seat in one */
@@ -109,17 +109,21 @@ export function updateRailway(dt, player, camera, t, cam) {
 // the smoke of the engine: a beat of it with every stroke, thick when it climbs, thin and white when it stands
 function breath(T, dt, d, v, aboard) {
   T.pull = clamp(0.25 + (T.now.acc || 0) * 1.6 - Math.sin(T.cars[0].pitch) * 9, 0, 1); if (!T.drive || d > 1100 || T.cars[0].dark && !aboard) return; const n = v / (2 * Math.PI * WHEEL) * 4; T.beat += dt * n; const E = T.cars[0], beat = T.beat >= 1; if (beat) T.beat %= 1; T.idle = (T.idle || 0) + dt; if (d < 420 && beat && !E.dark) heardBeat(T, v); else if (beat && heard === T.n) heardBeat(T, v);
-  T.puffT = (T.puffT || 0) - dt; if (E.dark || T.puffT > 0) return; T.puffT = v > 1 ? Math.max(0.09, Math.min(0.3, 1 / Math.max(1, n))) : 0.4; _v.set(...ENGINE.chimney).applyMatrix4(E.g.matrixWorld); const s = Math.sin(E.yaw) * v, co = Math.cos(E.yaw) * v, g = v > 1 ? 0.62 - T.pull * 0.34 : 0.85, day = 0.35 + 0.65 * (sky.day ?? 1); steam(_v.x, _v.y, _v.z, s * 0.55 + (Math.random() - 0.5) * 0.7, 2.6 + T.pull * 4 + Math.random(), co * 0.55 + (Math.random() - 0.5) * 0.7, g * day, 0.34 + T.pull * 0.3, 0.75 + T.pull * 0.7, 2.6 + Math.random() * 2 + T.pull);
+  T.puffT = (T.puffT || 0) - dt; if (E.dark || T.puffT > 0) return; T.puffT = v > 1 ? Math.max(0.09, Math.min(0.3, 1 / Math.max(1, n))) : 0.4; _v.set(...(T.id === 'coal' ? ENGINE.tall : ENGINE.chimney)).applyMatrix4(E.g.matrixWorld); const s = Math.sin(E.yaw) * v, co = Math.cos(E.yaw) * v, g = (v > 1 ? 0.62 - T.pull * 0.34 : 0.85) * (T.id === 'coal' ? 0.045 : 0.8), day = 0.35 + 0.65 * (sky.day ?? 1); const C = T.id === 'coal', big = C ? 1.75 : 1.15;   // (coal smoke, black and thick, that hangs over the whole train; the express burns cleaner)
+  steam(_v.x, _v.y, _v.z, s * 0.42 + (Math.random() - 0.5) * 0.9, 4.2 + T.pull * 4.5 + Math.random() * 1.6, co * 0.42 + (Math.random() - 0.5) * 0.9, g * day * (0.85 + Math.random() * 0.3), (C ? 0.95 : 0.5) + T.pull * (C ? 0.05 : 0.24), (0.85 + T.pull * 0.6) * big, (C ? 5.5 : 3.8) + Math.random() * 2.5 + T.pull); if (v > 1) for (const k of [0.95, 0.72]) steam(_v.x, _v.y + 0.1, _v.z, s * k, 5 + T.pull * 3, co * k, g * day, C ? 0.95 : 0.6, 0.42 * big, 0.55);   // (what has just left the chimney still goes along with it)
+  if (C && T.pull > 0.55 && (sky.night || 0) > 0.4 && Math.random() < 0.3) steam(_v.x, _v.y, _v.z, s * 0.5, 7, co * 0.5, 3, 0.9, 0.12, 0.7);
   if (v < 1 && Math.random() < 0.5) { const e = Math.random() < 0.5 ? 1 : -1; _v.set(e * 1.2, 0.7, 4.7).applyMatrix4(E.g.matrixWorld); steam(_v.x, _v.y, _v.z, Math.cos(E.yaw) * e * 1.6, 0.3, -Math.sin(E.yaw) * e * 1.6, 0.9 * day, 0.3, 0.5, 1.5); }
 }
-let beatN = 0; const heardBeat = (T, v) => { if (heard === T.n) chuff(T.pull, v, beatN++ % 4 === 0); };
+let beatN = 0; const heardBeat = (T, v) => { if (heard === T.n) chuff(T.pull, v, beatN++ % 4 === 0, T.id === 'coal'); };
 function sound(T, d, player, camera, c, dt) {
   if (c) { T = railway.trains[c.n]; d = 0; } const on = d < 620; if (on !== heard >= 0 || heard >= 0 && T.n !== heard) { trainSound(false); heard = -1; if (on) { trainSound(true); heard = T.n; T.blew = null; } } if (!on) return;
   const v = T.now.v, E = T.cars[0]; let b = E, bd = 1e9; for (const q of T.cars) { const e = Math.hypot(q.x - camera.position.x, q.z - camera.position.z); if (e < bd) { bd = e; b = q; } } _r.setFromMatrixColumn(camera.matrixWorld, 0); _w.set(b.x - camera.position.x, 0, b.z - camera.position.z).normalize(); const dark = c ? c.dark : b.dark, inside = c && cam_fpv();
-  trainSet({ v, loud: (c ? 0.5 : 0.75 * (1 - bd / 620) ** 2.4 / (1 + bd / 40)) * (dark && !c ? 0.2 : 1), side: _r.dot(_w), within: inside, dark, pull: T.pull || 0, diesel: T.id === 'diesel' });
+  trainSet({ v, loud: (c ? 0.5 : 0.75 * (1 - bd / 620) ** 2.4 / (1 + bd / 40)) * (dark && !c ? 0.2 : 1), side: _r.dot(_w), within: inside, dark, pull: T.pull || 0 });
   T.joint += v * dt; if (T.joint > 18.3) { T.joint -= 18.3; if (c || bd < 90) { clack(c ? 0.1 : 0.14 * (1 - bd / 90)); setTimeout(() => clack(c ? 0.08 : 0.1 * (1 - bd / 90)), 2200 / Math.max(3, v)); } }
+  // (the trucks of the coal train: they take up the slack one after another as it starts, and run up on one another as it stops)
+  if (T.id === 'coal') { const w = v < 0.3 ? 0 : 1; if (T.slack != null && w !== T.slack && bd < 140) knock(9, 0.32 * (1 - bd / 140)); T.slack = w; }
   // the whistle: away from a station, before a tunnel, before a crossing
-  const i = Math.floor(T.now.s / LEN * M), go = T.now.halt < 0 && T.was >= 0; T.was = T.now.halt; const A = q => { const a = (q - i + M) % M; return a > 24 && a < 30; }, w = go ? 'go' + i : TUNNELS.some(([a]) => A(a)) ? 't' : CROSSINGS.some(q => q.kind === 'level' && A(q.i)) ? 'x' : HALTS.some(H => A((H.i + M - 40) % M)) ? 'h' : null; if (w && w !== T.blew) whistle(T.id === 'diesel', go ? [0.35] : w === 'x' ? [0.9, 0.9, 0.35, 1.3] : w === 't' ? [1.7] : [0.5, 1.1]); T.blew = w;
+  const i = Math.floor(T.now.s / LEN * M), go = T.now.halt < 0 && T.was >= 0; T.was = T.now.halt; const A = q => { const a = (q - i + M) % M; return a > 24 && a < 30; }, w = go ? 'go' + i : TUNNELS.some(([a]) => A(a)) ? 't' : CROSSINGS.some(q => q.kind === 'level' && A(q.i)) ? 'x' : HALTS.some(H => A((H.i + M - 40) % M)) ? 'h' : null; if (w && w !== T.blew) whistle(T.id === 'coal', go ? [0.35] : w === 'x' ? [0.9, 0.9, 0.35, 1.3] : w === 't' ? [1.7] : [0.5, 1.1]); T.blew = w;
 }
 let cam_fpv = () => true; export const railView = f => { cam_fpv = f; };
 // before a train: whoever stands there is thrown aside; a jeep too

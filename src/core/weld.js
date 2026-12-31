@@ -29,7 +29,7 @@ export function weld(g) {
   }
   const out = new THREE.BufferGeometry();
   for (const k of names) { const a = g.attributes[k], s = a.itemSize, b = new a.array.constructor(m * s); for (let i = 0; i < m; i++) for (let c = 0; c < s; c++) b[i * s + c] = a.array[keep[i] * s + c]; out.setAttribute(k, new THREE.BufferAttribute(b, s, a.normalized)); }
-  out.setIndex(new THREE.BufferAttribute(idx, 1)); out.groups = g.groups; g.dispose(); return out;
+  out.setIndex(new THREE.BufferAttribute(idx, 1)); out.groups = g.groups; out.from = keep.slice(0, m); g.dispose(); return out;   // (from: which of the old corners each one was)
 }
 
 // err: how far, in metres, the new surface may lie from the old one
@@ -42,7 +42,7 @@ export function thin(g, err) {
   const map = new Int32Array(g.attributes.position.count).fill(-1); let m = 0; const old = [];
   const idx = ix.map(i => { if (map[i] < 0) { map[i] = m++; old.push(i); } return map[i]; }), out = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) { const s = a.itemSize, b = new a.array.constructor(m * s); old.forEach((i, j) => { for (let c = 0; c < s; c++) b[j * s + c] = a.array[i * s + c]; }); out.setAttribute(k, new THREE.BufferAttribute(b, s, a.normalized)); }
-  out.setIndex(new THREE.BufferAttribute(m > 65535 ? idx : Uint16Array.from(idx), 1)); g.dispose(); return out;
+  out.setIndex(new THREE.BufferAttribute(m > 65535 ? idx : Uint16Array.from(idx), 1)); out.from = Uint32Array.from(old, i => g.from ? g.from[i] : i); g.dispose(); return out;
 }
 
 // the order of a square grid's triangles, in bands 14 wide, so a row's points are still at hand for the next row

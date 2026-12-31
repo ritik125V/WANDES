@@ -14,9 +14,13 @@ const st = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t
 
 /* ---- the fields: r how thick, g when the blood gets there (1: never), b grain, a the hole ---- */
 function noiseOf(seed) { const R = rng(seed), P = Array.from({ length: 1024 }, () => R()), h = (x, y) => P[((x * 374 + y * 668 + (x * y & 7) * 91) % 1024 + 1024) % 1024], n = (x, y) => { const X = Math.floor(x), Y = Math.floor(y); let f = x - X, g = y - Y; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g); return (h(X, Y) * (1 - f) + h(X + 1, Y) * f) * (1 - g) + (h(X, Y + 1) * (1 - f) + h(X + 1, Y + 1) * f) * g; }; return { n, f: (x, y) => n(x, y) * 0.55 + n(x * 2.1 + 9, y * 2.1 + 4) * 0.28 + n(x * 4.3 + 2, y * 4.3 + 7) * 0.17, R }; }
+const todo = [];
+/** a few milliseconds of it (main.js, once the game has loaded); true: all is done */
+export function bloodStep(ms = 5) { const t = performance.now(); while (todo.length && performance.now() - t < ms) if (todo[0](4)) todo.shift(); return !todo.length; }
 function field(N, at) {
-  const D = new Uint8Array(N * N * 4), o = [0, 0, 0, 0]; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { at((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1, o); const k = (j * N + i) * 4; for (let q = 0; q < 4; q++) D[k + q] = clamp(o[q], 0, 1) * 255; }
-  const t = new THREE.DataTexture(D, N, N); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const D = new Uint8Array(N * N * 4), t = new THREE.DataTexture(D, N, N), o = [0, 0, 0, 0]; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4;
+  // (worked out while the title is shown, a few rows at a time, or at once when somebody is hit before that: it was two thirds of a second of the loading)
+  let j = 0; const rows = n => { for (const e = Math.min(N, j + n); j < e; j++) for (let i = 0; i < N; i++) { at((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1, o); const k = (j * N + i) * 4; for (let q = 0; q < 4; q++) D[k + q] = clamp(o[q], 0, 1) * 255; } if (j < N) return false; t.needsUpdate = true; return true; }; todo.push(rows); return t;
 }
 function wound(seed, big) {
   const { f, n, R } = noiseOf(seed), runs = Array.from({ length: big ? 4 : 3 }, () => ({ x: (R() - 0.5) * 0.3, w: 0.016 + R() * 0.018, l: 0.45 + R() * 0.45, k: R() * 9 })), hole = big ? 0.085 : 0.045;
@@ -91,7 +95,7 @@ function mark(m, body, at, n, size, map, to, secs) {
   slot.m.map = slot.m.bumpMap = map; const G = slot.m.userData.uG; G.value = 0.12; const i = growing.findIndex(q => q.G === G); if (i >= 0) growing.splice(i, 1); growing.push({ G, from: 0.12, to, t: 0, T: secs });
 }
 /** hit by a bullet that came from o along d (a unit vector); first: of several balls, the one that throws the drops. Where it went in */
-export function bleed(m, o, d, first = true) {
+export function bleed(m, o, d, first = true) { if (todo.length) bloodStep(1e9);
   if (!scene || !m.body) return; under = m.room?.y ?? null; const root = m.body.root; root.updateMatrixWorld(true); ray.set(o, d); ray.far = 900; const body = [], hits = []; root.traverse(q => { if (q.isSkinnedMesh && q.visible && q.name !== 'blood') body.push(q); });
   const kept = body.map(q => [q, q.boundingSphere]); for (const q of body) { q.boundingSphere = null; q.computeBoundingSphere(); q.raycast(ray, hits); } hits.sort((a, b) => a.distance - b.distance); const h = hits[0], big = m.pos && root.scale.x > 0 && m.beast ? 1.4 : 1;
   if (h) {
@@ -107,7 +111,7 @@ export function bleed(m, o, d, first = true) {
 function fling(at, d, n, m) { for (let i = 0; i < n && flying.length < 48; i++) { const back = i % 4 === 0 ? -0.35 : 1, s = (1.2 + Math.random() * 3.2) * back; flying.push({ p: at.clone(), v: new THREE.Vector3(d.x * s + (Math.random() - 0.5) * 1.5, d.y * s + 0.3 + Math.random() * 1.7, d.z * s + (Math.random() - 0.5) * 1.5), r: 0.0025 + Math.random() ** 3 * 0.007, y: m.pos.y, room: m.room?.y ?? null }); } }
 
 /** under one who lies dead: where the middle of the body has come to rest */
-export function pool(m, size = 1.5 + Math.random() * 0.5) {
+export function pool(m, size = 1.5 + Math.random() * 0.5) { if (todo.length) bloodStep(1e9);
   if (!scene) return; under = m.room?.y ?? null; let hip = null; m.body?.root.traverse(o => { if (!hip && o.isBone && /pelvis|hips?$|spine|chest/i.test(o.name)) hip = o; }); const p = hip ? hip.getWorldPosition(_p) : m.pos, x = p.x, z = p.z, mt = pools[pi++ % pools.length];
   for (const o of ground) if (o.material === mt) o.visible = false; lay(mt, x, z, m.pos.y, size); const G = mt.userData.uG; G.value = 0.08; growing.push({ G, from: 0.08, to: 0.86, t: 0, T: 22 }); m.pool = { x, z }; under = null;
 }

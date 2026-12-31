@@ -102,7 +102,8 @@ export function wayIn(c, r0, r1, not = null, like = null) {
 }
 // at the wheel: on along the way, so fast; true when the end of it is reached
 function follow(T, dt, want) {
-  const j = T.j, P = T.path, v = j.speed; while (T.i < P.length - 1 && Math.hypot(P[T.i][0] - j.pos.x, P[T.i][1] - j.pos.z) < 2.6 + Math.abs(v) * 0.12) T.i++;
+  const j = T.j, P = T.path, v = j.speed; if (!P?.length) { rollOn(j, dt, 0, 0, true, false); return true; } T.i = Math.min(T.i, P.length - 1);   // (your tracks begin again when you take another car somewhere else: there may be fewer than it had counted)
+  while (T.i < P.length - 1 && Math.hypot(P[T.i][0] - j.pos.x, P[T.i][1] - j.pos.z) < 2.6 + Math.abs(v) * 0.12) T.i++;
   let near = T.i, nd = 1e9; for (let i = Math.max(0, T.i - 3); i < Math.min(P.length, T.i + 12); i++) { const d = Math.hypot(P[i][0] - j.pos.x, P[i][1] - j.pos.z); if (d < nd) { nd = d; near = i; } } T.i = Math.max(T.i, near);
   const L = 3.4 + Math.abs(v) * 0.5; let i = T.i, l = Math.hypot(P[i][0] - j.pos.x, P[i][1] - j.pos.z); while (i < P.length - 1 && l < L) { l += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); i++; }
   const to = P[i], al = wrap(Math.atan2(to[0] - j.pos.x, to[1] - j.pos.z) - j.yaw), b = P[Math.min(P.length - 1, i + 4)], turn = Math.abs(wrap(Math.atan2(b[0] - to[0], b[1] - to[1]) - j.yaw)); let steer = Math.abs(al) > 1.5 ? Math.sign(al) * 0.7 : clamp(Math.atan(2 * 2.03 * Math.sin(al) / L), -0.66, 0.66);

@@ -50,7 +50,7 @@ function raise(m, gang, more) {
 }
 people.onHurt = (m, kind, d = 0) => { if (m.gang && !(kind === 'gun' && d > FAR)) rouse(m); };
 people.onRob = (m, sum) => {
-  if (m.army || sum < 60) return; const theirs = GANG_OF[m.where]; if (theirs && raise(m, theirs, 4) > 1) { tell(`The ${theirs} gang will take revenge`, 3400); emit('gang', { name: theirs }); return; } const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
+  if (m.army || sum < 300) return; const theirs = GANG_OF[m.where]; if (theirs && raise(m, theirs, 4) > 1) { tell(`The ${theirs} gang will take revenge`, 3400); emit('gang', { name: theirs }); return; } const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
   for (let i = 0; i < GANG && feuds.list.length < MOST; i++) { const k = kinOf(m, people.list, true); if (!k) break; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 4, t: t + i * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); n++; }
   if (n > 1) { tell(`The ${name} gang will take revenge`, 3400); emit('gang', { name }); }   // (after what you took has been told)
 };

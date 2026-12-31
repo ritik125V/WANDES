@@ -1,11 +1,11 @@
 // The menu: one button in the corner opens a full-screen menu with everything in it
-// (travel, time and weather, sound, graphics, display, controls, credits). P opens it; Esc or P closes it.
+// (time and weather, sound, graphics, display, controls, credits). P opens it; Esc or P closes it.
 // While it is open the walk is paused for input, and the mouse is released.
 import { $ } from './hud.js';
 
 /** tabs not to be had in this mode (the wardrobe, in the story) */
 export function hideTabs(names) { for (const b of menu().querySelectorAll('[role=tab]')) b.hidden = names.includes(b.dataset.tab); if (names.includes(current)) showTab('world'); }
-let current = 'travel', onChange = () => {}, lastFocus = null, openedAt = 0;
+let current = 'world', onChange = () => {}, lastFocus = null, openedAt = 0;
 const menu = () => $('menu');
 export const isMenuOpen = () => menu().classList.contains('open');
 

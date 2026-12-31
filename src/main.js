@@ -6,7 +6,7 @@ import { updateCash } from './ui/cash.js';
 import { buildWares, picture } from './world/wares.js';
 import { wheel, openWheel, closeWheel, leanWheel, stepWheel } from './ui/wheel.js';
 import { buildShutters, updateShutters, hoursOf, shutNow } from './world/shutters.js';
-import { buildBlood, bloodSeen } from './world/blood.js';
+import { buildBlood, bloodSeen, bloodStep } from './world/blood.js';
 import { scarePeople } from './world/people.js';
 import { bag, hunt, bagInteract, toggleBag } from './player/bag.js';
 import { jobsTick } from './world/jobs.js';
@@ -83,7 +83,7 @@ import { buildAdvisor, kindOf } from './ui/advisor.js';
 import { wantPostcard, catchPostcard } from './ui/postcards.js';
 import { gpuTier } from './core/gpuTier.js';
 import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
-import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
+import { openBigMap, closeBigMap, isBigMapOpen, fmtDist } from './ui/hud.js';
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
 import { bindChat, openChat, chat } from './ui/chat.js';
@@ -100,7 +100,7 @@ import { villageUse } from './player/villageUse.js';
 import { crashes, planeCrash, updateCrashes } from './world/crash.js';
 import { buildRailway, updateRailway, railway, railInteract, atTrain, railView, trainMarks } from './world/railway.js';
 import { FIGHT } from './world/fight.js';
-import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, marks, CREDITS, rename } from './ui/hud.js';
+import { loadLog, $, toast, status, buildPlaces, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, marks, CREDITS, rename } from './ui/hud.js';
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
@@ -160,6 +160,8 @@ renderer.toneMapping = THREE.NoToneMapping;
 const gpuT = gpuTimer(renderer);   // GPU time per frame, for the stats readout and the budget check
 renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFShadowMap;   // (not PCFSoft: three swaps that for this at the first frame, and every shader made while loading is made again)
 depthOnly(renderer); byShader(renderer);
+// (asking the driver for each shader's report makes the page wait for it, two hundred times: only while testing, or with ?glcheck)
+renderer.debug.checkShaderErrors = (TEST && !params.has('noglcheck')) || params.has('glcheck');
 const scene = new THREE.Scene(); quickWalk(scene); flatRender(renderer, scene);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 16000);
 const clock = new THREE.Clock();
@@ -248,11 +250,9 @@ async function boot() {
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);
     try { await buildAnimals(scene, places); animals.onToast = toast; } catch (e) { console.warn('animals', e); }
-    bindTravel(i => { travel(i); closeMenu(); });
     bindPlayTogether($('mp'));
-    net.onGoTo = r => { if (noTravel()) return; closeMenu(); teleport(r.pos.x + 2, r.pos.z + 1.5); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast('You are with ' + r.name); };
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
-    marks.hunters = () => hunters(player.pos); marks.shops = shops.list; buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
+    marks.hunters = () => hunters(player.pos); marks.shops = shops.list; buildMap();
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
@@ -276,7 +276,7 @@ async function boot() {
     await sweep(true);
     capTextures(scene, renderer, params.has('fulltex') ? null : texLimit(Q));
     status('Looking round the valley', 0.995); requestAnimationFrame(frame); await Promise.race([lookRound(), pause(9000)]);
-    status('Ready', 1); loadMs = performance.now();
+    status('Ready', 1); loadMs = performance.now(); { const more = () => { if (!bloodStep()) setTimeout(more, 30); }; more(); }
     $('go').disabled = false;
     if (!TEST) {   // (the story is locked for now: the tests still play it, ?story)
       if (saved) { const z = zoneInfo(player.pos).name; $('go').textContent = 'Continue'; $('goSub').textContent = `${z ? z + ' \u00b7 ' : ''}${fmtTime(sky.tod)}`; $('goSub').hidden = false; $('fresh').hidden = false; }
@@ -738,8 +738,6 @@ bindInput({
     if (code === 'KeyY') { if (!takeHand() && !story.on && !player.knockedOut && !rest.on) useVision(); return; }
     if (code === 'Enter' || code === 'NumpadEnter') { openChat(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
-    if (code === 'KeyJ') { if (!travelToMarker()) toast('Set a marker on the map first (M)'); }
-    if (/^Digit[0-9]$/.test(code) && !shops.open && !player.busy) travel((+code.slice(5) + 9) % 10);
   },
 });
 function toggleSound() { A.sound = !A.sound; applyAudio(); toast(A.sound ? 'Sound on' : 'Sound off'); saveAudio(); renderSound?.(); }
@@ -837,7 +835,7 @@ $('mControls').innerHTML = `<div id="padbox"></div><dl>
   <dt><kbd>Y</kbd></dt><dd>The vision: for three seconds you see whoever means you harm, through walls and trees, with how far off they are and whether they are armed. Then it needs two minutes (of real time) before the next</dd>
   <dt>Aeroplanes</dt><dd>Ten of them. Two little ones and a silver one stand on a strip high in the mountains. The others are out in the country beyond the hills: the stunt biplane and the racer on Heron Isle, in the middle of Silvermere, the scarlet triplane at Valeford, the gull-wing fighter at Larkrise (<kbd>M</kbd>, and zoom out); and the bomber, a jet fighter and a black jet bomber in the hangars of Fort Ironmoor. <kbd>F</kbd> in and out. <kbd>Shift</kbd> faster, <kbd>Space</kbd> slower and the brakes; <kbd>S</kbd> nose up, <kbd>W</kbd> nose down; <kbd>A</kbd> and <kbd>D</kbd> lean it over, and it turns; <kbd>Q</kbd> and <kbd>E</kbd> are the rudder. Get up speed along the strip, then <kbd>S</kbd>. Stunts: hold <kbd>S</kbd> at full speed for a loop, hold <kbd>A</kbd> or <kbd>D</kbd> to roll right round, stop half way to fly on your back. Straight up, it runs out of speed and the nose falls. A click lets a bomb go: it falls where the ring is on the ground, red when there is somebody in it. <kbd>B</kbd> opens the bombsight: click to set the target (or mark it on the map first), it flies you there; click again to arm, and the bomb drops by itself. The rack is filled again while you stand on a strip. The bomber has two nuclear bombs and the black jet three: let one go from high up and get away, for nothing within a hundred metres is left standing. What bombs break is put right in two or three days. Let go of the keys and, leaning less than about sixty degrees, it flies on level. To land: <kbd>Space</kbd>, a little <kbd>W</kbd>, and somewhere flat</dd>
   <dt>Fort Ironmoor</dt><dd>The army\u2019s base, alone on the moors of the far north, red on the map: a high wall, one gate, men on eight towers, searchlights by night, flak. In its hangars stand the nuclear bomber, a jet fighter and a black jet bomber, and there are three tanks and some jeeps. Outside you are told to turn back; inside, a sentry who sees you needs a moment to be sure, less the nearer he is, and more if you keep low (<kbd>C</kbd>) or come by night. Then all of them shoot, the siren goes, the tank by the gate fires at you and the flak at whatever flies. A gun in your hand, a shot, a hand on an aeroplane or a tank, or flying in low, and it goes at once. The wire at the far end of the runway has been cut in one place. In the air turn, roll and keep low: the flak hits what flies straight. A kilometre away they let you be</dd>
-  <dt>The railway</dt><dd>Two trains go round the whole country, a steam train and a diesel, and stop at six stations: Valeford, Silvermere, Skyreach Road, Frostwick Road, Ravenshaw Road and Eaglesmoor Road (red on the map, on the black and white line). <kbd>F</kbd> gets you in while one stands there, by a window, or beside the driver of the steam engine; <kbd>F</kbd> again gets you out at a later station. <kbd>E</kbd> on a platform tells you when the next one comes. <kbd>V</kbd> looks from outside. Mind the crossings</dd>
+  <dt>The railway</dt><dd>Two trains go round the whole country, the green express and the old black coal train, and stop at six stations: Valeford, Silvermere, Skyreach Road, Frostwick Road, Ravenshaw Road and Eaglesmoor Road (red on the map, on the black and white line). <kbd>F</kbd> gets you in while one stands there, by a window, or beside either driver; <kbd>F</kbd> again gets you out at a later station. <kbd>E</kbd> on a platform tells you when the next one comes. <kbd>V</kbd> looks from outside. Mind the crossings</dd>
   <dt>Tanks</dt><dd><kbd>F</kbd> in and out. <kbd>W</kbd> <kbd>S</kbd> <kbd>A</kbd> <kbd>D</kbd> drive it, and it turns where it stands. The gun follows where you look; a left click fires. Bullets do nothing to it, shells and bombs do. Shells are filled up again inside the fort</dd>
   <dt>The gangs</dt><dd>Each town has one: men in black with the gang's colour round the neck, and a house or two with their board by the door (black squares on the map). Hurt one and all of them come, in their jeeps if you drive: two at the most, and slower than yours. Hold <kbd>Shift</kbd> and stay on the road to lose them, and they leave you be for some minutes. They may find out where you live, and if Lana is there alone, take her to their own house in their town (gold on the map): go there, and <kbd>E</kbd> beside her sets her free. If you black out, it is over</dd>
   <dt>Left click or <kbd>R</kbd></dt><dd>Punch. Whoever you hit fights back as long as you stay near where it started: run out of the area to end it. Running, jumping and punching use energy (the yellow bar); stop to get it back. Health (the red bar) comes back slowly when nobody is hurting you.</dd>
@@ -857,10 +855,8 @@ $('mControls').innerHTML = `<div id="padbox"></div><dl>
   <dt>Your horse</dt><dd>Call it from the wheel on <kbd>E</kbd>: it gallops up from wherever it is. Left far behind, it goes home to the stable by the cottage; at the rail there <kbd>E</kbd> ties it with a rope, and then it stays</dd>
   <dt>At the cottage</dt><dd><kbd>E</kbd> at the big bed upstairs: sleep until morning. <kbd>E</kbd> at a sofa: sit down</dd>
   <dt><kbd>M</kbd></dt><dd>The full map: click a place to set a marker, follow the purple route</dd>
-  <dt><kbd>J</kbd></dt><dd>Travel straight to the marker</dd>
   <dt><kbd>V</kbd></dt><dd>First person or third person view</dd>
   <dt><kbd>E</kbd> at a bench</dt><dd>Sit and take in the view (the game draws at its best while you sit)</dd>
-  <dt><kbd>1</kbd> – <kbd>9</kbd>, <kbd>0</kbd></dt><dd>Travel to a place</dd>
   <dt><kbd>T</kbd></dt><dd>One hour later (time flows on its own: a whole day in one real hour)</dd>
   <dt><kbd>Esc</kbd> or <kbd>P</kbd></dt><dd>Open or close this menu, and free the mouse; click the view to take it back</dd>
   <dt><kbd>G</kbd></dt><dd>Graphics settings</dd>
@@ -880,7 +876,7 @@ buildPad({
 }, $('padbox'));
 // M: the full-screen map (works while it is open too, to close it)
 addEventListener('keydown', e => {
-  if (e.code === 'KeyF' && isBigMapOpen() && !e.repeat) { e.preventDefault(); e.stopPropagation(); travelToMarker(); return; }
+  if (e.code === 'KeyF' && isBigMapOpen() && !e.repeat) { e.preventDefault(); e.stopPropagation(); return; }
   if (e.code !== 'KeyM' || !started || isMenuOpen() || e.target.tagName === 'INPUT' || e.repeat) return;
   for (const k in input.keys) input.keys[k] = false;
   isBigMapOpen() ? closeBigMap() : openBigMap();

@@ -17,7 +17,7 @@ export const MAP = {
   title: DOM, menu: DOM,
   shop: { ...ARROWS, x: 'KeyR' }, bag: ARROWS,
   talk: { start: 'menu', a: 'KeyE', b: 'Escape', up: 'Digit1', left: 'Digit2', right: 'Digit3', down: 'Digit4' },
-  map: { start: 'KeyM', select: 'KeyM', b: 'KeyM', a: 'mark', x: 'KeyF', r1: 'Equal', l1: 'Minus', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+  map: { start: 'KeyM', select: 'KeyM', b: 'KeyM', a: 'mark', r1: 'Equal', l1: 'Minus', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
 };
 export const WALKS = ['foot', 'horse', 'plane', 'sight'], STEERS = ['jeep', 'cart', 'tank'];   // (the stick: both ways, or only to steer; elsewhere it is the arrows)
 /** what the left stick is to the game in this mode */
@@ -42,6 +42,6 @@ export const FACE = {
   title: [...CROSS, OK, BACK], menu: [...CROSS, OK, BACK], bag: [...CROSS, ['a', 'Take it', 'R', 40, 60, 92], BACK],
   shop: [...CROSS, ['a', 'Buy', 'R', 40, 60, 92], BACK, ['x', 'Buy or sell', 'R', 150, 128, 68]],
   talk: [['up', '1', 'L', 40, 150, 60], ['left', '2', 'L', 116, 150, 60], ['right', '3', 'L', 40, 74, 60], ['down', '4', 'L', 116, 74, 60], ['a', 'Go on', 'R', 40, 60, 92], ['b', 'Goodbye', 'R', 148, 40, 72]],
-  map: [...CROSS, ['a', 'Mark', 'R', 40, 60, 88], ['x', 'Travel', 'R', 142, 36, 68], ['r1', '+', 'R', 128, 128, 58], ['l1', '−', 'R', 200, 128, 58], ['b', 'Close', 'R', 226, 36, 64]],
+  map: [...CROSS, ['a', 'Mark', 'R', 40, 60, 88], ['r1', '+', 'R', 128, 128, 58], ['l1', '−', 'R', 200, 128, 58], ['b', 'Close', 'R', 226, 36, 64]],
 };
 export const MORE = [['down', 'Bag'], ['up', 'Look sharp'], ['left', 'Emotes'], ['right', 'Cover'], ['r3', 'View']];   // (small ones along the top, on foot; hold Emotes or Guns and lean)

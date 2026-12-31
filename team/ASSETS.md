@@ -90,6 +90,35 @@ Cut by `scripts/sound/arms.mjs` (run after `make.mjs`) to `guns.m4a` 320 KB, `wo
 
 Cut by `scripts/sound/wings.mjs` to `wings.m4a`. The sources stay in `assets_src/p5/sound`, outside git.
 
+## Steam trains, recorded (Freesound, all CC0)
+
+| Id | Author | Page | What |
+|---|---|---|---|
+| 125211 | keithpeter | https://freesound.org/s/125211/ | an engine leaving Moor Street station: its beats, one by one |
+| 675312 | craigsmith | https://freesound.org/s/675312/ | a steam train going fast |
+| 558259 | SamsterBirdies | https://freesound.org/s/558259/ | a steam engine, steady |
+| 71778 | Bidone | https://freesound.org/s/71778/ | a steam whistle |
+| 407394 | mike_stranks | https://freesound.org/s/407394/ | two short whistles |
+| 188240 | gadzooks | https://freesound.org/s/188240/ | a deep whistle |
+
+Cut by `scripts/sound/train.mjs` to `train.m4a` (293 KB, fetched when a train is near).
+
+## Bombs, recorded (Freesound, all CC0)
+
+| Id | Author | Page | What |
+|---|---|---|---|
+| 737321 | modusmogulus | https://freesound.org/s/737321/ | a small bomb, near |
+| 734094 | modusmogulus | https://freesound.org/s/734094/ | a blast 200 m off in a pine wood |
+| 840508 | qubodup | https://freesound.org/s/840508/ | a big blast, near |
+| 476225 | Fission9 | https://freesound.org/s/476225/ | a huge blast far away |
+| 879283 | Qvantor | https://freesound.org/s/879283/ | a blast far away |
+| 685417 | Logicogonist | https://freesound.org/s/685417/ | a long one, 21 s |
+| 840628 | loganzsound | https://freesound.org/s/840628/ | lightning striking close by |
+| 721072 | cognito perceptu | https://freesound.org/s/721072/ | a sharp dry crack of thunder |
+| 574412 | TRP | https://freesound.org/s/574412/ | a big close crack of thunder |
+
+Laid over one another by `scripts/sound/boom.mjs` to `boom.m4a` (799 KB, fetched when you sit in an aeroplane or a tank).
+
 ## Weapons
 Revolver 57 KB, rifle 46 KB, shotgun 60 KB: own models, `scripts/weapons/make.mjs`. No maker's marks, no copied design.
 
@@ -109,6 +138,8 @@ own voices, nobody imitated. They replace the Piper Hindi voices. To be replaced
 Lana and her husband with Chatterbox-Turbo (MIT, inaudible watermark), from clips that were themselves made by Qwen from a description. Nobody's recording, nobody imitated.
 
 ## Posters, logo and fonts (2026-12-27)
+The name Lowkey '74 is set in Shrikhand and Righteous (both SIL Open Font Licence), as outlines.
+
 Posters and logo: made here (`scripts/ui`), from pictures of the game. Fonts in `public/assets/ui`: Caprasimo, Barlow Condensed and Manrope, all under the SIL Open Font Licence, cut down to the letters used.
 
 ## Phase 6B

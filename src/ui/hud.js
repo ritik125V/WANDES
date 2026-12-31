@@ -1,4 +1,4 @@
-// HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
+// HUD: place names, places, minimap, toolbar toggles, credits, stats.
 import { BASE, FORT, PAVED, HANGARS, baseAt, offFort } from '../world/baseSite.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
@@ -59,10 +59,6 @@ export function buildPlaces() {
   places.push(...smallPlaces(), ...farPlaces());
   return places;
 }
-export function bindTravel(travel) {
-  $('travel').innerHTML = places.map((p, i) => `<button data-i="${i}"><i style="background:${p.col}"></i>${p.name}<small>${i < 10 ? (i + 1) % 10 : ''}</small></button>`).join('');
-  $('travel').querySelectorAll('button').forEach(b => b.onclick = () => travel(+b.dataset.i));
-}
 
 // the character chooser: a portrait for each wanderer, the current one ticked
 /** beyond the old map: the villages, the strips, the lake, the vale */
@@ -111,7 +107,7 @@ export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('p
 /* maps: flat and few in colour, like the road map in a glovebox. The areas (woods, heights, snow, water) are one small picture
    painted once; roads, paths and houses are lines and boxes drawn sharp at any size. The corner map follows the wanderer and turns
    with the camera, every frame; M opens the whole map, where a click sets a marker to walk to (a route is planned along the roads
-   and paths) and F travels straight there. */
+   and paths). */
 const FARM = 3400, ZMIN = 800 / FARM;   // (the whole country, when zoomed all the way out)
 const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base picture size, corner-map reaches (m)
 const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
@@ -121,7 +117,7 @@ export const marks = { hunters: null, shops: null, gangs: null };
 // the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
 const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
 const clampView = () => { const m = Math.max(0, FARM - MR / view.z * 0.9); const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(FARM - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
-let base, wide = null, mctx, bctx, bigOpen = false, onTravelTo = null;
+let base, wide = null, mctx, bctx, bigOpen = false;
 export const isBigMapOpen = () => bigOpen;
 const step01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 function paintBase() { base = paint(MR); wide = paint(OHALF); }
@@ -325,9 +321,7 @@ const routeLine = (g, proj, k) => {
   g.lineJoin = 'round'; g.lineCap = 'round';
   for (const [w, c] of [[7 * k, 'rgba(40,20,60,.75)'], [4 * k, '#c86cff']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); r.forEach(([x, z], i) => { const [a, b] = proj(x, z); g[i ? 'lineTo' : 'moveTo'](a, b); }); g.stroke(); }
 };
-let travelBtn = null;
-export function buildMap(onTeleport) {
-  onTravelTo = onTeleport;
+export function buildMap() {
   paintBase();
   mctx = $('map').getContext('2d');
   $('map').onclick = () => openBigMap();
@@ -373,10 +367,8 @@ export function buildMap(onTeleport) {
     if (best) setTarget((best.at || best).x, (best.at || best).z, best.name); else setTarget(x, z, 'Marker');
   };
   $('bigmap').querySelector('.x').onclick = closeBigMap;
-  travelBtn = document.createElement('button'); travelBtn.className = 'glass travelto'; travelBtn.hidden = true;
-  travelBtn.onclick = () => travelToMarker();
-  $('bigmap').appendChild(travelBtn); shopKey();
-  $('bigmap').querySelector('p').innerHTML = 'Scroll to zoom, drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <kbd>F</kbd> travel to it <span>\u00b7</span> <i class="hunt"></i> danger: somebody is after you <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
+  shopKey();
+  $('bigmap').querySelector('p').innerHTML = 'Scroll to zoom, drag or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move <span>\u00b7</span> click to set a marker <span>\u00b7</span> <i class="hunt"></i> danger: somebody is after you <span>\u00b7</span> <kbd>M</kbd> or <kbd>Esc</kbd> to close';
 }
 // places with names, for snapping the marker to
 function namedSpots() {
@@ -389,10 +381,6 @@ function namedSpots() {
   }
   const r = (eye.z > 1.8 ? 15 : 10.5) * Math.min($('bmap').width, $('bmap').height) / 800; for (const { s } of shopsShown(r * 1.9 / bigScale(eye.z))) out.push({ x: s.x, z: s.z, name: s.name, at: s.spot });   // (those you can see; the marker stands before the door)
   return out;
-}
-export function travelToMarker() {
-  const t = nav.target; if (!t) return false;
-  closeBigMap(); onTravelTo(t.x, t.z, t.name); return true;
 }
 export function openBigMap() {
   if (bigOpen) return;
@@ -471,7 +459,6 @@ function drawBig(p, yaw) {
   if (!all) jeepIcons(g, proj, 1.5 * k, 0, eye.z > 1.8);
   friendIcons(g, proj, 1.7 * k, 0, true);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#f3c65a', 17); }
-  if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target && travelBtn.to !== nav.target.name) { travelBtn.to = nav.target.name; travelBtn.innerHTML = '<kbd>F</kbd> '; travelBtn.append('Travel to ' + nav.target.name); } }
   // the scale
   const bar = [1000, 500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, x0 = 28 * k, y0 = H - 66 * k;
   g.fillStyle = INK.edge; g.fillRect(x0 - 2 * k, y0 - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f1e0b9'; g.fillRect(x0, y0 - 1 * k, bar * sc, 3 * k); lab(g, 1.5 * k, bar + ' m', x0 + bar * sc / 2, y0 - 8 * k, '#f1e0b9', 14);
