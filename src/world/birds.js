@@ -35,7 +35,7 @@ const dry = (x, z) => { if (lakeDist(x, z) < 3 || townSolid(x, z)) return false;
 function field(p, r0, r1, dir = null) { for (let k = 0; k < 14; k++) { const a = dir == null ? Math.random() * 6.283 : dir + (Math.random() - 0.5) * 1.6, r = r0 + Math.random() * (r1 - r0), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (dry(x, z)) return [x, z]; } return null; }
 const spot = b => { b.ox = (Math.random() - 0.5) * 7; b.oz = (Math.random() - 0.5) * 7; };
 export function updateBirds(dt, t, player) {
-  if (!mesh) return; const p = player.pos, L = weather.l, out = sky.day > 0.3 && L.rain < 0.35 && L.storm < 0.2 && p.y < 170;
+  if (!mesh) return; const p = player.pos, L = weather.l, out = sky.day > 0.3 && L.rain < 0.35 && L.storm < 0.2 && p.y < 480;
   U.uLight.value = 0.15 + 0.85 * sky.day; F.cool -= dt;
   const far = Math.hypot(F.x - p.x, F.z - p.z);
   if (F.ok && (far > 90 || (!out && far > 30))) F.ok = false;

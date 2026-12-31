@@ -1,19 +1,23 @@
 // HUD: place names, travel menu, minimap, toolbar toggles, credits, stats.
-import { hallAt, FORT, offFort } from '../world/hallSite.js';
+import { BASE, FORT, PAVED, HANGARS, baseAt, offFort } from '../world/baseSite.js';
 import { clamp } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist } from '../world/data.js';
 import { HALF, M, LAKE, VAL, HILL, SMALL, hillLakeD } from '../world/layout.js';
 import { treesNear } from '../world/flora.js';
 import { land, gardenAt } from '../world/landscape.js';
 import { PEAK, MASSIF } from '../world/layout.js';
-import { hillPlaces, smallPlaces } from '../world/town.js';
+import { town, hillPlaces, smallPlaces, farPlaces } from '../world/town.js';
 import { nav, setTarget, clearTarget, routeLength } from './nav.js';
 import { showers } from '../world/weather.js';
 import { jeeps } from '../world/jeeps.js';
 import { planes } from '../world/planes.js';
-import { STRIPS, stripAt, onStrip } from '../world/hallSite.js';
+import { STRIPS, stripAt, onStrip } from '../world/strips.js';
 import { net } from '../net/multiplayer.js';
 import { place, named } from '../world/names.js';
+import { OUTER_ROADS, farRoadAt } from '../world/farRoads.js';
+import { RAIL, HALTS } from '../world/rail.js';
+import { OHALF, FAR_VILLAGES, FAR_STRIPS, MERE, mereD, valeAt, lorneAt, LORNE } from '../world/outerLand.js';
+import { inOld } from '../world/outer.js';
 
 const $ = id => document.getElementById(id);
 export { $ };
@@ -52,7 +56,7 @@ export function buildPlaces() {
   // the hill town and the trek start (keys 9 and 0); Meghtal after them (in the list and on the map, no key)
   places.push(...hillPlaces());
   if (hm) places.push({ name: place('home'), col: '#d8a868', x: hm.x + Math.sin(hm.yaw) * 15, z: hm.z + Math.cos(hm.yaw) * 15, look: [hm.x, hm.z] });
-  places.push(...smallPlaces());
+  places.push(...smallPlaces(), ...farPlaces());
   return places;
 }
 export function bindTravel(travel) {
@@ -61,7 +65,14 @@ export function bindTravel(travel) {
 }
 
 // the character chooser: a portrait for each wanderer, the current one ticked
+/** beyond the old map: the villages, the strips, the lake, the vale */
+function farZone(p) {
+  if (offFort(p.x, p.z) < 12) return BASE.name;
+  const V = FAR_VILLAGES.find(v => Math.hypot(v.x - p.x, v.z - p.z) < 85); if (V) return place(V.id); const S = FAR_STRIPS.find(s => onStrip(s, p.x, p.z, 12)); if (S) return S.name; const H = HALTS.find(h => Math.hypot(h.x - p.x, h.z - p.z) < 60); if (H) return H.name + ' station';
+  const w = farRoadAt(p.x, p.z); if (w && w.d < w.r.w / 2 + 1) return w.r.name; const d = mereD(p.x, p.z); if (d < 0.35) return 'Heron Isle'; if (d < 1.12) return MERE.name; const q = lorneAt(p.x, p.z); if (q && q.d < LORNE.w + 6) return LORNE.name; if (valeAt(p.x, p.z).d < 330) return 'Long Vale'; return p.y > 300 ? 'High Fells' : p.z < -1000 ? 'Northern Downs' : p.x < -1000 ? 'Western Fells' : 'Southern Fells';
+}
 export function zoneInfo(p) {
+  if (!inOld(p.x, p.z)) return { name: farZone(p), trees: clamp(treesNear(p.x, p.z) / 25, 0, 1), flowers: 0 };
   const s = places[4], dS = Math.hypot(p.x - s.x, p.z - s.z), trees = treesNear(p.x, p.z);
   let name = place('Bugyal Meadows');
   let small = null; const hl = land.hills, near = (k, r) => hl && hl.pads.some(q => q.kind === k && Math.hypot(q.x - p.x, q.z - p.z) < r);
@@ -69,8 +80,7 @@ export function zoneInfo(p) {
   const hm = land.houses.find(h => h.kind === 'home');
   if (hm && Math.hypot(p.x - hm.x, p.z - hm.z) < 26) name = place('home'); else if (dS < 45) name = place('Naina Peak');
   else if (near('summit', 40)) name = named('{Kedarkantha} Summit'); else if (near('viewpoint', 35)) name = place('Snow View Point');
-  else if (land.drive?.length && offFort(p.x, p.z) < 10) name = STRIPS.some(S => S.of && onStrip(S, p.x, p.z, 2)) ? 'Pike airstrip' : 'Pike Hall';
-  else if (STRIPS.some(S => onStrip(S, p.x, p.z, 4))) name = STRIPS.find(S => onStrip(S, p.x, p.z, 4)).of ? 'Pike airstrip' : 'High airstrip';
+  else if (STRIPS.some(S => !S.far && onStrip(S, p.x, p.z, 4))) name = 'High airstrip';
   else if (near('chowk', 30)) name = named('{The Mall}, {Nainital}'); else if (inTown('Nainital')) name = place('Nainital');
   else if (small = SMALL.find(s => inTown(s.id) || hl?.pads.some(q => q.kind === 'square' && q.town === s.id && Math.hypot(q.x - p.x, q.z - p.z) < 20))) name = place(small.id);
   else if (near('flats', 26)) name = named('{The Flats}, {Meghtal}'); else if (inTown('Meghtal') || (Math.hypot(p.x - HILL.x, p.z - HILL.z) < 150 && p.y > 110 && hillLakeD(p.x, p.z) > HILL.r + 4)) name = place('Meghtal');
@@ -102,6 +112,7 @@ export function hudTick(dt) { if (zoneT > 0) { zoneT -= dt; if (zoneT <= 0) $('p
    painted once; roads, paths and houses are lines and boxes drawn sharp at any size. The corner map follows the wanderer and turns
    with the camera, every frame; M opens the whole map, where a click sets a marker to walk to (a route is planned along the roads
    and paths) and F travels straight there. */
+const FARM = 3400, ZMIN = 800 / FARM;   // (the whole country, when zoomed all the way out)
 const MR = 800, BS = 1024, MINI_STEPS = [60, 120, 240];   // map half-size, base picture size, corner-map reaches (m)
 const INK = { land: [84, 78, 58], wood: [66, 74, 50], high: [101, 92, 72], snow: [172, 166, 146], water: [46, 92, 107], edge: '#1c1210', road: '#ecdcb4', rim: '#2b2118', path: '#b7a278', house: '#8a755a', shop: '#c07c3f' };
 let MINI_R = 120, miniR = 120, lastT = 0;
@@ -109,19 +120,20 @@ let MINI_R = 120, miniR = 120, lastT = 0;
 export const marks = { hunters: null, shops: null, gangs: null };
 // the big map: where it is going (view) and where it is (eye): zoom 1..10 about a centre (world metres)
 const view = { z: 1, cx: 0, cz: 0 }, eye = { z: 1, cx: 0, cz: 0 }, fling = { x: 0, z: 0 }, held = new Set();
-const clampView = () => { const m = MR - MR / view.z * 0.9; const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(MR - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
-let base, mctx, bctx, bigOpen = false, onTravelTo = null;
+const clampView = () => { const m = Math.max(0, FARM - MR / view.z * 0.9); const c = $('bmap'), wide = Math.max(1, c.width / c.height), mx = clamp(FARM - MR / view.z * wide * 0.7, 0, m); view.cx = clamp(view.cx, -mx, mx); view.cz = clamp(view.cz, -m, m); };   // (not far past the edge of the valley)
+let base, wide = null, mctx, bctx, bigOpen = false, onTravelTo = null;
 export const isBigMapOpen = () => bigOpen;
 const step01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-function paintBase() {
-  base = document.createElement('canvas'); base.width = base.height = BS;
+function paintBase() { base = paint(MR); wide = paint(OHALF); }
+function paint(MR) {
+  const base = document.createElement('canvas'); base.width = base.height = BS;
   const g = base.getContext('2d'), img = g.createImageData(BS, BS), D = img.data;
   for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) {
     const wx = ((x + 0.5) / BS * 2 - 1) * MR, wz = ((y + 0.5) / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
     const high = step01(88, 96, h) * 0.6 + step01(165, 175, h) * 0.4, wood = step01(70, 120, mask(wx, wz, 5)), snow = step01(100, 150, mask(wx, wz, 3)), wet = step01(-0.12, 0.12, waterAt(wx, wz) - h);
     for (let c = 0; c < 3; c++) { let v = INK.land[c]; v += (INK.high[c] - v) * high; v += (INK.wood[c] - v) * wood * (1 - high * 0.5); v += (INK.snow[c] - v) * snow; v += (INK.water[c] - v) * wet; D[o + c] = v; } D[o + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
+  g.putImageData(img, 0, 0); return base;
 }
 // the lines and boxes, in metres, made once
 let W = null;
@@ -130,17 +142,26 @@ function ways() {
   const hl = land.hills, trekN = new Set(hl ? hl.treks.map(t => t.pts.length) : []), line = (P, pts) => pts.forEach(([x, z], i) => P[i ? 'lineTo' : 'moveTo'](x, z));
   for (const t of land.trails) if (!(t.narrow && trekN.has(t.length))) line(t.narrow ? W.narrow : W.wide, t);
   if (!hl) return W; for (const t of hl.paths || []) line(W.narrow, t); for (const t of hl.treks) line(W.treks, t.pts); for (const r of hl.roads) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
-  if (land.drive?.length) { const P = new Path2D(); line(P, land.drive); W.roads.push([P, 4.4]); for (const S of STRIPS) { const L = new Path2D(); line(L, [stripAt(S, 0, -S.len / 2), stripAt(S, 0, S.len / 2)]); W.roads.push([L, 11]); } const Q = W.house, sq = (u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => Q[i ? 'lineTo' : 'moveTo'](...hallAt(u, v))); Q.closePath(); }; sq(-13.1, -17.3, 13.1, -6.7); sq(-26.5, -6.4, -16.6, 6.8); for (const [a, b, c, d] of [[-27, 24.6, -3.6, 25.4], [3.6, 24.6, 27, 25.4], [-27.4, -25, -26.6, 12.6], [-27.4, 17.4, -26.6, 25], [26.6, -25, 27.4, 25], [-27, -25.4, 27, -24.6], [FORT.u1 - 0.8, FORT.v0, FORT.u1 + 0.8, FORT.v1], [FORT.u0 - 0.8, FORT.v0, FORT.u0 + 0.8, FORT.v1], [FORT.u0, FORT.v0 - 0.8, FORT.u1, FORT.v0 + 0.8], [FORT.u0, FORT.v1 - 0.8, FORT.gu - FORT.gate, FORT.v1 + 0.8], [FORT.gu + FORT.gate, FORT.v1 - 0.8, FORT.u1, FORT.v1 + 0.8], [22.5, 38.5, 29.5, 53.5], [22.5, 62.5, 29.5, 77.5]]) sq(a, b, c, d); }
-  for (const p of hl.plots) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
+  for (const S of STRIPS) { const L = new Path2D(); line(L, [stripAt(S, 0, -S.len / 2), stripAt(S, 0, S.len / 2)]); W.roads.push([L, S.paved ? 24 : 11]); }
+  // the army's base: its wall, in red, and what stands in it
+  { const sq = (P, u0, v0, u1, v1) => { [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].forEach(([u, v], i) => P[i ? 'lineTo' : 'moveTo'](...baseAt(u, v))); P.closePath(); }, B = W.base = { zone: new Path2D(), paved: new Path2D() }; sq(B.zone, FORT.u0, FORT.v0, FORT.u1, FORT.v1); for (const p of PAVED) sq(B.paved, ...p); for (const v of HANGARS) sq(W.house, -14, v - 13, 12, v + 13); for (const b of [[5, 29, 11, 35], [-13, 67, 17, 81], [75, -5, 97, 1], [75, 11, 97, 17], [75, 51, 97, 57], [75, 67, 97, 73], [56, -38, 98, -25], [58, -71, 68, -61], [73, -71, 83, -61], [88, -71, 98, -61]]) sq(W.house, ...b); }
+  for (const V of FAR_VILLAGES) { const P = new Path2D(), s = Math.sin(V.yaw), c = Math.cos(V.yaw); line(P, [[V.x - s * 60, V.z - c * 60], [V.x + s * 62, V.z + c * 62]]); W.roads.push([P, 5]); }
+  for (const r of OUTER_ROADS) { const P = new Path2D(); line(P, r.pts); W.roads.push([P, r.w]); }
+  W.rail = new Path2D(); W.halts = new Path2D(); line(W.rail, [...RAIL, RAIL[0]]); for (const H of HALTS) { const c = Math.cos(H.yaw), s = Math.sin(H.yaw); [[-7, -26], [7, -26], [7, 26], [-7, 26]].forEach(([u, v], i) => W.halts[i ? 'lineTo' : 'moveTo'](H.x + c * u + s * v, H.z - s * u + c * v)); W.halts.closePath(); }
+  for (const p of [...hl.plots, ...town.far || []]) { const P = p.shop ? W.shop : W.house, c = Math.cos(p.yaw), n = Math.sin(p.yaw); [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([a, b], i) => { const u = a * p.hw, v = b * p.hd; P[i ? 'lineTo' : 'moveTo'](p.x + u * c + v * n, p.z - u * n + v * c); }); P.closePath(); }
   return W;
 }
+export const mapInto = (g, x, z, sc, w, h) => ground(g, w, h, x, z, sc, 1.4);   // (for the bombsight's own map)
 /** the land on a canvas w by h: (cx, cz) in the middle, sc canvas points to a metre; k: how thick a thin line is */
 function ground(g, w, h, cx, cz, sc, k) {
   const L = ways(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = INK.edge; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-  g.setTransform(sc, 0, 0, sc, w / 2 - cx * sc, h / 2 - cz * sc); g.drawImage(base, -MR, -MR, 2 * MR, 2 * MR); g.lineJoin = g.lineCap = 'round'; const px = k / sc;
+  g.setTransform(sc, 0, 0, sc, w / 2 - cx * sc, h / 2 - cz * sc); g.drawImage(wide, -OHALF, -OHALF, 2 * OHALF, 2 * OHALF); g.drawImage(base, -MR, -MR, 2 * MR, 2 * MR); g.lineJoin = g.lineCap = 'round'; const px = k / sc;
   g.strokeStyle = INK.path; g.lineWidth = Math.max(px, 1.1); g.stroke(L.narrow); g.lineWidth = Math.max(1.5 * px, 2); g.stroke(L.wide);
   g.setLineDash([5 * px, 4 * px]); g.strokeStyle = '#d9692a'; g.lineWidth = Math.max(1.6 * px, 1); g.stroke(L.treks); g.setLineDash([]);
+  if (L.base) { g.fillStyle = 'rgba(170,40,30,.34)'; g.fill(L.base.zone); g.strokeStyle = '#d8402f'; g.lineWidth = Math.max(1.6 * px, 1.4); g.stroke(L.base.zone); g.fillStyle = 'rgba(214,206,186,.5)'; g.fill(L.base.paved); }
   g.strokeStyle = INK.rim; for (const [P, r] of L.roads) { g.lineWidth = Math.max(4.6 * px, r + 1.6); g.stroke(P); } g.strokeStyle = INK.road; for (const [P, r] of L.roads) { g.lineWidth = Math.max(2.8 * px, r); g.stroke(P); }
+  // the railway: black, with white laid along it in lengths
+  g.strokeStyle = '#26241f'; g.lineWidth = Math.max(3.4 * px, 4.4); g.stroke(L.rail); g.setLineDash([Math.max(7 * px, 9), Math.max(7 * px, 9)]); g.strokeStyle = '#f4efe2'; g.lineWidth = Math.max(1.7 * px, 2.4); g.stroke(L.rail); g.setLineDash([]); g.fillStyle = '#b0301f'; g.strokeStyle = '#f4efe2'; g.lineWidth = Math.max(1.2 * px, 2); g.fill(L.halts); g.stroke(L.halts);
   g.lineWidth = 0.8 * px; g.strokeStyle = INK.rim; g.fillStyle = INK.house; g.fill(L.house); g.fillStyle = INK.shop; g.fill(L.shop); if (sc > 1) { g.stroke(L.house); g.stroke(L.shop); }
   g.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -191,7 +212,7 @@ function gangIcons(g, proj, r, w, h, names) {
   for (const G of marks.gangs?.() || []) {
     const [x, y] = proj(G.x, G.z); if (x < -r || y < -r || x > w + r || y > h + r) continue; if (G.held) { const b = 0.5 + 0.5 * Math.sin(performance.now() / 260); g.fillStyle = `rgba(255,205,80,${0.25 + 0.25 * b})`; g.beginPath(); g.arc(x, y, r * (1.7 + 0.35 * b), 0, 7); g.fill(); }
     g.fillStyle = '#16110f'; g.strokeStyle = G.held ? '#ffd257' : '#c2362b'; g.lineWidth = r * 0.18; g.beginPath(); g.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3); g.fill(); g.stroke(); g.strokeStyle = '#e2493a'; g.lineCap = 'round'; g.lineWidth = r * 0.24; g.beginPath(); for (const s of [-1, 1]) { g.moveTo(x - s * r * 0.42, y - r * 0.42); g.lineTo(x + s * r * 0.42, y + r * 0.42); } g.stroke();
-    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : G.hall ? 'Pike Hall' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
+    if (names || G.held) lab(g, r / 9, G.held ? 'Lana' : `${G.name} gang`, x, y - r * 1.35, G.held ? '#ffd257' : '#ff9a86', 13);
   }
 }
 /** the key beside the big map: what is sold where; a click marks the nearest */
@@ -255,7 +276,7 @@ function jeepIcons(g, proj, k, turn, labels, S) {
     g.fillStyle = 'rgba(20,24,28,.85)'; g.fillRect(-3.4 * k, -2.6 * k, 6.8 * k, 1.6 * k);    // the windscreen
     g.fillStyle = '#fff6d0'; g.fillRect(-3.6 * k, -7.4 * k, 1.6 * k, 1.2 * k); g.fillRect(2 * k, -7.4 * k, 1.6 * k, 1.2 * k);   // the lamps
     g.restore();
-    if (labels) lab(g, k, j.cart ? 'Your cart' : 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
+    if (labels) lab(g, k, j.cart ? 'Your cart' : j.tank ? 'Your tank' : 'Your jeep', x, y + 17 * k, '#f2ecd2', 11);
   }
 }
 // the friends in the room: a dot in their colour, pointing the way they face, their name on the big map
@@ -287,7 +308,7 @@ function pin(g, x, y, k) {
 function showerIcons(g, proj, k, scale) {
   for (const c of showers) {
     if (c.lvl < 0.05 || Math.abs(c.x) > MR || Math.abs(c.z) > MR) continue;
-    const [x, y] = proj(c.x, c.z), r = c.r * scale;
+    const [x, y] = proj(c.x, c.z), r = c.r * scale; if (!Number.isFinite(x + y + r)) continue;
     const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, `rgba(70,90,120,${0.55 * c.lvl})`); rg.addColorStop(1, 'rgba(70,90,120,0)');
     g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     g.strokeStyle = `rgba(200,225,255,${0.4 + 0.5 * c.lvl})`; g.lineWidth = 1.6 * k; g.lineCap = 'round';
@@ -342,7 +363,7 @@ export function buildMap(onTeleport) {
   $('bigmap').appendChild(zb);
   bc.onclick = e => {
     if (moved > 4) return;   // that was a drag
-    const m = bc.width / bc.clientWidth / bigScale(eye.z), [u, v] = where(e), x = eye.cx + u * m, z = eye.cz + v * m, snap = 18 * m; if (Math.abs(x) > MR || Math.abs(z) > MR) return;
+    const m = bc.width / bc.clientWidth / bigScale(eye.z), [u, v] = where(e), x = eye.cx + u * m, z = eye.cz + v * m, snap = 18 * m; if (Math.hypot(x, z) > FARM - 30) return;
     if (nav.target && Math.hypot(nav.target.x - x, nav.target.z - z) < snap) { clearTarget(); return; }
     let best = null, bd = snap;
     for (const pl of namedSpots()) { const d = Math.hypot(pl.x - x, pl.z - z); if (d < bd) { bd = d; best = pl; } }
@@ -398,8 +419,8 @@ function landTile(p) {
 export function drawMap(p, yaw, camYaw = 0) {
   me.p = p; me.yaw = yaw; if (!base || bigOpen || $('mapbox').hidden) return;
   // the corner map: centred on the wanderer, turned so the camera's view points up; at speed it reaches further
-  const now = performance.now(), dt = clamp((now - lastT) / 1000, 0, 0.2); lastT = now; const far = Math.hypot(p.x - (me.x ?? p.x), p.z - (me.z ?? p.z)) / Math.max(dt, 0.004); me.x = p.x; me.z = p.z; if (far < 60) me.v = (me.v || 0) + (far - (me.v || 0)) * (1 - Math.exp(-2 * dt));
-  miniR += (MINI_R * (1 + 0.5 * clamp(((me.v || 0) - 6) / 12, 0, 1)) - miniR) * (1 - Math.exp(-2.5 * dt));
+  const now = performance.now(), dt = clamp((now - lastT) / 1000, 0, 0.2); lastT = now; const far = Math.hypot(p.x - (me.x ?? p.x), p.z - (me.z ?? p.z)) / Math.max(dt, 0.004); me.x = p.x; me.z = p.z; if (far < 120) me.v = (me.v || 0) + (far - (me.v || 0)) * (1 - Math.exp(-2 * dt));
+  miniR += (MINI_R * (1 + 0.5 * clamp(((me.v || 0) - 6) / 12, 0, 1) + 1.1 * clamp(((me.v || 0) - 20) / 25, 0, 1)) - miniR) * (1 - Math.exp(-2.5 * dt));
   const S = 360, g = mctx, k = S / (2 * miniR), cs = Math.cos(camYaw), sn = Math.sin(camYaw), T = landTile(p);
   const proj = (x, z) => { const dx = (x - p.x) * k, dz = (z - p.z) * k; return [S / 2 + dx * cs - dz * sn, S / 2 + dx * sn + dz * cs]; };
   g.setTransform(1, 0, 0, 1, S / 2, S / 2); g.rotate(camYaw); g.scale(k / T.sc, k / T.sc); g.drawImage(T.c, -700 - (p.x - T.x) * T.sc, -700 - (p.z - T.z) * T.sc); g.setTransform(1, 0, 0, 1, 0, 0);
@@ -433,31 +454,33 @@ function drawBig(p, yaw) {
   if (eye.z > 5) for (const b of land.hills?.benches || []) { const [x, y] = proj(b.x, b.z); g.fillStyle = '#d8b070'; g.fillRect(x - 3 * k, y - 1.2 * k, 6 * k, 2.4 * k); }
   showerIcons(g, proj, 1.3 * k, sc);
   routeLine(g, proj, k);
-  hillIcons(g, proj, 1.4 * k, eye.z > 1.8);
-  shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5); gangIcons(g, proj, (eye.z > 1.8 ? 14 : 9) * k, S, H, eye.z > 3);
+  const all = eye.z < 0.62;   // (the whole country: the old valley's own signs would lie one on another)
+  if (!all) { hillIcons(g, proj, 1.4 * k, eye.z > 1.8); shopIcons(g, proj, (eye.z > 1.8 ? 15 : 10.5) * k, sc, S, H, eye.z > 5); gangIcons(g, proj, (eye.z > 1.8 ? 14 : 9) * k, S, H, eye.z > 3); }
   const put = [];
   places.forEach(pl => {
-    const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);
+    const [x, y] = proj(pl.x, pl.z); if (out(x, y)) return; if (all && !pl.far) { if (!pl.haunted) spot(g, x, y, 3 * k, pl.col); return; } if (pl.haunted) hauntIcon(g, x, y, 1.5 * k, performance.now() / 1000); else spot(g, x, y, 6.5 * k, pl.col);
     // (a name that would lie across another goes below its place)
     const w = pl.name.length * 3.9 * k, up = y - (pl.haunted ? 19 : 12) * k, hit = v => put.some(q => Math.abs(q[1] - v) < 17 * k && Math.abs(q[0] - x) < q[2] + w), ty = hit(up) ? y + 23 * k : up; put.push([x, ty, w]);
     lab(g, 1.5 * k, pl.name, x, ty, pl.haunted ? '#e8604c' : '#f6ecd0', 18);
   });
-  jeepIcons(g, proj, 1.5 * k, 0, eye.z > 1.8);
+  if (all) lab(g, 1.5 * k, 'The Valley', ...proj(0, -40), '#f3c65a', 20); if (eye.z < 1.6) for (const [n, x, z] of [[MERE.name, MERE.x - 380, MERE.z + 330], ['Long Vale', 700, 1690], ['High Fells', 1500, 2950], ['Northern Downs', 300, -2300], ['Western Fells', -2300, 1500]]) lab(g, 1.5 * k, n, ...proj(x, z), n === MERE.name ? '#a9d4e4' : '#d8c9a0', 17);
+  if (all) for (const j of planes.list) { if (j.S.air) continue; const [x, y] = proj(j.pos.x, j.pos.z); if (Math.hypot(j.pos.x, j.pos.z) > 1000) lab(g, 1.2 * k, '\u2708', x + 11 * k, y + 5 * k, '#f3c65a', 15); }
+  if (!all) jeepIcons(g, proj, 1.5 * k, 0, eye.z > 1.8);
   friendIcons(g, proj, 1.7 * k, 0, true);
   if (nav.target) { const [x, y] = proj(nav.target.x, nav.target.z); pin(g, x, y, 1.6 * k); lab(g, 1.5 * k, `${nav.target.name} \u00b7 ${fmtDist(routeLength())}`, x, y - 32 * k, '#f3c65a', 17); }
   if (travelBtn) { travelBtn.hidden = !nav.target; if (nav.target && travelBtn.to !== nav.target.name) { travelBtn.to = nav.target.name; travelBtn.innerHTML = '<kbd>F</kbd> '; travelBtn.append('Travel to ' + nav.target.name); } }
   // the scale
-  const bar = [500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, x0 = 28 * k, y0 = H - 66 * k;
+  const bar = [1000, 500, 200, 100, 50, 20, 10].find(m => m * sc < 140 * k) || 10, x0 = 28 * k, y0 = H - 66 * k;
   g.fillStyle = INK.edge; g.fillRect(x0 - 2 * k, y0 - 3 * k, bar * sc + 4 * k, 7 * k); g.fillStyle = '#f1e0b9'; g.fillRect(x0, y0 - 1 * k, bar * sc, 3 * k); lab(g, 1.5 * k, bar + ' m', x0 + bar * sc / 2, y0 - 8 * k, '#f1e0b9', 14);
   if (p) { const [x, y] = proj(p.x, p.z); dangerZone(g, x, y, Math.max(50 * sc, 40 * k)); arrow(g, x, y, yaw, 1.5 * k); }
 }
 // zoom about a point of the screen (from its middle), keeping the world point under it still
 function zoomAt(f, u = 0, v = 0) {
-  const r = $('bmap'), q = r.width / r.clientWidth, a = q / bigScale(view.z), z = clamp(view.z * f, 1, 10), b = q / bigScale(z); fling.x = fling.z = 0;
+  const r = $('bmap'), q = r.width / r.clientWidth, a = q / bigScale(view.z), z = clamp(view.z * f, ZMIN, 10), b = q / bigScale(z); fling.x = fling.z = 0;
   view.cx += u * (a - b); view.cz += v * (a - b); view.z = z; clampView();
 }
 export function mapZoom(f) { zoomAt(f); }
-export function mapReset() { view.z = 1; view.cx = view.cz = 0; }
+export function mapReset() { const p = me.p, out = p && Math.max(Math.abs(p.x), Math.abs(p.z)) > MR; view.z = out ? ZMIN : 1; view.cx = view.cz = 0; }
 export function miniReach(dir) { const i = clamp(MINI_STEPS.indexOf(MINI_R) + dir, 0, MINI_STEPS.length - 1); MINI_R = MINI_STEPS[i]; return MINI_R; }
 export const CREDITS = `<h3>Credits</h3>
 <p>Ground textures, rocks and plant scans: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a> (CC0): leafy_grass, forest_leaves_04, lichen_rock, rocks_ground_02, snow_02, river_small_rocks, rock_07, rock_09, boulder_01, rock_moss_set_02, grass_medium_01/02, dandelion_01, celandine_01, flower_ursinia, flower_gazania, periwinkle_plant, shrub_sorrel_01, fern_02.</p>

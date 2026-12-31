@@ -1,12 +1,15 @@
 // Grass and wildflowers: photo-scanned plants (baked into a sprite atlas) on crossed cards.
 // Instances live on a grid that wraps around the camera on the GPU, so the field is endless and costs no CPU.
 import * as THREE from 'three';
-import { world } from './data.js';
+import { world, hAt, beyond } from './data.js';
 import { HALF, N, M, MCELL } from './layout.js';
 import { patchMaterial, matte, GLSL_HEIGHT, GLSL_NOISE, noiseTex } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
 import { land } from './landscape.js';
+import { OHALF, OCELL, ON, BN, EDGE } from './outerLand.js';
+import { outerHighTexture, outerMaskTexture, outerLandTexture } from './outerTerrain.js';
+import { outerVeg } from './outer.js';
 
 export const vegU = { uTime: { value: 0 }, uWind: { value: 1 }, uPlayer: { value: new THREE.Vector3() }, uCam: { value: new THREE.Vector3() },
   uTrail: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, 0, -99, 0)) } };   // (where feet came down: x, z, when, how wide; world/ground.js)
@@ -19,6 +22,13 @@ const layers = [], gardenLayers = [];
    9 sorrel, 10 fern, 11 pink ursinia, 12 white ursinia, 13 pink gazania, 14 violet periwinkle, 15 white celandine */
 const VS_HEAD = /* glsl */`
 ${GLSL_HEIGHT}
+#define OH ${OHALF.toFixed(1)}
+#define OBN ${BN.toFixed(1)}
+#define OLN ${ON.toFixed(1)}
+uniform highp sampler2D tOutH; uniform sampler2D tOutM; uniform sampler2D tOutL;
+bool outOld(vec2 w){ return max(abs(w.x), abs(w.y)) > uHalf; }
+float heightV(vec2 w){ if (!outOld(w)) return heightAt(w); vec2 g = clamp((w + OH) / ${OCELL.toFixed(1)}, vec2(0.0), vec2(OLN - 1.001)); ivec2 i = ivec2(floor(g)); vec2 f = fract(g);
+  return mix(mix(texelFetch(tOutH, i, 0).r, texelFetch(tOutH, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(tOutH, i + ivec2(0, 1), 0).r, texelFetch(tOutH, i + ivec2(1, 1), 0).r, f.x), f.y); }
 ${GLSL_NOISE}
 uniform sampler2D tMask; uniform sampler2D tMask2; uniform sampler2D tLand; uniform float uGarden;
 uniform float uTime; uniform float uWind; uniform vec3 uPlayer; uniform vec3 uCam;
@@ -55,6 +65,10 @@ const VS_BODY = /* glsl */`
   float rStray = vegRnd(vc, VL + 5);
   vec2 muv = ((wp + uHalf) / ${MCELL.toFixed(1)} + 0.5) / ${M.toFixed(1)};
   vec4 m1 = texture(tMask, muv), m2 = texture(tMask2, muv), ld = texture(tLand, muv);
+  if (outOld(wp)) {   // (beyond the old map: the pictures of the country there; plants3d.js reads them the same way: outer.js outerVeg)
+    vec4 oM = texture(tOutM, (wp + OH) / (2.0 * OH + 8.0) + 0.5 / OBN), oL = texture(tOutL, (wp + OH) / (2.0 * OH + 4.0) + 0.5 / OLN); float rd = (1.0 - oL.r) * 12.0;
+    m1 = vec4(1.0 - min(1.0, oM.g + oM.a * 0.75), 1.0, oM.g, 0.0); m2 = vec4(oM.r, step(0.5, oM.g), oL.a, floor(oL.b * 5.1 + 0.5) * 50.0 / 255.0); ld = vec4(0.0, oL.g, max(oM.b, 1.0 - smoothstep(2.5, 3.9, rd)), 0.0);
+  }
   // two kinds of layer: the meadow (sparse grass, the odd stray bloom) everywhere, and the garden layer
   // (thick flowers) only inside gardens and only drawn near one. Trails stay bare.
   float trail = max(ld.r, max(ld.b, ld.a)), garden = ld.g;
@@ -111,15 +125,16 @@ const VS_BODY = /* glsl */`
   float sway = (sin(uTime * 2.1 + wp.x * 0.45 + wp.y * 0.3 + aRnd.z * 6.0) * 0.35 + gust * 0.9) * uWind;
   local.xz += windDir * sway * bend * span * 0.32;
   vec2 away = wp - uPlayer.xz; float pd = length(away);
-  local.xz += normalize(away + 1e-4) * (1.0 - smoothstep(0.2, 1.1, pd)) * bend * span * 0.9 * step(abs(uPlayer.y - heightAt(wp)), 2.0);
+  local.xz += normalize(away + 1e-4) * (1.0 - smoothstep(0.2, 1.1, pd)) * bend * span * 0.9 * step(abs(uPlayer.y - heightV(wp)), 2.0);
   local.y *= 1.0 - (1.0 - smoothstep(0.2, 1.1, pd)) * bend * 0.4;
   { float dn = pressed(wp, uTime); local.y *= 1.0 - 0.62 * dn; local.xz += vec2(cos(aRnd.z * 40.0), sin(aRnd.z * 40.0)) * dn * bend * span * 0.45; }
-  transformed = vec3(wp.x, heightAt(wp) - 0.02, wp.y) + local;
+  transformed = vec3(wp.x, heightV(wp) - 0.02, wp.y) + local;
   float col = mod(tile, 4.0), row = floor(tile / 4.0);
   vTileUv = vec2((col + uv.x) / 4.0, 1.0 - (row + 1.0 - uv.y) / 4.0);
   // base shading close to the 3D plants' (a darker base made distant flower beds read as dark clumps)
   vAO = mix(isFlower ? 0.72 : 0.58, 1.0, smoothstep(0.0, 0.7, lp.y));
   vTint = (isFlower ? vec3(1.12) : mix(vec3(0.82, 1.05, 0.62), vec3(0.95, 1.0, 0.55), aRnd.z)) * mix(1.0, 0.8, forest);
+  if (ti == 3) vTint *= vec3(0.84, 1.1, 0.8);   // (that one was photographed dry)
   vTint = mix(vTint, vec3(1.1, 1.0, 0.82), smoothstep(0.4, 0.9, slope) * 0.6);
   vTrans = isFlower ? 0.6 : 1.0;
 `;
@@ -153,14 +168,14 @@ function makeLayer(scene, csm, atlas, spans, { R, inner, scale, dens, garden, ms
   const mat = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.82, metalness: 0, alphaToCoverage: !!msaa });
   csm?.setupMaterial(mat);
   const LU = { uCell: { value: VEG_CELL }, uNCell: { value: side }, uR: { value: R }, uInner: { value: inner }, uDens: { value: dens }, uScale: { value: scale }, uSpanW: { value: spans.w }, uSpanH: { value: spans.h }, uGround: { value: spans.g },
-    tNoise: { value: noiseTex }, tMask: { value: world.maskTex }, tMask2: { value: world.maskTex2 }, tLand: { value: land.tex }, uGarden: { value: garden ? 1 : 0 }, tHeight: { value: world.heightTex }, uHalf: { value: HALF }, uN: { value: N } };
+    tNoise: { value: noiseTex }, tMask: { value: world.maskTex }, tMask2: { value: world.maskTex2 }, tLand: { value: land.tex }, uGarden: { value: garden ? 1 : 0 }, tOutH: { value: outerHighTexture() }, tOutM: { value: outerMaskTexture() }, tOutL: { value: outerLandTexture() }, tHeight: { value: world.heightTex }, uHalf: { value: HALF }, uN: { value: N } };
   patchMaterial(mat, 'veg', s => {
     matte(s);
     Object.assign(s.uniforms, vegU, LU, windShared, { sunDir: skyUniforms.sunDir, sunCol: skyUniforms.sunCol });
     s.vertexShader = VS_HEAD + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed;\n' + VS_BODY)
       .replace('#include <beginnormal_vertex>', `vec3 objectNormal = normal; { float a=cardAngle(); vec2 c=vec2(cos(a),sin(a)); objectNormal.xz=vec2(normal.x*c.x-normal.z*c.y, normal.x*c.y+normal.z*c.x); }`);
     s.fragmentShader = 'uniform vec3 sunDir; uniform vec3 sunCol;\nvarying vec2 vTileUv; varying float vAO; varying vec3 vTint; varying float vTrans;\n' + s.fragmentShader
-      .replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D(map, vTileUv); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= vTint * vAO;')
+      .replace('#include <map_fragment>', 'vec2 tdx = dFdx(vTileUv) * 2048.0, tdy = dFdy(vTileUv) * 2048.0; float tl = 0.5 * log2(max(max(dot(tdx, tdx), dot(tdy, tdy)), 1e-6)); vec4 sampledDiffuseColor = textureLod(map, vTileUv, clamp(tl - 1.0, 0.0, 1.2)); sampledDiffuseColor.a = clamp(sampledDiffuseColor.a - 0.13 * clamp(tl - 1.5, 0.0, 2.0), 0.0, 1.0); if (sampledDiffuseColor.a < 0.4) discard; diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= vTint * vAO;')
       // both faces share the same upward-leaning normal: no dark back sides
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -209,9 +224,10 @@ export function updateVegetation(dt, t, playerPos, camera, wind) {
   vegU.uPlayer.value.copy(playerPos); vegU.uCam.value.copy(camera.position);
   camera.layers.enable(1);
   // a garden layer is needed only while some garden overlaps the square of ground it covers around the camera
-  const c = camera.position;
-  for (const m of gardenLayers) {
+  const c = camera.position, off = Math.max(Math.abs(c.x), Math.abs(c.z)), out = off > EDGE + 120 || c.y - hAt(c.x, c.z) > 90; for (const m of layers) m.visible = !out;
+  if (!out) for (const m of gardenLayers) {
     const reach = m.userData.R * 0.5 * 1.42;
+    if (off > HALF - 50) { m.visible = false; for (let a = 0; a < 9 && !m.visible; a++) { const q = a ? reach * 0.55 : 0, x = c.x + Math.cos(a * 0.785) * q, z = c.z + Math.sin(a * 0.785) * q; m.visible = beyond(x, z) && outerVeg(x, z).garden > 0.02; } if (m.visible) continue; }
     m.visible = land.gardens.some(o => Math.hypot(o.x - c.x, o.z - c.z) < reach + o.r * 1.3);
   }
 }

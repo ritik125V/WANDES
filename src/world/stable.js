@@ -53,7 +53,7 @@ export function updateStable(player) {
 }
 export function stableInteract(player) {
   if (!stable.prompt) return false; const a = mine(player, 3.4); if (!a) return false;
-  if (a.tied) { a.tied = 0; a.stay = false; a.hold = 1; animals.onToast?.('Untied. F to ride, C to call it from anywhere'); }
+  if (a.tied) { a.tied = 0; a.stay = false; a.hold = 1; animals.onToast?.('Untied. F to ride. To call it from anywhere, hold X and lean to the horse'); }
   else { a.tied = free() + 1; a.stay = false; a.speed = 0; const t = stable.home.ties[a.tied - 1]; animals.onTouch?.(v => halterAt(a, v) || v.copy(a.pos), { T: 1.6 }); if (Math.hypot(a.pos.x - t.x, a.pos.z - t.z) > 9) a.pos.set(t.x, t.y, t.z); animals.onToast?.('You tie the horse to the rail. It will wait here'); }
   return true;
 }

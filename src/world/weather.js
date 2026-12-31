@@ -212,7 +212,7 @@ export function buildWeather(scene, quality) {
   geo.setAttribute('aOff', new THREE.InstancedBufferAttribute(off, 4));
   geo.instanceCount = DROPS[terrainLevel];
   rain = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false,
+    transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,   // (a flake's face is turned the other way round: from the front alone it was never seen)
     uniforms: { uTime: { value: 0 }, uAmount: { value: 0 }, uSnow: { value: 0 }, uBox: { value: new THREE.Vector3(30, 20, 30) },
       uWind: { value: new THREE.Vector2() }, uCol: { value: new THREE.Color() }, uFlash: { value: 0 }, uRa: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uRb: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uRn: { value: 0 } },
     vertexShader: /* glsl */`
@@ -382,7 +382,7 @@ export function updateWeather(dt, t, camera, player) {
   for (const [t0, d, s] of flashes) if (now >= t0 && now < t0 + d) fl = Math.max(fl, s * (1 - (now - t0) / d));
   if (w.struck) fl *= 0.12 + 0.88 * Math.exp(-w.struck.dist / 900);   // (a flash beyond the hills is a glimmer)
   w.flash = fl; bolt.visible = now < (bolt.userData.until || 0) && fl > 0.05;
-  sky.hemi.intensity = sky.hemiI + L.over * 0.25 * sky.day + fl * 2.5;
+  sky.hemi.intensity = sky.hemiI + L.over * 0.25 * sky.day + fl * 2.5 + (sky.sight || 0);
 
   // clouds: thicker, lower and darker as the weather turns
   const cu = cloudMat.uniforms;
@@ -393,8 +393,9 @@ export function updateWeather(dt, t, camera, player) {
   const scene = rain.parent;
   const dark = 1 - 0.3 * precip * L.over - 0.25 * L.storm;
   if (sky.fogCol) { scene.fog.color.copy(sky.fogCol).multiplyScalar(dark); if (scene.background?.isColor) scene.background.copy(scene.fog.color); }
-  scene.fog.density = fogBase + 0.0062 * Math.pow(L.fog, 1.5) + 0.0024 * precip;
-  cu.uFogK.value = (scene.fog.density - fogBase) * 0.8; cu.uFogCol.value.copy(scene.fog.color);
+  const high = (1 - 0.5 * sm(60, 420, camera.position.y)) * (1 - 0.35 * sm(900, 1500, Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z))));   // (haze lies low: from an aeroplane you see further)
+  scene.fog.density = fogBase * high + 0.0062 * Math.pow(L.fog, 1.5) + 0.0024 * precip;
+  cu.uFogK.value = (scene.fog.density - fogBase * high) * 0.8; cu.uFogCol.value.copy(scene.fog.color);
 
   // precipitation
   const ru = rain.material.uniforms;

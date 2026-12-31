@@ -68,7 +68,9 @@ Put your own steps files in this folder (for example `t2-roads.mjs`).
 - `floors-check.mjs`: the stairs and rooms upstairs (`PART=climb`, `KIND=villa,tower`), windows broken (`PART=glass`).
 - `towns-check.mjs`: Wrenfield and Blackthorn. `TOWN=` for one of them, `PICS=1`.
 - `gang-check.mjs`: the gangs, the jeep bridges and the vision. `PART=` one of look, bridge, blackout, vision, chase, escape, raid, kidnap, over, safe, hall, rooms; `PICS=1`.
-- `plane-check.mjs`: the aeroplanes and how Pike Hall is watched. `PART=` look, fly (`ONE=0..3`), wall, bomb, ruin, great, guard; `PICS=1`. (Two browsers at once at the most: three lose the graphics context.)
+- `plane-check.mjs`: the aeroplanes. `PART=` look, fly (`ONE=0..9`), bomb, ruin, great; `PICS=1`. (Two browsers at once at the most: three lose the graphics context.)
+- `base-check.mjs`: Fort Ironmoor and the tanks. `PART=` wall, watch, tank, jet (`ONE="jet fighter"`, `bomber`, `black bomber`), flak (`RUNS=4`).
+- `train-check.mjs`: the railway: boarding, the tunnel, getting out, the next train's time, run down on the line, a jeep on it, the gates of a crossing.
 - `again-check.mjs`: starting from scratch in Settings; needs `&save` in the address.
 - `life-net.mjs PART=4`: bombs, seen by a friend in the room.
 - `errands-check.mjs`: customers, tea, work before the door, the keepers' way home. `PART=` shop, tea, keeper, dawn; `PICS=1`.

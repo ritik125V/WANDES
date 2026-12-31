@@ -291,9 +291,9 @@ export function chair(k, mat, x, y0, z, ry, fallen = false) {
 export function makeDoor(h, mats, mat, u, v, w, ht, ry = 0) {
   const g = new THREE.Group(); g.position.set(u, 0, v); g.rotation.y = ry;
   const leaf = new THREE.Mesh(boxUV(new THREE.BoxGeometry(w, ht, 0.07), 0.8), mats[mat]); leaf.position.set(w / 2, ht / 2, 0); leaf.castShadow = leaf.receiveShadow = true;
-  const k1 = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), mats.brass); k1.position.set(w - 0.12, ht * 0.47, 0.06);
-  const k2 = k1.clone(); k2.position.z = -0.06;
-  g.add(leaf, k1, k2);
+  // (both knobs in one mesh: every door in a street is drawn with as few pieces as may be)
+  const k1 = new THREE.Mesh(mergeGeometries([0.06, -0.06].map(z => new THREE.SphereGeometry(0.04, 8, 6).translate(w - 0.12, ht * 0.47, z))), mats.brass);
+  g.add(leaf, k1); g.userData.knobs = k1; g.userData.leaf = leaf;
   h.doors.push({ u, v, w, ry, ex: Math.cos(ry), ez: -Math.sin(ry), grp: g, open: 0, target: 0 });
   return g;
 }

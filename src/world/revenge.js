@@ -33,6 +33,7 @@ people.onKill = (m, kind, d = 0) => {
   emit('killed', { x: m.pos.x, z: m.pos.z });
   const f = feuds.list.find(f => f.nid === m.nid && m.grudge); if (f) { end(f); return; }
   if (kind === 'gun' && d > FAR) { tell('Too far off: nobody saw who did it'); return; }
+  if (m.army) return;   // (nobody but the army minds: fort.js)
   if (m.gang) { rouse(m); return; } if (feuds.list.filter(f => !f.gang).length >= 6) return; const k = kinOf(m); if (!k) return;   // (half a dozen after you at once is enough)
   const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 2 + (k.seed + m.seed) % 2, t: soon(25, 90) }; k.grudge = o; feuds.list.push(o); tell(`${k.name || 'Somebody'} will take revenge${m.name && m.name !== k.name ? ` for ${m.name}` : ''}`);
 };
@@ -49,7 +50,7 @@ function raise(m, gang, more) {
 }
 people.onHurt = (m, kind, d = 0) => { if (m.gang && !(kind === 'gun' && d > FAR)) rouse(m); };
 people.onRob = (m, sum) => {
-  if (sum < 60) return; const theirs = GANG_OF[m.where]; if (theirs && raise(m, theirs, 4) > 1) { tell(`The ${theirs} gang will take revenge`, 3400); emit('gang', { name: theirs }); return; } const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
+  if (m.army || sum < 60) return; const theirs = GANG_OF[m.where]; if (theirs && raise(m, theirs, 4) > 1) { tell(`The ${theirs} gang will take revenge`, 3400); emit('gang', { name: theirs }); return; } const id = `${m.nid ?? 'g'}:${++gangs}`, t = soon(30, 80), name = GANGS[(m.seed + gangs) % GANGS.length]; let n = 0;
   for (let i = 0; i < GANG && feuds.list.length < MOST; i++) { const k = kinOf(m, people.list, true); if (!k) break; const o = { nid: k.nid, x: m.pos.x, z: m.pos.z, until: days.n + 4, t: t + i * 1.2, gang: id }; k.grudge = o; feuds.list.push(o); n++; }
   if (n > 1) { tell(`The ${name} gang will take revenge`, 3400); emit('gang', { name }); }   // (after what you took has been told)
 };
@@ -77,4 +78,4 @@ export function updateFeuds(dt, player) {
   }
 }
 on('dawn', ({ n }) => { for (const f of [...feuds.list]) if (n > f.until) end(f); });
-part('feuds', { get: () => feuds.list.map(({ nid, x, z, until, met, gang }) => ({ nid, x, z, until, met: !!met, gang })), set: l => { for (const f of [...feuds.list]) end(f); feuds.list = (Array.isArray(l) ? l : []).filter(f => Number.isInteger(f?.nid) && Number.isFinite(f.until)).slice(0, MOST).map(({ nid, x, z, until, met, gang }) => ({ nid, x, z, until, met, gang, t: soon(20, 60) })); } });
+part('feuds', { get: () => feuds.list.map(({ nid, x, z, until, met, gang }) => ({ nid, x, z, until, met: !!met, gang })), set: l => { for (const f of [...feuds.list]) end(f); feuds.list = (Array.isArray(l) ? l : []).filter(f => Number.isInteger(f?.nid) && Number.isFinite(f.until)).slice(0, MOST).map(({ nid, x, z, until, met, gang }) => ({ nid, x, z, until, met, gang: gang === 'gang:Pike' ? 'gang:Garrick' : gang, t: soon(20, 60) })); } });

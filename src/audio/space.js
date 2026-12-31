@@ -53,7 +53,7 @@ function take(at, rev, kind, dur) {
   const now = X.ctx.currentTime, t = { at, kind }; posOf(t); const v = fall(distTo(t), KIND[kind]);
   if (v < HEAR && !at.f) { space.skipped++; return null; }
   let c = space.chains.find(q => !q.on && !(q.rest > now)); if (!c && space.chains.length < space.max) c = chain();
-  if (!c) { for (const q of space.chains) if (!q.held && (!c || q.v < c.v)) c = q; if (!c || c.v > v) { space.skipped++; return null; } c.in.gain.value = 0; }
+  if (!c) { for (const q of space.chains) if (!q.held && (!c || q.v < c.v)) c = q; if (!c || c.v > v) { space.skipped++; return null; } if (c.in) c.in.gain.value = 0; }   // (one still resting has nothing feeding it)
   const heads = space.chains.reduce((n, q) => n + (q.on && q.head), 0); c.head = heads < space.heads && kind !== 'curtain' && kind !== 'thunder';   // (rain at a distance and thunder are wide: plain left and right will do)
   if (c.on) { c.in = null; space.stolen++; }   // (taken from the faintest: what fed it is shut, not cut off, so the chain is never left with nothing)
   c.cur = 0; const model = c.head ? 'HRTF' : 'equalpower'; for (const q of c.p) if (q.p.panningModel !== model) q.p.panningModel = model; if (c.head !== !!c.two) { if (c.head) c.g.connect(c.p[1].p); else c.g.disconnect(c.p[1].p); c.two = c.head; } c.wg.gain.value = c.head ? 0.85 : 0;

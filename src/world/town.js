@@ -6,8 +6,7 @@
 // Where everything stands was laid out with the ground (scripts/hills.mjs, world.meta.hills). The parts are in
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
-import { yardOf, fortOf, hallPlot } from './manor.js';
-import { HALL } from './hallSite.js';
+import { buildBase } from './baseYard.js';
 import { home, shareOut } from './homes.js';
 import { paneOfBox } from './glass.js';
 import { BEDS } from './beds.js';
@@ -16,7 +15,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { clamp, rng, sm, lerp } from '../core/math.js';
 import { hAt, waterAt } from './data.js';
 import { land } from './landscape.js';
-import { MASSIF, LAKE, LL, HILL, hillLakeD } from './layout.js';
+import { MASSIF, LAKE, LL, HILL, hillLakeD, HALF } from './layout.js';
 import { pathAt } from './landscape.js';
 import { sky } from './sky.js';
 import { templeBell } from '../audio/ambience.js';
@@ -26,15 +25,21 @@ import { VIEW, LOAD } from '../core/viewdist.js';
 import { patchMaterial } from './textures.js';
 import { weld } from '../core/weld.js';
 import { place, named } from './names.js';
+import { FAR_VILLAGES, FAR_STRIPS, villagePlots, lorneAt, LORNE } from './outerLand.js';
+import { OUTER_ROADS, onFarRoad } from './farRoads.js';
+import { onRail } from './rail.js';
+import { buildRail } from './railYard.js';
+import { furnish, alongRoad, fingerPost, freshSigns } from './village70.js';
+import { stripAt } from './strips.js';
 import { oldHouse, oldTapri, trekBoard, painted, borrow, props, isOld } from './heritage.js';
 import { dwelling, slab, lampPost, bellTower, trailHut, canvasTent, shelter, barn, footbridge, carBridge } from './frontier.js';
 import { carBridges, deckAt, SLOPE } from './bridges.js';
 
-export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
+export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: [], stalls: [], bells: [], seats: [], uses: [], fires: [], bridges: [], treks: [], shops: [], lamps: [], chowk: null, trailhead: null, onToast: null };
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
-const AC = 4, AR = 32, CW = 512, CH = 128;
+const AC = 4, AR = 56, CW = 512, CH = 128;
 const atlas = { canvas: null, g: null, n: 0, tex: null };
 function atlasInit() { atlas.canvas = document.createElement('canvas'); atlas.canvas.width = AC * CW; atlas.canvas.height = AR * CH; atlas.g = atlas.canvas.getContext('2d'); atlas.n = 0; }
 // draws a sign into the next cell and returns its UV rectangle [u0, v0, u1, v1]
@@ -343,13 +348,13 @@ export function colliderDebug(scene, on) {
 /* ---------- what heritage.js builds with ---------- */
 const put = (mat, g, m, c) => K.detail.add(mat, g, m, c);
 const putBase = (mat, g, m, c) => K.base.add(mat, g, m, c);
-const TOOLS = { at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
+const TOOLS = { sign: (...a) => sign(...a), at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
   solidL: (...a) => solidL(...a), floorL: (...a) => floorL(...a), seat: (u, y, v, hw, hd, ry, top) => solidL(u, v, hw, hd, ry, F.elements[13] + y - 0.5, F.elements[13] + y + top) };
 /* ---------- a hill-town house ---------- */
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
 function house(p, village) {
   const W = 2 * p.hw - 0.5, D = 2 * p.hd - 0.5, FH = 2.85, B = 0.35, SD = 2.3, K1 = p.shop && SHOP_KINDS[p.shop], e = F.elements, X = e[12], Z = e[14], ax = [e[0], e[2]], az = [e[8], e[10]];
-  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, town: p.town, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
+  if (K1) { p.shopName = K1.name; town.shops.push({ kind: p.shop, name: K1.name, x: X, y: e[13], z: Z, yaw: p.yaw, W, D, B, SD, sw: W - 0.8, village, town: p.town, far: p.far, old: true, spot: { x: X + (D / 2 + 0.85) * az[0], z: Z + (D / 2 + 0.85) * az[1] } }); }
   // (a home: one of eight kinds, hollow, with a door that opens: homes.js; what is inside is made when somebody comes near: homesIn.js)
   if (!K1) { const o = home(TOOLS, p, { gAt: (u, v) => hAt(X + u * ax[0] + v * az[0], Z + u * ax[1] + v * az[1]) }); town.homes.push({ ...o, x: X, z: Z, y: p.y, yaw: p.yaw, town: p.town }); return; }
   // (Hollowford's oldest corner has houses of its own, laced with beams: heritage.js)
@@ -910,6 +915,30 @@ function gateway(x, y, z, yaw, hw, id) {
   bbox('wood', '#837a6c', hw * 2 + 1.2, 0.3, 0.3, 0, 5.1, 0, 0, 0, 0, 0.8); for (const s of [1, -1]) slab(TOOLS, 'slate', '#8f8c86', [-hw - 0.8, 5.35, s * 0.62], [hw + 0.8, 5.35, s * 0.62], [hw + 0.8, 5.75, 0], [-hw - 0.8, 5.75, 0], 0.07, 0.75);
   const alt = Math.round(ELEV + y).toLocaleString('en-US'), a = painted2(place(id), alt + ' m above the sea'), b = painted2('Safe Road', 'You are leaving ' + place(id)); box('wood', '#6e5a48', 3.3, 0.86, 0.08, 0, 4.42, 0); board(b, 3.2, 0.8, 0, 4.42, 0.05); board(a, 3.2, 0.8, 0, 4.42, -0.05, Math.PI);   // (the road runs into the town along +z: who comes sees the back of it)
 }
+/* ---------- the villages far out, and what stands by the strips there (outerLand.js) ---------- */
+const inVillage = (x, z) => FAR_VILLAGES.some(V => Math.hypot(V.x - x, V.z - z) < 66), nearPlot = (x, z) => [...land.hills.plots, ...land.hills.pads].some(p => Math.hypot(p.x - x, p.z - z) < Math.hypot(p.hw || 4, p.hd || 4) + 1.5);
+function farVillages(R) {
+  freshSigns(); town.far = []; for (const V of FAR_VILLAGES) {
+    const P = villagePlots(V), c = Math.cos(V.yaw), s = Math.sin(V.yaw), at = (u, v) => [V.x + u * c + v * s, V.z - u * s + v * c]; shareOut(P); for (const p of P) { frame(p.x, p.y, p.z, p.yaw); house(p, true); } town.far.push(...P);
+    const [bx, bz] = at(-9.5, 0); belfry(bx, V.y, bz, V.yaw + Math.PI / 2);
+    for (const [u, v, a] of [[-6.4, 4.6, 0], [-6.4, -4.6, Math.PI]]) { const [x, z] = at(u, v); bench({ x, z, y: V.y, yaw: V.yaw + a + Math.PI, where: 'town' }, R); }
+    for (const v of [-46, -16, 16, 46]) { const [x, z] = at(v === 16 || v === -46 ? 3.3 : -3.3, v); frame(x, V.y, z, V.yaw); lampPost(TOOLS, 0, 0, 3.1, 0.8, v === 16 || v === -46 ? Math.PI : 0); postL(0, 0, 3); }
+    const [gx, gz] = at(0, 57); gateway(gx, V.y, gz, V.yaw + Math.PI, 3.9, V.id);
+    furnish(TOOLS, V, P, { use: (what, x, y, z) => town.uses.push({ what, x, y, z, V }), frame, name: id => place(id), next: place(FAR_VILLAGES[(FAR_VILLAGES.indexOf(V) + 1) % FAR_VILLAGES.length].id), busy: (x, z, r) => onFarRoad(x, z, r + 0.6) || townSolid(x, z) });
+  }
+  // the roads between them: poles and wires, white stones, mile stones, and a post with arms wherever one leaves another
+  const clear = (x, z, r) => !onFarRoad(x, z, r) && !onRail(x, z, r) && offRoad(x, z, r) && !townSolid(x, z) && !(Math.abs(x) < HALF && Math.abs(z) < HALF && nearPlot(x, z)) && !(lorneAt(x, z)?.d < LORNE.w + 3) && !inVillage(x, z);
+  for (const r of OUTER_ROADS) { alongRoad(TOOLS, r, { frame, hAt, clear, rod: (a, b) => rodW('wire', '#1a1a1a', new THREE.Vector3(...a), new THREE.Vector3(...b), 0.013, 3) });
+    const p = r.pts[0], q = r.pts[Math.min(12, r.pts.length - 1)], a = Math.atan2(q[0] - p[0], q[1] - p[1]); let done = false; for (let i = 3; i < 16 && !done; i++) for (const s of [1, -1]) { const e = r.pts[i], x = e[0] - Math.cos(a) * s * (r.w / 2 + 1.5), z = e[1] + Math.sin(a) * s * (r.w / 2 + 1.5); if (done || !clear(x, z, 0.4)) continue; done = true; frame(x, hAt(x, z), z, 0); const km = l => (l / 1000).toFixed(1) + ' km'; let len = 0; for (let k = 1; k < r.pts.length; k++) len += Math.hypot(r.pts[k][0] - r.pts[k - 1][0], r.pts[k][1] - r.pts[k - 1][1]); const to = r.name === 'Vale Road' ? 'Valeford' : r.name === 'North Road' ? 'Skyreach' : r.name.replace(' Road', ''); fingerPost(TOOLS, [[to, km(len), a], [r.name === 'Vale Road' ? place('Nainital') : 'The Valley', 'by the ' + (r.name === 'Vale Road' ? 'Hill Road' : 'Vale Road'), a + Math.PI]]); } }
+  borrow(TOOLS, Math.random); buildRail(TOOLS, { frame, hAt, painted: (a, b) => painted(a, b, { bg: '#1f3a34', fg: '#f1e8cf' }), bench, rod: (a, b) => rodW('wire', '#1a1a1a', new THREE.Vector3(...a), new THREE.Vector3(...b), 0.012, 3) });   // (the railway: railYard.js)
+  // a shed for the aeroplanes at each strip, with some drums, its name on a board
+  FAR_STRIPS.forEach((S, i) => {
+    const u = S.flat[0] + 6.5 < -S.hw - 5 ? S.flat[0] + 6.5 : S.flat[1] - 6, [x, z] = stripAt(S, S.x === FAR_STRIPS[0].x ? 27 : u, S.x === FAR_STRIPS[0].x ? -24 : -S.len / 2 + 60), yaw = S.yaw + (u < 0 && i ? Math.PI / 2 : -Math.PI / 2), D = 7;
+    frame(x, S.y + 0.06, z, yaw); const { H, dw } = barn(TOOLS, { W: 9.6, D, drop: 0.8, seed: 40 + i, gAt: () => -0.06 }), W = 9.6, t = 0.24, on = (a, b, hw, hd) => solidL(a, b, hw, hd, 0, S.y - 1, S.y + H);
+    on(0, -D / 2 + 0.2, W / 2, t); for (const q of [-1, 1]) { on(q * (W / 2 - 0.2), 0, t, D / 2); on(q * (W / 4 + dw / 2), D / 2 - 0.2, W / 4 - dw / 2, t); } on(-W * 0.2, -D * 0.15, W * 0.2, D * 0.2); floorL(0, 0, W / 2, D / 2 + 0.3, S.y + 0.12);
+    board(painted2(S.name.replace(' airstrip', '').toUpperCase(), 'Airstrip \u00b7 ' + S.len + ' m of grass'), 3.4, 0.85, 0, H + 0.12, D / 2 + 0.5); for (const q of [-1.5, 1.5]) bbox('wood', '#6e5a48', 0.08, 0.9, 0.08, q, H, D / 2 + 0.42);
+  });
+}
 /* ---------- build ---------- */
 function townMats(lite, renderer) {
   // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
@@ -969,7 +998,7 @@ export function buildTown(scene, lite, renderer) {
     const [x, z] = r.pts[i];
     for (const pts of crossings) for (let k = 0; k < pts.length; k += 2) { const q = pts[k]; if (Math.abs(q[0] - x) + Math.abs(q[1] - z) < r.w / 2 + 3) { keep(q[0], q[1], 0, 3, 3); break; } }
   }
-  indexRoads(hl.roads); town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
+  indexRoads([...hl.roads, ...OUTER_ROADS]);   // (the new roads too, where they cross the old: no wall across them) town.roads = hl.roads; town.roadClear = roadClear;   // (and for the tests)
   hl.roads.forEach((r, i) => {
     const len = (r.pts.length - 1) * 2;
     roadside({ ...r, ri: i, town: [chowkPad, thPad, flatsPad][i] }, ['Nainital', 'Sankri', 'Meghtal'][i] || r.town, len);
@@ -1045,7 +1074,8 @@ export function buildTown(scene, lite, renderer) {
   for (const r of hl.roads) if (r.town) { let i = Math.max(4, r.street - 5); const over = i => hl.plots.some(p => { const q = r.pts[i], dx = q[0] - p.x, dz = q[1] - p.z, c = Math.cos(p.yaw), n = Math.sin(p.yaw); return Math.abs(dx * c - dz * n) < p.hw + 1.2 && Math.abs(dx * n + dz * c) < p.hd + r.w / 2 + 3; }); while (i > 4 && over(i)) i--;   // (back along the road till no pier stands on anybody's stair)
     const [x, z, y] = r.pts[i], a = r.pts[i - 2], b = r.pts[i + 2]; gateway(x, y, z, Math.atan2(b[0] - a[0], b[1] - a[1]), r.w / 2 + 0.9, r.town); }
   for (const p of hl.pads) if (p.kind === 'square') chowk(p, R, `{${p.town}}`, 'Market Square');
-  if (land.drive?.length) { frame(HALL.x, HALL.y, HALL.z, HALL.yaw); yardOf(TOOLS, painted('PIKE HALL', 'Keep out', { bg: '#191513', fg: '#b3261d' })); const p = hallPlot(); frame(p.x, p.y, p.z, p.yaw); house(p, false); frame(HALL.x, HALL.y, HALL.z, HALL.yaw); fortOf(TOOLS, painted('PIKE LAND', 'Turn back', { bg: '#191513', fg: '#b3261d' }), painted('KEEP OUT', 'You will be shot', { bg: '#d9d0ba', fg: '#a3231b' })); }   // (last of the houses, so that the others keep their numbers)
+  farVillages(rng(9091));   // (last of all: whatever counts houses, benches or bells keeps its numbers)
+  buildBase(TOOLS, frame, { gate: painted('FORT IRONMOOR', 'Army. No entry', { bg: '#3b4230', fg: '#e8e2cc' }), warn: painted('MILITARY AREA', 'They will shoot', { bg: '#d9d0ba', fg: '#a3231b' }), out: painted('HEADQUARTERS', 'Report here', { bg: '#3b4230', fg: '#e8e2cc' }) });   // (the army's: baseYard.js)
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   buildAreas(mats);
@@ -1085,12 +1115,15 @@ export function updateTown(dt, t, player, camera) {
   town.prompt = ''; town.near = null;
   const p = player.pos;
   for (const b of town.bells) if (Math.hypot(b.x - p.x, b.z - p.z) < 2.6 && inView(b.x, b.z)) { town.prompt = 'Ring the bell'; town.near = b; }
+  if (!player.sit && !player.mount && !player.carry && !player.drive) for (const u of town.uses) if (Math.abs(u.x - p.x) < 2.2 && Math.hypot(u.x - p.x, u.z - p.z) < (u.what === 'petrol' ? 2.2 : 1.9) && Math.abs(u.y - p.y) < 1.5 && inView(u.x, u.z)) { town.prompt = USES[u.what]; town.near = u; }
   if (!player.sit && !player.mount && !player.carry && !player.drive) for (const s of town.seats) if (Math.hypot(s.x - p.x, s.z - p.z) < 1.9 && Math.abs(s.y - 0.5 - p.y) < 1.2 && inView(s.x, s.z)) { town.prompt = s.sofa ? 'Sit down' : 'Sit and take in the view'; town.near = s; }
 }
 const FOOD = ['A plate of hot noodles and a glass of strong tea. Just right up here.', 'Noodles with onion and green chilli, eaten looking at the mountains.', 'Ginger tea in a small glass. Warm hands again.', 'Bun-omelette and chai. The stall owner says the summit is not far now.'];
+const USES = { phone: 'Lift the telephone', post: 'Post a card home', pump: 'Drink from the pump', well: 'Drink from the well', petrol: 'Ring for petrol', notices: 'Read the notices' };
 export function townInteract(player) {
   const p0 = player.pos;
   const n = town.near; if (!n) return false;
+  if (n.what) { town.onUse?.(n); return true; }
   if (n.yaw != null) { town.onSit?.(n); return true; }
   if (n.label) { town.onToast?.(FOOD[Math.random() * FOOD.length | 0]); return true; }
   // (up to it first, near enough for the hand to reach)
@@ -1118,6 +1151,11 @@ export function hillPlaces() {
   const fl = hl.pads.find(p => p.kind === 'flats');
   if (fl) out.push({ name: place('Meghtal'), col: '#7ab0e0', hill: 'town', x: fl.x + Math.sin(fl.yaw) * 2, z: fl.z + Math.cos(fl.yaw) * 2, look: [HILL.x, HILL.z] });
   return out;
+}
+/** the villages far out, the great lake and its island */
+export function farPlaces() {
+  const L = FAR_VILLAGES.map(V => ({ name: place(V.id), col: V.col, hill: 'town', far: true, x: V.x + Math.sin(V.yaw) * 30, z: V.z + Math.cos(V.yaw) * 30, look: [V.x, V.z] })), S = FAR_STRIPS[0], at = stripAt(S, 13, 16);
+  return [{ name: S.name, col: '#e8d27a', far: true, x: at[0], z: at[1], look: stripAt(S, 24, 16) }, ...L];
 }
 /** the two small towns, for the map and the list of places (after all the others: the keys 1 to 0 stay what they were) */
 export function smallPlaces() {

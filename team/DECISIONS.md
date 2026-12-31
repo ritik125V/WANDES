@@ -1024,3 +1024,46 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 ## Starting from scratch (2026-12-28, asked for by the owner)
 
 - Settings, Your game. It asks first, with "Keep my game" chosen. It throws away both saves (valley and story), the purse and the jeeps, and shuts the saving until the page has loaded again, or the page going away would write the old game back. Settings, name, looks and postcards stay.
+
+## Fort Ironmoor in place of Pike Hall (2026-12-31, asked for by the owner)
+
+- Pike Hall, its wall, airstrip and people are gone and its hillside is as it was; what is written above about the Hall is history. The gangs have their houses in the towns, and Lana, if taken, is held in the house of the gang that took her. The Pike of old saves is read as Garrick.
+- An army base stands alone at (-520, -2520), 1250 m from the nearest village, at the end of a road of its own. `baseSite.js` is the place in numbers, `baseYard.js` what is built, `fort.js` how it is watched, `tank.js` and `tankModel.js` the tanks. The ground is made level at load (`levelBase`), nothing is baked again.
+- To be had there: the bomber, a jet fighter and a black jet bomber, three tanks, three jeeps. The two little aeroplanes of the Hall stand on the High airstrip with the silver one.
+- Hard, not impossible. Ways that help: night, crouching, the hole cut in the wire at (-104, -200), an army jeep driven slowly, high flight. Sentries need some seconds to be sure of you; a gun, a shot, a hand on a machine, or flying low raises the alarm at once.
+- The flak's aim is `flakAim`, tested in `unit/flak.test.mjs`: flying straight the bomber is shot down about six times in ten, weaving two in ten, a jet seldom. Bullets do six tenths of their harm through the metal of the army's aeroplanes.
+- No alarm in a room with friends, as with the guards before.
+- At night the lamps throw pools on the ground (one merged mesh, added to the picture), as cheap as nothing; real lamps would have cost frames.
+
+## After an independent play-test (2026-12-31, asked for by the owner)
+
+- The snow range is a land with relief (`massif` in `farRanges.js`), no longer a painted band. Cliffs from 18 m off carry great blocks of stone, seen from the side; flowers from afar are drifts, not a coat of paint (`terrain.js`). The far grass keeps a sharper picture: shrunk, the thick tuft filled up into a box (`vegetation.js`).
+- Trees in the open country stand in groves (`flora.js`); the lake shore is gravel only in places; the River Lorne ends where Silvermere begins.
+- Over water an aeroplane's height is above the water; crashed there it splashes and sinks.
+- Jeeps lose their hold above about 32 degrees and slide down; past 48 there is none. A hard landing hurts.
+- Soldiers wear one plain uniform and carry submachine guns, rifles on the towers. An eye on the screen shows how sure they are of you. Three posts and one more round cover the yard by the offices.
+- Not done of what it proposed: sharper clouds, parapets on bends, the old valley's square on the big map, the shadow of the crouched player, coats that clip when people run.
+
+## A phone, or a real controller, in the hand (2026-12-31)
+
+- Settings, Controls: a QR code opens `/pad.html` on the phone, linked straight to the game by PeerJS (its public server only introduces them). One code, one phone, five minutes. Buttons and their deeds: `src/pad/layout.js`; the game's side: `src/ui/pad.js`. PlayStation and Xbox controllers use the same table.
+- The phone gone in mid-game: the game stops and waits (not in a room with friends).
+- What the hands feel: `feel('name')` from `src/pad/feel.js`, called where the thing happens. Off, Light or Full. iPhones cannot vibrate: the screen flashes.
+
+## The bombsight (2026-12-31, asked for by the owner)
+
+- B in an aeroplane that carries bombs opens a green tube: the land from under the belly, map, radar, the ring of what will be hit. A click sets the target, the next arms it, and the bomb goes by itself when the aeroplane is where it must be. `src/ui/bombsight.js`, sums tested in `unit/sight.test.mjs`.
+- At night it strengthens the light from above (`sky.sight`, added in `weather.js`, which sets that light anew every frame: added anywhere earlier it is lost).
+
+## The railway (2026-12-31, asked for by the owner)
+
+- One line round the whole country with tunnels, viaducts, level crossings and stations; a green steam engine with four coaches and a green diesel. Planned once by `scripts/plan-rail.mjs` into `railLine.js`; sums in `rail.js`, stations in `railYard.js`, all that moves in `railway.js`.
+- The trains run by the wall clock, so that all friends in a room see the same train with nothing sent. F boards a standing train, F again gets out at a station, not while it runs. It runs down whoever stands on the line, and jeeps.
+
+## After three more testers (2026-12-31, asked for by the owner)
+
+- Crashes count (`crash.js`): from about 30 km/h it hurts, a jeep steams and pulls less until dawn, an aeroplane burns. A petrol pump in a far village mends a jeep.
+- Soldiers who notice you walk over to look; out of their sight, four search where you were last seen, in widening rings. The bomber's slow turns spoil the flak's aim more than a jet's do, or weaving would gain it nothing.
+- The far villages' things can be used (`villageUse.js`); sheep and yaks graze by them. Silvermere has reeds, ducks and small waves (`shore.js`).
+- For speed: a middle form of the jeeps from 14 m, a door in one or two pieces instead of seven, shadows of people near only, soft discs beyond.
+- Not done: sleepers in beds, hands on the wheel and working dials, tank tracks that crush, brighter moonlight (the owner's choice), and what is listed above.

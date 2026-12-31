@@ -83,6 +83,22 @@ function band(r, a0, a1, cols, rows, base, profile, colour) {
 // ridged noise along the horizon (sharp crests, rounded valleys)
 const ridged = (a, f, oct, seed) => { let s = 0, w = 0.5, ff = f; for (let o = 0; o < oct; o++) { s += w * (1 - Math.abs(nz(a * ff + seed, seed * 0.37 + o * 7.1))); w *= 0.5; ff *= 2.1; } return s; };
 
+// The snow range as a land of its own, not a painted wall: from its foot up to the crest line, spurs and gullies that the sun
+// lights on one side only; rock where it is too steep for snow to lie. (Seen from the middle, always: nothing behind the crest.)
+function massif(a0, a1, cols, rows, profile) {
+  const R0 = 4650, R1 = 6300, n = (cols + 1) * (rows + 1), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), idx = [], ridge = (x, y, k) => { const v = 1 - Math.abs(nz(x + k, y - k)) * 1.6; return v < 0 ? 0 : v * v; };
+  // (a skyline is broken rock, never a smooth line: teeth on it, sharper where it is high; and the spurs come down aslant, now to one side and now to the other, and fork)
+  const teeth = w => { let v = 0, k = 0.5, f = 1; for (let o = 0; o < 4; o++) { v += k * (1 - Math.abs(nz(w * f / 1050 + o * 5.3, 2.2 + o))); k *= 0.42; f *= 2.3; } return v; };
+  for (let i = 0; i <= cols; i++) { const a = a0 + (a1 - a0) * i / cols, w0 = a * 5400, h0 = profile(a), top = h0 * (0.8 + 0.34 * (teeth(w0) - 0.42)); for (let k = 0; k <= rows; k++) {
+    const t = k / rows, r = lerp(R0, R1, t), lean = 2.4 * nz(w0 / 2100, 11.3), w = w0 + (R1 - r) * lean, wx = w + 230 * nz(w0 / 760, r / 620 + 5) + 80 * nz(w0 / 240, r / 210), wr = r + 180 * nz(w0 / 700 + 9, r / 640);
+    const spur = ridge(wx / 1500, wr / 1500, 3.1), rib = ridge((wx + wr * 1.1) / 760, wr / 900, 8.7), rib2 = ridge((wx - wr * 1.2) / 640, wr / 820, 5.2), fine = ridge(wx / 120, wr / 150, 1.3), mid = Math.min(1, t * 2.6) * Math.min(1, (1 - t) * 2.6 + 0.04), body = Math.pow(t, 1.55);
+    const y = -120 + (top + 120) * clamp(body + mid * (0.4 * (spur - 0.4) + 0.2 * (Math.max(rib, rib2) - 0.55) + 0.025 * (fine - 0.4)), 0, 1), q = (i * (rows + 1) + k) * 3; pos[q] = Math.sin(a) * r; pos[q + 1] = y; pos[q + 2] = -Math.cos(a) * r; } }
+  const R = rows + 1; for (let i = 0; i < cols; i++) for (let k = 0; k < rows; k++) { const a = i * R + k, b = a + R; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const N = g.attributes.normal.array;
+  for (let q = 0; q < n * 3; q += 3) { const y = pos[q + 1], up = N[q + 1], g1 = nz(pos[q] / 210, y / 160 + pos[q + 2] / 300), line = 620 + 130 * nz(pos[q] / 700, 3.3), snow = sm(line - 110, line + 110, y + 90 * g1) * (0.25 + 0.75 * sm(0.3, 0.56, up + 0.1 * g1)), rock = 0.2 + 0.06 * g1; col[q] = lerp(rock * 0.98, 0.92, snow); col[q + 1] = lerp(rock * 0.96, 0.94, snow); col[q + 2] = lerp(rock, 0.98, snow); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('nrm', g.attributes.normal); g.deleteAttribute('normal'); g.computeBoundingSphere(); return g;
+}
+
 export function buildFarRanges(scene, lite) {
   far.group.name = 'farRanges'; far.group.renderOrder = -1;
   // the Lesser Himalaya: forested ridges, nearer ones darker and taller on the sky
@@ -128,18 +144,8 @@ export function buildFarRanges(scene, lite) {
     const rough = 1 - Math.abs(nz(a * 22, 7) * 2 - 1);
     return h + 18 * rough * rough * sm(800, 1400, h) * edge;
   };
-  const snowG = band(SR, A0, A1, lite ? 700 : 1200, lite ? 12 : 22, 0, sProf, (a, y, top, sl, t) => {
-    // snow on the summits, grey-blue rock on the ridges between; streaks run down and across the faces
-    // like gullies (noise in height as well as along the range), not straight down like stripes
-    const g = (f, k) => nz(a * f + y * 0.006, y * 0.004 + k);
-    const line = 640 + 70 * g(8, 3.3);
-    const steep = sm(1.0, 2.0, sl) * (0.65 + 0.35 * g(30, 1.7));
-    const snow = sm(line - 45, line + 45, y) * (1 - steep * 0.6);
-    const rock = 0.3 + 0.05 * g(24, 5.1);
-    const s = 0.9 + 0.04 * g(16, 2.2);
-    return [lerp(rock * 0.95, s, snow), lerp(rock * 0.92, s * 1.0, snow), lerp(rock * 0.9, s * 1.04, snow)];
-  });
-  far.snow = new THREE.Mesh(snowG, material(0.62, 0.32, 660 * K, true)); far.snow.frustumCulled = false; far.snow.renderOrder = -2;
+  const snowG = massif(A0, A1, lite ? 420 : 760, lite ? 26 : 50, sProf);
+  far.snow = new THREE.Mesh(snowG, material(0.72, 0.27, 660 * K, true)); far.snow.frustumCulled = false; far.snow.renderOrder = -2;
   far.group.add(far.snow);
   // morning mist lying in the valleys between the near ridges (not on Low)
   if (!lite) for (const [r, h] of [[2100, 40], [3000, 55]]) {

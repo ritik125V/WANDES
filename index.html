@@ -135,9 +135,11 @@ body.viewing #mapbox,body.viewing #help,body.viewing #wp{opacity:0;pointer-event
 #hurt{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(170,10,0,.85) 100%)}
 #punchb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 130px)}
 #help{position:absolute;left:clamp(12px,2vw,24px);bottom:clamp(12px,2vw,24px);padding:12px 16px;font-size:13px;color:var(--soft);line-height:2;transition:opacity 1s}
-#help.hide{opacity:0}
+#help{max-width:calc(100vw - clamp(250px,24vw,360px))}#help.hide{opacity:0}
+#watched{position:fixed;left:50%;top:13%;width:54px;margin-left:-27px;opacity:0;transition:opacity .35s;pointer-events:none;z-index:5}#watched.on{opacity:1}#watched svg{display:block;width:100%;overflow:visible;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}#watched path{fill:rgba(0,0,0,.35);stroke:#f6ecd0;stroke-width:2.500}#watched circle{fill:color-mix(in srgb,#ff4a34 calc(var(--k)*100%),#f6ecd0)}#watched i{display:block;height:4px;margin-top:9px;border-radius:2px;background:linear-gradient(90deg,#ff6a3a,#ff3a2a) 0 0/calc(var(--k)*100%) 100% no-repeat,rgba(0,0,0,.45);transition:background-size .3s}
 #toast{position:absolute;left:50%;bottom:16%;transform:translateX(-50%);padding:10px 18px;font-size:14px;opacity:0;transition:opacity .6s;white-space:nowrap}
 #toast.on{opacity:1}
+body:not(.sighting):has(#help:not([hidden]):not(.hide)) #toast{bottom:27%}
 #chat{display:none;position:absolute;left:clamp(12px,2vw,24px);bottom:calc(clamp(12px,2vw,24px) + 96px);width:min(340px,72vw);z-index:3}.inroom #chat{display:block}
 #chatlog{max-height:190px;overflow:hidden;font-size:14px;line-height:1.45;overflow-wrap:anywhere;text-shadow:0 1px 4px rgba(0,0,0,.9)}#chatlog p{margin:0 0 3px;transition:opacity 1.2s}#chatlog p.old{opacity:0}
 #chat.open #chatlog{overflow-y:auto;pointer-events:auto}#chat.open #chatlog p.old{opacity:1;transition:none}
@@ -204,6 +206,8 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 #stick{position:absolute;left:24px;bottom:28px;width:130px;height:130px;border-radius:50%;pointer-events:auto;touch-action:none}
 #nub{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.35)}
 #gunb{right:28px;bottom:calc(clamp(120px,17vw,180px) + 202px)}#aimb{right:100px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #aimb{display:block}#aimb.on{background:#b98b4e}#loadb{right:172px;bottom:calc(clamp(120px,17vw,180px) + 202px);display:none}body.armed #loadb{display:block}
+#bombsight{position:fixed;inset:0;z-index:5;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(0,12,4,.82) 100%),repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}#bombsight[hidden]{display:none}#bombsight canvas{position:absolute;inset:0;width:100%;height:100%}body.sighting #toast{bottom:auto;top:13%}body.sighting :is(#corner,#help,#cash,#bMenu,#prompt){visibility:hidden}
+#tanksight{position:fixed;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;pointer-events:none;z-index:5;opacity:.9}#tanksight[hidden]{display:none}#tanksight i{position:absolute;inset:0;border:2px solid rgba(255,255,255,.75);border-radius:50%;box-shadow:0 0 3px rgba(0,0,0,.8),inset 0 0 3px rgba(0,0,0,.5)}#tanksight i:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}#tanksight.on i{border-color:#ffd27a}#tanksight.wait i{opacity:.45}#tanksight b{position:absolute;left:4px;right:4px;bottom:-12px;height:3px;border-radius:2px;background:#ffb347;transform-origin:0 50%;opacity:0}#tanksight.wait b{opacity:.95}
 #gunui{position:absolute;inset:0;pointer-events:none}#gunui[hidden]{display:none}
 #gunui .xh{position:absolute;left:50%;top:50%}#gunui .xh i{position:absolute;background:#fff;box-shadow:0 0 2px rgba(0,0,0,.9);opacity:.85}
 #gunui .xh i:nth-child(1),#gunui .xh i:nth-child(2){width:2px;height:8px;left:-1px}#gunui .xh i:nth-child(1){top:var(--g,8px)}#gunui .xh i:nth-child(2){bottom:var(--g,8px)}
@@ -319,6 +323,13 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
 #mControls dl{display:grid;grid-template-columns:auto 1fr;gap:10px 20px;margin:12px 0;align-items:center}
 #mControls dt{white-space:nowrap}#mControls dd{margin:0;color:var(--soft)}
 #gfx{font-size:14px}
+#padbox{display:flex;gap:18px;align-items:flex-start;max-width:900px;margin:10px 0 22px;padding:18px 20px;border:2px solid var(--mustard,#e0a43a);border-radius:8px;background:color-mix(in srgb,var(--mustard,#e0a43a) 14%,transparent)}#padbox.live{border-color:#8fcf96;background:rgba(143,207,150,.12)}#padbox>svg{flex:none;width:58px;height:58px;fill:none;stroke:var(--mustard,#e0a43a);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}#padbox.live>svg{stroke:#8fcf96}#padbox .in{flex:1}
+#padbox h4{margin:0 0 4px;font-size:20px;line-height:1.25}#padbox [data-k=go]{background:var(--mustard,#e0a43a);border-color:transparent;color:#1c1210;font-size:17px;font-weight:700}#padbox [data-k=go]:hover{filter:brightness(1.1);background:var(--mustard,#e0a43a)}
+#padbox .feel{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:12px}#padbox .feel>span{font-weight:600}#padbox .feel div{display:flex;gap:4px}#padbox .feel small{flex-basis:100%;margin:0}#padbox [data-f][aria-pressed=true]{background:var(--ink);color:#1c1210}#padbox p{margin:0 0 12px;color:var(--soft)}#padbox .sm{margin:12px 0;font-size:13px}#padbox .ok{color:#a9dfae}
+#padbox button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.1);font-weight:600;cursor:pointer}#padbox button:hover{background:rgba(255,255,255,.18)}#padbox button:focus-visible{outline:2px solid var(--petal);outline-offset:2px}
+#padbox .qr{display:flex;flex-wrap:wrap;gap:20px;align-items:center}#padbox .pic{flex:none;width:220px;height:220px;border-radius:12px;overflow:hidden;background:#fff}#padbox .pic svg{display:block;width:100%;height:100%}#padbox ol{flex:1 1 220px;margin:0;padding-left:20px;color:var(--soft)}#padbox li{margin:6px 0}
+#padlost{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:rgba(8,13,11,.6)}#padlost .glass{padding:22px 26px;max-width:360px;text-align:center}#padlost b{font-size:19px}#padlost p{margin:6px 0 16px;color:var(--soft)}#padlost button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.12);font-weight:600;cursor:pointer}
+#padcross{position:fixed;transform:translate(-50%,-54%);font:300 40px/1 Manrope,sans-serif;color:var(--petal);text-shadow:0 0 4px #000;pointer-events:none}
 #credits{font-size:14px;line-height:1.65}
 @media (max-width:720px){#menu{grid-template-columns:1fr;grid-template-rows:auto 1fr}.mside{flex-direction:row;align-items:center;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px}.mside h2{display:none}.mside nav{flex-direction:row}.mside [role=tab]{white-space:nowrap}.mside .resume{margin:0 0 0 auto;padding:0 18px;flex:none}}
 /* full-screen map */
@@ -415,7 +426,7 @@ body.scene #cash{opacity:0}@media (prefers-reduced-motion:reduce){#cash b{animat
   </div>
   <div id="help" class="glass">
     <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>Space</kbd> jump &nbsp; <kbd>Space</kbd>×2 climb &nbsp; <kbd>Left click</kbd> punch &nbsp; <kbd>Tab</kbd> hold: weapons &nbsp; <kbd>X</kbd> hold: emotes &nbsp; <kbd>B</kbd> bag &nbsp; <kbd>Y</kbd> vision<br>
-    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> use, hold: talk, tease, what else &nbsp; <kbd>F</kbd> jeep / horse &nbsp; <kbd>C</kbd> crouch &nbsp; <kbd>Q</kbd> cover &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
+    drag or click to look &nbsp; wheel zoom &nbsp; <kbd>1</kbd>–<kbd>0</kbd> travel &nbsp; <kbd>E</kbd> use, hold: talk, tease, what else &nbsp; <kbd>F</kbd> jeep / horse / train &nbsp; <kbd>C</kbd> crouch &nbsp; <kbd>Q</kbd> cover &nbsp; <kbd>M</kbd> map, click to set a marker &nbsp; <kbd>J</kbd> go to marker &nbsp; <kbd>V</kbd> first / third person &nbsp; <kbd>Esc</kbd> menu &nbsp; <kbd>H</kbd> hide
   </div>
   <div id="gunui" hidden><div class="xh"><i></i><i></i><i></i><i></i></div><div class="mark"></div><div class="tube" aria-hidden="true"><svg viewBox="0 0 1000 1000"><defs>
     <linearGradient id="scBrass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e9c878"/><stop offset=".22" stop-color="#8f6728"/><stop offset=".45" stop-color="#d9b362"/><stop offset=".62" stop-color="#6a4818"/><stop offset=".85" stop-color="#b98d42"/><stop offset="1" stop-color="#4a3010"/></linearGradient>

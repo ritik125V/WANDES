@@ -164,7 +164,7 @@ export function sendHand(id, a) { say({ k: 'hand', to: id, a }); }
 links.horseOf = id => id === net.myId ? player.mount : net.remotes.get(id)?.horse?.a || null;
 function localState() {
   const c = player.carry;
-  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : c ? (c.kind === 'jeep' ? 'jeep' : 'pillion') : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.kind || (player.vault.climb ? 'climb' : 'vault')) : player.landT > 0 ? 'land' : !player.ground && player.leap ? 'jump' : 'walk';   // (T16 F6: the move itself, hop, vault or climb; a jump; a hard landing)
+  const p = player.pos, m = player.knockedOut ? 'down' : player.drive ? 'drive' : c ? (c.kind === 'jeep' ? 'jeep' : c.kind === 'train' ? 'sit' : 'pillion') : player.mount ? 'ride' : player.sit ? 'sit' : player.swimming ? 'swim' : player.vault ? (player.vault.kind || (player.vault.climb ? 'climb' : 'vault')) : player.landT > 0 ? 'land' : !player.ground && player.leap ? 'jump' : 'walk';   // (T16 F6: the move itself, hop, vault or climb; a jump; a hard landing)
   const s = { k: 's', t: +now().toFixed(3), p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(3), sp: +player.speed.toFixed(2), m, pu: player.punchSeq || 0, ps: player.punchSide || 'R' };
   if (player.drive?.plane) { s.j = -1; s.fl = planeState(player.drive); } else if (player.drive) { s.j = jeeps.list.indexOf(player.drive); s.js = jeepState(player.drive); if (jeeps.headOn) s.hl = 1; }
   if (document.hidden || !net.playing) s.hid = 1;   // (nobody's people and animals can be moved from here)
@@ -172,7 +172,7 @@ function localState() {
   if (c?.kind === 'jeep') { s.j = c.j; s.st = c.st; }
   if (c?.kind === 'pillion') s.on = c.on;
   if (m === 'ride') s.hv = player.mount.variant || 'bay';
-  if (m === 'sit' && player.sit.si != null) { s.si = player.sit.si; if (player.sit.sp != null) s.sp = player.sit.sp; }
+  if (m === 'sit' && player.sit?.si != null) { s.si = player.sit.si; if (player.sit.sp != null) s.sp = player.sit.sp; }
   if (player.gunOut) { s.gu = player.gunOut; s.ga = [player.aimYaw != null ? 1 : 0, +cam.pitch.toFixed(2)]; if (player.gunLoad >= 0) s.gl = +player.gunLoad.toFixed(2); } if (player.gunSeq) s.gq = player.gunSeq;   // (a gun in the hands: aimed, how high; loading; shots so far)
   if (player.vault) s.vd = +player.vault.dur.toFixed(2);
   if (player.emote) { s.em = player.emote.name; s.es = player.emote.seq; }

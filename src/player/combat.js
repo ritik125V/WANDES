@@ -3,6 +3,8 @@
 // out when health runs out (you come to at the nearest place, with the fight over).
 // Energy: running, jumping and punching spend it; it comes back when you stop. Run out and you can only walk.
 // Health: comes back once nobody has hurt you for a while. (The bar is in hundredths; TOUGH is how much more than an ordinary body he stands.)
+import { feel } from '../pad/feel.js';
+import { tankHit } from '../world/tank.js';
 import { glassStruck } from '../world/glass.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
@@ -47,7 +49,7 @@ function inFront(yaw, range, cone) {
 export function tryPunch() {
   if (!can() || punch.t >= 0 || punch.cool > 0) return false;   // (one at a time: each is about half a second)
   if (vitals.en < PUNCH_COST) { vitals.onToast?.('Too tired to fight. Stop and get your breath back.'); return false; }
-  vitals.en -= PUNCH_COST; vitals.restT = 0;
+  vitals.en -= PUNCH_COST; vitals.restT = 0; setTimeout(feel, 180, 'punch');
   const look = cam.yaw + Math.PI, aim = inFront(look, 2.6, 0.9);
   player.yaw = aim ? Math.atan2(aim.x - player.pos.x, aim.z - player.pos.z) : look;
   punch.t = 0; punch.side = punch.side === 'R' ? 'L' : 'R'; punch.cool = 0.5; punch.seq++;
@@ -60,8 +62,8 @@ export function tryPunch() {
 }
 // hurt: a blow, a jeep, a fall. from: where it came from (to be knocked away from it)
 export function hurtPlayer(dmg, from, kind = 'fist') {
-  if (player.knockedOut || dmg <= 0) return; dmg /= vitals.TOUGH;
-  vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
+  if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.6; dmg /= vitals.TOUGH;   // (behind the metal of the army's aeroplanes most of a bullet is spent)
+  feel(kind === 'gun' ? 'shot' : kind === 'car' ? 'crash' : 'hurt', 0.4 + dmg / 30); vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
   if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount) {
     const dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.2 : kind === 'gun' ? 0.1 : 0.28;
@@ -94,7 +96,7 @@ function blackout() {
 people.onAttack = (m, dmg, kind = 'fist') => hurtPlayer(dmg, m.pos, kind);
 net.onHit = (dmg, from) => hurtPlayer(dmg, from, 'fist');
 // a hard landing (the speed you hit the ground at, m/s): more than a jump down a step hurts
-hooks.land = v => { if (v > 12) hurtPlayer((v - 12) * 7, null, 'fall'); };
+hooks.land = v => { if (v > 4) feel('land', v / 12); if (v > 12) hurtPlayer((v - 12) * 7, null, 'fall'); };
 hooks.jump = () => { vitals.en = Math.max(0, vitals.en - JUMP_COST); vitals.restT = 0; };
 // laid over the wanderer's clips: the punch, a flinch, lying on the ground after blacking out
 hooks.pose = (body, model) => {

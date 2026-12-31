@@ -1,11 +1,15 @@
 // Trees (EZ-Tree, MIT) with distant impostors, scanned Poly Haven rocks (CC0), and colliders.
+import { STRIPS, onStrip } from './strips.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { MeshoptSimplifier } from 'meshoptimizer';
-import { rng, clamp } from '../core/math.js';
-import { world, hAt, mask, waterAt } from './data.js';
+import { rng, clamp, sm, fbm } from '../core/math.js';
+import { onFarRoad } from './farRoads.js';
+import { onRail } from './rail.js';
+import { world, hAt, mask, waterAt, lakeDist, beyond } from './data.js';
+import { EDGE, kept } from './outerLand.js';
 import { pathAt, gardenAt, fieldAt, land } from './landscape.js';
 import { HALF } from './layout.js';
 import { patchMaterial, matte } from './textures.js';
@@ -223,7 +227,7 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   }
   // photograph every tree type from 64 directions for the far impostors
   const baked = bakeImpostors(renderer, flora.variants.map(v => ({ group: v.grp, barkMap: v.mats.bark.map, barkColor: v.mats.bark.color, leafMap: v.mats.leaf.map, leafColor: v.mats.leaf.color })));
-  placeTrees();
+  placeTrees(level);
   const total = flora.variants.reduce((a, v) => a + v.list.length, 0);
   flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; flora.imp.renderOrder = 0.6; scene.add(flora.imp);
   // mid-distance trees cast their shadows as impostor cards instead of thousands of leaf cards
@@ -287,7 +291,8 @@ function treeRec(x, y, z, s, ry, v) {
   return { x, y, z, s, v, m: Float32Array.from(_o.matrix.elements) };
 }
 const trunkR = (v, sc) => Math.max(0.1, v.trunk * sc + 0.03);   // (the bark as drawn, and a little for its roughness)
-function placeTrees() {
+const OUTER_TREES = [7000, 16000, 28000, 38000], SEEN = 2300;   // (by the tree setting; and how far off any tree is drawn at all)
+function placeTrees(level = 2) {
   const R = rng(2024), byKind = k => flora.variants.filter(v => v.kind === k);
   const pines = [...byKind('chir'), ...byKind('deodar')], leafy = [...byKind('oak'), ...byKind('ash'), ...byKind('rhodo')];
   const KIND = {}; for (const v of flora.variants) (KIND[v.kind] ||= []).push(v);
@@ -309,6 +314,7 @@ function placeTrees() {
     const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
     if (R() > want) continue;
     const set = KIND[treeKind(h, southOf(x, z), R)] || pines, v = set[Math.floor(R() * set.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 150 ? 0.8 : 1);
+    if (STRIPS.some(S => onStrip(S, x, z, 4))) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
     v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   for (let t = 0; t < 80000 && count < 6000; t++) {
@@ -316,9 +322,17 @@ function placeTrees() {
     if (pathAt(x, z) > 0.15 || fieldAt(x, z) > 0.1 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
     if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
     const k = h > 40 && R() < 0.35 ? 'rhodo' : R() < 0.5 ? 'oak' : 'ash', set = KIND[k] || leafy, v = set[Math.floor(R() * set.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
+    if (STRIPS.some(S => onStrip(S, x, z, 4))) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
     v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
-  flora.treeCount = count;
+  // the country beyond the old map: its woods as they stand on its picture (outer.js), single trees in the open
+  const R3 = rng(5150), OUT = Math.round(OUTER_TREES[level]); let far = 0;
+  for (let t = 0; t < 500000 && far < OUT; t++) {
+    const x = (R3() * 2 - 1) * (EDGE + 60), z = (R3() * 2 - 1) * (EDGE + 60); if (!beyond(x, z)) continue; const f = mask(x, z, 5) / 255; if (R3() > (f > 0.2 ? f : 0.006 + 0.42 * sm(0.13, 0.34, fbm(x * 0.0085 + 17, z * 0.0085 - 5, 3)))) continue;   // (in the open they stand together, in groves with an edge, and few alone)
+    const h = hAt(x, z), s = mask(x, z, 7) / 100; if (h > 300 || s > 0.95 || waterAt(x, z) > -100 || lakeDist(x, z) < 8 || kept(x, z, 8) || onFarRoad(x, z, 3.5) || onRail(x, z, 2)) continue; const set = KIND[treeKind(Math.max(10, h - 95), southOf(x, z), R3)] || pines, v = set[Math.floor(R3() * set.length)], sc = v.h[0] + R3() * (v.h[1] - v.h[0]);
+    v.list.push(treeRec(x, h - 0.25 - s * 0.5, z, sc, R3() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); far++;
+  }
+  flora.treeCount = count + far;
 }
 
 function placeRocks(scene) {
@@ -361,6 +375,15 @@ function placeRocks(scene) {
     const hr = flora.rocks[vi].hRatio, hgt = sc * (0.7 + hr * 0.6) * hr;
     addRock(x, z, sc * 0.46, hAt(x, z) - sc * 0.12 + hgt);
   }
+  // the country beyond: crags on its steep sides, boulders on the high ground and in the rivers' beds, none on a road or in a village
+  const R4 = rng(8231), openTo = (x, z, r) => beyond(x, z) && !kept(x, z, 12) && !onFarRoad(x, z, r + 2) && !onRail(x, z, r + 1) && waterAt(x, z) < -100 && lakeDist(x, z) > 3; let fc = 0, fs = 0;
+  for (let t = 0; t < 90000 && (fc < 700 || fs < 2200); t++) {
+    const x = (R4() * 2 - 1) * EDGE, z = (R4() * 2 - 1) * EDGE, slope = mask(x, z, 7) / 100; if (slope > 0.62 && slope < 1.15 && fc < 700 && crags.length) {
+      const s = 4 + R4() * R4() * 11; if (!openTo(x, z, s)) continue; const vi = crags[Math.floor(R4() * crags.length)], r = flora.rocks[vi], gx = hAt(x + 4, z) - hAt(x - 4, z), gz = hAt(x, z + 4) - hAt(x, z - 4), l = Math.hypot(gx, gz) || 1, dx = -gx / l, dz = -gz / l, e = s * r.depth * 0.5, y = hAt(x - dx * e, z - dz * e) + s * 0.04 - s * r.hRatio; if (y > hAt(x + dx * e, z + dz * e) - 0.1) continue;
+      per[vi].push({ x, z, y, s, ry: Math.atan2(dx, dz) - r.face + (R4() - 0.5) * 0.5, tx: 0, tz: 0, vi }); addRock(x, z, s * 0.42, Math.max(hAt(x, z) + 0.1, y + s * r.hRatio * 0.65)); fc++; continue; }
+    if (fs >= 2200 || R4() > (slope > 0.4 ? 0.5 : hAt(x, z) > 170 ? 0.3 : 0.06) || !openTo(x, z, 3)) continue; const n = R4() < 0.35 ? 3 : 1;   // (often a few together)
+    for (let q = 0; q < n; q++) { const u = x + (q ? (R4() - 0.5) * 9 : 0), v = z + (q ? (R4() - 0.5) * 9 : 0), sc = !q && R4() < 0.2 ? 2.5 + R4() * 4.5 : 0.4 + R4() * 1.5, vi = stones[Math.floor(R4() * stones.length)], hr = flora.rocks[vi].hRatio; if (!openTo(u, v, sc)) continue; per[vi].push({ x: u, z: v, y: hAt(u, v) - sc * 0.14, s: sc, ry: R4() * 6.283, tx: (R4() - 0.5) * 0.3, tz: (R4() - 0.5) * 0.3, vi }); addRock(u, v, sc * 0.46, hAt(u, v) - sc * 0.14 + sc * (0.7 + hr * 0.6) * hr); fs++; }
+  }
   flora.rocks.forEach((r, i) => {
     r.list = per[i];
     for (const o of r.list) { _o.position.set(o.x, o.y, o.z); _o.rotation.set(o.tx, o.ry, o.tz, r.kind === 'trunk' ? 'YXZ' : 'XYZ'); _o.scale.set(o.s, r.kind === 'stone' ? o.s * (0.7 + r.hRatio * 0.6) : o.s, o.s); _o.updateMatrix(); o.m = Float32Array.from(_o.matrix.elements); }
@@ -392,7 +415,7 @@ export function updateFlora(dt, camPos, force, camera) {
     for (const v of flora.variants) {
       v.c0.length = 0; v.c1.length = 0;
       for (const t of v.list) {
-        const dx = t.x - camPos.x, dz = t.z - camPos.z, d = dx * dx + dz * dz;
+        const dx = t.x - camPos.x, dz = t.z - camPos.z, d = dx * dx + dz * dz; if (d > SEEN * SEEN) continue;
         // (Part C, F6: a tree keeps its detail level until it is 8% past the line, so one at the boundary does not
         // switch back and forth as the camera sways)
         const b = t.b | 0, h0 = b === 0 ? a0 * 1.17 : a0, h1 = b <= 1 ? a1 * 1.17 : a1;

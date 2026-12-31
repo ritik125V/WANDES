@@ -16,8 +16,8 @@ const _fwd = new THREE.Vector3();
    and a tint for the shadows. Five looks, blended by the sun's height: like a film grade, the light at dawn, noon,
    golden hour, blue hour and night each get their own colour, smoothly. (Plays the part of a LUT, without one.) */
 const LOOKS = {
-  day:    { lift: [0.0, 0.0, 0.004], gain: [1.0, 1.0, 0.99], contrast: 1.07, sat: 1.12, shadow: [0.0, 0.004, 0.012] },
-  gold:   { lift: [0.01, 0.004, 0.0], gain: [1.05, 0.99, 0.88], contrast: 1.08, sat: 1.18, shadow: [0.006, 0.0, 0.016] },
+  day:    { lift: [0.006, 0.006, 0.008], gain: [1.13, 1.112, 1.075], contrast: 1.07, sat: 1.12, shadow: [0.0, 0.004, 0.012] },
+  gold:   { lift: [0.018, 0.007, 0.0], gain: [1.13, 1.0, 0.8], contrast: 1.07, sat: 1.24, shadow: [0.006, 0.0, 0.016] },
   blue:   { lift: [0.0, 0.006, 0.018], gain: [0.95, 0.98, 1.06], contrast: 1.04, sat: 0.98, shadow: [0.0, 0.006, 0.022] },
   night:  { lift: [0.0, 0.004, 0.012], gain: [0.86, 0.93, 1.08], contrast: 1.06, sat: 0.72, shadow: [0.0, 0.004, 0.016] },
   storm:  { lift: [0.004, 0.006, 0.008], gain: [0.96, 0.98, 1.0], contrast: 1.02, sat: 0.82, shadow: [0.0, 0.0, 0.006] },
@@ -53,13 +53,14 @@ function gradeFor(e, storm) {
   }
   return _mix;
 }
-export const grade = { storm: 0, vision: 0 };   // (vision: 0..1, ui/vision.js)
+export const grade = { storm: 0, vision: 0, sight: 0, dark: 0 };   // (vision: 0..1, ui/vision.js)
 const SEEN = { lift: [0.0, 0.012, 0.02], gain: [0.42, 0.78, 0.86], contrast: 1.32, sat: 0.12, shadow: [0.0, 0.012, 0.02] };
 function applyGrade(st, e) {
   if (!st?.grade) return;
   const g = gradeFor(e, grade.storm), u = st.grade.uniforms;
   u.get('lift').value.fromArray(g.lift); u.get('gain').value.fromArray(g.gain); u.get('shadowTint').value.fromArray(g.shadow);
   u.get('contrast').value = g.contrast; u.get('sat').value = g.sat;
+  const q = grade.sight; if (q > 0) { const m = 1 + grade.dark * 6, to = (n, a) => { const v = u.get(n).value; v.set(v.x + (a[0] - v.x) * q, v.y + (a[1] - v.y) * q, v.z + (a[2] - v.z) * q); }; to('lift', [0, 0.05 + grade.dark * 0.05, 0.012]); to('gain', [0.17 * m, 0.98 * m, 0.34 * m]); to('shadowTint', [0, 0.01, 0]); u.get('sat').value *= 1 - q; u.get('contrast').value += (1.22 - g.contrast) * q; }   // (the bombsight's green tube; brighter at night)
   const k = grade.vision; if (k > 0) { for (const [n, a] of [['lift', 'lift'], ['gain', 'gain'], ['shadowTint', 'shadow']]) { const v = u.get(n).value; v.set(v.x + (SEEN[a][0] - v.x) * k, v.y + (SEEN[a][1] - v.y) * k, v.z + (SEEN[a][2] - v.z) * k); } u.get('contrast').value += (SEEN.contrast - g.contrast) * k; u.get('sat').value += (SEEN.sat - g.sat) * k; }
 }
 
@@ -115,7 +116,7 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   }
   st.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   st.grade = new GradeEffect();
-  effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.32, darkness: 0.42 }));
+  effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.32, darkness: 0.15 }));
   composer.addPass(new EffectPass(camera, ...effects));
   // anti-aliasing: MSAA in the main render, or SMAA (3 passes, sharper), or FXAA (1 pass)
   // or TAA (realism step 5): many samples over a few frames, so foliage and wires stop shimmering

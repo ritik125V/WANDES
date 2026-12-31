@@ -3,11 +3,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { world } from './data.js';
-import { HALF, N, W, base } from './layout.js';
+import { HALF, N, W } from './layout.js';
 import { patchMaterial, matte, GLSL_NOISE } from './textures.js';
 import { GLSL_GROUND_MACRO, macroUniforms, bakeGround } from './groundBake.js';
 import { VIEW } from '../core/viewdist.js';
 import { bands } from '../core/weld.js';
+import { buildOuterTerrain, updateOuterTerrain, outerMaskTexture, outerLandTexture } from './outerTerrain.js';
+import { OHALF, BN, ON } from './outerLand.js';
 
 const C = 128, NC = 2048 / C, STEPS = [1, 2, 4, 8, 16], LOD_DIST = [85, 230, 520, 1000];   // (the light on it comes from the full-detail normal map at any step)
 // ground quality: how far the detail textures reach (metres), by setting 0 (Low) .. 3 (Ultra)
@@ -23,6 +25,9 @@ uniform float uHalf; uniform float uN; uniform float uCheap; uniform float uDeta
 varying vec3 vTW;
 #ifdef FAR_TERRAIN
 ${GLSL_NOISE}
+#ifdef OUTER_TERRAIN
+uniform sampler2D tOuter; uniform sampler2D tOuterL;
+#endif
 ${GLSL_GROUND_MACRO}
 #else
 uniform sampler2DArray tAlb; uniform sampler2DArray tNrh; uniform float uTile[6];
@@ -48,6 +53,8 @@ vec2 pom(int L, vec2 uv, vec3 P, float t) {
 }
 #endif
 #endif
+// (noise without a picture: this material has as many of those as a small card can hold)
+float spk(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1.0,0.0),vec2(127.1,311.7)),dot(i+vec2(0.0,1.0),vec2(127.1,311.7)),dot(i+1.0,vec2(127.1,311.7))))*43758.5453); return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y); }
 vec3 topToWorld(vec3 tn, vec3 N){ vec3 w=vec3(tn.xy+N.xz,abs(tn.z)*N.y); return normalize(w.xzy); }
 #if GROUND_DETAIL > 0
 // one detail layer: colour as a ratio to the layer's average (so it only adds texture, the
@@ -89,13 +96,19 @@ Det detail(int L, vec3 P, vec3 Nw, float nStr){
 
 const GROUND_MAIN = /* glsl */`
   vec3 P=vTW;
-  float camD=length(cameraPosition-P);
+  float camD=length(cameraPosition-P); vec3 pdx=dFdx(P), pdy=dFdy(P);
+  // (a bed of flowers from afar: specks and drifts of them, paler with distance, never a coat of paint)
+  float bloom=0.0; if(camD>20.0){ float speck=(camD<260.0?spk(P.xz*0.55):0.5)*0.35+spk(P.xz*0.16)*0.35+spk(P.xz*0.033)*0.3; bloom=smoothstep(20.0,40.0,camD)*smoothstep(0.38,0.66,speck)*(1.0-0.65*smoothstep(150.0,420.0,camD)); }
   #ifdef FAR_TERRAIN
   // beyond the baked map: work the colour out directly (far away, so no detail)
   vec3 Nw=normalize(vNormalW);
   Ground g=groundMacro(P,Nw);
   vec3 alb=g.alb; float rough=g.rough; vec3 Nf=Nw;
-  alb=mix(alb,flowerCol(g.hue)*0.6,g.flower*0.55*smoothstep(20.0,40.0,camD));
+  alb=mix(alb,flowerCol(g.hue)*0.6,g.flower*0.34*bloom);
+  // close by: the texture of the ground, over the colour (as the old map's detail, plainer)
+  { vec2 dx=dFdx(P.xz), dy=dFdy(P.xz); float fd=(1.0-smoothstep(45.0,90.0,camD))*(1.0-uCheap);
+    if(fd>0.0){ int L=g.hard>0.5?int(g.hardIdx+0.5):(g.forest>0.5?1:0); float t=uTile[L]; vec3 uv=vec3(P.xz/t,float(L)); vec3 avg=max(textureLod(tAlb,vec3(0.5,0.5,float(L)),20.0).rgb,vec3(0.03));
+      alb*=mix(vec3(1.0),clamp(textureGrad(tAlb,uv,dx/t,dy/t).rgb/avg,0.0,3.0),fd); vec2 nn=(textureGrad(tNrh,uv,dx/t,dy/t).xy*2.0-1.0)*fd; Nf=topToWorld(vec3(nn,sqrt(max(1.0-dot(nn,nn),0.0))),Nw); } }
   #else
   vec3 Nw=normalize(texture(tNorm,(P.xz+uHalf+0.5)/uN).xyz*2.0-1.0);
   vec2 buv=(P.xz+uHalf)/${W.toFixed(1)};
@@ -139,8 +152,16 @@ const GROUND_MAIN = /* glsl */`
   // gardens seen from afar: their flower colour, fading in beyond the 3D plants and cards
   // (the cards end about 36 m out, so the colour takes over there)
   float ff=smoothstep(20.0,40.0,camD);
-  if(ff>0.0){ vec4 fl=texture(tFlower,buv); alb=mix(alb,fl.rgb,fl.a*0.55*ff); }
+  if(ff>0.0){ vec4 fl=texture(tFlower,buv); alb=mix(alb,fl.rgb,fl.a*0.5*bloom); }
   #endif
+  // a cliff from some way off: great blocks and beds of stone, seen from the side; close by the fine texture has it
+  { float cl=smoothstep(0.84,0.62,Nw.y)*smoothstep(18.0,60.0,camD)*(1.0-smoothstep(900.0,1800.0,camD)); if(cl>0.0){
+    vec2 w=abs(Nw.xz); w=pow(w,vec2(3.0)); w/=w.x+w.y; const float S=1.0/31.0; vec3 av=max(textureLod(tAlb,vec3(0.5,0.5,2.0),20.0).rgb,vec3(0.03));
+    vec3 r1=textureGrad(tAlb,vec3(P.zy*S,2.0),pdx.zy*S,pdy.zy*S).rgb*w.x+textureGrad(tAlb,vec3(P.xy*S,2.0),pdx.xy*S,pdy.xy*S).rgb*w.y;
+    vec3 r2=textureGrad(tAlb,vec3(P.zy*S*0.27+0.4,2.0),pdx.zy*S*0.27,pdy.zy*S*0.27).rgb*w.x+textureGrad(tAlb,vec3(P.xy*S*0.27+0.4,2.0),pdx.xy*S*0.27,pdy.xy*S*0.27).rgb*w.y;
+    float lum=dot(r1/av,vec3(0.333)), big=dot(r2/av,vec3(0.333)), bed=sin(P.y*0.42+big*4.0+sin(P.x*0.021+P.z*0.017)*3.0);
+    float k=clamp(pow(max(lum,0.05),1.35)*mix(0.75,1.25,clamp(big-0.5,0.0,1.0)),0.4,1.8)*(0.93+0.12*smoothstep(-0.2,0.5,bed)); alb*=mix(1.0,k,cl); } }
+
   // wet ground: darker (water fills the pores) and glossier, most on level ground where it pools
   float wetK=uWet*mix(0.55,1.0,smoothstep(0.6,0.95,Nw.y));
   alb*=1.0-0.45*wetK; rough=mix(rough,0.22,wetK*0.85);
@@ -155,11 +176,12 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
   csm?.setupMaterial(mat);
   const uni = { ...macroUniforms(tex), tBake: { value: baked.color }, tBake2: { value: baked.info }, tFlower: { value: baked.flower },
     uDetailFar: { value: DETAIL_FAR[level] * Math.min(VIEW.k, 1.6) }, ...terrainU };
+  uni.tOuter = { value: outerMaskTexture() }; uni.tOuterL = { value: outerLandTexture() };
   const POM = tex.hgt && level >= 2 ? (level >= 3 ? 12 : 8) : 0; if (POM) uni.tHgt = { value: tex.hgt };
   const patch = (far) => (s) => {
     Object.assign(s.uniforms, uni);
     s.vertexShader = 'varying vec3 vTW;\nvarying vec3 vNormalW;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTW=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalW=normal;');
-    matte(s); s.fragmentShader = (far ? '#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n' : `#define GROUND_DETAIL ${level}\n` + (POM ? `#define GROUND_POM ${POM}\n` : '')) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
+    matte(s); s.fragmentShader = (far ? `#define FAR_TERRAIN\n#define GROUND_DETAIL 0\n#define OUTER_TERRAIN\n#define OUTER_HALF ${OHALF.toFixed(1)}\n#define OUTER_N ${BN.toFixed(1)}\n#define OUTER_NL ${ON.toFixed(1)}\n` : `#define GROUND_DETAIL ${level}\n` + (POM ? `#define GROUND_POM ${POM}\n` : '')) + 'varying vec3 vNormalW;\n' + GROUND + s.fragmentShader
       .replace('#include <map_fragment>', GROUND_MAIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = terrainRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix*vec4(terrainNormalW,0.0)).xyz);')
@@ -193,11 +215,10 @@ export async function buildTerrain(scene, csm, tex, renderer, level = 2) {
     m.castShadow = true; m.receiveShadow = true; m.visible = false; m.userData = { kids, lod };
     terrain.group.add(m); terrain.supers.push(m);
   }
-  const far = new THREE.Mesh(farRingGeo(), farMat); far.receiveShadow = true; far.name = 'terrain'; scene.add(far);
-  terrain.far = far;
+  buildOuterTerrain(terrain.group, farMat);   // (the country round it, and the hills beyond that)
   // (the ground's shading is the dearest there is: drawn after the plants and houses that stand in front of it, and before
   // the far trees (0.6, flora.js), which hills hide. three.js draws by material first, so it had been painted first of all)
-  for (const m of [...terrain.chunks, ...terrain.supers, far]) m.renderOrder = 0.5;
+  for (const m of [...terrain.chunks, ...terrain.supers]) m.renderOrder = 0.5;
 }
 
 function chunkGeo(cx, cz, lod) {
@@ -232,24 +253,9 @@ function chunkGeo(cx, cz, lod) {
   return g;
 }
 
-// Low-detail mountains beyond the walkable map, so the horizon is never empty.
-function farRingGeo() {
-  const R = 3600, S = 24, n = Math.round(2 * R / S) + 1, pos = new Float32Array(n * n * 3), idx = [];
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = -R + i * S, z = -R + j * S, k = (j * n + i) * 3, inner = Math.max(Math.abs(x), Math.abs(z)) < HALF - 16;
-    // to the north the outer hills fall away into lower foothills, so the snow range behind them shows
-    // over the top (the way the Greater Himalaya rises behind the Lesser from a hill station)
-    const r = Math.hypot(x, z), north = Math.max(0, -z / (r || 1)), low = 1 - 0.72 * Math.pow(north, 1.5) * Math.min(1, Math.max(0, (r - 1010) / 700));
-    pos[k] = x; pos[k + 2] = z; pos[k + 1] = inner ? -40 : base(x, z) * (1 + 0.25 * Math.min(1, (r - 1000) / 1500)) * low;
-  }
-  bands(n - 1, (j, i) => { const a = j * n + i; idx.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); g.computeBoundingSphere();
-  return g;
-}
-
 let lodTimer = 0;
 export function updateTerrain(dt, camPos, force) {
-  lodTimer -= dt; if (lodTimer > 0 && !force) return; lodTimer = 0.2;
+  lodTimer -= dt; if (lodTimer > 0 && !force) return; lodTimer = 0.2; updateOuterTerrain(camPos, force);
   for (const m of terrain.chunks) {
     const u = m.userData, x0 = u.cx * C - HALF, z0 = u.cz * C - HALF;
     const dx = Math.max(x0 - camPos.x, 0, camPos.x - (x0 + C)), dz = Math.max(z0 - camPos.z, 0, camPos.z - (z0 + C));

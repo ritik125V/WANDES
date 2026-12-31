@@ -4,6 +4,8 @@
 // mouse button aims, the left fires (held: again and again), R loads, and an empty gun is loaded by itself. How it sits in the
 // hands is armed.js; what a bullet meets, world/ballistics.js; what it does to somebody, world/people.js and world/blood.js.
 // Children, the story's people and whoever else is kept out of fights cannot be shot at: the gun is lowered instead.
+import { feel } from '../pad/feel.js';
+import { sky } from '../world/sky.js';
 import { jolt, meetsBody } from '../world/jolt.js';
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math.js';
@@ -59,7 +61,7 @@ export function turnGun(d) { const L = [null, ...ORDER.filter(has)], i = (L.inde
 export function nextGun() { if (free() === 'no') return; const L = ORDER.filter(has); guns.id = L[(L.indexOf(guns.id) + 1) % L.length]; guns.out = false; guns.load = -1; toggleGun(); }
 export function putAway() { if (!guns.out) return; guns.out = guns.aiming = false; guns.load = -1; gunClick({ f: player.pos, dy: 1 }, 'draw'); }
 export function setAim(on) { const was = guns.aiming; guns.aiming = !!on && guns.out; if (guns.aiming && !was && guns.id === 'revolver' && guns.loaded.revolver) gunWork({ f: player.pos, dy: 1.35 }, 'revolver', 'Cock', 0.3); }
-export function reloadGun() { const G = GUNS[guns.id]; if (!guns.out || guns.load >= 0 || guns.loaded[guns.id] >= G.rounds || free() !== 'yes') return; if (!mine.spare[guns.id]) { if (T - said > 4) { said = T; guns.onToast?.(guns.loaded[guns.id] ? 'These are your last bullets' : 'No bullets left. The gunsmith sells them'); } return; } guns.load = 0; }
+export function reloadGun() { const G = GUNS[guns.id]; if (!guns.out || guns.load >= 0 || guns.loaded[guns.id] >= G.rounds || free() !== 'yes') return; if (!mine.spare[guns.id]) { if (T - said > 4) { said = T; guns.onToast?.(guns.loaded[guns.id] ? 'These are your last bullets' : 'No bullets left. The gunsmith sells them'); } return; } feel('load'); guns.load = 0; }
 /** how much slower the view turns, looking down a telescope */
 export const gunSlow = () => scoped ? 0.24 : lerp(1, 0.62, guns.aim) * (guns.aim > 0.5 && guns.over ? 0.6 : 1);   // (slower again across somebody: easier to stay on them)
 
@@ -97,12 +99,12 @@ export function fireGun(camera) {
   raise = 1.1;   // (from the hip: brought up as it fires, and kept up a moment)
   const from = sightLine(camera), seen = living(_o, _d, from, 60);
   if (seen?.m && barred(seen.m) || seen?.a && oursAlone(seen.a)) { if (T - said > 3) { said = T; guns.onToast?.('You lower the gun.'); } raise = 0; guns.aiming = false; guns.cool = 0.5; seen.m?.body.be?.react?.('startle'); return false; }
-  if (!guns.loaded[guns.id]) { guns.cool = 0.35; gunClick(at, 'dry'); if (mine.spare[guns.id] && T - said > 4) { said = T; guns.onToast?.('Empty: loading'); } reloadGun(); return false; }
+  if (!guns.loaded[guns.id]) { guns.cool = 0.35; feel('dry'); gunClick(at, 'dry'); if (mine.spare[guns.id] && T - said > 4) { said = T; guns.onToast?.('Empty: loading'); } reloadGun(); return false; }
   if (guns.aim < 0.5 && !guns.aiming) { guns.pending = 0.16; return true; }   // (up first)
   shoot(camera, G); return true;
 }
 function shoot(camera, G) {
-  const from = sightLine(camera); guns.loaded[guns.id]--; guns.cool = G.auto ? Math.max(guns.cool, -0.04) + G.gap : G.gap; guns.seq++; player.gunSeq = guns.seq; arms?.kicked(G.kick); kickV += G.kick * (scoped ? 0.35 : G.climb ?? 1); cam.shake = Math.max(cam.shake || 0, 0.16 * G.kick);
+  feel(guns.id); const from = sightLine(camera); guns.loaded[guns.id]--; guns.cool = G.auto ? Math.max(guns.cool, -0.04) + G.gap : G.gap; guns.seq++; player.gunSeq = guns.seq; arms?.kicked(G.kick); kickV += G.kick * (scoped ? 0.35 : G.climb ?? 1); cam.shake = Math.max(cam.shake || 0, 0.16 * G.kick);
   _r.set(1, 0, 0).applyQuaternion(camera.quaternion); _u.set(0, 1, 0).applyQuaternion(camera.quaternion);
   const hurt = new Map(), d0 = _d.clone(), cone = lerp(G.cone[1], G.cone[0], guns.aim) + bloom * 0.012, hits = guns.last = [];
   for (let i = 0; i < G.balls; i++) {
@@ -138,7 +140,7 @@ export function buildGuns(sc, home) {
   const hole = new THREE.CircleGeometry(0.022, 8), hm = new THREE.MeshBasicMaterial({ color: '#14100c', transparent: true, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }); for (let i = 0; i < 24; i++) { const h = new THREE.Mesh(hole, hm); h.visible = false; sc.add(h); marks.push(h); }
   if (home) buildTins(home);
 }
-function puff(at, v, size, grow, T, color, op) { const p = puffs[puffI++ % puffs.length]; p.s.position.copy(at); p.v.copy(v); p.size = size; p.grow = grow; p.t = 0; p.T = T; p.op = op; p.s.material.color.set(color); p.s.material.rotation = Math.random() * 6; p.s.visible = true; }
+function puff(at, v, size, grow, T, color, op) { const p = puffs[puffI++ % puffs.length]; p.s.position.copy(at); p.v.copy(v); p.size = size; p.grow = grow; p.t = 0; p.T = T; p.op = op; p.s.material.color.set(color).multiplyScalar(1 - 0.88 * sky.night); p.s.material.rotation = Math.random() * 6; p.s.visible = true; }
 // (a breath of it in the air, gone at once; what is seen of it is the drops: blood.js)
 const mist = (at, d) => { for (let i = 0; i < 2; i++) puff(at.clone ? at.clone() : new THREE.Vector3(at.x, at.y, at.z), _u.copy(d).multiplyScalar(1.6 + i).add({ x: 0, y: 0.2, z: 0 }), 0.03, 0.2, 0.14 + i * 0.05, '#4a0506', 0.5); };
 export function flash(at, d, G) {

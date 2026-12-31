@@ -1,0 +1,19 @@
+// The railway (world/rail.js, railYard.js, railway.js, trainModel.js): by real keys, on the platform, into the train, through a tunnel, out at the next station;
+// beside the driver; a train that runs you down, and a jeep on the line; the gates of a crossing.
+//   node team/tools/drive.mjs team/tools/train-check.mjs --url "http://localhost:5173/?test&q=low" --gpu-hidden --calm
+export default async ({ ev, sleep, log }) => {
+  for (let i = 0; i < 300 && !(await ev('!!window.__wl&&!!window.__rail&&__rail.ready').catch(() => 0)); i++) await sleep(300); await sleep(1200);
+  const ok = (n, v) => log(`CHECK ${v === true ? 'ok  ' : 'FAIL'} ${n}${v === true ? '' : ' ' + JSON.stringify(v)}`), key = async c => { for (const d of ['keydown', 'keyup']) { await ev(`dispatchEvent(new KeyboardEvent('${d}',{code:'${c}',key:'${c}',bubbles:true}))`); await sleep(110); } };
+  await ev(`(async()=>{const I=f=>import(performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/src/'+f+'.js')).pop());window.R=await I('world/rail');window.J=await I('world/jeeps');window.CB=await I('player/combat');window.P=__wl.player;
+    const at=(n,f)=>{const b=Date.now()/1000;for(let t=0;t<R.ROUND;t+=0.2){const q=R.trainAt(n,b+t);if(f(q)){__rail.shift=t;return true}}return false};window.halt=(n,h)=>at(n,q=>q.halt===h&&q.left>24);window.near=(n,s,d)=>at(n,q=>Math.abs((((s-q.s)%R.LEN+R.LEN)%R.LEN)-d)<4&&q.v>8);
+    window.plat=(h,v=-9)=>{const H=R.HALTS[h],[x,z]=R.haltAt(H,H.side*4.2,v);__wl.teleport(x,z,...R.haltAt(H,0,v));P.pos.y=H.y+R.PLAT.up+.3};__wl.setWeather('clear',0);__wl.setTime(11)})()`);
+  await ev('plat(0),halt(0,0)'); await sleep(1500); ok('on the platform, a train standing: it offers to take you', await ev(`__rail.prompt==='Board the train'||__rail.prompt`));
+  await key('KeyF'); await sleep(700); ok('F: in a seat', await ev(`P.carry?.kind==='train'||'no'`));
+  await ev(`near(0,R.kindAt?R.TUNNELS?.[1]?R.TUNNELS[1][0]/R.M*R.LEN+200:0:0,0)`); await sleep(900); ok('it goes, and you with it', await ev(`P.carry&&P.carry.speed>5&&Math.hypot(P.pos.x-__rail.trains[0].cars[P.carry.car].x,P.pos.z-__rail.trains[0].cars[P.carry.car].z)<9||[P.carry?.speed]`)); ok('dark in the tunnel', await ev(`P.carry?.dark===true||[P.carry?.dark,__rail.trains[0].now.s]`));
+  await key('KeyF'); await sleep(300); ok('no getting out while it runs', await ev(`!!P.carry`)); await ev('halt(0,1)'); await sleep(700); await key('KeyF'); await sleep(900); ok('out on the platform of the next station', await ev(`(()=>{const H=R.HALTS[1];return !P.carry&&Math.abs(P.pos.y-H.y-R.PLAT.up)<.3&&Math.hypot(P.pos.x-H.x,P.pos.z-H.z)<50||[P.pos.y-H.y,!!P.carry]})()`));
+  await ev(`__rail.shift+=60;plat(1,0)`); await sleep(900); ok('none there: it offers the time of the next', await ev(`/next train/.test(__rail.prompt)||__rail.prompt`));
+  // run down, on open ground
+  await ev(`(()=>{const i=2700,p=R.RAIL[i];window.K=i;__wl.teleport(p[0],p[1],R.RAIL[i+5][0],R.RAIL[i+5][1]);P.pos.y=p[2];CB.vitals.hp=100;near(1,i/R.M*R.LEN,45)})()`); await sleep(5200); ok('a train that runs hits whoever stands before it', await ev(`CB.vitals.hp<60||P.knockedOut||[CB.vitals.hp]`));
+  await ev(`(()=>{CB.vitals.hp=100;const p=R.RAIL[K],j=J.jeeps.list.find(j=>!j.tank&&!j.cart&&!j.npc);window.j=j;J.placeJeep(j,p[0],p[1],1);__wl.teleport(p[0]+30,p[1]+12,p[0],p[1]);near(1,K/R.M*R.LEN,45)})()`); await sleep(5600); ok('and throws a jeep off the line', await ev(`(()=>{const q=R.railAt(j.pos.x,j.pos.z),d=q?q.d:99;return d>1.9||d})()`));
+  const G = await ev(`(()=>{const c=R.CROSSINGS.find(c=>c.kind==='level'),p=R.RAIL[c.i];window.C=c;__wl.teleport(p[0]+14,p[1]+10,p[0],p[1]);near(1,c.i/R.M*R.LEN,235);return true})()`); await sleep(4500); ok('the gates of a crossing come down before it', await ev(`(()=>{const g=__rail.gates.find(g=>g.i===C.i);return g.k>.95||g.k})()`));
+};

@@ -36,8 +36,21 @@ vec3 flowerCol(float hue){ return hue<0.5?vec3(0.8,0.3,0.55):hue<1.5?vec3(0.5,0.
 struct Ground { vec3 alb; float rough; float forest; float hard; float hardIdx; float flower; float hue; };
 Ground groundMacro(vec3 P, vec3 Nw){
   vec2 muv=(P.xz+uHalf)/(2.0*uM)+0.5/uM;
+  #ifdef OUTER_TERRAIN
+  // the country beyond the old map: woods, shore, bare earth and fields from its own picture, noise beyond even that; its hills are green higher up
+  vec2 ouv=(P.xz+OUTER_HALF)/(2.0*OUTER_HALF+8.0)+0.5/OUTER_N; vec4 oM=texture(tOuter,ouv);
+  if(max(abs(P.x),abs(P.z))>OUTER_HALF-8.0) oM=vec4(smoothstep(0.42,0.6,fbm2(P.xz*0.004)),0.0,0.0,0.0);
+  vec2 oq=max(abs(P.xz)-uHalf,0.0); P.y-=135.0*smoothstep(0.0,420.0,length(oq));
+  vec4 oL=texture(tOuterL,(P.xz+OUTER_HALF)/(2.0*OUTER_HALF+4.0)+0.5/OUTER_NL); if(max(abs(P.x),abs(P.z))>OUTER_HALF-8.0) oL=vec4(0.0);
+  float rdD=(1.0-oL.r)*12.0+(fbm2(P.xz*0.35)-0.5)*0.9;
+  vec4 mA=vec4(1.0,1.0,oM.g,0.0), mB=vec4(oM.r,0.0,0.0,floor(oL.b*5.1+0.5)*50.0/255.0), lnd=vec4(0.0,oL.g,max(oM.b,1.0-smoothstep(2.3,3.7,rdD)),0.0);
+  #else
   vec4 mA=texture(tMaskA,muv), mB=texture(tMaskB,muv), lnd=texture(tLand,muv);
+  #endif
   float slope=sqrt(max(1.0-Nw.y*Nw.y,0.0))/max(Nw.y,0.05);
+  #ifdef OUTER_TERRAIN
+  slope*=0.74;   // (its hills are steep and yet green: rock only where it is really a cliff)
+  #endif
   float n1=fbm2(P.xz*0.045), n2=fbm2(P.xz*0.009+7.0), mac=smoothstep(0.3,0.7,fbm2(P.xz*0.02+3.0));
   float wForest=mB.r;
   float wScree=clamp(smoothstep(0.42,0.75,slope+(n1-0.5)*0.35)+smoothstep(120.0,190.0,P.y+(n2-0.5)*50.0)*0.7,0.0,1.0);
@@ -49,12 +62,28 @@ Ground groundMacro(vec3 P, vec3 Nw){
   // meadow base, lush or dry
   vec3 alb=macroAlb(0,P.xz,mac)*vec3(0.62,0.98,0.42)*1.08; float rough=macroRough(0);
   alb*=mix(vec3(0.92,1.04,0.9),vec3(1.1,1.0,0.82),smoothstep(0.35,0.75,n2)+smoothstep(60.0,150.0,P.y)*0.5);
-  alb=mix(alb,macroAlb(1,P.xz,mac),wForest); rough=mix(rough,macroRough(1),wForest);
+  
+  #ifdef OUTER_TERRAIN
+  // (a wood: under it needles and moss, half green; from afar only its tops, dark, one beside another)
+  { float far_=smoothstep(260.0,900.0,distance(cameraPosition,P))*(1.0-smoothstep(1.0,1.5,slope)); vec3 fl=mix(macroAlb(1,P.xz,mac)*vec3(0.8,0.95,0.6),alb*0.7,0.45); vec3 tops=vec3(0.034,0.062,0.026)*(0.55+0.9*vnoise(P.xz*0.11)+0.35*n1); alb=mix(alb,mix(fl,tops,far_*0.85),wForest); }
+  #else
+  alb=mix(alb,macroAlb(1,P.xz,mac),wForest);
+  #endif
+   rough=mix(rough,macroRough(1),wForest);
   // under chir pine (low, sunny south-facing slopes): a floor of rust-brown fallen needles
-  float chir=(1.0-smoothstep(55.0,90.0,P.y+(n2-0.5)*20.0))*smoothstep(-0.05,0.3,Nw.z+(n1-0.5)*0.35);
+  float chir=
+  #ifdef OUTER_TERRAIN
+  0.25*
+  #endif
+  (1.0-smoothstep(55.0,90.0,P.y+(n2-0.5)*20.0))*smoothstep(-0.05,0.3,Nw.z+(n1-0.5)*0.35);
   alb=mix(alb,macroAlb(1,P.xz,mac)*vec3(1.32,0.86,0.52),wForest*chir*0.85);
   // terraced fields: each tread (1.2 m above the last) sown with its own crop; the risers stay stone
-  float wField=texture(tField,muv).r*(1.0-smoothstep(0.45,0.8,slope));
+  #ifdef OUTER_TERRAIN
+  float fieldM=oM.a;
+  #else
+  float fieldM=texture(tField,muv).r;
+  #endif
+  float wField=fieldM*(1.0-smoothstep(0.45,0.8,slope));
   if(wField>0.01){
     float row=floor(P.y/1.2+0.1), seg=floor(fbm2(P.xz*0.02+row*3.1)*3.0);
     float hsh=fract(sin(row*12.9898+seg*78.233)*43758.5453);

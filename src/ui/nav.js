@@ -7,6 +7,7 @@ import { hAt, waterAt, lakeDist } from '../world/data.js';
 import { land } from '../world/landscape.js';
 import { HALF, M, MCELL } from '../world/layout.js';
 import { carBridges } from '../world/bridges.js';
+import { nearestFar, farWay, LEAVES } from '../world/farRoads.js';
 
 export const nav = { target: null, route: null, dist: 0, onArrive: null };
 
@@ -24,10 +25,17 @@ function prepare() {
     // what a step through here is worth: roads best, then paths, then open ground; fording is slow
     GC[k] = (road > 0.45 ? 0.3 : path > 0.35 ? 0.42 : 1) + (waterAt(x, z) > h + 0.2 ? 25 : 0);
   }
-  for (const b of carBridges) for (let v = -b.h - b.r0; v <= b.h + b.r1; v += 2) { const k = cellOf(b.x + b.s * v, b.z + b.c * v); GC[k] = 0.4; GH[k] = Math.max(GH[k], b.y - 0.5); }   // (over the water, not through it)
+  for (const b of carBridges) if (!b.far) for (let v = -b.h - b.r0; v <= b.h + b.r1; v += 2) { const k = cellOf(b.x + b.s * v, b.z + b.c * v); GC[k] = 0.4; GH[k] = Math.max(GH[k], b.y - 0.5); }   // (over the water, not through it)
 }
 const cellOf = (x, z) => clamp(Math.round((z + EXT) / G), 0, GN - 1) * GN + clamp(Math.round((x + EXT) / G), 0, GN - 1);
 function plan(ax, az, bx, bz) {
+  // out in the country beyond: across the open to the nearest road there, along the roads, and over the open again (farRoads.js)
+  const out = (x, z) => Math.hypot(x, z) > 880, fa = out(ax, az), fb = out(bx, bz);
+  if (fa || fb) {
+    const cut = (x0, z0, x1, z1) => [[x0, z0], [x1, z1]], [na, da] = nearestFar(ax, az), [nb, db] = nearestFar(bx, bz); if (fa && fb && Math.hypot(ax - bx, az - bz) < Math.max(120, (da + db) * 0.8)) return cut(ax, az, bx, bz);
+    const leave = LEAVES[0], [nl] = nearestFar(...leave), one = fa ? na : da < 25 ? na : nl, two = fb ? nb : db < 25 ? nb : nl, way = farWay(one, two); if (!way) return cut(ax, az, bx, bz);
+    const head = !fa && one === nl ? plan(ax, az, ...leave) : [[ax, az]], tail = !fb && two === nl ? plan(...leave, bx, bz) : [[bx, bz]]; return [...head, ...way, ...tail];
+  }
   if (!GH) prepare();
   const start = cellOf(ax, az), goal = cellOf(bx, bz), gx = goal % GN, gz = Math.floor(goal / GN);
   const cost = new Float32Array(GN * GN).fill(Infinity), from = new Int32Array(GN * GN).fill(-1), done = new Uint8Array(GN * GN);

@@ -2,6 +2,7 @@
 import { clamp, sm, nz } from '../core/math.js';
 import { rec, bed, takeOne, startRecorded, recordedTick } from './recorded.js';
 import { motor, motorReady } from './motor.js';
+import { lorneAt, LORNE } from '../world/outerLand.js';
 import { world, nearestRiver, lakeDist, hAt, waterAt } from '../world/data.js';
 import { out, startSpace, spaceTick, space, hold, about } from './space.js';
 import { startNature, natureTick, thunder } from './nature.js';
@@ -189,6 +190,8 @@ function nearestFall(E) {
 export const fallsList = () => falls;
 let gust = 0;
 export const getGust = () => gust;
+// the Lorne, out beyond the old map: its nearest water, as nearestRiver gives the old river's
+function theLorne(E, q) { const e = 2, gx = ((lorneAt(E.x + e, E.z)?.d ?? q.d) - q.d) / e, gz = ((lorneAt(E.x, E.z + e)?.d ?? q.d) - q.d) / e; return { d: q.d, w: LORNE.w, x: E.x - gx * q.d, z: E.z - gz * q.d }; }
 export function audioTick(dt, info, ctx2) {
   if (!A.ctx || A.ctx.state !== 'running') return;
   const { player, camera, camYaw, night, rain = 0, snow = 0, wind = 0.4, inside = 0, village = 0, soaked = 0, rainAt = () => 0, hall = false, loose = false, perch = null } = ctx2;
@@ -202,7 +205,7 @@ export function audioTick(dt, info, ctx2) {
   set(A.whistG.gain, alt * Math.max(0, gust - 0.45) * 0.05, 0.8); set(A.whistF.frequency, 900 + gust * 700, 1);
   set(A.leafG.gain, info.trees * 0.009 * (0.3 + gust), 0.6);
   // water: the stream at the bit of it nearest the ears, a waterfall where it falls, the lake at its shore; how loud with distance is space.js's
-  const E = space.ears, r = world.river, nr = nearestRiver(E.x, E.z), d = Math.max(0, nr.d - r.width[nr.i]), sp = r.speed[nr.i], flow = Math.min(1, 0.4 + sp * 1.1), rv = d < 70 ? flow * 9 / (9 + d) : 0;
+  const E = space.ears, r = world.river, near = nearestRiver(E.x, E.z), far = lorneAt(E.x, E.z), nr = far && far.d < near.d ? theLorne(E, far) : near, d = Math.max(0, nr.d - (nr.w ?? r.width[nr.i])), sp = nr.w ? 0.75 : r.speed[nr.i], flow = Math.min(1, 0.4 + sp * 1.1), rv = d < 70 ? flow * 9 / (9 + d) : 0;
   const w = nr.d > 0.1 ? Math.min(1, d / nr.d) : 0; A.riverAt.x = E.x + (nr.x - E.x) * w; A.riverAt.z = E.z + (nr.z - E.z) * w; A.riverAt.y = hAt(A.riverAt.x, A.riverAt.z) + 0.3;   // (its near bank, not its middle)
   set(A.riverG.gain, flow * 0.5); set(A.rushG.gain, Math.min(1, sp * 5 + 0.15) * 0.25);
   const dl = lakeDist(E.x, E.z), q = 3, lx = (lakeDist(E.x + q, E.z) - dl) / q, lz = (lakeDist(E.x, E.z + q) - dl) / q, lake = { x: E.x - lx * Math.max(0, dl), z: E.z - lz * Math.max(0, dl), y: 0 }; lake.y = dl > 0 ? Math.max(hAt(lake.x, lake.z), waterAt(lake.x, lake.z)) : E.y - 1.5;

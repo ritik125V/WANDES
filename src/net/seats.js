@@ -13,6 +13,8 @@ import { rearSeat } from '../world/animals.js';
 import { town } from '../world/town.js';
 import { hAt } from '../world/data.js';
 import { inView } from '../core/facing.js';
+import { trainSeat, moveTrains, trainPrompt, trainOut, railway } from '../world/railway.js';
+import { cam } from '../player/player.js';
 
 export const seats = { prompt: '', onToast: null, two: null };   // (two(): somebody will want the other half of the bench)
 const toast = t => seats.onToast?.(t);
@@ -47,7 +49,7 @@ export function benchSeat(seat) {
 }
 
 /* ---------- jeeps ---------- */
-function freeJeepSeat(i, from = 1) { for (let st = from; st < (jeeps.list[i]?.cart ? 2 : 4); st++) if (!holder(`j${i}:${st}`)) return st; return -1; }
+function freeJeepSeat(i, from = 1) { if (jeeps.list[i]?.tank) return -1; for (let st = from; st < (jeeps.list[i]?.cart ? 2 : 4); st++) if (!holder(`j${i}:${st}`)) return st; return -1; }
 function boardJeep(j, st) {
   player.carry = { kind: 'jeep', j: jeeps.list.indexOf(j), st, seat: new THREE.Vector3(), quat: new THREE.Quaternion(), speed: 0 };
   place();
@@ -69,7 +71,7 @@ function nearRider() {
 
 /* ---------- each frame (before the player moves) ---------- */
 function place() {
-  const c = player.carry; if (!c) return true;
+  const c = player.carry; if (!c) return true; if (c.kind === 'train') { moveTrains(); return railway.ready && trainSeat(player, cam); }   // (a seat in the train: railway.js)
   if (c.kind === 'jeep') {
     const J = jeeps.list[c.j]; if (!J) return false;
     J.body.updateMatrixWorld(true);
@@ -113,9 +115,9 @@ export function seatsInteract() {
   if (seats.prompt.startsWith('Ride behind')) { const r = nearRider(); if (!r) return false; player.carry = { kind: 'pillion', on: r.id, seat: new THREE.Vector3(), yaw: 0, pitch: 0, speed: 0 }; place(); toast('Holding on behind ' + r.name + '. E to get down'); return true; }
   return false;
 }
-export function carryPrompt() { const c = player.carry; if (!c) return ''; return c.speed > 1.5 ? '' : c.kind === 'jeep' ? 'Get out of the jeep' : 'Get down from the horse'; }
+export function carryPrompt() { const c = player.carry; if (!c) return ''; if (c.kind === 'train') return trainPrompt(c); return c.speed > 1.5 ? '' : c.kind === 'jeep' ? 'Get out of the jeep' : 'Get down from the horse'; }
 export function leaveCarry(force) {
-  const c = player.carry; if (!c) return false;
+  const c = player.carry; if (!c) return false; if (c.kind === 'train') { const o = trainOut(c); if (!o && !force) return true; player.carry = null; cam.fpv = !!c.fpv; if (o) { player.pos.set(o.x, o.y, o.z); player.yaw = o.yaw; } player.speed = player.vy = 0; return true; }
   if (!force && c.speed > 1.5) { toast(c.kind === 'jeep' ? 'Wait for the jeep to stop' : 'Wait for the horse to slow to a walk'); return true; }
   let x = player.pos.x, z = player.pos.z;
   if (c.kind === 'jeep') { const j = jeeps.list[c.j]; if (j) [x, z] = stepOut(j, c.st); }

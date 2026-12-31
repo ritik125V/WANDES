@@ -32,6 +32,9 @@ import { turn } from './calls.js';
 import { hoof, bleat, whinny, snort, whistle, bark, grunt } from '../audio/ambience.js';
 import { rigQuadruped, makeQuad, poseQuad } from './autorig.js';
 import { inView as facing } from '../core/facing.js';
+import { FAR_VILLAGES, kept } from './outerLand.js';
+import { onFarRoad } from './farRoads.js';
+import { onRail } from './rail.js';
 import { bodySources } from '../core/bodies.js';
 import { goRound } from '../core/steer.js';
 import { part } from '../core/save.js';
@@ -127,6 +130,8 @@ export async function buildAnimals(scene, places) {
   for (let i = 0; i < 2; i++) plan.push(['goat', pick('goat', 150, 750)]);
   for (let i = 0; i < 2; i++) plan.push(['yak', pick('yak', 150, 800)]);
   for (let i = 0; i < 3; i++) plan.push(['horse', pick('horse', 150, 700)]);
+  // (the far country's own, by its villages: sheep where it is low, yaks where it is high. Last, so that all the others are where they were)
+  for (const V of FAR_VILLAGES) for (let i = 0; i < 60; i++) { const a = R() * 6.28, r = 95 + R() * 90, x = V.x + Math.sin(a) * r, z = V.z + Math.cos(a) * r, y = hAt(x, z); if (Math.abs(hAt(x + 5, z) - y) > 1.4 || Math.abs(hAt(x, z + 5) - y) > 1.4 || kept(x, z, 12) || onRail(x, z, 16) || onFarRoad(x, z, 14) || waterAt(x, z) > y - 0.5) continue; plan.push([y > 170 ? 'yak' : 'sheep', [x, z]]); break; }
   for (const [kind, c] of plan) {
     if (!c) continue;
     const herd = { kind, x: c[0], z: c[1], r: KIND[kind].herdR || 14, moveT: 30 + R() * 60, members: [], callT: 3 + R() * 10 };
@@ -487,7 +492,7 @@ function tame(a) {
   claim(a);   a.tamed = true; a.calming = false; a.flee = 0;
   if (a.herd) { a.herd.members = a.herd.members.filter(m => m !== a); a.herd = null; }
   addSaddle(a); whinny(0.12, panOf(a.pos));
-  animals.onToast?.('The horse trusts you now. F to ride it, C to call it. It has a stable by the cottage.');
+  animals.onToast?.('The horse trusts you now. F to ride it; hold X and lean to the horse to call it. It has a stable by the cottage.');
 }
 // Your horse is its own animal: it grazes where you left it and only ambles after you when you have gone some way off; C
 // brings it at a gallop to a few metres from you. Left far behind (you drove away, or travelled) it goes home to the
@@ -506,7 +511,7 @@ function follow(a, dt, player, idx) {
     a.state = 'walk'; steer(a, q.x, q.z, d > 14 ? 9.5 : 4.2, dt); if (a.called <= 0) { a.called = 0; a.way = null; } return;
   }
   if (a.stay && H) { stand(H.stalls[a.stay - 1], true); return; }
-  if (H && d > (player.drive || player.carry ? FAR_DRIVE : FAR_FOOT)) { goHome(a); animals.onToast?.('Your horse has gone home to its stable. The wheel on E calls it from anywhere.'); return; }
+  if (H && d > (player.drive || player.carry ? FAR_DRIVE : FAR_FOOT)) { goHome(a); if (d < 700) animals.onToast?.('Your horse has gone home to its stable. The wheel on E calls it from anywhere.'); return; }
   if (player.drive || player.carry || player.sit) { graze(); return; }
   if (d > LOOSE + idx * 6) a.trail = true;
   if (a.trail) { if (d < 17 + idx * 4 || a.blocked > 2) { a.trail = false; a.roam = null; } else { a.state = 'walk'; steer(a, player.pos.x, player.pos.z, d > 70 ? 8.5 : d > 28 ? 3.6 : 1.5, dt); } return; }

@@ -5,9 +5,12 @@ import { terrainU } from './terrain.js';
 import { world, hAt } from './data.js';
 import { LAKE, LL, HILL, hillLakeD } from './layout.js';
 import { patchMaterial } from './textures.js';
+import { mereGeo, lorneGeo } from './outerTerrain.js';
+import { MERE } from './outerLand.js';
+import { solidAt } from './ballistics.js';
 
 const U = { uTime: { value: 0 }, tWaterN: { value: null } };
-let lake, spray, pond;
+let lake, spray, pond, mere;
 
 // Tileable water normal map made from integer-frequency waves.
 function waterNormalMap(size = 512) {
@@ -47,25 +50,29 @@ vec3 waterN(vec2 p, vec2 flow, float t){
       .replace('#include <map_fragment>', `
       float camD=length(cameraPosition-vTW);
       vec3 wn=waterN(vTW.xz, vFlow, uTime);
-      float strength=mix(1.0,0.25,smoothstep(20.0,400.0,camD))*${kind === 'lake' ? '0.32' : '0.8'};
+      float strength=mix(1.0,${kind === 'mere' ? '0.05' : '0.25'},smoothstep(20.0,400.0,camD))*${kind === 'river' ? '0.8' : '0.32'};
       vec3 wN=normalize(vec3(wn.x*strength,1.0,wn.z*strength));
       float dep=clamp(vDepth/3.0,0.0,1.0);
-      vec3 shallow=vec3(0.06,0.13,0.10), deep=vec3(0.006,0.028,0.035);
+      vec3 shallow=vec3(0.06,0.13,0.10), deep=${kind === 'mere' ? 'vec3(0.008,0.045,0.062)' : 'vec3(0.006,0.028,0.035)'};
       diffuseColor.rgb=mix(shallow,deep,dep)*0.55;
       float speed=length(vFlow);
       float foamN=wNoise(vTW.xz*1.7-vFlow*uTime*3.0)*0.6+wNoise(vTW.xz*5.0-vFlow*uTime*5.0)*0.4;
       float foam=smoothstep(0.62,0.9,foamN+max(speed-1.0,0.0)*1.2-0.12)*smoothstep(1.0,1.6,speed);
       foam+=(1.0-smoothstep(0.0,0.25,vDepth))*smoothstep(0.55,0.8,foamN)*0.5;
-      foam=clamp(foam,0.0,1.0);
+${kind === 'mere' ? `      // (small waves come in to the shore, one line after the other)
+      float lap=sin(vDepth*7.5-uTime*0.9+wNoise(vTW.xz*0.18)*7.0); foam+=smoothstep(0.72,1.0,lap)*(1.0-smoothstep(0.1,0.75,vDepth))*smoothstep(0.0,0.05,vDepth)*(0.35+0.65*foamN)*(1.0-smoothstep(60.0,260.0,camD))*0.8;
+` : ''}      foam=clamp(foam,0.0,1.0);
       // where the bed drops away the water falls: long torn streaks running down it, with gaps between (a flat white
       // strip before). Found from the surface's own slope, so every steep reach of the river has it.
       vec3 gN=normalize(cross(dFdx(vTW),dFdy(vTW))); float fall=smoothstep(0.12,0.42,1.0-abs(gN.y)), across=dot(vTW.xz,normalize(vec2(-vFlow.y,vFlow.x)+1e-4));
       float streak=wNoise(vec2(across*2.4,vTW.y*0.5+uTime*3.2))*0.55+wNoise(vec2(across*7.0,vTW.y*1.1+uTime*5.5))*0.45;
       // from far off the streaks are finer than a pixel and average to one white: broad slow ones there, and less of it
       float off=smoothstep(45.0,170.0,length(vViewPosition)); streak=mix(streak,wNoise(vec2(across*0.55,vTW.y*0.09+uTime*0.5))*0.6+wNoise(vec2(across*1.3,vTW.y*0.22+uTime*1.1))*0.4,off);
-      foam=mix(foam,smoothstep(0.34,0.74,streak)*(1.0-0.3*off),fall);
+      // (it comes down in strands, with wet rock between them, that part and join again; never one white ribbon)
+      float strand=wNoise(vec2(vSide*2.3+vTW.y*0.035+4.0,vTW.y*0.055))*0.62+wNoise(vec2(vSide*5.5-vTW.y*0.05,vTW.y*0.11+uTime*0.15))*0.38;
+      foam=mix(foam,smoothstep(0.34,0.74,streak)*(1.0-0.3*off)*smoothstep(0.36,0.6,strand),fall);
       float torn=1.0-abs(vSide)-0.5*wNoise(vec2(vTW.y*0.35+sign(vSide)*9.0,uTime*0.4))-0.25*wNoise(vec2(vTW.y*1.7,vSide*3.0+uTime*2.0))-off*(0.1+0.45*wNoise(vec2(vTW.y*0.07,sign(vSide)*4.0)));   // (no straight edges: it narrows and widens over the rock)
-      foam*=0.75; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.78,0.82,0.82),foam);
+      foam*=0.75; diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.78,0.82,0.82),vec3(0.5,0.55,0.57)*(0.75+0.5*streak),fall),foam);
       diffuseColor.a=mix(0.38,0.93,dep);
       diffuseColor.a=mix(max(diffuseColor.a,foam),0.12+0.8*foam,fall)*smoothstep(0.0,mix(0.12,0.3,fall),vDepth)*mix(1.0,smoothstep(0.0,0.22,torn),fall);
       `)
@@ -125,7 +132,7 @@ export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflE
   lake = new Reflector(lg, { textureWidth: Math.round(innerWidth * rs), textureHeight: Math.round(innerHeight * rs), clipBias: 0.002, multisample: 0 });
   // reflection is a second render of the scene: skip it on Low, and on Medium refresh every other frame
   const renderRefl = lake.onBeforeRender;
-  lake.onBeforeRender = function (r, s, c) { if (reflEvery && (reflFrame % reflEvery === 0)) { terrainU.uCheap.value = 1; renderRefl.call(this, r, s, c); terrainU.uCheap.value = 0; lastRefl = reflFrame; } };
+  lake.onBeforeRender = function (r, s, c) { if (reflEvery && seen(c) && (reflFrame % reflEvery === 0)) { terrainU.uCheap.value = 1; renderRefl.call(this, r, s, c); terrainU.uCheap.value = 0; lastRefl = reflFrame; } };
   const lm = waterMaterial('lake'); lm.userData.refl = lake.getRenderTarget().texture; lm.userData.texMat = lake.material.uniforms.textureMatrix.value;
   lake.material.dispose(); lake.material = lm;
   lake.rotation.x = -Math.PI / 2; lake.position.set(LAKE.x, LL, LAKE.z); lake.renderOrder = 2; lake.receiveShadow = true; lake.name = 'lake'; scene.add(lake);
@@ -140,6 +147,9 @@ export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflE
     pond = new THREE.Mesh(g, waterMaterial('river')); pond.position.set(HILL.x, HILL.lv, HILL.z); pond.rotation.y = yaw;
     pond.renderOrder = 2; pond.receiveShadow = true; pond.name = 'lake'; scene.add(pond);
   }
+  // Silvermere, the great lake beyond the hills
+  { const m = new THREE.Mesh(lorneGeo(), river.material); m.renderOrder = 2; m.receiveShadow = true; m.name = 'river'; scene.add(m); }
+  mere = new THREE.Mesh(mereGeo(), waterMaterial('mere')); mere.renderOrder = 2; mere.receiveShadow = true; mere.name = 'lake'; scene.add(mere);
   buildSpray(scene);
 }
 
@@ -168,11 +178,18 @@ function buildSpray(scene) {
   spray.frustumCulled = false; spray.renderOrder = 3; spray.name = 'river'; scene.add(spray);
 }
 
+// the mirror is the scene drawn once more: only when a bit of the lake can really be seen, not when houses or a hill stand before it (looked at twice a second)
+let seenT = 0, seenIs = true; const SPOTS = [[0, 0], ...[0.55, 0.96].flatMap(k => Array.from({ length: 8 }, (_, i) => [Math.sin(i * Math.PI / 4) * k, Math.cos(i * Math.PI / 4) * k]))];
+function seen(c) {
+  const now = performance.now(); if (now < seenT) return seenIs; seenT = now + (seenIs ? 500 : 250); const p = c.position, d = Math.hypot(p.x - LAKE.x, p.z - LAKE.z); if (d < LAKE.r + 25 || p.y > LL + 60) return seenIs = true;
+  return seenIs = SPOTS.some(([a, b]) => { const x = LAKE.x + a * LAKE.r, z = LAKE.z + b * LAKE.r, dx = x - p.x, dy = LL + 0.3 - p.y, dz = z - p.z, n = Math.ceil(Math.hypot(dx, dz) / 3.5); for (let i = 1; i < n; i++) { const t = i / n, X = p.x + dx * t, Y = p.y + dy * t, Z = p.z + dz * t, over = Y - hAt(X, Z); if (over < -0.4 || over < 14 && solidAt(X, Y, Z, over) === 'stone') return false; } return true; });
+}
 export function updateWater(dt, t, camera) {
   U.uTime.value = t;
   if (spray) spray.material.uniforms.px.value = camera.projectionMatrix.elements[5] * innerHeight * 0.5 * devicePixelRatio;
   reflFrame++;
   if (lake) { const d = camera.position.distanceTo(lake.position); lake.visible = d < 1400; reflEvery = d < 450 && reflMul ? reflBase * reflMul : 0; }
+  if (mere) mere.visible = Math.hypot(camera.position.x - MERE.x, camera.position.z - MERE.z) < 5200;
   if (pond) pond.visible = camera.position.distanceTo(pond.position) < 1100;
   // without a fresh mirror image the lake falls back to sky reflections only
   reflOn.value = reflFrame - lastRefl < Math.max(6, reflEvery + 2) ? 1 : 0;

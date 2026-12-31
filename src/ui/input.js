@@ -1,17 +1,18 @@
 // Keyboard, mouse, pointer lock and touch input.
 const keys = {};
 let jumpReq = false, touchRun = false;
-const stick = { x: 0, y: 0, id: null };
+const stick = { x: 0, y: 0, id: null }, pad = { x: 0, y: 0, run: false }, one = v => Math.max(-1, Math.min(1, v));   // (pad: a phone or a controller, ui/pad.js)
 export const input = {
-  keys, stick,
-  forward: () => (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y,
-  strafe: () => (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x,
-  run: () => !!(keys.ShiftLeft || keys.ShiftRight || touchRun),
-  release: () => { for (const k in keys) keys[k] = false; stick.x = stick.y = 0; },   // (nothing held any more: the hands are elsewhere)
+  keys, stick, pad, act: null,
+  forward: () => one((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y + pad.y),
+  strafe: () => one((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x + pad.x),
+  run: () => !!(keys.ShiftLeft || keys.ShiftRight || touchRun || pad.run),
+  release: () => { for (const k in keys) keys[k] = false; stick.x = stick.y = pad.x = pad.y = 0; },   // (nothing held any more: the hands are elsewhere)
   consumeJump: () => { const j = jumpReq; jumpReq = false; return j; },
 };
 
 export function bindInput({ canvas, onLook, onKey, onZoom, isActive, onPunch, onAim, onFire, onWheel, onEmotes }) {
+  input.act = { onLook, onFire, onPunch, onAim, isActive };
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space'];
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') { if (!MOVE.includes(e.code)) return; e.target.blur(); }

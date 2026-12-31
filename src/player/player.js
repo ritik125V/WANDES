@@ -1,9 +1,12 @@
 // Third-person character, movement physics and orbit camera.
+import { feel } from '../pad/feel.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clamp, lerp } from '../core/math.js';
-import { hAt, waterAt, mIdx, world } from '../world/data.js';
+import { onFarRoad } from '../world/farRoads.js';
+import { hAt, waterAt, mIdx, world, beyond, mask } from '../world/data.js';
+import { EDGE, kept } from '../world/outerLand.js';
 import { treeColliders, rockCollide, rockFloor, rockClimbScan } from '../world/flora.js';
 import { houseCollide, houseFloor, candleLit } from '../world/houses.js';
 import { input } from '../ui/input.js';
@@ -308,7 +311,7 @@ function groundBody(p, ox, oz) {
   // still closer to the rock than before the step (a corner, a gully): the step does not happen
   // (paths, roads and paved ground are made to be walked: where two legs of a switchback pass close, the
   // bank of the upper one may stand right at the edge of the lower, and must not stop you there)
-  const onPath = land.path && land.path[mIdx(p.x, p.z)] > 140;
+  const onPath = !beyond(p.x, p.z) && land.path && land.path[mIdx(p.x, p.z)] > 140;
   const pen1 = penAt(p.x, p.z, p.y, onGround);
   // (only a step that goes further in: on an even steep slope every spot is as far in as the last, and the old
   // test, "no better than before", froze you there in every direction, even downhill)
@@ -436,7 +439,7 @@ function endMove(speed) { const V = player.vault; player.vault = null; player.vy
    are gone over (a hop, a vault, a climb over and down); a wide top that can be stood on (a wall, a bench, a roof)
    is climbed onto, and you stand up there. Otherwise a short note says why not: too high, too long, no room. ---- */
 const BODY_H = 1.78, MAX_CLIMB = 1.7 * BODY_H;
-const say = t => hooks.say?.(t);
+const say = t => hooks.say?.(t); let edgeT = -99;
 const TOE = 0.1;   // (m: half a foot, and it is enough: a wall or a ledge this deep is climbed)
 // Where to stand up there: a good step in from the edge where there is room, else as far in as whatever stands behind lets a
 // body; { s: how far from here, y: the ground there (its flags), tight }, or null if there is not even half a foot of it.
@@ -667,7 +670,7 @@ function contacts(dt) {
       layer.step(s, _h.set(sg * STIRRUP.x, STIRRUP.y + 0.1, STIRRUP.z).applyQuaternion(_hq).add(a.seat).clone(), foot);
     }
     rate = 14;
-  } else if (m === 'carry' && player.carry.kind !== 'jeep') {   // behind a rider: hands at their waist
+  } else if (m === 'carry' && player.carry.kind === 'pillion') {   // behind a rider: hands at their waist
     const c = player.carry; _hq.setFromEuler(_he.set(c.pitch || 0, c.yaw, 0, 'YXZ'));
     for (const [s, sg] of [['L', 1], ['R', -1]]) { hand[s] = new THREE.Vector3(sg * 0.17, 0.2, 0.36).applyQuaternion(_hq).add(c.seat); want[s] = settled; fist[s] = 0.4 * settled; }
   } else if (m === 'sit') {   // the soles on the ground in front of the bench, whatever its height
@@ -811,7 +814,7 @@ function stepPlayer(dt, clockT) {
     if (!player.mount && !player.sit && !player.carry) for (const src of bodySources) src(player.pos.x, player.pos.z, (x, z, r) => { const dx = player.pos.x - x, dz = player.pos.z - z, d = Math.hypot(dx, dz), min = r + 0.27; if (d < min && d > 1e-4) { player.pos.x = x + dx / d * min; player.pos.z = z + dz / d * min; } });   // (the body's own half-width, shoulder to shoulder: close enough to touch)
     if (!player.swimming) groundBody(player.pos, ox, oz);
   }
-  const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > 900) { player.pos.x *= 900 / rr; player.pos.z *= 900 / rr; }
+  const rr = Math.hypot(player.pos.x, player.pos.z); if (rr > EDGE) { player.pos.x *= EDGE / rr; player.pos.z *= EDGE / rr; if (clockT - edgeT > 14) { edgeT = clockT; say('Only scree and snow from here on. No way through the mountains'); } }
   // pushing against something: the legs slow to the ground actually covered (sliding along a wall still counts)
   const made = Math.hypot(player.pos.x - sx, player.pos.z - sz) / Math.max(dt, 1e-3);
   if (stepLen > 1e-4 && made < player.speed * 0.7) player.speed = made < player.speed * 0.25 ? made : lerp(player.speed, made, 1 - Math.exp(-12 * dt));   // (against a wall: the speed really made)
@@ -889,7 +892,7 @@ function stepPlayer(dt, clockT) {
 // a foot comes down: heard, and told to whoever answers to it (the ground: world/ground.js)
 const _sf = new THREE.Vector3();
 function told(surface, side, k) { const f = body?.feet?.[side < 0 ? 0 : 1]; if (f) f.getWorldPosition(_sf); else _sf.copy(player.pos); emit('step', { x: _sf.x + Math.sin(player.yaw) * 0.08, y: surface === 'water' ? motion.waterY : player.pos.y, z: _sf.z + Math.cos(player.yaw) * 0.08, yaw: player.yaw, side, surface, k }); }
-function stepDown(surface, run, side, k) { footstep(surface, run, side, k); told(surface, side, k); }
+function stepDown(surface, run, side, k) { feel('step', run ? 1 : 0.5); footstep(surface, run, side, k); told(surface, side, k); }
 
 /* ---- how the body moves: gaits blended by speed and kept in step, the clip's pace matched to the ground (no
    sliding feet), a lean into turns and up slopes, the knees taking a landing, the head turning to where you
@@ -903,6 +906,7 @@ export const motionDebug = { steps: 0, t: 0, gait: () => gait, motion, one, step
 const DIP = { thigh: -0.55, spread: 0.02, knee: 1.05 };
 function surfaceAt(x, z, onWood, wet, g) {
   if (onWood) return 'wood'; if (wet) return 'water';
+  if (beyond(x, z)) return mask(x, z, 3) > 100 ? 'snow' : kept(x, z) || onFarRoad(x, z) ? 'gravel' : mask(x, z, 7) > 65 || g > 140 && mask(x, z, 5) < 40 && mask(x, z, 7) > 45 ? 'rock' : 'grass';
   const k = mIdx(x, z), Mk = world.MASK;
   if (Mk[k * 8 + 3] > 100) return 'snow';
   const r = Math.round((z + HALF) / 2) * GRID + Math.round((x + HALF) / 2);
@@ -1156,7 +1160,7 @@ const DRIVE = { thigh: -1.45, spread: 0.12, knee: 1.35 };
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 function driving(dt, f, s, run) {
   if (layer?.moving) { f = s = 0; run = false; }   // (seated first, then away)
-  if (player.drive.plane) flyStep(dt, player, f, s, !layer?.moving && (input.run() || !!input.keys.ShiftLeft || !!input.keys.ShiftRight), !layer?.moving && (input.consumeJump() || !!input.keys.Space)); else driveStep(dt, player, f, s, run, !!input.keys.KeyE, input.consumeJump() || !!input.keys.Space);   // (GTA: E the horn, Space the handbrake)
+  if (player.drive.plane) flyStep(dt, player, f, s, !layer?.moving && (input.run() || !!input.keys.ShiftLeft || !!input.keys.ShiftRight), !layer?.moving && (input.consumeJump() || !!input.keys.Space), layer?.moving ? 0 : (input.keys.KeyE ? 1 : 0) - (input.keys.KeyQ ? 1 : 0)); else driveStep(dt, player, f, s, run, !!input.keys.KeyE, input.consumeJump() || !!input.keys.Space);   // (GTA: E the horn, Space the handbrake)
   if (!model || !player.drive) return;
   const j = player.drive;
   j.body.updateMatrixWorld(true);
@@ -1235,13 +1239,13 @@ function carried(dt) {
   const c = player.carry;
   player.speed = 0; player.vy = 0; player.ground = true; player.swimming = false;
   if (!model) return;
-  if (c.kind === 'jeep') { model.position.copy(c.seat); model.position.y -= hipH - 0.12; model.quaternion.copy(c.quat).multiply(_q2.setFromAxisAngle(_up, faceOffset)); }
+  if (c.kind !== 'pillion') { model.position.copy(c.seat); model.position.y -= hipH - 0.12; model.quaternion.copy(c.quat).multiply(_q2.setFromAxisAngle(_up, faceOffset)); }
   else { model.position.copy(c.seat); model.position.y -= RIDE.drop; model.rotation.set(c.pitch || 0, c.yaw + faceOffset, 0, 'YXZ'); }
   if (mixer) {
     acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
     tick(dt * 0.5);
-    legPose(c.kind === 'jeep' ? DRIVE : RIDE);
-    const A = c.kind === 'jeep' ? PASSENGER_ARMS : HOLD_ON;   // (in the jeep, hands in the lap; on the horse, holding on to the rider)
+    legPose(c.kind !== 'pillion' ? DRIVE : RIDE);
+    const A = c.kind !== 'pillion' ? PASSENGER_ARMS : HOLD_ON;   // (in the jeep, hands in the lap; on the horse, holding on to the rider)
     if (rig === 'biped') for (const [side, sg] of [['L', 1], ['R', -1]]) { const up = body.arms?.[side]?.[0], low = body.arms?.[side]?.[1]; if (!up) continue; bend(up, model, 1, 0, 0, A.up); bend(up, model, 0, 0, 1, sg * A.out); if (low) bend(low, model, 1, 0, 0, A.low); }
     const j = c.kind === 'jeep' && layer ? jeeps.list[c.j] : null;   // (their feet on its floor, not through it)
     if (j) { model.updateMatrixWorld(true); for (const s of ['L', 'R']) { layer.step(s, jeepFoot(j, c.st, s, _h).clone()); layer.aimFoot(s, _h2.set(0, c.st < 2 ? 0.42 : 0, 1).transformDirection(j.body.matrixWorld)); } }
@@ -1249,6 +1253,26 @@ function carried(dt) {
 }
 
 const _dir = new THREE.Vector3();
+/* ---- the view from behind an aeroplane, or out of it: it goes with the nose, over the top of a loop as well ---- */
+const fc = { z: new THREE.Vector3(), u: new THREE.Vector3(0, 1, 0), oy: 0, op: 0, yaw: 0, j: null }, _fz = new THREE.Vector3(), _fr = new THREE.Vector3(), _fq = new THREE.Quaternion(), _turned = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI), _fe = new THREE.Euler(0, 0, 0, 'YXZ'), PITCH0 = 0.2;
+function flightCamera(dt, camera, clockT, j) {
+  j.body.updateMatrixWorld(true); _fz.set(0, 0, 1).transformDirection(j.body.matrixWorld);
+  if (fc.j !== j) { fc.j = j; fc.z.copy(_fz); fc.u.set(0, 1, 0); fc.oy = Math.atan2(Math.sin(cam.yaw - Math.PI - j.yaw), Math.cos(cam.yaw - Math.PI - j.yaw)); fc.op = 0; fc.yaw = cam.yaw; cam.pitch = PITCH0; }
+  // what the mouse did since: a look to the side of it, that comes back by itself
+  fc.oy += cam.yaw - fc.yaw; fc.op = clamp(fc.op + cam.pitch - PITCH0, -1.2, 1.2); if (clockT - cam.lastInput > 1.2) { const k = Math.exp(-2.6 * dt); fc.oy = Math.atan2(Math.sin(fc.oy), Math.cos(fc.oy)) * k; fc.op *= k; }
+  fc.z.lerp(_fz, 1 - Math.exp(-(cam.fpv ? 40 : 4.5) * dt)); if (fc.z.lengthSq() < 0.01) fc.z.copy(_fz); fc.z.normalize();
+  // which way is up: carried along through a loop, and turned back to the sky's own once the nose is near level again
+  fc.u.addScaledVector(fc.z, -fc.u.dot(fc.z)); if (fc.u.lengthSq() < 1e-4) fc.u.set(0, 1, 0).addScaledVector(fc.z, -fc.z.y); fc.u.normalize(); _fr.set(0, 1, 0).addScaledVector(fc.z, -fc.z.y); const flat = _fr.length(); if (flat > 0.15) { _fr.divideScalar(flat); const a = Math.atan2(_dir.crossVectors(fc.u, _fr).dot(fc.z), fc.u.dot(_fr)), busy = Math.min(1, Math.abs(j.S.wp || 0) * 1.1); fc.u.applyAxisAngle(fc.z, a * (1 - Math.exp(-lerp(3.4, 0, busy) * flat * dt))); }
+  if (cam.fpv) {
+    planeSeat(j, camera.position); _fr.set(0, 1, 0).transformDirection(j.body.matrixWorld); camera.position.addScaledVector(_fr, 0.84); cam.tgt.copy(camera.position); camera.quaternion.copy(j.body.getWorldQuaternion(_fq)).multiply(_turned).multiply(_fq.setFromEuler(_fe.set(-fc.op, fc.oy, 0)));
+  } else {
+    tmp.copy(player.pos).addScaledVector(fc.u, 1.5); cam.tgt.lerp(tmp, 1 - Math.exp(-22 * dt)); if (cam.tgt.distanceTo(tmp) > 12) cam.tgt.copy(tmp);
+    _dir.copy(fc.z).negate().applyAxisAngle(fc.u, fc.oy); _fr.crossVectors(fc.u, _dir).normalize(); _dir.applyAxisAngle(_fr, -(fc.op + (j.S.air ? 0.16 : PITCH0)));
+    camera.position.copy(cam.tgt).addScaledVector(_dir, cam.dist + 5.2 + j.K.half * 0.55 + j.speed * 0.045); const g = Math.max(hAt(camera.position.x, camera.position.z), waterAt(camera.position.x, camera.position.z)) + 0.9; if (camera.position.y < g) camera.position.y = g;
+    camera.up.copy(fc.u); camera.lookAt(cam.tgt); camera.up.set(0, 1, 0);
+  }
+  cam.yaw = fc.yaw = Math.atan2(fc.z.x, fc.z.z) + Math.PI; cam.pitch = PITCH0; shake(camera, dt);
+}
 const FACE_WANT = {}, moodFace = {}, moodWas = {}, OWN = { open: 1, smile: 1, frown: 1, blink: 1, talk: 1, level: 1 };
 export function updateCamera(dt, camera, clockT) {
   // the wanderer's own face: blinks, out of breath after a climb, a smile for whoever they glance at
@@ -1258,19 +1282,20 @@ export function updateCamera(dt, camera, clockT) {
     for (const k in moodFace) delete moodFace[k]; if (be) Object.assign(moodFace, be.face(face.rich)); for (const k in moodWas) if (!(k in moodFace) && !(k in OWN)) delete FACE_WANT[k]; for (const k in moodFace) { moodWas[k] = 1; FACE_WANT[k] = Math.max(k in OWN ? FACE_WANT[k] || 0 : 0, moodFace[k]); }
     faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
-  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv && !player.drive?.plane;   // (nobody is drawn at the controls of an aeroplane)
+  if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv && !player.carry?.dark && !player.drive?.plane && !player.drive?.tank;   // (nobody is drawn at the controls of an aeroplane)
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive?.plane ? null : player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
   if (model?.visible) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
     const S = cam.show; tmp.set(S.x + Math.cos(cam.yaw) * S.side, S.y, S.z - Math.sin(cam.yaw) * S.side); cam.tgt.lerp(tmp, 1 - Math.exp(-7 * dt)); S.now = S.now === undefined ? S.dist * 1.7 : S.now + (S.dist - S.now) * (1 - Math.exp(-5 * dt));
     placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, S.now, dt, false); camera.lookAt(cam.tgt); return;
   }
-  if (cam.fpv) {
+  if (player.drive?.plane && !cam.show) { flightCamera(dt, camera, clockT, player.drive); return; } fc.j = null;
+  if (cam.fpv || player.carry?.dark) {   // (in a tunnel there is no room to look on from outside)
     // first person: from the eyes, looking where the mouse points
     tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62 - 0.58 * shelter.low;
     if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
-    if (player.drive) { player.drive.body.updateMatrixWorld(true); if (player.drive.plane) planeSeat(player.drive, tmp); else tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += 0.84; }
-    if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 0.76 : 0.8; }
+    if (player.drive) { player.drive.body.updateMatrixWorld(true); if (player.drive.plane) planeSeat(player.drive, tmp); else tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += player.drive.tank ? 2.3 : 0.84; }
+    if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'pillion' ? 0.8 : 0.76; }
     cam.tgt.lerp(tmp, 1 - Math.exp(-(player.sit || player.drive || player.carry ? 30 : 20) * dt));
     const cp = Math.cos(cam.pitch);
     _dir.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp);
@@ -1279,12 +1304,14 @@ export function updateCamera(dt, camera, clockT) {
     shake(camera, dt);
     return;
   }
-  if (player.drive ? player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
-  if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'jeep' ? 1.3 : 1.2; }
+  if (player.drive ? !player.drive.tank && player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
+  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? player.drive.tank ? 3.5 : 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
+  if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'train' ? 2.2 : player.carry.kind === 'jeep' ? 1.3 : 1.2; }
   cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
-  const dist = cam.dist + (player.mount ? 1.8 : player.drive?.plane ? 7.5 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
-  const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist, dt, !!player.drive || player.carry?.kind === 'jeep');
+  // (in talk with somebody: nearer, and to one side, so that you see their face and not your own back)
+  { const T = cam.talk; cam.talkK = (cam.talkK || 0) + ((T ? 1 : 0) - (cam.talkK || 0)) * (1 - Math.exp(-4 * dt)); if (cam.talkK > 0.01) { cam.tgt.x += Math.cos(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); cam.tgt.z -= Math.sin(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); } }
+  const dist = lerp(cam.dist, Math.min(cam.dist, 2.2), cam.talkK || 0) + (player.mount ? 1.8 : player.drive?.plane ? 7.5 : player.drive?.tank ? 5.5 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'train' ? 13 : player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
+  const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist, dt, !!player.drive || !!player.carry && player.carry.kind !== 'pillion');
   if (model && len < 0.75) model.visible = false;   // (pushed right up to the head by a wall: not a view of the inside of it)
   // look slightly over the shoulder for a more cinematic framing
   camera.lookAt(cam.tgt);

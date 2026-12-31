@@ -129,7 +129,7 @@ export function lifeEvent(m) {
   else if (m.e === 'dead' && nums([m.x, m.z, m.y], 3)) { const p = byNid(m.i); if (p) diesToo(p, m.x, m.z, m.y, m.s); if (m.i >= 1000) { const h = houses.homes[(m.i - 1000) >> 1]; if (h) h.mourn = days.n + 1; goneWith(num(m.w) ? byNid(m.w) : null); } }
   else if (m.e === 'beast' && nums([m.x, m.z, m.y, m.s], 4)) fallsToo(m.i, m.x, m.z, m.y, m.s);
   else if (m.e === 'keeper') keeperDies(String(m.i));
-  else if (m.e === 'bomb' && nums([m.x, m.y, m.z], 3)) blast(m.x, m.y, m.z, false, player, !!m.g);
+  else if (m.e === 'bomb' && nums([m.x, m.y, m.z], 3)) blast(m.x, m.y, m.z, false, player, !!m.g, num(m.w) && m.w > 0 ? { wide: Math.min(12, m.w) } : null);
   else if (m.e === 'glass' && Number.isInteger(m.i)) breakPane(m.i, null, true);
 }
 /** all of it, for one who comes and for the room to keep; and the same, taken as it is */

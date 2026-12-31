@@ -1,9 +1,9 @@
-// The jeep's speedometer: a dial (0-80 km/h) with a needle, the speed in figures and the gear, shown while you
+// The jeep's speedometer: a dial (0-80 km/h; in an aeroplane 0-320) with a needle, the speed in figures and the gear, shown while you
 // drive (bottom right, above the map). Hidden on foot.
 const MAX = 80, A0 = -120, A1 = 120;   // (degrees: the dial sweeps 240, from lower left round to lower right)
-const ang = kmh => A0 + (A1 - A0) * Math.min(1, Math.max(0, kmh / MAX));
+const ang = kmh => A0 + (A1 - A0) * Math.min(1, Math.max(0, kmh / (MAX * scale)));
 const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [60 + Math.cos(a) * r, 60 + Math.sin(a) * r]; };
-let lastA = null, el = null, needle = null, num = null, gear = null, arc = null, shown = false, smooth = 0;
+let scale = 1; let lastA = null, el = null, needle = null, num = null, gear = null, arc = null, shown = false, smooth = 0;
 
 function build() {
   el = document.createElement('div'); el.id = 'speedo'; el.className = 'glass'; el.hidden = true;
@@ -30,10 +30,11 @@ export function updateSpeedo(j, gears) {
   if (!el) build();
   const on = !!j; if (on !== shown) { shown = on; el.hidden = !on; }
   if (!on) { smooth = 0; lastA = null; return; }
+  const sc = j.plane ? Math.max(3, Math.ceil(j.K.top * 3.6 * 1.3 / MAX)) : 1; if (sc !== scale) { scale = sc; lastA = null; el.querySelectorAll('text').forEach((t, i) => { t.textContent = i * 20 * sc; }); }
   const kmh = Math.abs(j.speed) * 3.6; smooth += (kmh - smooth) * 0.25;
   // (the dial is written only when its reading moves a visible step: each write makes the browser restyle it; T7)
   let g = 0; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
-  const gt = j.plane ? `${Math.round(j.alt)} m \u00b7 ${j.K.great ? j.bombs ? j.bombs > 1 ? j.bombs + ' nuclear bombs' : '1 nuclear bomb' : 'no bombs' : (j.bombs ?? 0) + ' bombs'}` : j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
+  const gt = j.tank ? `${j.shells ?? 24} shells \u00b7 ${Math.ceil(j.hull ?? 100)}%` : j.plane ? `${Math.round(j.alt)} m \u00b7 ${j.K.great ? j.bombs ? j.bombs > 1 ? j.bombs + ' nuclear bombs' : '1 nuclear bomb' : 'no bombs' : !j.K.rack ? '' : (j.bombs ?? 0) + ' bombs'}` : j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
   if (gear.textContent !== gt) gear.textContent = gt;
   if (num.textContent !== nt) num.textContent = nt;
   const a2 = Math.round(ang(smooth) * 2); if (a2 === lastA) return; lastA = a2;

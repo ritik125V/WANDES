@@ -12,6 +12,7 @@ import { rouseNear, keepersFall } from './keepers.js';
 import { jeeps, topple, mend, leaveJeep } from './jeeps.js';
 import { panes, breakPane } from './glass.js';
 import { planes, wreckPlane, planeHome } from './planes.js';
+import { tankHit } from './tank.js';
 import { ruins, addRuin, burnOut, cool as coolDown, mending } from './ruins.js';
 import { buildMushroom, updateMushroom, rise } from './mushroom.js';
 import { houses } from './houses.js';
@@ -23,7 +24,7 @@ import { share } from '../core/share.js';
 import { fallStep } from './flight.js';
 
 /** wide: the metres within which it does harm; onHurt(dmg, from): you were too near; shake(k) */
-export const bombs = { wide: 12, great: 100, high: 45, onToast: null, onHurt: null, shake: null, aim: null, fell: 0, list: [] };
+export const bombs = { wide: 12, great: 100, high: 45, onToast: null, onHurt: null, shake: null, aim: null, sighting: false, fell: 0, list: [] };
 const DT = 1 / 40; let scene = null, ring = null, body = null, cool = 0, aimT = 0, greatT = 0, told = null, clock = 0;
 
 /* ---------- where it comes down ---------- */
@@ -34,7 +35,7 @@ export function whereFrom(j) { const b = start(j); while (b.t < (b.chute ? 60 : 
 
 /* ---------- letting one go ---------- */
 export function dropBomb(player) {
-  const j = player.drive; if (!j?.plane || cool > 0) return false; if (!j.S.air || j.alt < 6) { bombs.onToast?.(j.S.air ? 'Too low: higher first' : 'Get into the air first', 1800); cool = 0.6; return false; }
+  const j = player.drive; if (!j?.plane || cool > 0) return false; if (!j.K.rack) { bombs.onToast?.('This one was made for stunts: it carries no bombs', 2400); cool = 1; return false; } if (!j.S.air || j.alt < 6) { bombs.onToast?.(j.S.air ? 'Too low: higher first' : 'Get into the air first', 1800); cool = 0.6; return false; }
   const G = j.K.great, p = whereFrom(j); if (G && j.bombs > 0 && j.alt < bombs.high) { bombs.onToast?.(`Too low for this one: ${bombs.high} metres up, or it takes you with it`, 2600); cool = 0.8; return false; }
   if (p && nearHome(p, G ? 135 : 24)) { bombs.onToast?.('Not here. That is your own home down there', 2600); cool = 0.8; return false; }
   if (!(j.bombs > 0)) { bombs.onToast?.('No bombs left. Stand on a strip and the rack is filled again', 3600); cool = 1; return false; }
@@ -44,17 +45,18 @@ export function dropBomb(player) {
 /* ---------- the blast ---------- */
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** mine: it was yours, and does its harm from here (a friend's does it in their game, and only what it does to houses, jeeps and the ground is done here too) */
-export function blast(x, y, z, mine = true, player = null, G = false) {
-  const at = { x, y, z }, R = G ? bombs.great : bombs.wide, wet = waterAt(x, z) > hAt(x, z) + 0.3 && y < waterAt(x, z) + 0.6; bombs.fell++; const off = player ? Math.hypot(player.pos.x - x, player.pos.y - y, player.pos.z - z) : 1e9;
+export function blast(x, y, z, mine = true, player = null, G = false, shell = null) {   // (shell: out of a tank: { wide, theirs: fired at you, struck: what it was })
+  const at = { x, y, z }, R = G ? bombs.great : shell ? shell.wide : bombs.wide, wet = waterAt(x, z) > hAt(x, z) + 0.3 && y < waterAt(x, z) + 0.6; bombs.fell++; const off = player ? Math.hypot(player.pos.x - x, player.pos.y - y, player.pos.z - z) : 1e9;
   if (G) { rise(x, y, z); greatBlast(at); if (off < 1600) flash(1 - off / 2200); if (off < 900) setTimeout(() => bombs.shake?.(3.4 * (1 - off / 900)), off / 343 * 1000); } else { show(at, wet); blastSound(at); if (off < 120) bombs.shake?.(1.3 * (1 - off / 120)); }
-  if (!wet || G) addRuin(x, y, z, G);
-  const d2 = o => flat(o.pos, at), burns = G ? 58 : R * 0.45; if (mine && player?.drive && !player.drive.plane && d2(player.drive) < burns) leaveJeep(player);
+  if ((!wet || G) && !shell) addRuin(x, y, z, G);
+  const d2 = o => flat(o.pos, at), burns = G ? 58 : R * 0.45; if (mine && player?.drive && !player.drive.plane && !player.drive.tank && d2(player.drive) < burns) leaveJeep(player);
   for (const j of jeeps.list) {
-    const d = d2(j); if (d > R * 0.75 || j.remote || player?.drive === j) continue; const dx = (j.pos.x - x) / (d || 1), dz = (j.pos.z - z) / (d || 1), v = 9 * (1 - d / R);
+    const d = d2(j); if (j.tank) { if (!j.remote && j !== shell?.struck && d < (G ? 80 : R * 0.75)) tankHit(j, G ? 100 : 60 * (1 - d / R), 'bomb', player); continue; } if (d > R * 0.75 || j.remote || player?.drive === j) continue; const dx = (j.pos.x - x) / (d || 1), dz = (j.pos.z - z) / (d || 1), v = 9 * (1 - d / R);
     if (mine && j.npc) jeeps.onKnock?.(j, 14, dx, dz); if (!j.fall && d < R * 0.6) topple(j, dx * Math.cos(j.yaw) - dz * Math.sin(j.yaw) > 0 ? -1 : 1); if (mine || d >= burns) j.push = { x: dx * v, z: dz * v, spin: (d % 1 - 0.5) * 3 }; if (d < burns) burnOut(j); }
   for (const j of planes.list) if (j !== player?.drive && !j.remote && d2(j) < (G ? 80 : R * 0.7)) { wreckPlane(j); burnOut(j); }
-  if (!mine) return; if (share.on) share.ev?.({ e: 'bomb', i: 0, x: +x.toFixed(1), y: +y.toFixed(1), z: +z.toFixed(1), g: G ? 1 : 0 });
+  if (!mine) return; if (share.on) share.ev?.({ e: 'bomb', i: 0, w: shell ? shell.wide : 0, x: +x.toFixed(1), y: +y.toFixed(1), z: +z.toFixed(1), g: G ? 1 : 0 });
   if (G) for (const i of keepersFall(at, 72)) if (share.on) share.ev?.({ e: 'keeper', i });
+  if (shell?.theirs) { if (off < R && player && !player.drive?.tank) bombs.onHurt?.(58 * (1 - off / R) + 8, at); return; }   // (the army's own: it is you they fire at)
   rouseNear(at, G ? 0 : 24); scareAnimals(at, G ? 600 : 220); const kill = people.onKill; let feud = 0;   // (nobody can say who it was that let the great one go: one family at most is after you)
   if (G) people.onKill = (...a) => { if (!feud++) kill?.(...a); };
   try {
@@ -68,7 +70,7 @@ export function blast(x, y, z, mine = true, player = null, G = false) {
   for (const a of animals.list) if (!a.dead && flat(a.pos, at) < R && !oursAlone(a)) hurtAnimal(a, (G ? 700 : 300) * (1 - flat(a.pos, at) / R), at);
   // (windows: of the great one those beyond the houses that fall in)
   let n = 0; const a = G ? 95 : 0, b = G ? 170 : 21; for (let i = 0; i < panes.length && n < 14; i++) { const p = panes[i]; if (Math.abs(p.x - x) > b || Math.abs(p.z - z) > b) continue; const d = Math.hypot(p.x - x, p.y - y, p.z - z); if (d < b && d > a && (!G || i % 5 === 0) && breakPane(i, new THREE.Vector3(p.x - x, 0, p.z - z).normalize())) n++; }
-  if (off < R) bombs.onHurt?.((G ? 260 : 95) * (1 - off / R) + 8, at); emit('bomb', at);
+  if (off < R && !player?.drive?.tank) bombs.onHurt?.((G ? 260 : 95) * (1 - off / R) + 8, at); emit('bomb', at);
 }
 mending.find = (plane, i) => (plane ? planes.list : jeeps.list)[i]; mending.back = o => { if (o.plane) planeHome(o); else mend(o); }; mending.wreck = o => { if (o.plane) wreckPlane(o); };
 // the light of it: the whole sight goes white, and comes back slowly (much less, for whoever has asked for little movement)
@@ -84,6 +86,12 @@ function bit(p, v, c, size, life, kind) {
   for (const q of [a.aP, a.aV, a.aC, a.aK]) { q.addUpdateRange(j * 4, 4); q.needsUpdate = true; } last = clock; cloud.visible = true;
 }
 const rnd = (a, b) => a + Math.random() * (b - a), round = r => { const a = Math.random() * 6.283, k = Math.sqrt(Math.random()) * r; return [Math.cos(a) * k, Math.sin(a) * k]; };
+/** a ball of smoke, with fire in it or not: from a gun, or burst in the air (tank.js, fort.js) */
+export function puff(x, y, z, size = 2, hot = false) { if (!cloud) return; const g = rnd(0.1, 0.24); if (hot) bit([x, y, z], [rnd(-1, 1), rnd(0, 2), rnd(-1, 1)], [1, rnd(0.5, 0.8), 0.25, 1], size * 1.3, 0.28, 0); bit([x, y, z], [rnd(-1, 1), rnd(0.4, 1.6), rnd(-1, 1)], [g, g, g, 0.7], size, rnd(1.4, 3), 1); }
+/** steam or smoke from a chimney: how it goes, how grey, how thick, how big, how long it lasts (railway.js) */
+export const steam = (x, y, z, vx, vy, vz, g, a, size, life) => { if (cloud) bit([x, y, z], [vx, vy, vz], [g, g, g, a], size, life, 1); };
+/** something heavy into the lake: columns of spray, and foam that lies there a while */
+export function splash(x, y, z, k = 1) { if (!cloud) return; for (let n = 0; n < k; n++) show({ x: x + rnd(-1.5, 1.5) * n, y, z: z + rnd(-1.5, 1.5) * n }, true); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, r = rnd(2, 4); bit([x + Math.cos(a) * r, y + 0.2, z + Math.sin(a) * r], [Math.cos(a) * rnd(2, 5), rnd(0.4, 1.6), Math.sin(a) * rnd(2, 5)], [0.8, 0.86, 0.9, 0.26], rnd(0.6, 1.3), rnd(1.4, 2.6), 1); } }
 function show(at, wet) {
   const { x, y, z } = at; if (!cloud) return;
   if (wet) { for (let i = 0; i < 46; i++) { const [a, b] = round(1.6); bit([x + a, y, z + b], [a * 1.5, rnd(7, 19), b * 1.5], [0.8, 0.88, 0.92, 0.75], rnd(0.7, 1.8), rnd(2, 3.4), 2); } return; }
@@ -132,9 +140,9 @@ export function updateBombs(dt, player, day = 1) {
     b.m.position.set(b.x, b.y, b.z); b.m.rotation.set(Math.atan2(-b.vy, Math.hypot(b.vx, b.vz)), b.yaw, 0, 'YXZ'); if (hit) { b.m.removeFromParent(); bombs.list.splice(i, 1); if (b.t < (b.chute ? 62 : 16)) blast(b.x, b.y, b.z, true, player, b.chute); } else if (b.chute) { const o = b.m.getObjectByName('chute'), k = Math.min(1, Math.max(0.02, (b.t - 0.5) / 0.9)); o.visible = b.t > 0.5; o.scale.set(k, k, 0.4 + 0.6 * k); }
   }
   for (const j of planes.list) { j.bombs ??= j.K.rack; if (j.bombs < j.K.rack && !j.S.air && j.speed < 0.5 && planes.stripNear(j.pos.x, j.pos.z, 6)) { j.fillT = (j.fillT || 0) + dt; if (j.fillT > (j.K.great ? 25 : 0.7)) { j.fillT = 0; j.bombs++; if (j.bombs === j.K.rack && player.drive === j) bombs.onToast?.(j.K.great ? 'Another great bomb hangs in the belly' : 'The rack is full', 2400); } } }
-  const j = player.drive?.plane ? player.drive : null, on = !!j && j.S.air && j.alt > 6 && !(j.K.great && !(j.bombs > 0)); if (!on) { ring.visible = false; bombs.aim = null; return; }
-  if (told !== j.K) { told = j.K; bombs.onToast?.(j.K.great ? `B or a click lets a nuclear bomb go. There are ${j.K.rack}. It wants ${bombs.high} metres of height, and takes everything inside the ring` : `B or a click lets a bomb go: it falls where the ring is. ${j.bombs} of them`, 6500); }
-  if (!j.K.great || (greatT -= dt) <= 0) { greatT = 0.1; bombs.aim = whereFrom(j); } const p = bombs.aim; ring.scale.setScalar(wideOf(j)); ring.children[0].visible = !j.K.great; ring.children[1].visible = !!j.K.great; ring.visible = !!p; if (!p) return; const e = 2.5; _n.set(hAt(p.x - e, p.z) - hAt(p.x + e, p.z), 2 * e, hAt(p.x, p.z - e) - hAt(p.x, p.z + e)).normalize(); _q.setFromUnitVectors(UP, _n); ring.position.set(p.x, p.y + 0.3, p.z); ring.quaternion.copy(_q);
+  const j = player.drive?.plane ? player.drive : null, on = !!j && j.S.air && j.alt > 6 && !!j.K.rack && !(j.K.great && !(j.bombs > 0)); if (!on) { ring.visible = false; bombs.aim = null; return; }
+  if (told !== j.K) { told = j.K; bombs.onToast?.(j.K.great ? `B: the bombsight, to set a target. A click lets a nuclear bomb go at once. There are ${j.K.rack}. It wants ${bombs.high} metres of height, and takes everything inside the ring` : `B: the bombsight, to set a target. A click lets a bomb go at once, where the ring is. ${j.bombs} of them`, 6500); }
+  if (!j.K.great || (greatT -= dt) <= 0) { greatT = 0.1; bombs.aim = whereFrom(j); } const p = bombs.aim; ring.scale.setScalar(wideOf(j)); ring.children[0].visible = !j.K.great; ring.children[1].visible = !!j.K.great; ring.visible = !!p && !bombs.sighting; if (!p) return; const e = 2.5; _n.set(hAt(p.x - e, p.z) - hAt(p.x + e, p.z), 2 * e, hAt(p.x, p.z - e) - hAt(p.x, p.z + e)).normalize(); _q.setFromUnitVectors(UP, _n); ring.position.set(p.x, p.y + 0.3, p.z); ring.quaternion.copy(_q);
   if ((aimT -= dt) <= 0) { aimT = 0.12; const R = wideOf(j), c = q => Math.abs(q.x - p.x) < R && Math.abs(q.z - p.z) < R && flat(q, p) < R; bombs.target = people.list.some(m => m.body && !m.dead && !m.room && !untouchable(m) && !m.cast && c(m.pos)) || jeeps.list.some(o => c(o.pos)) || planes.list.some(o => o !== j && !o.wreck && c(o.pos)) || animals.list.some(a => !a.dead && !oursAlone(a) && c(a.pos)); }
   const m = ring.userData.m; m.color.set(!(j.bombs > 0) ? '#8a8a8a' : bombs.target ? '#ff3b28' : '#fff3d0');
 }
