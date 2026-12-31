@@ -8,5 +8,5 @@
   // (kept in SQLite: the only kind the free plan has)
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   // the pages that may use these rooms, with commas between ("https://game.example"); empty: any page may
-  "vars": { "ORIGINS": "https://lokey74.r8r.in,https://wanderlust.r8r.in,http://localhost:4173" }   // (4173: npm run preview)
+  "vars": { "ORIGINS": "https://lowkey74.r8r.in,https://wanderlust.r8r.in,http://localhost:4173" }   // (4173: npm run preview)
 }
