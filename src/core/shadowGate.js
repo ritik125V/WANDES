@@ -17,4 +17,10 @@ export function gate(mesh, csm, { view = m => m.userData.n, near = view, wide = 
   mesh.onAfterRender = mesh.onAfterShadow = () => { mesh.count = mesh.userData.n; };
   return mesh;
 }
+// The order things are drawn in: those of one shader together. three.js goes by the material alone, and each time the shader changes
+// all the lights and shadow maps' places are handed over again (in the town a third of the processor's time).
+export function byShader(renderer) {
+  const id = m => m._pid ??= renderer.properties.get(m).currentProgram?.id;
+  renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (id(a.material) || 0) - (id(b.material) || 0) || a.material.id - b.material.id || a.z - b.z || a.id - b.id);
+}
 export const none = () => 0;

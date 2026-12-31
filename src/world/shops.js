@@ -96,7 +96,7 @@ export function buildShops(scene) {
     const k = new Kit(); fillShop(k, s, R); const goods = k.build(); root.add(goods);
     // (the shelves are inside, in the building's own shadow: only the open tapri's things throw one)
     if (!s.tapri) goods.traverse(m => { m.castShadow = false; });
-    const far = farCopy(goods, { at: 28 * VIEW.k, shadowAt: 25 }); if (!s.tapri && far.far) far.far.castShadow = false;
+    const far = farCopy(goods, { at: 28 * VIEW.small, shadowAt: 25 }); if (!s.tapri && far.far) far.far.castShadow = false;
     const zf = s.D / 2, plan = s.tapri ? null : shopPlan(s.kind, s.W, s.D), out = ([u, v]) => ({ x: s.x + u * Math.cos(s.yaw) + v * Math.sin(s.yaw), z: s.z - u * Math.sin(s.yaw) + v * Math.cos(s.yaw) });
     // the shopkeeper behind the counter, facing out
     let keeper = null;
@@ -140,10 +140,10 @@ export function updateShops(dt, t, player, camera) {
   near = null; let nd = 1e9;
   for (const s of shops.list) {
     const d = Math.hypot(s.spot.x - p.x, s.spot.z - p.z), rd = Math.min(...s.reach.map(q => Math.hypot(q.x - p.x, q.z - p.z)));
-    s.root.visible = d < 110 * VIEW.k * LOAD.far;
+    s.root.visible = d < 110 * VIEW.small * LOAD.far;
     const e = camera.position; s.far.update(Math.hypot(s.x - e.x, s.z - e.z));
     if (s.keeper?.away || s.keeper?.home && !s.keeper.lent) s.keeper.body.visible = false; if (s.keeper?.lent || s.keeper?.home || s.shut) continue;   // (keepers.js has him)
-    if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.k; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
+    if (s.keeper) { s.keeper.body.visible = d < 60 * VIEW.small; const sh = d < 18; if (sh !== s.keeper.sh) { s.keeper.sh = sh; for (const m of s.keeper.skins) m.castShadow = sh; } }
     if (d > 55 || !s.keeper) continue;
     const kp = s.keeper; kp.mixer.update(dt);
     // he turns his head to you; waves and calls out when you come close

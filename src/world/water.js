@@ -11,6 +11,16 @@ import { solidAt } from './ballistics.js';
 
 const U = { uTime: { value: 0 }, tWaterN: { value: null } };
 let lake, spray, pond, mere;
+// The lake's mirror draws the scene a second time (measured: a third of the processor's time in the town, half of it for things
+// a dot wide in rippled water). `mirror.hooks`: called with true before it and false after, to put plainer things in (main.js).
+// It is drawn again when you have turned or gone far enough for it to be wrong, and else every now and then.
+export const mirror = { hooks: [], draw: () => { } };
+const was = { dir: new THREE.Vector3(), pos: new THREE.Vector3() }, _d = new THREE.Vector3();
+function stale(c) {
+  c.getWorldDirection(_d); const shore = Math.max(0, Math.hypot(c.position.x - LAKE.x, c.position.z - LAKE.z) - LAKE.r);
+  if (shore > 30 && _d.dot(was.dir) > 0.99985 && c.position.distanceTo(was.pos) < 0.1 + shore * 0.006 && reflFrame - lastRefl < reflEvery * 5) return false;
+  was.dir.copy(_d); was.pos.copy(c.position); return true;
+}
 
 // Tileable water normal map made from integer-frequency waves.
 function waterNormalMap(size = 512) {
@@ -132,7 +142,15 @@ export async function buildWater(scene, renderer, camera, Q = { refl: 0.4, reflE
   lake = new Reflector(lg, { textureWidth: Math.round(innerWidth * rs), textureHeight: Math.round(innerHeight * rs), clipBias: 0.002, multisample: 0 });
   // reflection is a second render of the scene: skip it on Low, and on Medium refresh every other frame
   const renderRefl = lake.onBeforeRender;
-  lake.onBeforeRender = function (r, s, c) { if (reflEvery && seen(c) && (reflFrame % reflEvery === 0)) { terrainU.uCheap.value = 1; renderRefl.call(this, r, s, c); terrainU.uCheap.value = 0; lastRefl = reflFrame; } };
+  // (drawn before the view, not from inside it: a render within a render has lights of its own in three.js, and the materials
+  // are set up again for them and then back)
+  lake.onBeforeRender = () => { }; const frus = new THREE.Frustum(), pm = new THREE.Matrix4();
+  mirror.draw = c => {
+    if (!lake.visible || !reflEvery || reflFrame % reflEvery) return; c.updateMatrixWorld();
+    if (!frus.setFromProjectionMatrix(pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)).intersectsObject(lake) || !seen(c) || !stale(c)) return;
+    terrainU.uCheap.value = 1; for (const h of mirror.hooks) h(true);
+    try { renderRefl.call(lake, renderer, scene, c); } finally { for (const h of mirror.hooks) h(false); terrainU.uCheap.value = 0; } lastRefl = reflFrame;
+  };
   const lm = waterMaterial('lake'); lm.userData.refl = lake.getRenderTarget().texture; lm.userData.texMat = lake.material.uniforms.textureMatrix.value;
   lake.material.dispose(); lake.material = lm;
   lake.rotation.x = -Math.PI / 2; lake.position.set(LAKE.x, LL, LAKE.z); lake.renderOrder = 2; lake.receiveShadow = true; lake.name = 'lake'; scene.add(lake);
@@ -192,5 +210,5 @@ export function updateWater(dt, t, camera) {
   if (mere) mere.visible = Math.hypot(camera.position.x - MERE.x, camera.position.z - MERE.z) < 5200;
   if (pond) pond.visible = camera.position.distanceTo(pond.position) < 1100;
   // without a fresh mirror image the lake falls back to sky reflections only
-  reflOn.value = reflFrame - lastRefl < Math.max(6, reflEvery + 2) ? 1 : 0;
+  reflOn.value = reflFrame - lastRefl < Math.max(6, reflEvery * 6 + 2) ? 1 : 0;
 }

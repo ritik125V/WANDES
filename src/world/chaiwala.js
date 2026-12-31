@@ -145,7 +145,7 @@ export function buildChai(scene) {
     const cup = chaiGlass(); cup.visible = false; scene.add(cup);
     const cupSteam = steam(10, 0.02); cup.add(cupSteam); cupSteam.position.y = 0.08;
     const toWorld = (x, y, z) => { root.updateMatrixWorld(); return new THREE.Vector3(x, y, z).applyMatrix4(root.matrixWorld); };
-    const far = farCopy(root, { at: 40 * VIEW.k, shadowAt: 30, skip: [body, potSteam] });
+    const far = farCopy(root, { at: 40 * VIEW.small, shadowAt: 30, skip: [body, potSteam] });
     fireAt({ x: root.position.x, y: root.position.y + 1.1, z: root.position.z }, 0.8);
     chai.stalls.push({
       far,      st, root, body, mixer, acts, cur: 'idle', head, hands, cup, cupSteam, potSteam, glow, label: st.label,

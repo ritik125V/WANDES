@@ -98,7 +98,7 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   composer.addPass(new RenderPass(scene, camera));
   if (q.ao) {
     const ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
-    Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 1.2, intensity: 2.2, aoSamples: q.ao > 1 ? 16 : 8, denoiseSamples: 8, denoiseRadius: 10, halfRes: q.ao < 2, gammaCorrection: false, screenSpaceRadius: false });
+    Object.assign(ao.configuration, { aoRadius: 2.2, distanceFalloff: 1.2, intensity: 2.2, aoSamples: q.ao > 1 ? 16 : 8, denoiseSamples: 8, denoiseRadius: 10, halfRes: q.ao < 3, gammaCorrection: false, screenSpaceRadius: false });
     if (q.ao > 2) Object.assign(ao.configuration, { aoSamples: 24, denoiseSamples: 12, aoRadius: 3, intensity: 2.6 });
     // (seeing anything see-through in the scene, it had it all drawn twice more each frame to keep the shade off smoke and
     // clouds: PHASE-4.5.md)

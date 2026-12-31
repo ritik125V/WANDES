@@ -74,6 +74,8 @@ export function farCopy(root, { at = 60, shadowAt = 1e9, skip = [], name = 'hous
   const was = parts.map(p => p.layers.mask);
   return {
     far, parts,
+    // (for the lake's mirror: the far copy, whatever the distance, and back)
+    mirror(on) { if (isFar || !far) return; far.visible = on; for (let i = 0; i < parts.length; i++) parts[i].layers.mask = on ? 0 : was[i]; },
     update(d) {
       const a = at * LOAD.far, f = !!far && d > (isFar ? a * 0.92 : a);
       if (f !== isFar) { isFar = f; far.visible = f; parts.forEach((p, i) => { p.layers.mask = f ? 0 : was[i]; }); }

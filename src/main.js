@@ -21,7 +21,7 @@ import { trace } from './world/ballistics.js';
 import { capTextures, texLimit } from './core/texcap.js';
 import * as THREE from 'three';
 import './core/lights.js';   // (before CSM is made)
-import { depthOnly } from './core/shadowGate.js';
+import { depthOnly, byShader } from './core/shadowGate.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
 import { loadWorld, world, hAt, waterAt, fetchWithProgress } from './world/data.js';
@@ -37,7 +37,7 @@ import { buildTerrain, updateTerrain, terrain } from './world/terrain.js';
 import { buildSky, setTime, updateSky, setStarsClear, sky } from './world/sky.js';
 import { buildFlora, updateFlora, windU, treeBoost, floraInfo, perch } from './world/flora.js';
 import { plantBeds } from './world/beds.js';
-import { buildWater, updateWater, setReflMul } from './world/water.js';
+import { mirror, buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { shareOut } from './world/routine.js';
@@ -60,7 +60,7 @@ import { player, behaviour, playerContext, bodyLayer, cam, loadCharacter, setCha
 import { bindInput, input } from './ui/input.js';
 import { pad, buildPad, padTick } from './ui/pad.js';
 import { feel } from './pad/feel.js';
-import { quickWalk } from './core/walk.js';
+import { quickWalk, flatRender } from './core/walk.js';
 import { cover, roofed } from './world/cover.js';
 import { buildHomes, updateHomes } from './world/homesIn.js';
 import { buildShopRooms, updateShopRooms } from './world/shopsIn.js';
@@ -159,23 +159,28 @@ renderer.setPixelRatio(Q.pr); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NoToneMapping;
 const gpuT = gpuTimer(renderer);   // GPU time per frame, for the stats readout and the budget check
 renderer.shadowMap.enabled = Q.shadowsOn; renderer.shadowMap.type = THREE.PCFShadowMap;   // (not PCFSoft: three swaps that for this at the first frame, and every shader made while loading is made again)
-depthOnly(renderer);
-const scene = new THREE.Scene(); quickWalk(scene);
+depthOnly(renderer); byShader(renderer);
+const scene = new THREE.Scene(); quickWalk(scene); flatRender(renderer, scene);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 16000);
 const clock = new THREE.Clock();
-const csm = new CSM({ maxFar: Q.shadowFar * Math.min(VIEW.k, 1.5), cascades: Q.cascades, mode: 'practical', parent: scene, shadowMapSize: Q.shadow, lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightIntensity: 3, lightMargin: 400 });
-csm.fade = !!Q.fade;
+const csm = new CSM({ maxFar: Q.shadowFar * Math.min(VIEW.k, 1.5), cascades: Q.cascades, mode: 'custom', customSplitsCallback: (n, near, far, out) => { for (const m of n > 3 ? [45, 160, 520] : n > 2 ? [Math.min(48, far * 0.1), far * 0.3] : n > 1 ? [32] : []) out.push(m / far); out.push(1); }, parent: scene, shadowMapSize: Q.shadow, lightDirection: new THREE.Vector3(-1, -1, -1).normalize(), camera, lightIntensity: 3, lightMargin: 400 });
+csm.fade = !!Q.fade; if (Q.cascades > 3) { csm.lights.forEach((l, i) => l.shadow.mapSize.setScalar([2048, 3072, 4096, 4096][i])); csm.shadowMapSize = 1024; }   // (each as sharp as its stretch asks; 1024: the step they all move by, whole dots in every one)
 for (const l of csm.lights) { l.shadow.bias = -0.0002; l.shadow.normalBias = 0.25; l.shadow.autoUpdate = false; }
-// near cascade every frame plus exactly one far cascade in rotation: the same cost every frame, so pacing stays even
+// near cascade every frame plus exactly one far cascade in rotation: the same cost every frame, so pacing stays even.
+// (The near one ends at 45 m. three.js's own division took it to 208 on Cinematic: every tree within 200 m drawn again each frame, for blurrier shadows.
+// With four, the second takes every other turn: 1 2 1 3)
 let shadowFrame = 0, shadowsAll = 2;
 let shadowSlow = 1;   // (the governor: far cascades only every n-th frame)
 function scheduleShadows() {
   shadowFrame++;
-  const n = csm.lights.length, far = shadowFrame % shadowSlow === 0;
+  const n = csm.lights.length;
   // (Part C, F2: at the wheel the ground ahead moves fast, so the second cascade is drawn every frame too: a jeep's
   // and a person's shadow there no longer lag and jump)
   const fast = !!player.drive && Math.abs(player.drive.speed || 0) > 6 && n > 2;
-  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (fast && i === 1) || (far && i === (fast ? 2 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 2) : 1 + (shadowFrame / shadowSlow | 0) % Math.max(1, n - 1))); });
+  // (four maps, on foot: a wide one every other frame, the nearest of them twice as often as the rest)
+  const calm = n > 3 && !fast, every = shadowSlow * (calm ? 2 : 1), far = shadowFrame % every === 0, turn = shadowFrame / every | 0;
+  const next = calm ? [1, 2, 1, 3][turn % 4] : fast ? 2 + turn % Math.max(1, n - 2) : 1 + turn % Math.max(1, n - 1);
+  csm.lights.forEach((l, i) => { l.shadow.needsUpdate = shadowsAll > 0 || i === 0 || (fast && i === 1) || (far && i === next); });
   if (shadowsAll > 0 && !SHADOWS_ALL) shadowsAll--;
 }
 const SHADOWS_ALL = params.has('shadowsall'); if (SHADOWS_ALL) shadowsAll = 1;
@@ -261,7 +266,7 @@ async function boot() {
       else if (back) { const q = JSON.parse(back); setWhere(q); resumed = true; }
     } catch (e) { console.warn('no saved place', e); }
     if (params.has('nopost')) { renderer.toneMapping = THREE.AgXToneMapping; composer = { render: () => renderer.render(scene, camera), setSize: () => {} }; buildPost(renderer, scene, camera, Q); }
-    else composer = buildPost(renderer, scene, camera, Q); blur.want = !!Q.blur;
+    else { composer = buildPost(renderer, scene, camera, Q); sizeAll(); } blur.want = !!Q.blur;
     updateTerrain(0, camera.position, true); updateFlora(0, camera.position, true); updateSky(0, 0, camera, true);
     status('Preparing shaders', 0.98);
     camera.layers.enable(1);
@@ -285,6 +290,7 @@ async function boot() {
         if (!started && !invited() && (SOFTWARE || advisor.other) && seen !== gpuRaw()) { try { localStorage.setItem('wl-gfxhelp', gpuRaw()); } catch (e) { } openMenu('pc'); }
       });
     }
+    mirror.hooks.push(on => { for (const c of town.cells) if (c.detail) { if (on) { c.seen = c.detail.visible; c.detail.visible = false; } else c.detail.visible = c.seen; } for (const h of houses.list) h.far?.mirror(on); });   // (water.js)
     if (TEST) { if (params.has('story') || backTo?.story) playStory(); else start(); allArms(); window.__rail = railway; window.__wl = { arms, newArms, allArms, solidsAll, solidFor, townNear2: (x, z, r) => { let n = 0; townNear(x, z, r, o => { const dx = x - o.x, dz = z - o.z; if (Math.abs(dx * o.cs - dz * o.sn) < o.hw + r && Math.abs(dx * o.sn + dz * o.cs) < o.hd + r) n++; }); return n; }, gangAt: { summon, setOn }, houses2: { indoors }, CHASE, driveStep, placeJeep, gangs, takeLana, startRaid, freeHer, foesNear, peace, vision, useVision, visionLeft, carBridges, gAt, townSolid, tease, TEMPER, glass: { panes, breakPane, stats: glassStats }, opening, firstMorning, traffic, markMine, guarded, shelter, callHorses, toggleCover, toggleCrouch, emoteWheel, pickEmote, chain: () => composer, tg, feuds, bag, toggleBag, bagInteract, hunt, shopInteract, chat, lifeSeen, hurtAnimal, useE, hoursOf, shutNow, wheel, openWheel, closeWheel, leanWheel, chooseGun, turnGun, bloodSeen, stable, wife, rest, days, blink, guns, gun: { barred, scare: scarePeople, hit: (m, d) => hitPerson(m, d, player.pos, 'gun'), toggleGun, nextGun, chooseGun, fire: () => fireGun(camera), reloadGun, setAim, putAway, armsNow }, trace, weather, localWeather, space: Object.assign(space, { hold }), spaceStats, rec, houses, ambience, showers, spawnShower, family: () => import('./characters/family.js'), houseKit: () => import('./world/houses.js'), clothes: () => Promise.all([import('./world/clothes.js'), import('./world/folk.js'), import('./world/peopleData.js'), import('./player/look.js')]), THREE, Mixer: THREE.AnimationMixer, behaviour, BESTATS, getPurse, slot, voice: () => import('./audio/voice.js'), sound: { ...ambience, rec }, aim, free, story, playStory, storyInteract, birds, shareOut, save, load, apply, emit, on, gov, LOAD, perf, frameStats, applyGov, csm, mem: () => resourceMemory(scene, [composer?.inputBuffer, composer?.outputBuffer]), loadMs: () => loadMs, taa, floraInfo, loadLog, ik, vol, headBeam, grade, playEmote, openEmotes, vitals, tryPunch, hurtPlayer, hitPerson, FIGHT, combatTick, updatePeople, net, createRoom, joinRoom, leaveRoom, motionDebug, ARMS, updatePlayer, jeeps, jeepInteract, setCharacter: pickCharacter, setLook: wearLook, character, people, peopleInteract, simPeople, far, shops, shopInteract, colliders: on => colliderDebug(scene, on), hAt, input, chai, chaiInteract, showers, spawnShower, nav, setTarget, sitDown, standUp, setViewMode: on => setViewMode(on), town, townInteract, animals, animalInteract, callHorses, bringHorses, terrain, weather, setWeather, houses, openBigMap, interact, land, travel, setTime, cam, player, teleport, scene, renderer, camera, world, sky, places, post, csm,
       prof: () => { const o = {}; for (const k in PROF) { const e = PROF[k]; o[k] = [+(e.sum / e.n).toFixed(2), +e.max.toFixed(1)]; delete PROF[k]; } return o; },
       // average and 95th-percentile frame time over n real frames
@@ -548,7 +554,7 @@ function frame(now) {
   { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
     if ((taa.on || blur.pass) && m) { m.updateWorldMatrix(true, false); if (j) { const K = j.plane && j.K; if (K) taaMover(j, m.matrixWorld, [-K.half - 0.3, j.S.air ? -0.4 : 0.22, K.tail - 0.6], [K.half + 0.3, K.high + 0.5, K.nose + 0.6]); else taaMover(j, m.matrixWorld, [-(j.wide ?? 0.95) - 0.12, 0.1, (j.tail ?? -1.9) - 0.12], [(j.wide ?? 0.95) + 0.12, j.tank ? 3 : 2.1, (j.nose ?? 1.8) + 0.12]); } else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
   setBlur(player.drive ? Math.abs(player.drive.speed || 0) : player.carry ? Math.abs(player.carry.speed || 0) : 0, dt);
-  mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
+  mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); mirror.draw(camera); if (!useView) taaJitter(camera, composer.inputBuffer?.width || renderer.domElement.width, composer.inputBuffer?.height || renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   const cpuMs = performance.now() - cpu0; perf.add(rdt, cpuMs, gpuT.ok ? gpuT.ms : 0);
   if (started) view.on ? viewResolution(rdt) : (adaptQuality(rdt, cpuMs), applyPendingScale(rdt));
@@ -595,6 +601,8 @@ function buildCover() {
   for (const j of jeeps.list) if (j.covered) { const o = {}; cover.live.push(p => { if (Math.abs(j.pos.x - p.x) > 25 || Math.abs(j.pos.z - p.z) > 25) return null; o.x = j.pos.x; o.z = j.pos.z; o.cs = Math.cos(j.yaw); o.sn = Math.sin(j.yaw); o.hw = 0.8; o.hd = 1.75; o.lo = j.pos.y - 0.5; o.top = j.pos.y + 1.95; return o; }); }
 }
 
+// (the graphics built into a processor, asked for a picture meant for a card: one step further down)
+if (kindOf(gpuName()) !== 'dedicated') LADDER.push({ ...LADDER[LADDER.length - 1], s: 0.45 });
 // and for the processor, whose time goes into preparing draws: the far shadows less often (each is a pass over the whole
 // scene), then small details, full models and moving bodies kept nearer. Nobody is taken out of the world: those beyond
 // go on with their day unseen (people.js), and whoever matters to the story is always drawn.
@@ -608,7 +616,7 @@ function applyGov() {
   const L = LADDER[gov.gpu.k], C = CPU_LADDER[gov.cpu.k];
   post.cut.god = !!L.god; post.cut.ao = !!L.ao; setReflMul(L.refl ?? 1); shadowSlow = Math.max(L.shadow || 1, C.shadow || 1);
   LOAD.far = C.far || 1; LOAD.crowd = C.crowd || 1;
-  const sc = Math.max(Q.minPr, Q.pr * L.s); pend.s = Math.abs(sc - renderScale) > 0.01 ? sc : 0; pend.t = 0;
+  const sc = Math.max(L.s < 0.5 ? Math.min(0.5, Q.minPr) : Q.minPr, Q.pr * L.s); pend.s = Math.abs(sc - renderScale) > 0.01 ? sc : 0; pend.t = 0;
 }
 // Part C, F1: a change of sharpness on a still view is seen (the picture blurs, then sharpens), so it waits for the
 // camera to move or turn, when the eye cannot tell; a step down waits at most 1 s (the frames are late), a step up 4 s
@@ -621,7 +629,14 @@ function applyPendingScale(rdt) {
   if (turned || moved || pend.t > (pend.s < renderScale ? 1 : 4) || window.__wlNoRungDefer) { setRenderScale(pend.s); pend.s = 0; }
 }
 const frameGoal = () => 1 / Math.max(frameCap() || Math.min(screenHz || 60, free.fps), 30);   // (seconds a frame may take: 30 fps 33.3 ms, 60 16.7, 90 11.1, 120 8.3)
+// slow for ten seconds on the wrong chip: said once, where it is felt (the title screen's word about it is easily missed)
+const wrong = { t: 0, said: false };
+function wrongChip(rdt) {
+  if (wrong.said || isMenuOpen() || rdt > 1) return; wrong.t = Math.max(0, wrong.t + (rdt > 1 / 28 ? rdt : -2 * rdt)); if (wrong.t < 10) return; wrong.said = true;
+  const k = kindOf(gpuName()); if (k !== 'dedicated') toast(k === 'software' ? 'Slow: the browser draws without a graphics chip. Esc, Your computer, says how to mend it' : `Slow: the game is drawn on the processor\u2019s own graphics${advisor.other ? ', and your graphics card is idle' : ''}. Esc, Your computer, says how to change it`, 14000);
+}
 function adaptQuality(rdt, cpuMs) {
+  wrongChip(rdt);
   if (params.has('fixedres') || params.has('norung') || !Q.autoRes) return;
   if (isMenuOpen()) { win.acc = win.n = win.t = win.cpu = 0; return; }   // (six frames a second there, on purpose)
   win.acc += rdt; win.n++; win.t += rdt; win.cpu += cpuMs;
@@ -637,19 +652,19 @@ function adaptQuality(rdt, cpuMs) {
    shadows, detailed trees further out. All of it goes back when the wanderer stands up. */
 const view = { on: false, saved: null, max: 1.5, min: 1, t: 0, acc: 0, n: 0 };
 let viewComposer = null;
-function setShadowSize(n) { csm.shadowMapSize = n; for (const l of csm.lights) { l.shadow.mapSize.set(n, n); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } }
+function setShadowSize(n) { const own = Array.isArray(n); csm.shadowMapSize = own ? 1024 : n; for (const [i, l] of csm.lights.entries()) { l.shadow.mapSize.setScalar(own ? n[i] : n); if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; } } }
 function setViewMode(on) {
   if (on === view.on) return; view.on = on;
   document.body.classList.toggle('viewing', on);
   const dpr = Math.max(1, devicePixelRatio || 1);
   if (on) {
-    view.saved = { scale: renderScale, far: csm.maxFar, size: csm.lights[0]?.shadow.mapSize.x || 1024 };
+    view.saved = { scale: renderScale, far: csm.maxFar, size: Q.cascades > 3 ? csm.lights.map(l => l.shadow.mapSize.x) : csm.lights[0]?.shadow.mapSize.x || 1024 };
     viewComposer = buildViewPost(renderer, scene, camera);
     // (sharper than walking, held at 30 fps, but never the 2x supersampling it once used: on a laptop that
     // ran the processor at 100 °C for a view of a still valley)
     view.max = Math.max(Q.pr, Math.min(1.5, dpr * 1.25)); view.min = Math.max(Q.pr, Math.min(dpr, view.max)); view.t = view.acc = view.n = 0;
     setRenderScale(Math.max(renderScale, Math.min(view.max, dpr)));
-    if (Q.shadowsOn) { setShadowSize(Math.min(4096, view.saved.size * 2)); csm.maxFar = Math.max(csm.maxFar * 1.5, 420); csm.updateFrustums(); }
+    if (Q.shadowsOn) { setShadowSize(Array.isArray(view.saved.size) ? 4096 : Math.min(4096, view.saved.size * 2)); csm.maxFar = Math.max(csm.maxFar * 1.5, 420); csm.updateFrustums(); }
     treeBoost(true);
   } else {
     setRenderScale(view.saved.scale);
@@ -730,13 +745,20 @@ bindInput({
 function toggleSound() { A.sound = !A.sound; applyAudio(); toast(A.sound ? 'Sound on' : 'Sound off'); saveAudio(); renderSound?.(); }
 function toggleMusic() { A.music = !A.music; applyAudio(); toast(A.music ? 'Music on' : 'Music off'); saveAudio(); renderSound?.(); }
 function toggleFull() { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => toast('Fullscreen is not available here')); } catch (e) { toast('Fullscreen is not available here'); } }
-function setRenderScale(v) { renderScale = v; renderer.setPixelRatio(v); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); }
+// With TAA the canvas keeps its size and only the drawing under it shrinks (Q.up, and the governor's steps): taa.js puts the full size together again.
+function sizeAll() {
+  const small = taa.on && !view.on, canvas = small ? Q.pr : renderScale; if (renderer.getPixelRatio() !== canvas) renderer.setPixelRatio(canvas); renderer.setSize(innerWidth, innerHeight);
+  const own = renderer.getDrawingBufferSize, k = small ? Math.max(0.4, renderScale * Q.up / canvas) : 1; if (k < 0.995) renderer.getDrawingBufferSize = function (v) { own.call(this, v); v.set(Math.round(v.x * k), Math.round(v.y * k)); return v; };
+  try { composer?.setSize(innerWidth, innerHeight); } finally { renderer.getDrawingBufferSize = own; } if (view.on) viewComposer?.setSize(innerWidth, innerHeight);
+}
+function setRenderScale(v) { renderScale = v; sizeAll(); }
 const gfx = buildSettingsPanel({
   current: GFX, getCap: () => capUser,
   getFps: () => perf.on,
   onLive: (k, v) => {
     if (k === 'fps') { perf.toggle(v); renderDisplay?.(); }
     if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; gov.reset(); applyGov(); pend.s = 0; setRenderScale(v); }
+    if (k === 'up') { Q.up = v; sizeAll(); }
     if (k === 'blur') blur.want = v;
     if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { gov.reset(); applyGov(); pend.s = 0; setRenderScale(Q.pr); } }
     if (k === 'rain') { Q.rain = v; setRainDetail(v); }
@@ -940,5 +962,5 @@ function showPrompt(text, key) {
 function firstMorning() { if (net.state !== 'off' || story.on || !houses.home?.bed) return; playOpening({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, done: () => { toast('Good morning. Lana is on her way down to the kitchen', 4600); if (mayKeep()) save(); } }); }
 // joining or opening a room from the title screen goes straight into the valley
 { const prev = net.onChange; net.onChange = () => { prev?.(); if (!started && $('go') && !$('go').disabled && (net.state === 'host' || net.state === 'guest')) start(); }; }
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer?.setSize(innerWidth, innerHeight); viewComposer?.setSize(innerWidth, innerHeight); csm.updateFrustums(); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); sizeAll(); csm.updateFrustums(); });
 boot();

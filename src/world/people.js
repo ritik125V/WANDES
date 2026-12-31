@@ -428,10 +428,10 @@ export function updatePeople(dt, t, player, camera) {
   pickGap -= dt;
   if (pickGap <= 0) {
     pickGap = 0.2;
-    want = people.list.filter(m => !m.g.away && !m.hid && !m.inside && m.dist < 110 * VIEW.k).sort((a, b) => !!b.house?.within - !!a.house?.within || !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || lies(b) - lies(a) || (alarmed(b) - alarmed(a)) || a.dist - b.dist);   // (whoever is in the room with you, first of all; one in a fight with a friend of yours is seen, however few have a body)
+    want = people.list.filter(m => !m.g.away && !m.hid && !m.inside && m.dist < 110 * VIEW.small).sort((a, b) => !!b.house?.within - !!a.house?.within || !!(b.cast || b.grudge) - !!(a.cast || a.grudge) || lies(b) - lies(a) || (alarmed(b) - alarmed(a)) || a.dist - b.dist);   // (whoever is in the room with you, first of all; one in a fight with a friend of yours is seen, however few have a body)
     want.length = Math.min(want.length, Math.max(crowd(), want.filter(m => m.cast).length + 2));   // (the story's people always)
     const wantSet = new Set(want);
-    for (const m of people.list) if (m.body && !wantSet.has(m) && m.fight?.mode !== 'ride' && ((m.g.away && !m.own) || m.dist > 125 * VIEW.k || people.live >= crowd())) release(m);
+    for (const m of people.list) if (m.body && !wantSet.has(m) && m.fight?.mode !== 'ride' && ((m.g.away && !m.own) || m.dist > 125 * VIEW.small || people.live >= crowd())) release(m);
     for (const m of want) if (!m.body && (m.cast || people.live < crowd())) { if (avoid.has(m.id) && !m.cast) swapAway(m); acquire(m); }
   }
   // the bodies: where they are, what they do

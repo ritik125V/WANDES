@@ -1098,7 +1098,7 @@ export function updateTown(dt, t, player, camera) {
   const cx = camera.position.x, cz = camera.position.z;
   for (const c of town.cells) {
     // (distance to the block's nearest edge, near enough, so a big block next to you is never hidden)
-    const d = Math.max(0, Math.hypot(c.cx - cx, c.cz - cz) - c.r + AREA * 0.71), G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.k * LOAD.far;
+    const d = Math.max(0, Math.hypot(c.cx - cx, c.cz - cz) - c.r + AREA * 0.71), G = 1100 * Math.max(1, VIEW.k), D = 300 * VIEW.small * LOAD.far;
     if (c.group) c.group.visible = d < (c.group.visible ? G * 1.06 : G);
     if (c.detail) {
       c.detail.visible = d < (c.detail.visible ? D * 1.08 : D);

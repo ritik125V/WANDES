@@ -11,6 +11,7 @@ import { HALF, M, MCELL } from './layout.js';
 import { patchMaterial, matte, vnoiseCPU } from './textures.js';
 import { skyUniforms } from './sky.js';
 import { windShared, GLSL_WIND } from './wind.js';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { vegU, GLSL_TRAIL, vegDens, VEG_CELL } from './vegetation.js';
 
 const P = { meshes: [], R: 0, cx: 1e9, cz: 1e9, fx: 0, fz: 1, mats: [] };
@@ -90,8 +91,24 @@ ${GLSL_WIND}
     im.userData.grass = grass;
     im.name = 'plants3d'; scene.add(im); P.meshes.push(im);
   });
+  // from NEAR on, the same plant in a third to a half of its triangles, its shape true to a hundredth of its size (1,400 to a tuft of
+  // grass the size of a thumb on the screen: five million of them in a meadow, more than all the rest together)
+  await MeshoptSimplifier.ready; const N = P.meshes.length;
+  for (let i = 0; i < N; i++) {
+    const m = P.meshes[i], g0 = m.geometry, g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, g0.attributes[k]);
+    // (petals thin out sooner than blades)
+    g.setIndex(new THREE.BufferAttribute(fewer(new Uint32Array(g0.index.array), g0.attributes.position.array, m.userData.grass ? 0.3 : 0.45), 1)); g.setAttribute('aSwap', new THREE.InstancedBufferAttribute(new Float32Array(cap), 1)); g.setAttribute('aTint', new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3));
+    const f = new THREE.InstancedMesh(g, m.material, cap); f.count = 0; f.frustumCulled = false; f.receiveShadow = true; f.castShadow = false; f.layers.set(1); f.userData = { ...m.userData }; f.name = 'plants3d'; scene.add(f); P.meshes.push(f);
+  }
 }
 
+const NEAR = 5.5;
+function fewer(ix, pos, part) {
+  const [out, err] = MeshoptSimplifier.simplify(ix, pos, 3, Math.floor(ix.length * part / 3) * 3, 0.05); if (out.length < ix.length * 0.6) return out;
+  // (a plant of loose little leaves of two triangles each has nothing to simplify: one leaf in three is left out)
+  const up = new Int32Array(pos.length / 3).map((_, i) => i), top = a => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; }; for (let k = 0; k < ix.length; k += 3) { up[top(ix[k])] = top(ix[k + 1]); up[top(ix[k + 1])] = top(ix[k + 2]); }
+  const seen = new Map(), keep = []; for (let k = 0; k < ix.length; k += 3) { const t = top(ix[k]); if (!seen.has(t)) seen.set(t, seen.size); if (seen.get(t) % 3 < 2) keep.push(ix[k], ix[k + 1], ix[k + 2]); } return new Uint32Array(keep);
+}
 // deterministic per-cell random numbers, so plants stay where they are as the ring moves
 function hash(i, j, k) { let h = (i * 374761393 + j * 668265263 + k * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
 const pick2 = (r, a, b) => (r < 0.5 ? a : b);
@@ -104,9 +121,9 @@ function lin(arr, stride, ch, x, z) {
   const i = Math.min(M - 2, Math.floor(u)), j = Math.min(M - 2, Math.floor(v)), tu = u - i, tv = v - j, k = (j * M + i) * stride + ch;
   return ((arr[k] * (1 - tu) + arr[k + stride] * tu) * (1 - tv) + (arr[k + M * stride] * (1 - tu) + arr[k + (M + 1) * stride] * tu) * tv) / 255;
 }
-function place(cx, cz, fx, fz) {
+function place(cx, cz, fx, fz, half = Math.PI) {
   const R = P.R + 3, i0 = Math.floor((cx - R) / CELL), i1 = Math.ceil((cx + R) / CELL), j0 = Math.floor((cz - R) / CELL), j1 = Math.ceil((cz + R) / CELL);
-  const counts = P.meshes.map(() => 0);
+  const counts = P.meshes.map(() => 0), kinds = counts.length / 2;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     for (let layer = 0; layer < 2; layer++) {                 // 0 meadow, 1 garden
       const r = k => hash(i, j, layer * 8 + k);
@@ -115,7 +132,7 @@ function place(cx, cz, fx, fz) {
       if (d2 > R * R) continue;
       // only what is in view (with room to turn a little), plus everything right around the camera
       // (wide: past the screen's edges, so turning does not show plants arriving at the sides)
-      if (d2 > 16 && (dx * fx + dz * fz) < -Math.sqrt(d2) * 0.35) continue;
+      if (d2 > 16) { const l = Math.sqrt(d2); if (dx * fx + dz * fz < l * Math.min(-0.35 + (half < 3 ? 2 : 0), Math.cos(Math.min(Math.PI, half + 0.42 + 2.5 / l)))) continue; }
       // exactly the cards' rules (src/world/vegetation.js), read from the same maps the same way, so a card and the
       // 3D plant that takes over from it are the same plant
       const MK = world.MASK, LD = land.tex.image.data;
@@ -137,9 +154,10 @@ function place(cx, cz, fx, fz) {
       } else if (forest > 0.35 && rr < 0.35) tile = 10;
       else if (bank > 0.4 && rr < 0.2) tile = 9;
       else tile = Math.floor(rr * 3.999);
+      if (d2 > NEAR * NEAR) tile += kinds;
       const mesh = P.meshes[tile], n = counts[tile];
       if (n >= mesh.instanceMatrix.count) continue;
-      const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8) * (tile === 10 ? 0.55 : 1);   // (ferns knee high, as the cards)
+      const k = (0.75 + r(6) * 0.55) * (isFlower ? 1.9 : 1.7) * (layer ? 1 : forest >= 0.3 ? 1 : 0.8) * (tile % kinds === 10 ? 0.55 : 1);   // (ferns knee high, as the cards)
       _p.set(x, hAt(x, z) - 0.02, z); _q.setFromAxisAngle(_y, r(7) * 6.2832); _s.setScalar(k);
       _s.multiplyScalar(mesh.userData.fit);
       mesh.setMatrixAt(n, _m.compose(_p, _q, _s)); mesh.geometry.attributes.aSwap.array[n] = hash(i, j, 16 + layer);
@@ -160,6 +178,7 @@ export function updatePlants3D(camera, force) {
   const l = Math.hypot(_p.x, _p.z) || 1, fx = _p.x / l, fz = _p.z / l;
   // rebuild when the camera has moved a few metres or turned (the shader fades the rim, so there is no pop)
   if (force || (c.x - P.cx) ** 2 + (c.z - P.cz) ** 2 > 2.5 * 2.5 || fx * P.fx + fz * P.fz < 0.97) {
-    P.cx = c.x; P.cz = c.z; P.fx = fx; P.fz = fz; place(c.x, c.z, fx, fz);
+    P.cx = c.x; P.cz = c.z; P.fx = fx; P.fz = fz; // (half the width of the view; looking steeply down or up it opens to all sides)
+    place(c.x, c.z, fx, fz, l < 0.8 ? Math.PI : Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect / l));
   }
 }

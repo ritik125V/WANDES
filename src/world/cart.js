@@ -56,8 +56,8 @@ const _l = new THREE.Vector3(), _r = new THREE.Vector3();
 export function bolt(j) { if (!j.horse || j.loose) return; const p = j.horse.a.pos; j.loose = { x: p.x, z: p.z, yaw: j.yaw + (Math.random() - 0.5) * 0.7, t: 0, back: false }; j.nose = 2.2; }
 /** the horse goes where the cart does; `held`: somebody has the reins */
 export function cartHorse(j, dt, d, held) {
-  if (!j.horse) { if (d > 140 * VIEW.k) return; j.horse = proxyHorse(j.coat) || null; if (!j.horse) return; const a = j.horse.a; if (a.tack) a.tack.visible = false; a.longReins = true; }
-  const a = j.horse.a, show = d < 150 * VIEW.k; a.root.visible = show; if (!show) { setReins(a, null); return; }
+  if (!j.horse) { if (d > 140 * VIEW.small) return; j.horse = proxyHorse(j.coat) || null; if (!j.horse) return; const a = j.horse.a; if (a.tack) a.tack.visible = false; a.longReins = true; }
+  const a = j.horse.a, show = d < 150 * VIEW.small; a.root.visible = show; if (!show) { setReins(a, null); return; }
   if (j.loose) {   // (broken out of the shafts: off at a gallop, and then it stands; back to them once the cart is up again)
     const L = j.loose, hx = j.pos.x + Math.sin(j.yaw) * HORSE, hz = j.pos.z + Math.cos(j.yaw) * HORSE, l = Math.hypot(hx - L.x, hz - L.z); L.t += dt; let v = L.back ? Math.min(2.6, l / Math.max(dt, 1e-3)) : L.t < 3.5 ? 7 : Math.max(0, 7 - (L.t - 3.5) * 3);
     if (L.back) { const to = l > 0.5 ? Math.atan2(hx - L.x, hz - L.z) : j.yaw; L.yaw += Math.atan2(Math.sin(to - L.yaw), Math.cos(to - L.yaw)) * (1 - Math.exp(-4 * dt)); if (l < 0.12 || L.t > 40) { j.loose = null; j.nose = NOSE; } }

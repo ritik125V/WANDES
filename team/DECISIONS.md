@@ -1085,3 +1085,14 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Any material made after the start must go through `csm.setupMaterial`, or every cascade of the sun lights it at once: it comes out white.
 - A burnt thing has all its materials swapped for coal: code that sets a uniform of its own material each frame has to look at `charred` first.
 - `team/tools/bail-check.mjs` tries all this (PART=road, PART=sky).
+
+## Speed (2026-12-31, asked for by the owner: about 50 frames on Cinematic at 120% on an RTX 3050 laptop, and a game for weaker machines too)
+
+- Measured at those settings, no frame limit, before and after: town 24 → 48, meadow 34 → 70, lake shore 46 → 104.
+- `up` (Settings, Smart upscaling): with TAA the picture is drawn at 75% of each side and put together at full size over several frames (`taa.js`). The canvas keeps its size; only the drawing under it shrinks, for the governor too (`sizeAll` in `main.js`). Low and Medium use TAA for this now.
+- Far trees: only those ahead of you, the nearest first (`farAhead` in `flora.js`). Small plants past 5.5 m have a third to a half of their triangles (`plants3d.js`).
+- The sun's shadows: four maps with sizes of their own, one wide one every other frame. The lake's mirror is drawn before the view, with plainer things in it, and only when it has become wrong (`water.js`).
+- The processor: draws are ordered by shader (`shadowGate.js`), and three.js gets a flat list of what can be drawn instead of the whole tree (`flatRender` in `walk.js`). A Group with a renderOrder is kept whole there.
+- `VIEW.small`: people, vehicles, houses' parts and small things stop at 1.5 times the normal distance; hills, trees and shadows still go by `VIEW.k`.
+- Measuring without a frame limit shows a slow frame every ninth or so: the processor waiting for the graphics chip, not a hitch. Look for hitches with `cap=48`, and with `document.hasFocus` true (a window in the background is held at 20).
+- `people-check` PART=crowd fails when an armed bystander shoots back. It did so before this work too.

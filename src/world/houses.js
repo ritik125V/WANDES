@@ -654,7 +654,7 @@ export function buildHouses(scene) {
     const g = h.kind === 'haunted' ? buildHaunted(h, mats, T, flameMat) : h.kind === 'home' ? buildHome(h, mats, flameMat) : buildCabin(h, mats, flameMat);
     h.cos = Math.cos(h.yaw); h.sin = Math.sin(h.yaw); h.group = g;
     scene.add(g); houses.list.push(h); g.updateMatrixWorld(true); for (const [m, w, hh, see] of PANES.splice(0)) addPane(m.premultiply(g.matrixWorld), w, hh, 0.03, see);
-    h.far = farCopy(g, { at: 90 * VIEW.k });   // (core/hlod.js: 41 to 90 draws each, at any distance)
+    h.far = farCopy(g, { at: 90 * VIEW.small });   // (core/hlod.js: 41 to 90 draws each, at any distance)
     if (h.kind === 'haunted') houses.haunted = h; if (h.kind === 'home') houses.home = h;
   }
 }

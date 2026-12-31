@@ -199,7 +199,8 @@ function treeKind(h, south, R) {
 }
 
 export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
-  LOD0 = NEAR[level] * VIEW.k; LOD1 = MID[level] * VIEW.k;
+  // (by what is seen of them, not by how far the view goes: at 140 m a full tree's 15,000 triangles were a dot each, and on Cinematic they went that far)
+  LOD0 = NEAR[level] * Math.min(VIEW.k, 1.2); LOD1 = MID[level] * Math.min(VIEW.k, 1.4);
   await MeshoptSimplifier.ready;
   // tree variants
   for (const [vi, v] of VARIANTS.entries()) {
@@ -232,10 +233,11 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
   flora.imp = impostorMesh(baked, total, csm); flora.imp.name = 'trees-far'; flora.imp.renderOrder = 0.6; scene.add(flora.imp);
   // mid-distance trees cast their shadows as impostor cards instead of thousands of leaf cards
   flora.impShadow = impostorMesh(baked, total, csm, { shadowOnly: true }); flora.impShadow.name = 'trees-mid'; scene.add(flora.impShadow);
-  gate(flora.impShadow, csm, { view: none, near: m => m.userData.n });   // (a shadow only: drawn in the view it wrote nothing, and the driver refused it each frame)
+  gate(flora.impShadow, csm, { view: none, near: m => skyUniforms.sunDir.value.y > 0.3 ? m.userData.mid : m.userData.n, wide: m => m.userData.n });   // (a shadow only: drawn in the view it wrote nothing, and the driver refused it each frame)
   // (far trees: only those near enough for the shadow maps to reach; the sharp map near you only at a low sun, when shadows are long)
-  gate(flora.imp, csm, { near: m => skyUniforms.sunDir.value.y > 0.3 ? 0 : m.userData.cast, wide: m => m.userData.cast }); flora.csm = csm;
-  flora.far = []; flora.farther = []; flora.mid = [];
+  // (they too throw it by the mesh above: the pictures themselves are only those before you)
+  flora.imp.castShadow = false; flora.csm = csm;
+  flora.far = []; flora.farther = []; flora.mid = []; flora.ahead = [];
   for (const v of flora.variants) {
     v.bark0 = new THREE.InstancedMesh(v.bg, v.mats.bark, MAX0); v.leaf0 = new THREE.InstancedMesh(v.lg, v.mats.leaf, MAX0);
     v.bark1 = new THREE.InstancedMesh(v.bg1, v.mats.bark, MAX1); v.leaf1 = new THREE.InstancedMesh(v.lg1, v.mats.leaf, MAX1);
@@ -245,6 +247,8 @@ export async function buildFlora(scene, renderer, csm, onProgress, level = 2) {
     if (csm) {
       const w = v.leafW = new THREE.InstancedMesh(v.lg1, v.mats.leaf, 1); w.instanceMatrix = v.leaf0.instanceMatrix; w.name = 'trees-near'; w.count = 0; w.castShadow = true; w.frustumCulled = false; scene.add(w);
       gate(v.leaf0, csm, { wide: none }); gate(w, csm, { view: none, near: none, wide: m => m.userData.n });
+      const b = v.barkW = new THREE.InstancedMesh(v.bg1, v.mats.bark, 1); b.instanceMatrix = v.bark0.instanceMatrix; b.name = 'trees-near'; b.count = 0; b.castShadow = true; b.frustumCulled = false; scene.add(b);   // (and the simpler trunk)
+      gate(v.bark0, csm, { wide: none }); gate(b, csm, { view: none, near: none, wide: m => m.userData.n });
     }
   }
   // rocks
@@ -404,6 +408,17 @@ function fill(mesh, list, h) {
   for (const t of list) { if (n >= max) break; const hh = t.s * h; if (!inView(t.x, t.y + hh * 0.5, t.z, hh * 1.3 + 6)) continue; a.set(t.m, n * 16); n++; }
   mesh.count = n; if (mesh.visible = n > 0) up(mesh, n); return n;
 }
+// The far trees' pictures: only those ahead of you, the nearest first, so that what they hide is not painted at all (fifteen thousand were
+// drawn each frame, those behind you too, in the order they were planted). Again when you have turned a little; the edge is wide enough for it.
+const _look = new THREE.Vector3(), ahead = { x: 0, z: 1, all: true }, RINGS = 48, rings = Array.from({ length: RINGS }, () => []);
+function farAhead(p, camera, fresh) {
+  let x = 0, z = 1, all = true, wide = 0;
+  if (camera) { camera.getWorldDirection(_look); const l = Math.hypot(_look.x, _look.z); all = l < 0.75; if (!all) { x = _look.x / l; z = _look.z / l; wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect / l) + 0.16; all = wide > 2.6; } }
+  if (!fresh && all === ahead.all && (all || x * ahead.x + z * ahead.z > 0.9966)) return;   // (4.7 degrees)
+  ahead.x = x; ahead.z = z; ahead.all = all; for (const r of rings) r.length = 0; const c = Math.cos(wide);
+  for (const t of flora.farther) { const dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz); if (all || dx * x + dz * z > d * c - 12) rings[Math.min(RINGS - 1, d / 60 | 0)].push(t); }
+  const A = flora.ahead; A.length = 0; for (const r of rings) for (const t of r) A.push(t); fillImpostors(flora.imp, A);
+}
 export function updateFlora(dt, camPos, force, camera) {
   windU.uTime.value += dt;
   // every 0.25 s: sort trees into detail bands by distance (cards are filled here; they are cheap and not culled)
@@ -422,8 +437,8 @@ export function updateFlora(dt, camPos, force, camera) {
         if (d < h0) { v.c0.push(t); t.b = 0; } else if (d < h1) { v.c1.push(t); flora.mid.push(t); t.b = 1; } else { (d < reach ? flora.far : flora.farther).push(t); t.b = 2; }
       }
     }
-    flora.imp.userData.cast = flora.far.length; for (const t of flora.farther) flora.far.push(t);
-    fillImpostors(flora.imp, flora.far); fillImpostors(flora.impShadow, flora.mid);
+    flora.impShadow.userData.mid = flora.mid.length; for (const t of flora.far) { flora.mid.push(t); flora.farther.push(t); }
+    fillImpostors(flora.impShadow, flora.mid); farAhead(camPos, camera, true);
     const r2 = ROCK_FAR * ROCK_FAR;
     for (const r of flora.rocks) {
       r.cand.length = 0;
@@ -431,11 +446,11 @@ export function updateFlora(dt, camPos, force, camera) {
     }
   }
   // every frame: only what the camera can see goes to the GPU
-  if (!camera) return;
+  if (!camera) return; farAhead(camPos, camera, false);
   _frus.setFromProjectionMatrix(_pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const v of flora.variants) {
     fill(v.bark0, v.c0, 1); v.leaf0.count = v.bark0.count; if (v.leaf0.visible = v.bark0.count > 0) { v.leaf0.instanceMatrix.array.set(v.bark0.instanceMatrix.array.subarray(0, v.bark0.count * 16)); up(v.leaf0, v.leaf0.count); }
-    if (v.leafW) { v.leafW.count = v.bark0.count; v.leafW.visible = v.leaf0.visible; }
+    if (v.leafW) { v.leafW.count = v.barkW.count = v.bark0.count; v.leafW.visible = v.barkW.visible = v.leaf0.visible; }
     fill(v.bark1, v.c1, 1); v.leaf1.count = v.bark1.count; if (v.leaf1.visible = v.bark1.count > 0) { v.leaf1.instanceMatrix.array.set(v.bark1.instanceMatrix.array.subarray(0, v.bark1.count * 16)); up(v.leaf1, v.leaf1.count); }
   }
   for (const r of flora.rocks) {

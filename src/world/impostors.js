@@ -149,8 +149,8 @@ export function impostorMesh(baked, capacity, csm, { shadowOnly = false } = {}) 
 }
 
 // Fills an impostor mesh from tree records ({ m: matrix, v: type index }).
-export function fillImpostors(mesh, list) {
-  const a = mesh.instanceMatrix.array, v = mesh.userData.aV.array, n = Math.min(list.length, mesh.instanceMatrix.count);
+export function fillImpostors(mesh, list, n = Math.min(list.length, mesh.instanceMatrix.count)) {
+  const M = mesh.instanceMatrix, V = mesh.userData.aV, a = M.array, v = V.array;
   for (let i = 0; i < n; i++) { a.set(list[i].m, i * 16); v[i] = list[i].v; }
-  mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.userData.aV.needsUpdate = true;
+  mesh.count = n; M.needsUpdate = V.needsUpdate = true; M.clearUpdateRanges(); M.addUpdateRange(0, n * 16); V.clearUpdateRanges(); V.addUpdateRange(0, n);
 }
