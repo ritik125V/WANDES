@@ -25,7 +25,7 @@ export const punch = { t: -1, side: 'R', cool: 0, seq: 0, strike: STRIKE_T, len:
 const PUNCH_COST = 5, JUMP_COST = 2.5, RUN_COST = 1.6, HEAL = 5, HEAL_AFTER = 5, REACH = 1.1;   // (T16 F5: the fist reaches ~0.8 m, plus a body: it once landed from 1.45 m)
 let el = null, tiredSaid = false, voices = false;
 
-const can = () => !(player.carry || player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
+const can = () => !(player.thrown || player.carry || player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
 // everyone who could be punched: the people near (with a body) and friends in the room
 function targets() {
   const out = [];
@@ -65,7 +65,7 @@ export function hurtPlayer(dmg, from, kind = 'fist') {
   if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.6; dmg /= vitals.TOUGH;   // (behind the metal of the army's aeroplanes most of a bullet is spent)
   feel(kind === 'gun' ? 'shot' : kind === 'car' ? 'crash' : 'hurt', 0.4 + dmg / 30); vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
   if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
-  if (from && !player.drive && !player.mount) {
+  if (from && !player.drive && !player.mount && !player.thrown) {
     const dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1, push = kind === 'car' ? 2.2 : kind === 'gun' ? 0.1 : 0.28;
     player.pos.x += dx / l * push; player.pos.z += dz / l * push; townCollide(player.pos, 0.27);   // (T16 F7: never shoved into a wall for a frame) if (kind === 'car') { player.vy = 4; player.ground = false; }
   }
@@ -73,7 +73,7 @@ export function hurtPlayer(dmg, from, kind = 'fist') {
   if (Math.random() < 0.7) ouch();
   if (vitals.hp <= 0) { blackout(); return; }
   // taking it: the head snaps back or they double over (not in the middle of their own punch)
-  if (punch.t < 0 && hasMove('hitHead') && !player.drive && !player.mount && !player.swimming) { const n = kind === 'car' || Math.random() < 0.55 ? 'hitHead' : 'hitBody'; playMove(n, 0, 1.4, 0.8); vitals.flinch = 0; }
+  if (punch.t < 0 && hasMove('hitHead') && !player.drive && !player.mount && !player.thrown && !player.swimming) { const n = kind === 'car' || Math.random() < 0.55 ? 'hitHead' : 'hitBody'; playMove(n, 0, 1.4, 0.8); vitals.flinch = 0; }
 }
 function ouch() {
   const role = roleOfLook(character.look); if (role && speakEffort(CAST[role].profile, 'pain')) return;   // (a character with a voice of their own)
@@ -83,7 +83,7 @@ function ouch() {
 }
 function blackout() {
   player.knockedOut = true; player.speed = 0; punch.t = -1;
-  const mc = hasMove('knockedOut'); if (mc) playMove('knockedOut', 0.9, 1.25, null, true);
+  const mc = hasMove('knockedOut') && !player.thrown; if (mc) playMove('knockedOut', 0.9, 1.25, null, true);
   setTimeout(() => bodyFall(0.4), mc ? 900 : 300);
   vitals.onToast?.('You blacked out'); emit('blackout');   // (whoever was after you has had what they came for: revenge.js, gangs.js)
   setTimeout(() => {

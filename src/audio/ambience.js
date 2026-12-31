@@ -569,13 +569,13 @@ export function engineSet(rpm, load, speed, rough, lag = 0.06) {
 }
 // the horn: two reedy notes together, a little out of tune, as on an old jeep
 let hornNodes = null;
-export function horn(on, at = 0) {
+export function horn(on, at = 0, notes = [392, 497]) {
   if (!A.ctx || !A.sound) return;
   const ctx = A.ctx, t = ctx.currentTime;
   if (on && !hornNodes) {
     const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 0.9;
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.03); f.connect(g); const h = at ? hold(at, 0.3, 'motor') : { in: out(0, 0.15), close() { } }; g.connect(h.in);
-    const os = [392, 497].map(fr => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = fr * (0.995 + Math.random() * 0.01); o.connect(f); o.start(t); return o; });
+    const os = notes.map(fr => { const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = fr * (0.995 + Math.random() * 0.01); o.connect(f); o.start(t); return o; });
     hornNodes = { g, os, h };
   } else if (!on && hornNodes) {
     const { g, os, h } = hornNodes; hornNodes = null; h.close(0.8);

@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, rng, sm, lerp } from '../core/math.js';
 import { hAt, waterAt } from './data.js';
+import { weathered } from './weathered.js';
 import { land } from './landscape.js';
 import { MASSIF, LAKE, LL, HILL, hillLakeD, HALF } from './layout.js';
 import { pathAt } from './landscape.js';
@@ -74,6 +75,8 @@ class VKit {
     const mg = MERGE[mat], cc = mg?.col ? col(mg.col) : col(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    // (how high each corner is over the ground its piece stands on: what the splashed earth at the foot of a wall goes by, weathered.js)
+    { const P = g.attributes.position, ft = new Uint8Array(n); let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P.getX(i); cz += P.getZ(i); } const y0 = n ? hAt(cx / n, cz / n) : 0; for (let i = 0; i < n; i++) ft[i] = Math.max(0, Math.min(255, (P.getY(i) - y0) * 255 / 8)); g.setAttribute('foot', new THREE.BufferAttribute(ft, 1, true)); }
     if (mg) {
       const sf = new Uint8Array(n * 4), r = mg.r * 255 | 0, mt = mg.m * 255 | 0, ly = mg.pic ? PICS.indexOf(mg.pic) + 1 : 0, gl = mg.glow || 0;
       for (let i = 0; i < n * 4; i += 4) { sf[i] = r; sf[i + 1] = mt; sf[i + 2] = ly; sf[i + 3] = gl; }
@@ -128,7 +131,7 @@ function townMaterial(o, U, relief) {
         normal = normalize(T * k * mapN.x + B * k * mapN.y + normal * mapN.z); }` : '')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += (vLG.y > 1.5 ? vec3(1.0, 0.686, 0.352) * 8.0 : vLG.y > 0.5 ? vec3(1.0, 0.479, 0.138) * 4.5 : vec3(0.0)) * uGlow;');
   });
-  return mat;
+  return weathered(mat, { foot: true, panes: true });
 }
 // The array is filled on the graphics chip, a layer at a time (no copy of 40 MB kept in the page); layer 0 is plain
 // white and flat, for what has no picture. Again after a lost graphics context.

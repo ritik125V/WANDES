@@ -13,7 +13,7 @@ import { openEmoteWheel, closeEmoteWheel } from '../ui/emoteWheel.js';
 import { townFloor, townBlocked } from './town.js';
 import { hAt } from './data.js';
 import { waterAt } from './data.js';
-import { jeeps, SEATS, stepOut, jeepFoot } from './jeeps.js';
+import { jeeps, seatOf, stepOut, jeepFoot } from './jeeps.js';
 import { rearSeat } from './animals.js';
 import { seats, spotPos } from '../net/seats.js';
 import { solveLeg, turnWorld } from './humanIK.js';
@@ -173,7 +173,7 @@ function sitWith(p) {
   const m = T.m;
   if (p.drive) {
     const j = p.drive; T.mode = 'seat'; T.on = j; m.near1 = true; m.clip = m.rest = 'idle'; m.speed = 0; say(p.hand?.lana ? 'hand' : 'jeep');
-    m.hold = root => { j.body.updateMatrixWorld(true); root.position.copy(SEATS[1]).applyMatrix4(j.body.matrixWorld); root.position.y -= (m.body.sitHip0 ??= hipOf(m.body.root)) - 0.12; j.body.getWorldQuaternion(root.quaternion); m.pos.set(j.pos.x, j.pos.y, j.pos.z); m.yaw = j.yaw; };
+    m.hold = root => { j.body.updateMatrixWorld(true); root.position.copy(seatOf(j, 1)).applyMatrix4(j.body.matrixWorld); root.position.y -= (m.body.sitHip0 ??= hipOf(m.body.root)) - 0.12; j.body.getWorldQuaternion(root.quaternion); m.pos.set(j.pos.x, j.pos.y, j.pos.z); m.yaw = j.yaw; };
     m.pose = inst => { legs(inst, LEGS.jeep); for (const [n, g] of [['L', 1], ['R', -1]]) { bend(inst.arms[n][0], inst.root, 1, 0, 0, -0.35); bend(inst.arms[n][0], inst.root, 0, 0, 1, g * -0.18); bend(inst.arms[n][1], inst.root, 1, 0, 0, -0.9); } if (p.hand?.lana) reach(inst.arms.L, inst.root, jeepHand(j)); inst.root.updateMatrixWorld(true); for (const s of ['L', 'R']) solveLeg(...inst.rig.legs[s], inst.rig.feet[s === 'L' ? 0 : 1], jeepFoot(j, 1, s, _v).clone(), _w.set(-1, 0, 0).applyQuaternion(inst.root.quaternion).clone()); };
   } else if (p.mount) {
     const a = p.mount; T.mode = 'seat'; T.on = a; m.near1 = true; m.clip = m.rest = 'idle'; say('ride');
@@ -196,7 +196,7 @@ function reach([up, low, hand], root, at, w = 1) {
   const back = _w.set(0, -0.35, -1).applyQuaternion(root.quaternion); back.addScaledVector(_t, -back.dot(_t)).normalize(); const c = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), el = _v.copy(_s).addScaledVector(_t, a * c).addScaledVector(back, a * Math.sqrt(1 - c * c));
   _i.setFromUnitVectors(_e.sub(_s).normalize(), el.clone().sub(_s).normalize()); turnWorld(up, _q.identity().slerp(_i, w)); low.getWorldPosition(_e); hand.getWorldPosition(_h); _i.setFromUnitVectors(_h.sub(_e).normalize(), _s.copy(at).sub(_e).normalize()); turnWorld(low, _q.identity().slerp(_i, w));
 }
-const HP = new THREE.Vector3(); const jeepHand = j => j.body.localToWorld(HP.set((SEATS[0].x + SEATS[1].x) / 2 + 0.02, SEATS[0].y + 0.32, SEATS[0].z + 0.2));
+const HP = new THREE.Vector3(); const jeepHand = j => j.body.localToWorld(HP.set((seatOf(j, 0).x + seatOf(j, 1).x) / 2 + 0.02, seatOf(j, 0).y + 0.32, seatOf(j, 0).z + 0.2));
 // where the two hands are: between you, a little ahead, swinging with the step
 function handPoint(p, m) { const k = clamp(p.speed / 1.6, 0, 1), sw = Math.sin((T.ph = (T.ph || 0)) * 1) * 0.07 * k; return HP.set((p.pos.x + m.pos.x) / 2 + Math.sin(p.yaw) * (0.05 + sw), (p.pos.y + m.pos.y) / 2 + 0.83 + 0.015 * k, (p.pos.z + m.pos.z) / 2 + Math.cos(p.yaw) * (0.05 + sw)); }
 const armOf = (body, s) => { const A = body.arms?.[s]; if (!A) return []; A.hand ||= A[1]?.children.find(c => c.isBone && /Hand/.test(c.name)); return [A[0], A[1], A.hand]; };

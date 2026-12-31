@@ -7,14 +7,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const _c = new THREE.Color();
 class Parts {
   constructor() { this.L = []; }
-  add(g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); _c.set(c); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([_c.r, _c.g, _c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); this.L.push(g); return this; }
+  add(g, c, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); _c.set(c); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([_c.r, _c.g, _c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); const f = new Float32Array(n * 3), q = MADE[c] || [0, 0.8, 0]; for (let i = 0; i < n; i++) f.set(q, i * 3); g.setAttribute('aF', new THREE.BufferAttribute(f, 3)); this.L.push(g); return this; }
   box(c, w, h, d, x, y, z, rx, ry, rz) { return this.add(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz); }
   rod(c, r0, r1, l, x, y, z, seg = 20, rx = Math.PI / 2, rz = 0) { return this.add(new THREE.CylinderGeometry(r1, r0, l, seg), c, x, y, z, rx, 0, rz); }   // (along z; r1 at the front)
   both(f) { for (const s of [-1, 1]) f(s); return this; }
   mesh(mat, cast = true) { const o = new THREE.Mesh(mergeGeometries(this.L), mat); o.castShadow = cast; o.receiveShadow = true; return o; }
 }
 const BLACK = '#17181a', IRON = '#2a2c2e', STEEL = '#8b9093', BRASS = '#c49a3c', RED = '#9c2118', GREEN = '#1d4a30', LINE = '#d8b45a';
-const wheel = (P, r, x, y, z, spokes = 12, c = GREEN) => { P.rod(STEEL, r, r, 0.1, x, y, z, 32, 0, Math.PI / 2); P.rod(BLACK, r * 0.9, r * 0.9, 0.108, x, y, z, 32, 0, Math.PI / 2); for (let k = 0; k < spokes; k++) P.box(c, 0.114, r * 0.84, 0.05, x, y, z, k / spokes * Math.PI); P.rod(c, r * 0.24, r * 0.24, 0.16, x, y, z, 14, 0, Math.PI / 2); };
+// (what each colour is: riveted plate, smooth paint, bare metal; how rough, how metallic. planeSkin.js draws them; whatever is not here is wood, cloth or bone)
+const MADE = { [BLACK]: [4, 0.42, 0.1], [IRON]: [4, 0.62, 0.4], [STEEL]: [0, 0.32, 1], [BRASS]: [0, 0.2, 1], [RED]: [4, 0.3, 0], [GREEN]: [1, 0.24, 0], [LINE]: [4, 0.35, 0.1], '#a56a3c': [0, 0.24, 1], '#6e1f1f': [4, 0.26, 0], '#ece2c4': [4, 0.3, 0], '#2c5a41': [4, 0.3, 0], '#25503a': [4, 0.3, 0], '#e6dfc8': [4, 0.32, 0], '#e3b01f': [4, 0.32, 0], '#5d5f5e': [1, 0.7, 0.1], '#8c8e8a': [1, 0.66, 0.1] };
+const wheel = (P, r, x, y, z, spokes = 12, c = GREEN) => { P.rod(STEEL, r, r, 0.1, x, y, z, 32, 0, Math.PI / 2); P.rod(BLACK, r * 0.9, r * 0.9, 0.108, x, y, z, 32, 0, Math.PI / 2); for (let k = 0; k < spokes; k++) P.box(c, 0.15, r * 1.78, 0.045, x, y, z, k / spokes * Math.PI); P.rod(c, r * 0.24, r * 0.24, 0.16, x, y, z, 14, 0, Math.PI / 2); };
 
 /* ---------- a coach: walls with real windows, so that one may sit inside and look out ---------- */
 const CW = 1.36, FLOOR = 1.16, SILL = 2.02, HEAD = 2.92, EAVE = 3.2;

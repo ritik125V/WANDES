@@ -7,7 +7,8 @@ import { emit } from '../core/events.js';
 // use: E works; ride: F works; walk: the feet are his own
 export const MODES = {
   vault: { when: p => p.vault, use: false, ride: false, walk: false },
-  out: { when: p => p.knockedOut, use: false, ride: false, walk: false },
+  out: { when: p => p.knockedOut && !p.thrown, use: false, ride: false, walk: false },
+  thrown: { when: p => p.thrown, use: false, ride: false, walk: false },   // (out of something that moved: bailout.js)
   mount: { when: p => p.mount, change: [1.45, 0.32], use: true, ride: true, walk: false },
   drive: { when: p => p.drive, change: [1.9, 0], use: false, ride: true, walk: false },
   carry: { when: p => p.carry, change: [1.05, 0.24], use: true, ride: true, walk: false },

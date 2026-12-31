@@ -11,6 +11,7 @@
 // yards come from landscape.js (land.houses).
 // Lamplight: the two lamps nearest the wanderer light only the houses' own materials and the
 // wanderer (a few lines added to those shaders), so the rest of the world pays nothing for it.
+import { weathered, wetFolk } from './weathered.js';
 import { share } from '../core/share.js';
 import * as THREE from 'three';
 import { farCopy } from '../core/hlod.js';
@@ -604,8 +605,14 @@ function buildHaunted(h, mats, T, flameMat) {
 }
 
 /* ---------- build ---------- */
+// The stone of the houses is a photograph (Poly Haven, CC0: public/assets/town), brought up to the brightness the colours laid on it expect
+let stonePics = null;
+export async function loadHousePics() {
+  const B = import.meta.env.BASE_URL + 'assets/town/', get = async n => createImageBitmap(await (await fetch(B + n)).blob());
+  try { const [a, n] = await Promise.all([get('vstone_a.jpg'), get('vstone_n.jpg')]); const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'); g.filter = 'brightness(2.5) saturate(1.25)'; g.drawImage(a, 0, 0, 1024, 1024); const t = o => { o.wrapS = o.wrapT = THREE.RepeatWrapping; o.anisotropy = 8; return o; }, m = document.createElement('canvas'); m.width = m.height = 512; m.getContext('2d').drawImage(n, 0, 0, 512, 512); stonePics = { map: t(new THREE.CanvasTexture(c)), normalMap: t(new THREE.CanvasTexture(m)) }; stonePics.map.colorSpace = THREE.SRGBColorSpace; } catch (e) { console.warn('stone pictures', e); }
+}
 export function buildHouses(scene) {
-  const T = makeTextures();
+  const T = makeTextures(); if (stonePics) T.stone = stonePics.map;
   const std = o => new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, ...o });
   const mats = {
     log: std({ map: T.log, color: '#8a5c3a' }), plank: std({ map: T.plank, color: '#8a6a4c' }), door: std({ map: T.plank, color: '#5a3e28' }),
@@ -638,6 +645,7 @@ export function buildHouses(scene) {
   for (const k in mats) if (k !== 'glass' && k !== 'glassH' && k !== 'lampGlass') candleLit(mats[k]);
   // lit windows glow only toward the outside: from inside, the glass shows the dark beyond
   patchMaterial(mats.glass, 'glowOut', sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  if (!gl_FrontFacing) totalEmissiveRadiance = vec3(0.0);'); });
+  if (stonePics) for (const k of ['stone', 'stoneH']) mats[k].normalMap = stonePics.normalMap; for (const k of ['log', 'plank', 'door', 'shingle', 'stone', 'slate', 'slateH', 'blueF', 'blueH', 'beamH', 'carve', 'lime', 'ochre', 'plankH', 'logH', 'doorH', 'shingleH', 'stoneH', 'woodC']) weathered(mats[k]); weathered(mats.glass, { panes: true });
   houses.mats = mats; houses.pics = T;
   const flameMat = new THREE.SpriteMaterial({ map: T.flame, color: new THREE.Color(3, 2.4, 1.6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false });
   houses.flameMat = flameMat;
@@ -804,6 +812,7 @@ export function updateHouses(dt, t, player, camera, scene) {
   if (near) { const [u, v] = toLocal(near, player.pos.x, player.pos.z); inside = !!roomAt(near, u, v, player.pos.y - near.floor + 0.1); }
   houses.hall = inside && near === houses.haunted;
   houses.inside += ((inside ? 1 : 0) - houses.inside) * Math.min(1, dt * 2);
+  wetFolk.value = weather.wet * (1 - houses.inside);
   scene.environmentIntensity = 1 - (near && (near === houses.home || near.airy) ? 0.5 : 0.75) * houses.inside;   // (the cottage has good windows)
   if (houses.haunted) updateHaunted(houses.haunted, dt, t, player, camera, inside && near === houses.haunted);
   // lamps: flicker; the two nearest to the wanderer light the house materials

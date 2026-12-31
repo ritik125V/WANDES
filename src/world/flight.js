@@ -16,11 +16,11 @@ const spin = (u, v, a) => { const c = Math.cos(a), s = Math.sin(a); for (let i =
 function setAxes(s, [X, Y, Z]) { s.pitch = Math.asin(clamp(Z[1], -1, 1)); if (Math.hypot(Z[0], Z[2]) > 1e-5) { s.yaw = Math.atan2(Z[0], Z[2]); s.roll = Math.atan2(X[1], Y[1]); } }
 /** one step. inp: { up, side (right +), rudder (right +), fast, slow }; gAt(x, z): the ground. Says what happened: '', 'off', 'land', 'crash' */
 export function fly(s, K, inp, dt, gAt) {
-  s.thr = clamp(s.thr + (inp.fast ? 0.7 : inp.slow ? -0.8 : 0) * dt, s.air && !inp.dead ? 0.28 : 0, 1); s.wp ||= 0; s.wr ||= 0;
+  s.thr = clamp(s.thr + (inp.fast ? 0.7 : inp.slow ? -0.8 : 0) * dt, s.air && !inp.dead ? 0.1 : 0, 1); s.wp ||= 0; s.wr ||= 0;
   const g0 = gAt(s.x, s.z), want = K.top * Math.sqrt(s.thr), rud = inp.rudder || 0;
   if (!s.air) {
     s.wp = s.wr = 0; const turn = clamp(inp.side + rud, -1, 1);
-    s.speed = clamp(s.speed + (s.thr > 0.02 ? clamp((want - s.speed) * 0.6, -2.5, K.pull * (0.35 + 0.65 * s.thr)) : -1.6) * dt - (inp.slow ? 7 * dt : 0), 0, K.top); if (s.thr < 0.02 && s.speed < 0.15) s.speed = 0;
+    s.speed = clamp(s.speed + (s.thr > 0.02 ? clamp((want - s.speed) * 0.6, -2.5, 0.55 * K.pull * (0.35 + 0.65 * s.thr)) : -1.6) * dt - (inp.slow ? 7 * dt : 0), 0, K.top); if (s.thr < 0.02 && s.speed < 0.15) s.speed = 0;
     s.yaw -= turn * clamp(s.speed / 4, 0, 1) * lerpTurn(s.speed) * dt; s.roll = ease(s.roll, 0, 5, dt);
     const ax = Math.sin(s.yaw), az = Math.cos(s.yaw), slope = (gAt(s.x + ax * 2, s.z + az * 2) - gAt(s.x - ax * 2, s.z - az * 2)) / 4, up = clamp((s.speed - K.stall * 0.45) / (K.stall * 0.3), 0, 1);
     if (Math.abs(slope) > 0.45 && s.speed > 9) return 'crash'; if (slope > 0.5) s.speed = Math.max(0, s.speed - 14 * dt);
@@ -28,7 +28,7 @@ export function fly(s, K, inp, dt, gAt) {
     if (s.speed > K.stall && (inp.up > 0.1 || s.speed > K.stall * 1.45 && !inp.slow && !(inp.up < 0))) { s.air = true; s.vy = 1.2; s.y += 0.06; s.up = 0; return 'off'; } return '';
   }
   const h = s.y - g0, lift = clamp((s.speed - K.stall * 0.62) / (K.stall * 0.3), 0, 1), hold = clamp((s.speed - K.stall * 0.35) / (K.stall * 0.6), 0.25, 1), A = axes(s.yaw, s.pitch, s.roll), [X, Y, Z] = A; s.up = (s.up || 0) + dt;
-  s.speed = clamp(s.speed + clamp((want - s.speed) * 0.5, -3.2, K.pull) * dt - 9.8 * Z[1] * (Z[1] > 0 ? 0.85 : 0.62) * dt, 4, K.top * 1.5);
+  s.speed = clamp(s.speed + clamp((want - s.speed) * 0.5, -3.2, K.pull) * dt - 9.8 * Z[1] * (Z[1] > 0 ? 0.85 : 0.62) * dt - (0.9 * (1 / Math.max(0.45, Math.abs(Math.cos(s.roll))) - 1) + 1.6 * Math.max(0, inp.up)) * Math.min(1, s.speed / K.stall / 2) * dt, 4, K.top * 1.5);
   // the stick: a touch leans it a little, held it goes on round
   const thin = clamp((s.y - CEILING) / 50, 0, 1); s.wp = ease(s.wp, (inp.up > 0 ? inp.up * (1 - thin) : inp.up) * (K.loops || 1.15) * (inp.up < 0 ? 0.8 : 1) * clamp((s.speed - K.stall * 0.35) / (K.stall * 1.5), 0.25, 1) * clamp(0.4 + h / 45, 0, 1), 5.5, dt);   // (gently just off the ground, and slow)
   s.wr = ease(s.wr, inp.side * (K.rolls || 1.7) * hold * clamp(h / 7, 0.12, 1), 4.5, dt);
@@ -36,12 +36,12 @@ export function fly(s, K, inp, dt, gAt) {
   // leaning turns it (most at about sixty degrees, on its back not at all)
   s.yaw -= Math.sin(s.roll) * Math.cos(s.pitch) * (Math.cos(s.roll) > 0 ? 1.85 : 1.85 * Math.abs(Math.sin(s.roll))) * 9.8 * K.turn / Math.max(12, s.speed) * dt;
   // let go of, not far off level: level. Pulling in a turn, the lean stays
-  const upright = Math.abs(s.roll) < 1.08; if (upright && Math.abs(s.pitch) < 0.75) { if (!inp.side && !inp.up) s.roll = ease(s.roll, 0, h < 12 ? 2.4 : 0.85, dt); if (!inp.up) s.pitch = ease(s.pitch, 0, 1.5, dt); }
+  const upright = Math.abs(s.roll) < 1.08; if (upright && Math.abs(s.pitch) < 0.75) { if (!inp.side && !inp.up) s.roll = ease(s.roll, 0, h < 12 ? 2.4 : 0.85, dt); if (!inp.up) s.pitch = ease(s.pitch, -0.2 * clamp((K.stall * 1.35 - s.speed) / (K.stall * 0.25), 0, 1), 1.5, dt); }
   // near the ground it will not be pushed down steeply: that is most of a landing done for you. (From a steep dive nobody saves you.)
   const down = 0.1 + 0.022 * Math.max(0, h); if (upright && h < 24 && s.pitch < -down && s.pitch > -0.7) { s.pitch = ease(s.pitch, -down, 5, dt); s.wp = Math.max(s.wp, -0.05); }
   // too slow, or too high: the nose falls, whichever way it was
   const fall = Math.max(1 - lift, thin); if (fall > 0) { const c = Math.cos(s.pitch); s.pitch = Math.max(-1.45, s.pitch - fall * (0.55 + 0.6 * Math.max(0.12, c) * (s.pitch > -0.35 ? 1 : 0.2)) * dt); }
-  s.vy = ease(s.vy, s.speed * Math.sin(s.pitch) - (1 - lift) * 7, 7, dt); const v = s.speed * Math.cos(s.pitch); s.x += Math.sin(s.yaw) * v * dt; s.z += Math.cos(s.yaw) * v * dt; s.y += s.vy * dt;
+  s.vy = ease(s.vy, s.speed * Math.sin(s.pitch) - (1 - lift) * 7 - 5 * clamp(1 - Math.cos(s.roll) / (inp.up > 0 ? 0.35 : 0.6), 0, 1), 3, dt); const v = s.speed * Math.cos(s.pitch); s.x += Math.sin(s.yaw) * v * dt; s.z += Math.cos(s.yaw) * v * dt; s.y += s.vy * dt;
   const g = gAt(s.x, s.z); if (s.y > g) return '';
   // touching: how fast the ground came up to it, and how it was held
   const rise = (g - g0) / Math.max(dt, 1e-3), hit = Math.max(0, rise) - s.vy; s.hit = hit; s.y = g; if (hit > 7 || Math.abs(s.roll) > 0.6 || Math.abs(rise) > s.speed * 0.45 + 1) return 'crash';

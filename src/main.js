@@ -1,3 +1,4 @@
+import { bailout, thrownKey, thrownPrompt, updateCanopies } from './player/bailout.js';
 import { barred, guns, buildGuns, gunsBefore, gunsAfter, gunSlow, toggleGun, nextGun, fireGun, reloadGun, setAim, putAway, armsNow, turnGun, chooseGun } from './player/guns.js';
 import { shelter, guarded, toggleCover, toggleCrouch } from './player/shelter.js';
 import { openEmoteWheel, pickEmote, emoteWheel, leanEmotes, stepEmotes, letGoEmotes, closeEmoteWheel } from './ui/emoteWheel.js';
@@ -23,7 +24,7 @@ import './core/lights.js';   // (before CSM is made)
 import { depthOnly } from './core/shadowGate.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { sm } from './core/math.js';
-import { loadWorld, world, hAt, fetchWithProgress } from './world/data.js';
+import { loadWorld, world, hAt, waterAt, fetchWithProgress } from './world/data.js';
 import { loadStrip, loadKtx2Array, doneKtx2 } from './world/textures.js';
 import { buildGardens, buildTrails, land, loadHills, HOUSE_SIZE } from './world/landscape.js';
 import { buildFarRanges, updateFarRanges, far } from './world/farRanges.js';
@@ -40,7 +41,7 @@ import { buildWater, updateWater, setReflMul } from './world/water.js';
 import { buildVegetation, updateVegetation, vegSpans } from './world/vegetation.js';
 import { buildFauna, updateFauna } from './world/fauna.js';
 import { shareOut } from './world/routine.js';
-import { buildGround, updateGround } from './world/ground.js';
+import { buildGround, updateGround, puff as groundPuff } from './world/ground.js';
 import { buildBirds, updateBirds, birds } from './world/birds.js';
 import { buildPlants3D, updatePlants3D } from './world/plants3d.js';
 import { updateCas, buildPost, buildViewPost, updatePost, post, grade } from './post.js';
@@ -64,7 +65,7 @@ import { cover, roofed } from './world/cover.js';
 import { buildHomes, updateHomes } from './world/homesIn.js';
 import { buildShopRooms, updateShopRooms } from './world/shopsIn.js';
 import { buildWeather, updateWeather, localWeather, weather, setWeather, setWeatherMode, setWeatherFreq, setRainDetail, KINDS, showers, spawnShower } from './world/weather.js';
-import { buildHouses, updateHouses, houseCamera, houses, interact, shellBetween, toWorld, indoors } from './world/houses.js';
+import { buildHouses, loadHousePics, updateHouses, houseCamera, houses, interact, shellBetween, toWorld, indoors } from './world/houses.js';
 import { buildJeeps, updateJeeps, jeeps, jeepInteract, jeepBy, markMine, driveStep, placeJeep } from './world/jeeps.js';
 import { initTitles } from './ui/titles.js';
 import { playOpening, opening } from './player/opening.js';
@@ -104,7 +105,7 @@ import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
 import { planes, buildPlanes, updatePlanes, planeInteract } from './world/planes.js';
-import { bombs, buildBombs, updateBombs, dropBomb } from './world/bombs.js';
+import { bombs, buildBombs, updateBombs, dropBomb, steam } from './world/bombs.js';
 import { markBurning } from './world/ruins.js';
 import { splash } from './world/bombs.js';
 import { sight, toggleSight, closeSight, sightClick, sightClear, sightLook, sightZoom, sightTick } from './ui/bombsight.js';
@@ -122,6 +123,7 @@ import { can } from './player/modes.js';
 import { story, startStory, storyTick, storyCamera, storyPrompt, storyInteract } from './story/index.js';
 import { perf, drawPerf, frameStats, resourceMemory } from './ui/perf.js';
 import { updateWind } from './world/wind.js';
+import { blur, setBlur } from './motionBlur.js';
 import { taa, taaMover, taaJitter, taaUnjitter, taaReset } from './taa.js';
 const taaLast = new THREE.Vector3();   // (a jump of the camera, a teleport: the TAA history is dropped)
 const _look = new THREE.Vector3();
@@ -221,14 +223,14 @@ async function boot() {
     // (the bells, morning and evening: over the whole valley, late by how far off you are)
     on('hour', ({ h }) => { if (h === 7 || h === 12 || h === 19) for (const b of town.bells) { const d = Math.hypot(b.x - player.pos.x, b.z - player.pos.z); if (d < 850) for (let i = 0; i < 5; i++) setTimeout(() => templeBell(0.5, { x: b.x, y: b.y, z: b.z }), i * 1900 + d / 0.343); } });
     buildWeather(scene, Q); weather.onThunder = (at, k) => { if (A.ctx) thunder(at, k); };
-    buildHouses(scene);
+    await loadHousePics(); buildHouses(scene);
     status('Building the hill town', 0.89);
     buildTown(scene, Q.trees === 0, renderer); await town.ready; await plantBeds(scene, csm); town.onToast = toast; town.onSit = onSit; buildNightLights(scene, town.lamps, Q.trees === 0);
     status('Lighting the fires at the tea huts', 0.93); await loadChai(); buildChai(scene); buildShops(scene); buildShutters(); buildHomes(scene); buildShopRooms(scene); buildCover(); buildGlass(scene); jeeps.onCall = j => (Math.random() < 0.6 ? ambience.snort : ambience.whinny)(0.14); shops.onToast = feuds.onToast = bag.onToast = tg.together.onToast = shelter.onToast = toast; rest.her = tg; shops.look = () => character.look; shops.wear = wearLook; shops.tryOn = look => { if (!story.on) return setLook(look, false).then(bodyChanged); }; buildWares(renderer, dish); await buildJeeps(scene); buildPlanes(scene); buildRailway(scene, { hAt }); buildShore(scene, Q.trees === 0); town.onUse = n => villageUse(n, player, toast); buildBombs(scene, Q.trees < 1); buildFort(scene); buildTanks(scene); fort.onToast = tanks.onToast = toast; tanks.onHurt = (dmg, from) => hurtPlayer(dmg, from, 'car'); fort.shake = tanks.shake = k => { cam.shake = Math.max(cam.shake || 0, k); feel('bump', k); }; sight.onToast = toast; planes.onSplash = (x, y, z, k) => splash(x, y, z, 1 + k); jeeps.onHorn = heedHorn; railway.onToast = toast; marks.trains = trainMarks; railView(() => cam.fpv || !!player.carry?.dark);
     railway.onRide = (yaw, side) => { player.carry.fpv = cam.fpv; cam.fpv = true; cam.yaw = yaw + side * 0.95 + Math.PI; cam.pitch = 0.05; }; railway.onHit = (v, from) => { hurtPlayer(Math.min(96, 18 + v * 6), from, 'car'); cam.shake = 2.4; };
     // (a jeep on the line is thrown off it)
     railway.onJeep = (c, v, rel) => { for (const j of jeeps.list) { if (Math.abs(j.pos.x - c.x) > 14 || Math.abs(j.pos.z - c.z) > 14 || Math.abs(j.pos.y - c.y) > 2.5) continue; const [u, w] = rel(j.pos.x, j.pos.z), r = 2.45; if (Math.abs(u) > r || Math.abs(w) > c.len / 2 + 1.6) continue; const e = Math.sign(u) || 1, k = r - Math.abs(u) + 0.05, X = Math.cos(c.yaw) * e, Z = -Math.sin(c.yaw) * e; j.pos.x += X * k; j.pos.z += Z * k; if (v < 1.5) { j.speed *= 0.5; continue; } j.speed = 0; if (j.npc) jeeps.onKnock?.(j, v, X, Z); if (player.drive === j) { hurtPlayer(Math.min(90, 10 + v * 4), c, 'car'); cam.shake = 2.4; } else j.push = { x: X * v * 0.7, z: Z * v * 0.7, spin: e * 1.6 }; } };
-     jeeps.onLand = dmg => hurtPlayer(dmg, null, 'fall'); jeeps.onTank = () => { if (guns.out) chooseGun(null); }; planes.onToast = toast; planes.onCrash = (j, dmg, v, wet) => { hurtPlayer(dmg, null, 'car'); planeCrash(j, v, wet); }; crashes.onToast = toast; crashes.onHurt = d => { hurtPlayer(d, null, 'car'); cam.shake = Math.max(cam.shake || 0, 0.5 + d / 40); }; bombs.onToast = toast; bombs.onHurt = (dmg, from) => hurtPlayer(dmg, from, 'car'); bombs.shake = k => { feel('blast', k / 1.2); happened('bomb', '', performance.now() / 1000); cam.shake = Math.max(cam.shake || 0, k); }; jeeps.onToast = toast; buildTraffic(toast);
+     jeeps.onSkid = (x, y, z, k, loose) => loose ? groundPuff('dust', x, y, z, 2, 1.2 + k) : steam(x, y + 0.12, z, (Math.random() - 0.5) * 0.7, 0.35 + Math.random() * 0.4, (Math.random() - 0.5) * 0.7, 0.8, 0.16 * k, 0.75 + Math.random() * 0.5, 1.5); jeeps.onLand = dmg => hurtPlayer(dmg, null, 'fall'); Object.assign(bailout, { scene, csm, onHurt: d => hurtPlayer(d * vitals.TOUGH, null, 'fall'), onToast: toast, onLand: (v, wet, p) => { feel('land', v / 8); if (wet) splash(p.x, waterAt(p.x, p.z), p.z, 1 + Math.min(1, v / 18)); else if (v > 3) groundPuff('dust', p.x, p.y, p.z, 5, 1.6); }, puff: (x, y, z, v) => groundPuff('dust', x, y, z, 1, 0.8 + v * 0.05) }); jeeps.onTank = () => { if (guns.out) chooseGun(null); }; planes.onToast = toast; planes.onCrash = (j, dmg, v, wet, lone) => { const far = lone ? player.pos.distanceTo(j.pos) : 0; if (far < 16) hurtPlayer(dmg * (1 - far / 16), null, 'car'); planeCrash(j, v, wet); }; crashes.onToast = toast; crashes.onHurt = d => { hurtPlayer(d, null, 'car'); cam.shake = Math.max(cam.shake || 0, 0.5 + d / 40); }; bombs.onToast = toast; bombs.onHurt = (dmg, from) => hurtPlayer(dmg, from, 'car'); bombs.shake = k => { feel('blast', k / 1.2); happened('bomb', '', performance.now() / 1000); cam.shake = Math.max(cam.shake || 0, k); }; jeeps.onToast = toast; buildTraffic(toast);
       buildBlood(scene, csm); buildGuns(scene, houses.home); guns.onToast = toast; guns.talking = () => !!(story.talking || shops.open || bag.open || people.talking); people.onRun = j => { if (vitals.hitCool > 0 || story.on) return; vitals.hitCool = 1; hurtPlayer(Math.min(45, Math.abs(j.speed) * 3.5), j.pos, 'car'); }; people.onToast = toast; initTitles(() => !started || opening.on || rest.on || story.on || isBigMapOpen()); vitals.onToast = toast; emoteUi.toast = toast; seats.onToast = toast;
     // blacking out: you come to at the nearest of the places
     vitals.onBlackout = () => { if (story.on) { const th = land.hills.pads.find(p => p.kind === 'trailhead'); teleport(th.x, th.z); toast('You come to by the trail'); return; } const P = buildPlaces(); let bi = 0, bd = 1e18; P.forEach((p, i) => { const d = (p.x - player.pos.x) ** 2 + (p.z - player.pos.z) ** 2; if (d < bd) { bd = d; bi = i; } }); travel(bi); toast('You come to at ' + P[bi].name + '. Better keep out of fights for a while.'); }; initNet(scene); net.onToast = toast; people.room = await navigator.storage?.estimate?.().then(e => e.quota, () => undefined); buildPeople(scene, Q.trees); buildGangs(scene, toast); vision.onToast = toast; marks.gangs = () => gangs.list.map((g, i) => ({ ...g, held: gangs.held && keepOf(gangs.held.gang) === gangs.list[i] }));
@@ -259,7 +261,7 @@ async function boot() {
       else if (back) { const q = JSON.parse(back); setWhere(q); resumed = true; }
     } catch (e) { console.warn('no saved place', e); }
     if (params.has('nopost')) { renderer.toneMapping = THREE.AgXToneMapping; composer = { render: () => renderer.render(scene, camera), setSize: () => {} }; buildPost(renderer, scene, camera, Q); }
-    else composer = buildPost(renderer, scene, camera, Q);
+    else composer = buildPost(renderer, scene, camera, Q); blur.want = !!Q.blur;
     updateTerrain(0, camera.position, true); updateFlora(0, camera.position, true); updateSky(0, 0, camera, true);
     status('Preparing shaders', 0.98);
     camera.layers.enable(1);
@@ -510,13 +512,13 @@ function frame(now) {
   const wp = nav.target ? `${nav.target.name} \u00b7 ${fmtDist(routeLength())}` : '';
   if (wp !== shownWp) { shownWp = wp; $('wp').hidden = !wp; $('wp').querySelector('span').textContent = wp; }
   updateAnimals(dt, t, player, camera); updateStable(player); hunt(dt, player); restPrompt(player); if (started) { updateWife(dt, player, story.on); tg.comeAgain(); } mark('animals');
-  updatePlanes(dt, player, weather.l?.rain || 0.2, t); updateBombs(dt, player, sky.day); updateCrashes(dt, camera.position); updateTanks(dt, player, camera); updateFort(dt, t, player, sky.night, story.on || !started); updateGlass(dt); updateJeeps(dt, player, sky.night, camera.position);
+  updateCanopies(dt); updatePlanes(dt, player, weather.l?.rain || 0.2, t); updateBombs(dt, player, sky.day); updateCrashes(dt, camera.position); updateTanks(dt, player, camera); updateFort(dt, t, player, sky.night, story.on || !started); updateGlass(dt); updateJeeps(dt, player, sky.night, camera.position);
   updateSpeedo(player.drive?.cart ? null : player.drive, GEARS);
   updateNightLights(sky.night, player.drive?.cart || player.drive?.plane || player.drive?.tank ? null : player.drive || litJeep(), player.pos, toast, rdt);
   if (started) { daysTick(sky.tod); combatTick(dt); emotesTick(); autosave(rdt, mayKeep()); const h = Math.floor(sky.tod); if (h !== hourWas) { hourWas = h; emit('hour', { h }); } }
-  const pr = rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? planes.prompt || jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || railway.prompt || planes.prompt || jeeps.prompt || seats.prompt || animals.prompt;
+  const pr = player.thrown ? thrownPrompt(player) : rest.wait ? rest.prompt : player.sit ? 'Stand up' : player.carry ? carryPrompt() : player.busy ? '' : player.drive ? planes.prompt || jeeps.prompt : player.mount ? animals.prompt : rest.prompt || houses.prompt || stable.prompt || shops.prompt || chai.prompt || (besideHer() ? bag.prompt || town.prompt || people.prompt : people.prompt || bag.prompt || town.prompt) || railway.prompt || planes.prompt || jeeps.prompt || seats.prompt || animals.prompt;
   // vehicles (the jeep, a horse, a seat behind a friend) are F, as in GTA; everything else is E
-  const keyF = !!(rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (railway.prompt ? atTrain() : planes.prompt || jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
+  const keyF = !!(player.thrown || rest.wait || player.carry || player.drive || player.mount || (pr && !rest.prompt && !stable.prompt && !houses.prompt && !shops.prompt && !chai.prompt && !people.prompt && !bag.prompt && !town.prompt && (railway.prompt ? atTrain() : planes.prompt || jeeps.prompt || seats.prompt || /horse/i.test(animals.prompt))));
   const sp = storyPrompt(); showPrompt(sp || (pr && pr === people.prompt && !IS_TOUCH && (teasable(people.near) || besideHer()) ? 'Hold: ' + pr[0].toLowerCase() + pr.slice(1) : pr), keyF && !sp ? 'F' : 'E');
   csm.update(); scheduleShadows();
   grade.storm = Math.min(1, 0.5 * weather.l.over + 0.7 * weather.l.storm);   // (the grade greys under heavy cloud)
@@ -544,7 +546,8 @@ function frame(now) {
   if (started) drawMap(player.pos, player.yaw, cam.yaw); hudTick(dt); mark('hud');
   audioTick(dt, info, { player, camera, camYaw: cam.yaw, night: sky.night, rain: weather.l.rain, snow: weather.l.snow, wind: weather.l.wind, inside: houses.inside, village: villageNear(player.pos), soaked: weather.wet, rainAt, hall: houses.hall, perch, loose: !!(TEST && window.__wlEye) }); mark('audio');
   { const j = player.drive, a = player.mount, m = j ? j.body : a ? a.root : bodyLayer()?.root;
-    if (taa.on && m) { m.updateWorldMatrix(true, false); if (j) taaMover(j, m.matrixWorld, [-1, 0.1, -2], [1, 2.1, 1.9]); else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
+    if ((taa.on || blur.pass) && m) { m.updateWorldMatrix(true, false); if (j) { const K = j.plane && j.K; if (K) taaMover(j, m.matrixWorld, [-K.half - 0.3, j.S.air ? -0.4 : 0.22, K.tail - 0.6], [K.half + 0.3, K.high + 0.5, K.nose + 0.6]); else taaMover(j, m.matrixWorld, [-(j.wide ?? 0.95) - 0.12, 0.1, (j.tail ?? -1.9) - 0.12], [(j.wide ?? 0.95) + 0.12, j.tank ? 3 : 2.1, (j.nose ?? 1.8) + 0.12]); } else if (a) taaMover(a, m.matrixWorld, [-0.8 / m.scale.x, 0.06 / m.scale.x, -1.5 / m.scale.x], [0.8 / m.scale.x, 2.8 / m.scale.x, 1.7 / m.scale.x]); else taaMover(m, m.matrixWorld, [-0.6 / m.scale.x, 0.05 / m.scale.x, -0.6 / m.scale.x], [0.6 / m.scale.x, 2 / m.scale.x, 0.6 / m.scale.x]); } else taaMover(null); }
+  setBlur(player.drive ? Math.abs(player.drive.speed || 0) : player.carry ? Math.abs(player.carry.speed || 0) : 0, dt);
   mark('misc'); gpuT.begin(); { const useView = view.on && viewComposer; if (taa.on && camera.position.distanceToSquared(taaLast) > 400) taaReset(); taaLast.copy(camera.position); if (!useView) taaJitter(camera, renderer.domElement.width, renderer.domElement.height); (useView ? viewComposer : composer).render(dt); taaUnjitter(camera); } gpuT.end(); mark('render');
   catchPostcard(canvas, t, started && !isMenuOpen() && !isBigMapOpen() && !$('fade').classList.contains('on') && houses.inside < 0.1 && sky.day > 0.12 && !player.knockedOut);
   const cpuMs = performance.now() - cpu0; perf.add(rdt, cpuMs, gpuT.ok ? gpuT.ms : 0);
@@ -734,6 +737,7 @@ const gfx = buildSettingsPanel({
   onLive: (k, v) => {
     if (k === 'fps') { perf.toggle(v); renderDisplay?.(); }
     if (k === 'res') { Q.pr = v; Q.minPr = Q.autoRes ? Math.max(0.5, v * 0.6) : v; gov.reset(); applyGov(); pend.s = 0; setRenderScale(v); }
+    if (k === 'blur') blur.want = v;
     if (k === 'autoRes') { Q.autoRes = v; Q.minPr = v ? Math.max(0.5, Q.pr * 0.6) : Q.pr; if (!v) { gov.reset(); applyGov(); pend.s = 0; setRenderScale(Q.pr); } }
     if (k === 'rain') { Q.rain = v; setRainDetail(v); }
     if (k === 'cap') setFrameCap(v);
@@ -825,7 +829,8 @@ $('mControls').innerHTML = `<div id="padbox"></div><dl>
   <dt><kbd>F</kbd></dt><dd>Get in or out of the jeep (or a free seat beside a friend), get on or off a horse, ride behind a friend. <kbd>E</kbd> works for these on foot too</dd>
   <dt><kbd>E</kbd> by a jeep</dt><dd>Drive it, or make it yours: a jeep of yours is on your map. A few of the townspeople drive too; stand in the road, or point a gun at the driver, to stop one, and <kbd>F</kbd> pulls them out of it. Some of them shoot</dd>
   <dt>Carts</dt><dd>The few horse carts go like the jeeps: <kbd>F</kbd> up on to the bench, <kbd>Shift</kbd> to trot, <kbd>E</kbd> to call to the horse</dd>
-  <dt>In the jeep</dt><dd><kbd>W</kbd>/<kbd>S</kbd> drive and brake, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> for more, <kbd>Space</kbd> handbrake, <kbd>E</kbd> horn, <kbd>H</kbd> headlights, <kbd>F</kbd> get out</dd>
+  <dt>In the jeep</dt><dd><kbd>W</kbd>/<kbd>S</kbd> drive and brake, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Shift</kbd> for more, <kbd>Space</kbd> handbrake, <kbd>E</kbd> horn, <kbd>H</kbd> headlights, <kbd>F</kbd> get out. Pressed while it is moving, <kbd>F</kbd> throws you out on the road: it hurts, the faster the more, and the jeep rolls on without you</dd>
+  <dt>Jumping out of an aeroplane</dt><dd><kbd>F</kbd> in the air. You fall: <kbd>W</kbd> dives, <kbd>S</kbd> slows you, <kbd>A</kbd> <kbd>D</kbd> turn. <kbd>F</kbd> or <kbd>Space</kbd> opens the parachute; then <kbd>A</kbd> <kbd>D</kbd> steer it, <kbd>W</kbd> goes faster, and <kbd>S</kbd> just above the ground sets you down softly. The aeroplane flies on alone, and crashes</dd>
   <dt>On a horse</dt><dd><kbd>Space</kbd> jump (walls and fences too, at a trot or faster); standing still, it rears</dd>
   <dt>Your horse</dt><dd>Call it from the wheel on <kbd>E</kbd>: it gallops up from wherever it is. Left far behind, it goes home to the stable by the cottage; at the rail there <kbd>E</kbd> ties it with a rope, and then it stays</dd>
   <dt>At the cottage</dt><dd><kbd>E</kbd> at the big bed upstairs: sleep until morning. <kbd>E</kbd> at a sofa: sit down</dd>
@@ -872,6 +877,7 @@ $('credits').innerHTML = CREDITS;
 // F: into or out of a vehicle (the jeep, a seat in a friend's jeep, a horse, behind a friend on a horse)
 function useF() {
   if (rest.wait) { wakeUp(); return; }
+  if (player.thrown) { thrownKey(player); return; }
   if (player.goto || !can(player, 'ride')) return;   // (already on the way to it)
   if (player.carry) { leaveCarry(); return; } if (player.drive?.plane) { planeInteract(player); return; } if (player.drive) { jeepInteract(player); return; } if (player.mount) { animalInteract(player); return; }
   if (player.sit || player.busy) return;

@@ -305,7 +305,7 @@ function acquire(m) {
   play(m, m.clip, 0); if (m.dead) lieDown(m, true); return true;
 }
 function release(m) {
-  const inst = m.body; if (!inst) return; wash(m); if (inst.armed) { inst.armed.wear(null); inst.gunOn = false; }
+  const inst = m.body; if (!inst) return; wash(m); if (inst.root.userData.dress?.mesh) inst.root.userData.dress.mesh.visible = true; if (inst.armed) { inst.armed.wear(null); inst.gunOn = false; }
   sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
 }
 // what somebody has on: by who they are, and by the weather and the height of the place as they come out of doors

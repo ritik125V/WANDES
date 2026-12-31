@@ -1042,7 +1042,6 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Over water an aeroplane's height is above the water; crashed there it splashes and sinks.
 - Jeeps lose their hold above about 32 degrees and slide down; past 48 there is none. A hard landing hurts.
 - Soldiers wear one plain uniform and carry submachine guns, rifles on the towers. An eye on the screen shows how sure they are of you. Three posts and one more round cover the yard by the offices.
-- Not done of what it proposed: sharper clouds, parapets on bends, the old valley's square on the big map, the shadow of the crouched player, coats that clip when people run.
 
 ## A phone, or a real controller, in the hand (2026-12-31)
 
@@ -1066,4 +1065,23 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - Soldiers who notice you walk over to look; out of their sight, four search where you were last seen, in widening rings. The bomber's slow turns spoil the flak's aim more than a jet's do, or weaving would gain it nothing.
 - The far villages' things can be used (`villageUse.js`); sheep and yaks graze by them. Silvermere has reeds, ducks and small waves (`shore.js`).
 - For speed: a middle form of the jeeps from 14 m, a door in one or two pieces instead of seven, shadows of people near only, soft discs beyond.
-- Not done: sleepers in beds, hands on the wheel and working dials, tank tracks that crush, brighter moonlight (the owner's choice), and what is listed above.
+- Left as it is: moonlight. Brighter nights are the owner's choice.
+
+## What was left over (2026-12-31, asked for by the owner)
+
+- From ten to six the townspeople lie in their beds (`residents.js`, `coverlet` in `homesIn.js`), one in each bed; whoever has none sits up, and a gang's house keeps watch. Talking to them, or a gun, wakes them. Hat, apron and skirt are off for the night.
+- Your own hands on a jeep's wheel in first person: the body is drawn without its head. An aeroplane has five working dials (`cockpit.js`), there only while you sit behind them; still nobody drawn at its controls.
+- A tank presses an empty jeep flat; it is whole again at dawn.
+- Low walls of stone on the outside of bends with a drop (`alongRoad` in `village70.js`). Cloud edges are torn (`torn` in `sky.js`). The map has shaded hills, and the old valley's snow fades at its edge.
+- A coat's tails go with the thigh from just below the hip, a skirt as before. The crouched player has a soft shade underneath.
+- `packs` counted 14 of 200 as one in seven; it is 25 now, which is.
+
+## Vehicles, surfaces and jumping out (2026-12-31, asked for by the owner)
+
+- Tyres that let go (`tyres.js`, tested in `unit/tyres.test.mjs`), marks on the road (`skidMarks.js`), and one very good old car, the Aldermoor Eight (`roadCar.js`), at Larkrise.
+- Aeroplanes, trains and tanks share one skin (`planeSkin.js`: metal, paint, rivets, dirt, a mirror of sky and land); houses and jeeps weather and get wet by `weathered.js`. The jet's flame is `burner.js`; the blur of speed `motionBlur.js` (Settings, Motion blur).
+- The sound of the big machines is recorded (`audio/wings.js`, cut by `scripts/sound/wings.mjs`).
+- F on the move throws you out (`player/bailout.js`). On the road you roll, and it costs by speed: 3 of 100 at 18 km/h, 35 at 75. In the air you fall; F or Space opens a round parachute. Whatever you left goes on alone until it stops or crashes.
+- Any material made after the start must go through `csm.setupMaterial`, or every cascade of the sun lights it at once: it comes out white.
+- A burnt thing has all its materials swapped for coal: code that sets a uniform of its own material each frame has to look at `charred` first.
+- `team/tools/bail-check.mjs` tries all this (PART=road, PART=sky).

@@ -71,7 +71,7 @@ const SEQ = Array.from({ length: 8 }, (_, i) => [HALTON(i + 1, 2) - 0.5, HALTON(
 export const taa = { pass: null, on: false, sharp: 0.35, frame: 0, jx: 0, jy: 0, saved: [0, 0], applied: false };
 
 // the one thing that moves with you: its place this frame and last, and the box (in its own space) it fills
-const mover = { on: false, id: null, now: new THREE.Matrix4(), was: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
+export const mover = { on: false, id: null, now: new THREE.Matrix4(), was: new THREE.Matrix4(), lo: new THREE.Vector3(), hi: new THREE.Vector3() };
 export function taaMover(id, matrix, lo, hi) {
   if (!id) { mover.on = false; mover.id = null; return; }
   if (mover.id === id) mover.was.copy(mover.now); else mover.was.copy(matrix);

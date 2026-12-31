@@ -13,6 +13,7 @@
 // darkens and shines when wet, lightning flashes in storms and thunder follows.
 // Cost: one instanced draw for the precipitation (density scales with the preset), a few
 // uniforms elsewhere; lightning bolts exist only for a fraction of a second.
+import { wetU } from './weathered.js';
 import * as THREE from 'three';
 import { clamp, sm, lerp, nz } from '../core/math.js';
 import { hAt } from './data.js';
@@ -282,7 +283,8 @@ export function buildWeather(scene, quality) {
   const hTex = new THREE.DataTexture(hm, N, N, THREE.RedFormat); hTex.magFilter = hTex.minFilter = THREE.LinearFilter; hTex.needsUpdate = true;
   Object.assign(cloudMat.uniforms, { uFogK: { value: 0 }, uFogCol: { value: new THREE.Color() }, uCov: { value: 0 }, uMtn: { value: 0.3 }, uDark: { value: 0 }, uFlash: { value: 0 }, tHill: { value: hTex }, uWorld: { value: WORLD_W } });
   cloudMat.fragmentShader = 'uniform float uCov, uMtn, uDark, uFlash, uWorld, uFogK; uniform vec3 uFogCol; uniform sampler2D tHill;\n' + cloudMat.fragmentShader
-    .replace('float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05);',
+    .replace('float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05);',   // (sky.js: what tears the edges comes after it)
+
       'float hill=texture2D(tHill,clamp(vW.xz/uWorld+0.5,0.0,1.0)).r;\n        float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05+uCov+uMtn*hill*clamp(0.6+n,0.0,1.2));')
     .replace('gl_FragColor=vec4(col,cov*fade*0.9);',
       'col*=mix(1.0,0.32,uDark*cov); col+=vec3(0.75,0.8,1.0)*uFlash*cov;\n        float fogT=exp(-uFogK*length(vW-cameraPosition)); col=mix(uFogCol,col,fogT);   // lost in mist and rain\n        gl_FragColor=vec4(col,cov*fade*mix(0.9,0.98,uDark)*mix(0.35,1.0,fogT));');
@@ -368,7 +370,7 @@ export function updateWeather(dt, t, camera, player) {
   const wetting = precip * (1 - L.snow * 0.7);
   if (wetting > 0.05) w.wet = Math.min(1, w.wet + wetting * dt / 45);
   else w.wet = Math.max(0, w.wet - dt / 420 * (0.4 + (1 - L.over) * sky.day));
-  terrainU.uWet.value = w.wet;
+  terrainU.uWet.value = wetU.value = w.wet;
 
   // sunlight and sky under cloud
   const shade = 1 - 0.85 * L.over;

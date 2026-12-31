@@ -30,10 +30,10 @@ export function updateSpeedo(j, gears) {
   if (!el) build();
   const on = !!j; if (on !== shown) { shown = on; el.hidden = !on; }
   if (!on) { smooth = 0; lastA = null; return; }
-  const sc = j.plane ? Math.max(3, Math.ceil(j.K.top * 3.6 * 1.3 / MAX)) : 1; if (sc !== scale) { scale = sc; lastA = null; el.querySelectorAll('text').forEach((t, i) => { t.textContent = i * 20 * sc; }); }
+  const sc = j.plane ? Math.max(3, Math.ceil(j.K.top * 3.6 * 1.3 / MAX)) : j.car ? 2 : 1; if (sc !== scale) { scale = sc; lastA = null; el.querySelectorAll('text').forEach((t, i) => { t.textContent = i * 20 * sc; }); }
   const kmh = Math.abs(j.speed) * 3.6; smooth += (kmh - smooth) * 0.25;
   // (the dial is written only when its reading moves a visible step: each write makes the browser restyle it; T7)
-  let g = 0; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
+  let g = 0; if (j.car) gears = [0, 13, 23.9, 33.9, 99]; const sp = Math.abs(j.speed); while (g < 3 && sp > gears[g + 1]) g++;
   const gt = j.tank ? `${j.shells ?? 24} shells \u00b7 ${Math.ceil(j.hull ?? 100)}%` : j.plane ? `${Math.round(j.alt)} m \u00b7 ${j.K.great ? j.bombs ? j.bombs > 1 ? j.bombs + ' nuclear bombs' : '1 nuclear bomb' : 'no bombs' : !j.K.rack ? '' : (j.bombs ?? 0) + ' bombs'}` : j.speed < -0.2 ? 'R' : sp < 0.3 ? 'N' : String(g + 1), nt = String(Math.round(smooth));
   if (gear.textContent !== gt) gear.textContent = gt;
   if (num.textContent !== nt) num.textContent = nt;

@@ -1,4 +1,5 @@
 // Third-person character, movement physics and orbit camera.
+import { updateCockpit } from '../world/cockpit.js';
 import { feel } from '../pad/feel.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -14,8 +15,8 @@ import { footstep, breath, jumpOff, landing } from '../audio/ambience.js';
 import { HALF, M as GRID } from '../world/layout.js';
 import { townCollide, townFloor, townVaultScan, townClimbScan, townSolid, townBlocked } from '../world/town.js';
 import { rideStep, STIRRUP, setReins } from '../world/animals.js';
-import { flyStep, planeSeat } from '../world/planes.js';
-import { jeeps, driveStep, jeepCollide, leaveJeep, SEAT, wheelGrip, jeepFoot, jeepPlanes, jeepSide } from '../world/jeeps.js';
+import { flyStep, planeSeat, planes } from '../world/planes.js';
+import { jeeps, driveStep, jeepCollide, leaveJeep, seatOf, wheelGrip, jeepFoot, jeepPlanes, jeepSide } from '../world/jeeps.js';
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, closeLoop, bend, loadOwnClips, ownClips } from '../world/folk.js';
 import { faceRig, updateFace, faceEvery } from '../world/face.js';
@@ -27,6 +28,7 @@ import { shelter, shelterStep } from './shelter.js';
 import { moves, bindMoves, hasMove, playMove, stopMove, pauseMove, moveName, moveStep, moveOver } from './moves.js';
 import { emit } from '../core/events.js';
 import { mode, stepMode, changeTime } from './modes.js';
+import { thrownStep, thrownKey, endThrown, lieAs, limbsAs } from './bailout.js';
 import { goRound } from '../core/steer.js';
 import { placeCamera, cutArm } from '../core/camera.js';
 import { Behaviour } from '../characters/behaviour.js';
@@ -725,6 +727,7 @@ function steerTo(dt) {
 function stepPlayer(dt, clockT) {
   if (player.goto && (Math.hypot(input.forward(), input.strafe()) > 0.3 || player.knockedOut || player.vault || player.mount || player.drive || player.carry || player.sit || player.busy)) player.goto = null;
   if (player.vault) { input.consumeJump(); vaulting(dt); return; }
+  if (player.thrown) { if (input.consumeJump()) thrownKey(player); if (thrownStep(dt, player, input.forward(), input.strafe(), cam.yaw)) { thrownBody(dt); return; } fellOut(); }
   const out = player.knockedOut;   // (lying on the ground: no moving)
   const go = player.goto && !out ? steerTo(dt) : null;
   let f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
@@ -1160,11 +1163,12 @@ const DRIVE = { thigh: -1.45, spread: 0.12, knee: 1.35 };
 const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
 function driving(dt, f, s, run) {
   if (layer?.moving) { f = s = 0; run = false; }   // (seated first, then away)
+  planes.within = jeeps.within = !!cam.fpv && !cam.show;
   if (player.drive.plane) flyStep(dt, player, f, s, !layer?.moving && (input.run() || !!input.keys.ShiftLeft || !!input.keys.ShiftRight), !layer?.moving && (input.consumeJump() || !!input.keys.Space), layer?.moving ? 0 : (input.keys.KeyE ? 1 : 0) - (input.keys.KeyQ ? 1 : 0)); else driveStep(dt, player, f, s, run, !!input.keys.KeyE, input.consumeJump() || !!input.keys.Space);   // (GTA: E the horn, Space the handbrake)
   if (!model || !player.drive) return;
   const j = player.drive;
   j.body.updateMatrixWorld(true);
-  if (j.plane) { planeSeat(j, model.position); tmp.set(0, 1, 0).transformDirection(j.body.matrixWorld); model.position.addScaledVector(tmp, 0.12 - hipH); } else { model.position.copy(SEAT).applyMatrix4(j.body.matrixWorld); model.position.y -= hipH - 0.12; }
+  if (j.plane) { planeSeat(j, model.position); tmp.set(0, 1, 0).transformDirection(j.body.matrixWorld); model.position.addScaledVector(tmp, 0.12 - hipH); } else { model.position.copy(seatOf(j)).applyMatrix4(j.body.matrixWorld); model.position.y -= hipH - 0.12; }
   model.quaternion.copy(j.body.getWorldQuaternion(_q1)).multiply(_q2.setFromAxisAngle(_up, faceOffset));
   if (mixer) {
     acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) acts['M_' + moves.name]?.setEffectiveWeight(0);
@@ -1235,6 +1239,19 @@ function seated(dt) {
    date: { kind: 'jeep' | 'pillion', seat (world position of the hips' perch), quat or yaw/pitch }) ---- */
 const PASSENGER_ARMS = { up: -0.35, out: -0.18, low: -0.9 };
 const HOLD_ON = { up: -0.95, out: -0.25, low: -0.75 };
+/* ---- out of a car on the move, out of an aeroplane, under a parachute (bailout.js) ---- */
+let lastThrown = null;
+function thrownBody(dt) {
+  const T = lastThrown = player.thrown; motion.airT = 0; motion.lastY = player.pos.y; if (!model) return; if (mixer) {
+    acts.Idle?.setEffectiveWeight(1); for (const k of ['Walk', 'Run', 'Sprint', 'Jog', 'Jump', 'Swim', 'WalkSlow', 'Look', 'RunStop', 'RunHurt', ...SETTLED, 'Sit']) acts[k]?.setEffectiveWeight(0); if (moves.name) { stopMove(); acts['M_' + moves.name]?.setEffectiveWeight(0); } tick(dt * 0.3); }
+  model.rotation.order = 'YXZ'; lieAs(T, model, player.pos, player.yaw, faceOffset); model.updateMatrixWorld(true); if (rig === 'biped') limbsAs(T, model, bend, legs, body.arms, body.spine, body.head);
+}
+// down: on your feet again out of the roll, a knee taking the landing, or lying there
+function fellOut() {
+  const T = lastThrown; lastThrown = null; if (model) { model.rotation.order = 'YXZ'; model.rotation.set(0, player.yaw + faceOffset, 0); } if (!T) return; motion.prevYaw = player.yaw; motion.yawV = 0;
+  if (player.knockedOut) { const a = acts.M_knockedOut; if (a) playMove('knockedOut', a.getClip().duration * 0.9, 1, null, true); }
+  else if (player.rose && hasMove('getUp')) { playMove('getUp', 2.9, 1.7, 5.4 / 1.7); player.riseT = 5.0 / 1.7; } else if (T.kind === 'sky' && !player.swimming && hasMove('land')) { playMove('land', 0.12, 1.1, 1.3); player.landT = 1.1; } player.rose = false;
+}
 function carried(dt) {
   const c = player.carry;
   player.speed = 0; player.vy = 0; player.ground = true; player.swimming = false;
@@ -1268,10 +1285,19 @@ function flightCamera(dt, camera, clockT, j) {
   } else {
     tmp.copy(player.pos).addScaledVector(fc.u, 1.5); cam.tgt.lerp(tmp, 1 - Math.exp(-22 * dt)); if (cam.tgt.distanceTo(tmp) > 12) cam.tgt.copy(tmp);
     _dir.copy(fc.z).negate().applyAxisAngle(fc.u, fc.oy); _fr.crossVectors(fc.u, _dir).normalize(); _dir.applyAxisAngle(_fr, -(fc.op + (j.S.air ? 0.16 : PITCH0)));
-    camera.position.copy(cam.tgt).addScaledVector(_dir, cam.dist + 5.2 + j.K.half * 0.55 + j.speed * 0.045); const g = Math.max(hAt(camera.position.x, camera.position.z), waterAt(camera.position.x, camera.position.z)) + 0.9; if (camera.position.y < g) camera.position.y = g;
+    camera.position.copy(cam.tgt).addScaledVector(_dir, cam.dist + 5.2 + j.K.half * 0.5 + j.speed * 0.03); const g = Math.max(hAt(camera.position.x, camera.position.z), waterAt(camera.position.x, camera.position.z)) + 0.9; if (camera.position.y < g) camera.position.y = g;
     camera.up.copy(fc.u); camera.lookAt(cam.tgt); camera.up.set(0, 1, 0);
   }
-  cam.yaw = fc.yaw = Math.atan2(fc.z.x, fc.z.z) + Math.PI; cam.pitch = PITCH0; shake(camera, dt);
+  cam.yaw = fc.yaw = Math.atan2(fc.z.x, fc.z.z) + Math.PI; cam.pitch = PITCH0; widen(camera, dt, j.speed / j.K.top, j.K.jets ? 17 : 13, (j.K.jets ? 0.0016 * clamp(j.S.thr * 3 - 2, 0, 1) : 0) + 0.0011 * clamp((j.speed / j.K.top - 0.7) / 0.3, 0, 1) + 0.0012 * clamp(((j.g || 0) - 2) / 3, 0, 1)); shake(camera, dt);
+}
+let headless = false;
+// low on the ground the sun's shadow map loses the feet, and the shadow came loose from the body: a soft shade under it holds it down
+let shade = null; const _sn = new THREE.Vector3();
+function underneath() {
+  const k = model?.visible && player.ground && !player.swimming && !player.drive && !player.mount && !player.sit && !player.carry ? shelter.low : 0; if (k < 0.03) { if (shade) shade.visible = false; return; }
+  if (!shade) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,.8)'); r.addColorStop(0.45, 'rgba(0,0,0,.5)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); shade = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); shade.name = 'shade'; }
+  if (shade.parent !== model.parent) model.parent?.add(shade); const p = player.pos, on = Math.abs(p.y - hAt(p.x, p.z)) < 0.12; if (on) _sn.set(hAt(p.x - 0.4, p.z) - hAt(p.x + 0.4, p.z), 0.8, hAt(p.x, p.z - 0.4) - hAt(p.x, p.z + 0.4)).normalize(); else _sn.set(0, 1, 0);
+  shade.visible = true; shade.material.opacity = 0.75 * k; shade.position.copy(p).addScaledVector(_sn, 0.035); shade.quaternion.setFromUnitVectors(_up, _sn).multiply(_q2.setFromAxisAngle(_up, player.yaw));
 }
 const FACE_WANT = {}, moodFace = {}, moodWas = {}, OWN = { open: 1, smile: 1, frown: 1, blink: 1, talk: 1, level: 1 };
 export function updateCamera(dt, camera, clockT) {
@@ -1283,6 +1309,10 @@ export function updateCamera(dt, camera, clockT) {
     faceT += dt; if (++faceN % faceEvery(camera.position.distanceTo(player.pos)) === 0) { updateFace(face, faceT, FACE_WANT); faceT = 0; }
   }
   if (model) model.visible = cam.show ? !cam.show.hide : !cam.fpv && !player.carry?.dark && !player.drive?.plane && !player.drive?.tank;   // (nobody is drawn at the controls of an aeroplane)
+  // from the seat of a jeep you see your own arms and knees: the body is drawn, without its head
+  { const own = !!(cam.fpv && !cam.show && model && player.drive && !player.drive.plane && !player.drive.tank && !player.drive.cart && body.head && !layer?.moving); if (own) model.visible = true; if (own || headless) { body.head?.scale.setScalar(own ? 0.001 : 1); headless = own; } }
+  underneath(); if (wide && !player.drive && !player.thrown) widen(camera, 0, 0, 0);
+  updateCockpit(dt, cam.fpv && !cam.show && player.drive?.plane ? player.drive : null);
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive?.plane ? null : player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
   if (model?.visible) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
@@ -1294,28 +1324,36 @@ export function updateCamera(dt, camera, clockT) {
     // first person: from the eyes, looking where the mouse points
     tmp.copy(player.pos); tmp.y += player.sit ? 1.12 : player.mount ? 2.3 : 1.62 - 0.58 * shelter.low;
     if (player.mount) tmp.copy(player.mount.seat).y += 0.78;
-    if (player.drive) { player.drive.body.updateMatrixWorld(true); if (player.drive.plane) planeSeat(player.drive, tmp); else tmp.copy(SEAT).applyMatrix4(player.drive.body.matrixWorld); tmp.y += player.drive.tank ? 2.3 : 0.84; }
+    if (player.drive) { player.drive.body.updateMatrixWorld(true); if (player.drive.plane) planeSeat(player.drive, tmp); else tmp.copy(seatOf(player.drive)).applyMatrix4(player.drive.body.matrixWorld); tmp.y += player.drive.tank ? 2.3 : 0.84; }
     if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'pillion' ? 0.8 : 0.76; }
     cam.tgt.lerp(tmp, 1 - Math.exp(-(player.sit || player.drive || player.carry ? 30 : 20) * dt));
     const cp = Math.cos(cam.pitch);
     _dir.set(-Math.sin(cam.yaw) * cp, -Math.sin(cam.pitch), -Math.cos(cam.yaw) * cp);
     camera.position.copy(cam.tgt);
-    camera.lookAt(_dir.add(cam.tgt));
+    camera.lookAt(_dir.add(cam.tgt)); if (player.drive && !player.drive.cart) widen(camera, dt, road, 10, 0.0007 * clamp((road - 0.8) / 0.2, 0, 1));
     shake(camera, dt);
     return;
   }
-  if (player.drive ? !player.drive.tank && player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 2.2 : 0.8) * dt)); }
-  tmp.copy(player.pos); tmp.y += player.mount ? 2.45 : player.drive ? player.drive.tank ? 3.5 : 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
+  const road = player.drive && !player.drive.plane ? Math.abs(player.drive.speed) / (player.drive.car ? 41.7 : player.drive.tank ? 14 : 20.8) : 0;
+  if (player.drive ? !player.drive.tank && player.drive.speed > 1 && clockT - cam.lastInput > 1.2 : player.speed > 1 && clockT - cam.lastInput > 2.5) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-(player.drive ? 3.2 : 0.8) * dt)); }
+  tmp.copy(player.pos); tmp.y += player.thrown ? player.thrown.kind === 'roll' ? 0.9 : 1.0 + 2.6 * (player.thrown.chute ? player.thrown.k : 0) : player.mount ? 2.45 : player.drive ? player.drive.tank ? 3.5 : 2.0 : player.sit ? 1.1 : 1.55 - 0.42 * shelter.low;
   if (player.carry) { tmp.copy(player.carry.seat); tmp.y += player.carry.kind === 'train' ? 2.2 : player.carry.kind === 'jeep' ? 1.3 : 1.2; }
-  cam.tgt.lerp(tmp, 1 - Math.exp(-14 * dt));
+  { const T = player.thrown; if (T) { tmp.addScaledVector(T.v, 0.09); cam.out = lerp(cam.out || 0, T.kind === 'roll' ? 1 : T.chute ? 3 + 6.5 * T.k : 2.6, 1 - Math.exp(-2.2 * dt)); if (T.kind === 'sky' && clockT - cam.lastInput > 2) { let d = player.yaw + Math.PI - cam.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cam.yaw += d * (1 - Math.exp(-1.6 * dt)); } } else cam.out = (cam.out || 0) * Math.exp(-3 * dt); }
+  cam.tgt.lerp(tmp, 1 - Math.exp(-(player.thrown ? 11 : 14) * dt));
   // (in talk with somebody: nearer, and to one side, so that you see their face and not your own back)
   { const T = cam.talk; cam.talkK = (cam.talkK || 0) + ((T ? 1 : 0) - (cam.talkK || 0)) * (1 - Math.exp(-4 * dt)); if (cam.talkK > 0.01) { cam.tgt.x += Math.cos(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); cam.tgt.z -= Math.sin(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); } }
-  const dist = lerp(cam.dist, Math.min(cam.dist, 2.2), cam.talkK || 0) + (player.mount ? 1.8 : player.drive?.plane ? 7.5 : player.drive?.tank ? 5.5 : player.drive ? 3.2 : player.carry ? (player.carry.kind === 'train' ? 13 : player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
+  const dist = lerp(cam.dist, Math.min(cam.dist, 2.2), cam.talkK || 0) + (cam.out || 0) + (player.mount ? 1.8 : player.drive?.plane ? 7.5 : player.drive?.tank ? 5.5 : player.drive ? (player.drive.car ? 4 : 3.2) + Math.abs(player.drive.speed) * 0.05 : player.carry ? (player.carry.kind === 'train' ? 13 : player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
   const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist, dt, !!player.drive || !!player.carry && player.carry.kind !== 'pillion');
   if (model && len < 0.75) model.visible = false;   // (pushed right up to the head by a wall: not a view of the inside of it)
   // look slightly over the shoulder for a more cinematic framing
-  camera.lookAt(cam.tgt);
+  camera.lookAt(cam.tgt); if (player.thrown) widen(camera, dt, player.thrown.v.length() / 62, 12); if (player.drive && !player.drive.cart) widen(camera, dt, road, 13, 0.0009 * clamp((road - 0.8) / 0.2, 0, 1));
   shake(camera, dt);
+}
+// the faster it goes the wider the view, and near its best it trembles a little; back as it was on foot (nobody else changes the lens at the wheel but the bombsight, which puts it back as it found it)
+let wide = 0;
+function widen(camera, dt, k, most, tremble = 0) {
+  const was = wide, want = most * clamp(k, 0, 1.15) ** 2; wide = dt ? lerp(wide, want, 1 - Math.exp(-3 * dt)) : want; if (Math.abs(wide - was) > 1e-4) { camera.fov += wide - was; camera.updateProjectionMatrix(); }
+  if (tremble > 0) { const t = performance.now() / 1000; camera.rotateX(tremble * (Math.sin(t * 61) + Math.sin(t * 43.7)) * 0.6); camera.rotateY(tremble * (Math.sin(t * 53) + Math.sin(t * 37.1)) * 0.5); }
 }
 // a blow or a crash jolts the view for a moment
 function shake(camera, dt) {
@@ -1326,6 +1364,7 @@ function shake(camera, dt) {
 
 export function teleport(x, z, lx, lz) {
   if (player.drive) leaveJeep(player);   // (the jeep stays where it was)
+  if (player.thrown) { endThrown(player); lastThrown = null; if (model) model.rotation.set(0, player.yaw + faceOffset, 0); }
   player.goto = null;
   if (player.sit) { player.sit = null; player.sitView = false; cam.fpv = sitFpv; }   // (off the bench: you stand at the new place)
   player.carry = null;   // (out of a friend's jeep or off their horse)

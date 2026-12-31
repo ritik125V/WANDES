@@ -137,11 +137,17 @@ export const partsIn = { bx, cy, ball, paper, jit, pick, seat, cup, kettle, book
 export function fill(w, ms) {
   if (w.K) [K, F, R] = [w.K, w.F, w.R]; const t = performance.now(); do if (w.it.next().done) return true; while (performance.now() - t < ms); return false;
 }
+// what lies over somebody in a bed: a blanket with the shape of them under it, folded back below the chin
+let coverG = null; const coverM = ['#7d3f38', '#3f5a6b', '#6d6a44', '#8a6a48', '#5b4a63'].map(c => candleLit(new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 }))); let coverN = 0;
+function coverlet() {
+  if (!coverG) { const g = new THREE.PlaneGeometry(1.06, 1.3, 22, 26).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i) + 0.65, body = Math.exp(-Math.pow(x / 0.32, 4)), feet = Math.exp(-Math.pow((z - 1.2) / 0.13, 2)) * 0.07, long = z > 1.27 ? 0.4 : 1, side = Math.max(0, Math.abs(x) - 0.47) * 2.2; p.setXYZ(i, x, 0.6 + (0.235 - 0.05 * Math.min(1, z / 1.2) + feet) * body * long - side + Math.sin(x * 23 + z * 9) * 0.006 + Math.sin(z * 17 - x * 6) * 0.005, 0.62 + z); } g.computeVertexNormals(); coverG = g; }
+  const m = new THREE.Mesh(coverG, coverM[coverN++ % coverM.length]); m.receiveShadow = true; m.name = 'cover'; return m;
+}
 /** a room begun: { g, it }. It is made a little at a time, by fill */
 export function furnish(h) { const w = { g: new THREE.Group() }; w.it = rooming(h, w); return w; }
 /** the room of a home, as a group; fills in what stops a body, where its people may be, and its lamps */
 function* rooming(h, w) {
-  h.walls = []; h.posts = []; h.spots = []; h.lights = []; h.floorsIn = []; const n = h.def.up?.n || 1; for (let lv = 0; lv < n; lv++) { const g = new THREE.Group(); w.g.add(g); h.floorsIn.push(g); yield* storey(h, w, g, lv); yield; }
+  h.walls = []; h.posts = []; h.spots = []; h.beds = []; h.lights = []; h.floorsIn = []; const n = h.def.up?.n || 1; for (let lv = 0; lv < n; lv++) { const g = new THREE.Group(); w.g.add(g); h.floorsIn.push(g); yield* storey(h, w, g, lv); yield; }
 }
 // what the rooms upstairs are for: somewhere to sleep, and at the top what has nowhere else to be
 const UP = [{ back: ['bed', 'almirah', 'washstand', 'clock'], near: ['dresser', 'armchair', 'trunk'], rug: 1, curtain: 1, pics: [2, 1] }, { back: ['bed', 'trunk', 'bookcase', 'washstand'], near: ['desk', 'armchair', 'shelf'], rug: 1, curtain: 1, pics: [1, 0] }, { back: ['trunk', 'sacks', 'barrels', 'trunk'], near: ['timber', 'trunk', 'ladder'], pics: [3] }, { back: ['bed', 'bed', 'almirah'], near: ['trunk', 'washstand', 'sewing'], rug: 1, curtain: 1, pics: [0] }];
@@ -185,6 +191,7 @@ function* storey(h, w, g, lv) {
     const list = []; let room = u1 - u0; for (const n of names) if (THINGS[n].w + 0.06 <= room) { list.push(n); room -= THINGS[n].w + 0.06; } const gap = room / (list.length + 1); let u = u0 + gap;
     for (const n of list) { const Q = THINGS[n]; let c = u + Q.w / 2 + 0.03; u += Q.w + 0.06 + gap; if (Q.tall && blocks.some(([k, w]) => Math.abs(k - c) < (w + Q.w) / 2)) continue; const [x, z, ry] = fr, cs = Math.cos(ry), sn = Math.sin(ry), in_ = wm === 'logs' ? 0.12 : 0.03, P = (q, d) => [x + (c + q) * cs + (d + in_) * sn, z - (c + q) * sn + (d + in_) * cs], keep = F; const [px, pz] = P(0, 0);
       F = new THREE.Matrix4().makeRotationY(ry).setPosition(px, yo, pz); const top = standsTo(Q.make, Q.tall, yo); F = keep; const r = Math.min(Q.w, Q.d) / 2, l = Math.max(Q.w, Q.d) / 2 - r, wide = Q.w >= Q.d, A = wide ? P(-l, Q.d / 2) : P(0, Q.d / 2 - l), E = wide ? P(l, Q.d / 2) : P(0, Q.d / 2 + l); if (l > 0.02) h.walls.push([...A, ...E, r, wy, yo + 2.3, top]); else h.posts.push([...A, r, wy, yo + 2.3, top]);
+      if (n === 'bed') { const [bu, bv] = P(0, 1.86), c = coverlet(); c.position.set(px, yo, pz); c.rotation.y = ry; c.visible = false; g.add(c); h.beds.push({ u: bu, v: bv, ry, clip: 'lie', y: yo + 0.63, out: P(0, 2.4), cover: c, up: lv }); }   // (who sleeps in it: residents.js)
       if (lv) continue; if (Q.spot) { const [sx, sz] = P(0, Q.d + 0.42); h.spots.push({ u: sx, v: sz, ry: ry + Math.PI, clip: Q.spot }); } if (Q.sit) { const [sx, sz] = P(Q.sit[0], Q.sit[2]); h.spots.push({ u: sx, v: sz, ry, clip: 'sit', y: Q.sit[1], out: P(Q.sit[0], Q.d + 0.35) }); } if (Q.fire) { const [fx, fz] = P(Q.fire[0], Q.fire[2]); h.lights.push({ local: new THREE.Vector3(fx, Q.fire[1], fz), base: 2.2, I: 2.2, flames: [], fire: true }); } }
     return list; };
   const far = o.dx > 0 ? 'l' : 'r', near = far === 'l' ? 'r' : 'l', depth = Math.max(...stand(back, S.back, -X + 0.05, X - 0.05).map(n => THINGS[n].d), 0.4);

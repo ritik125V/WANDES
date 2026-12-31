@@ -128,10 +128,13 @@ function paintBase() { base = paint(MR); wide = paint(OHALF); }
 function paint(MR) {
   const base = document.createElement('canvas'); base.width = base.height = BS;
   const g = base.getContext('2d'), img = g.createImageData(BS, BS), D = img.data;
+  const L = new Float32Array(BS * BS), px = 2 * MR / BS; for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) L[y * BS + x] = hAt(((x + 0.5) / BS * 2 - 1) * MR, ((y + 0.5) / BS * 2 - 1) * MR);
   for (let y = 0; y < BS; y++) for (let x = 0; x < BS; x++) {
-    const wx = ((x + 0.5) / BS * 2 - 1) * MR, wz = ((y + 0.5) / BS * 2 - 1) * MR, h = hAt(wx, wz), o = (y * BS + x) * 4;
-    const high = step01(88, 96, h) * 0.6 + step01(165, 175, h) * 0.4, wood = step01(70, 120, mask(wx, wz, 5)), snow = step01(100, 150, mask(wx, wz, 3)), wet = step01(-0.12, 0.12, waterAt(wx, wz) - h);
-    for (let c = 0; c < 3; c++) { let v = INK.land[c]; v += (INK.high[c] - v) * high; v += (INK.wood[c] - v) * wood * (1 - high * 0.5); v += (INK.snow[c] - v) * snow; v += (INK.water[c] - v) * wet; D[o + c] = v; } D[o + 3] = 255;
+    const wx = ((x + 0.5) / BS * 2 - 1) * MR, wz = ((y + 0.5) / BS * 2 - 1) * MR, i = y * BS + x, h = L[i], o = i * 4, rim = 1 - step01(HALF - 260, HALF - 20, Math.max(Math.abs(wx), Math.abs(wz)) + Math.sin(wx * 0.021) * 45 + Math.sin(wz * 0.027 + 1) * 45), inside = Math.max(Math.abs(wx), Math.abs(wz)) < HALF;
+    // (the light falls from the north-west: every hill has its shade. The snow of the old valley ends softly, not along a line)
+    const dx = (L[x < BS - 1 ? i + 1 : i] - L[x ? i - 1 : i]) / (2 * px), dz = (L[y < BS - 1 ? i + BS : i] - L[y ? i - BS : i]) / (2 * px), light = 1 + clamp((dx + dz) * 0.42, -0.3, 0.26);
+    const high = step01(88, 96, h) * 0.6 + step01(165, 175, h) * 0.4, wood = step01(70, 120, mask(wx, wz, 5)), snow = step01(100, 150, mask(wx, wz, 3)) * (inside ? rim : 1), wet = step01(-0.12, 0.12, waterAt(wx, wz) - h);
+    for (let c = 0; c < 3; c++) { let v = INK.land[c]; v += (INK.high[c] - v) * high; v += (INK.wood[c] - v) * wood * (1 - high * 0.5); v += (INK.snow[c] - v) * snow; v *= light; v += (INK.water[c] - v) * wet; D[o + c] = v; } D[o + 3] = 255;
   }
   g.putImageData(img, 0, 0); return base;
 }

@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { net } from './multiplayer.js';
 import { player, standUp, sitDown } from '../player/player.js';
-import { jeeps, SEATS, stepOut, leaveJeep } from '../world/jeeps.js';
+import { jeeps, seatOf, SEATS, stepOut, leaveJeep } from '../world/jeeps.js';
 import { rearSeat } from '../world/animals.js';
 import { town } from '../world/town.js';
 import { hAt } from '../world/data.js';
@@ -75,7 +75,7 @@ function place() {
   if (c.kind === 'jeep') {
     const J = jeeps.list[c.j]; if (!J) return false;
     J.body.updateMatrixWorld(true);
-    c.seat.copy(SEATS[c.st] || SEATS[0]).applyMatrix4(J.body.matrixWorld); J.body.getWorldQuaternion(c.quat);
+    c.seat.copy(seatOf(J, c.st)).applyMatrix4(J.body.matrixWorld); J.body.getWorldQuaternion(c.quat);
     player.pos.set(J.pos.x, J.pos.y, J.pos.z); player.yaw = J.yaw; c.speed = Math.abs(J.speed);
     return true;
   }

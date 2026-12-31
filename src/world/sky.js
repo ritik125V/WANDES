@@ -116,14 +116,16 @@ function buildClouds() {
     fragmentShader: `${GLSL_NOISE}
       uniform float time; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 skyCol; uniform float night; varying vec3 vW;
       float f(vec2 p){ p*=4.0; return ((fbm2(p)-0.5)*1.6+(fbmB(p*4.13+0.37)-0.5)*0.55)*1.25; }   // 2 fetches instead of 6 simplex octaves
+      // (the edges are torn by a finer grain, the middle stays whole: heaps with an outline, not smoke)
+      float torn(float c,vec2 p){ float e=(fbmB(p*31.0+time*0.004)-0.5)*0.75+(fbmB(p*83.0)-0.5)*0.4; float k=smoothstep(0.08,0.72,c+e*0.8*(1.0-c)); return mix(c,k,0.8*smoothstep(0.02,0.2,c)); }
       void main(){
         vec2 p=vW.xz*0.00028+vec2(time*0.0025,time*0.0009);
-        float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05);
+        float n=f(p); float cov=smoothstep(0.0,0.55,n+0.05); cov=torn(cov,p);
         float n2=f(p+normalize(sunDir.xz+1e-4)*0.012);
         float thick=clamp((n-n2)*5.0+0.5,0.0,1.0);
         float d=length(vW.xz-cameraPosition.xz); float fade=1.0-smoothstep(4000.0,14000.0,d);
         vec3 lit=sunCol*1.4*thick+skyCol*0.9;
-        vec3 col=mix(skyCol*0.75,lit,0.65);
+        vec3 col=mix(skyCol*0.75,lit,0.65); col*=mix(1.14,0.86,smoothstep(0.35,1.0,cov));   // (thin at the rim and bright, thick in the middle and grey below)
         vec3 V=normalize(vW-cameraPosition); float silver=pow(max(dot(V,sunDir),0.0),8.0)*(1.0-cov)*2.0;
         col+=sunCol*silver;
         gl_FragColor=vec4(col,cov*fade*0.9);

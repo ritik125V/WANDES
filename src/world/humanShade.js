@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { patchMaterial } from './textures.js';
 import { skyUniforms } from './sky.js';
+import { wetFolk } from './weathered.js';
 
 // the tiled relief: rg = skin (a net of fine creases with pores), ba = woven cloth; both as slopes about 0.5
 let detail = null;
@@ -98,7 +99,11 @@ const SURFACE = {
       vec4 fine = (texture2D(tHuman, vMapUv * 30.0) - 0.5) * 2.0; vec2 fn = mix(fine.ba * 0.3, fine.rg * 0.3, sk);
       normal = normalize(normal + tbn[0] * fn.x + tbn[1] * fn.y);
     #endif`,
-  gear: 'float sk = 0.0;',
+  // (hats, bags, belts: they have no pictures, so the wool's own nap and the years in it are worked out from where a point lies on the thing)
+  gear: /* glsl */`float sk = 0.0;
+    { vec3 gp = vGear * 1.0, an = abs(normalize(cross(dFdx(vGear), dFdy(vGear)) + 1e-9)); vec2 gq = an.y > 0.6 ? gp.xz : an.x > 0.6 ? gp.zy : gp.xy; float gw = 1.0 - smoothstep(0.0006, 0.004, length(fwidth(gp)));
+      vec4 nap = (texture2D(tHuman, gq * 9.0) - 0.5) * 2.0, old = texture2D(tHuman, gq * 0.8); float soft = step(0.7, roughnessFactor);
+      diffuseColor.rgb *= 0.9 + 0.22 * old.r; diffuseColor.rgb *= 1.0 + (nap.b + nap.a) * 0.11 * gw * soft; normal = normalize(normal + (viewMatrix * vec4(nap.b, nap.a, nap.b, 0.0)).xyz * 0.12 * gw * soft); }`,
   // (a lead's hair: each strand a little lighter or darker than the next, darker at the root, and brown where the light gets through)
   strand: /* glsl */`normal *= faceDirection; float hs = strandOf(map, vMapUv), hj = fract(sin(floor(vMapUv.x * 760.0) * 12.9898) * 43758.5453), hw = clamp(1.6 - fwidth(vMapUv.x) * 500.0, 0.0, 1.0);
     diffuseColor.rgb *= 0.75 * mix(0.35, 1.0, hs) * mix(1.0, 0.62 + 0.76 * hj, hw) * mix(0.6, 1.0, smoothstep(0.0, 0.22, vMapUv.y)) * vec3(1.12, 0.97, 0.86);`,
@@ -147,17 +152,19 @@ const done = new WeakSet();
 export function humanShade(mat, kind, bare = []) {
   if (done.has(mat)) return mat;   // (not a userData mark: a clone copies userData but not the shader patch)
   done.add(mat);
-  patchMaterial(mat, 'human7-' + kind + bare.flat().join(), s => {
+  patchMaterial(mat, 'human8-' + kind + bare.flat().join(), s => {
     s.uniforms.sunDir = skyUniforms.sunDir; s.uniforms.sunCol = skyUniforms.sunCol; s.uniforms.tHuman = { value: detailTex() };
     const light = kind === 'strand' ? STRAND : kind === 'hair' ? HAIR('1.0') : kind === 'head' ? SKIN.replace('GLOSS', '(0.6 + 1.2 * oil + 2.0 * lips)') + `
         reflectedLight.directDiffuse += sunCol * vec3(0.55, 0.1, 0.045) * pow(max(dot(Vv, -Ls), 0.0), 3.0) * ear * sk;   // sun through the ears
         float scalp = isHair;
         ${bare.length ? 'if (scalp > 0.0) { reflectedLight.directDiffuse *= mix(1.0, 0.45, scalp); reflectedLight.indirectDiffuse *= mix(1.0, 0.7, scalp); reflectedLight.directSpecular *= 1.0 - 0.93 * scalp; reflectedLight.indirectSpecular *= 1.0 - 0.9 * scalp; }   // (a lead\u2019s scalp lies under real locks: it must not shine through them)' : "if (scalp > 0.0) " + HAIR('scalp')}` : SKIN.replace('GLOSS', '0.7') + `
         reflectedLight.indirectDiffuse += base * pow(1.0 - ndv, 3.0) * ${kind === 'gear' ? '0.25' : '0.45 * (1.0 - sk)'};`;
+    if (kind === 'gear') { s.vertexShader = 'varying vec3 vGear;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGear = position;'); }
+    s.uniforms.uWetF = wetFolk;
     // (strands thin out in the small mips: held up, so far hair does not go bald)
     if (kind === 'hair' || kind === 'strand') s.fragmentShader = s.fragmentShader.replace('#include <alphahash_fragment>', '#ifdef USE_ALPHAHASH\n diffuseColor.a = clamp(diffuseColor.a * 1.35, 0.0, 1.0);\n#endif\n#include <alphahash_fragment>');
     const skinAt = kind === 'lead' ? `float leadSkin(vec2 p) { ${bare.map(b => `if (p.x > ${b[0].toFixed(4)} && p.y > ${b[1].toFixed(4)} && p.x < ${b[2].toFixed(4)} && p.y < ${b[3].toFixed(4)}) return 1.0;`).join(' ')} return 0.0; }\n` : '';
-    s.fragmentShader = GLSL + skinAt + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE[kind])
+    s.fragmentShader = (kind === 'gear' ? 'varying vec3 vGear;\n' : '') + 'uniform float uWetF;\n' + GLSL + skinAt + s.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + SURFACE[kind] + (kind === 'hair' || kind === 'strand' ? '\ndiffuseColor.rgb *= 1.0 - 0.45 * uWetF; roughnessFactor = mix(roughnessFactor, 0.4, uWetF);' : '\n{ float wt = uWetF * (1.0 - 0.75 * sk); diffuseColor.rgb *= 1.0 - 0.42 * wt; roughnessFactor = mix(roughnessFactor, mix(0.66, 0.34, sk), uWetF * 0.8); }'))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n      {${LIT}${light}\n      }`);
   });
   return mat;

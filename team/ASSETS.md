@@ -73,6 +73,23 @@ The gain would be small after AAC compression.
 
 Cut by `scripts/sound/arms.mjs` (run after `make.mjs`) to `guns.m4a` 320 KB, `works.m4a` 124 KB and `engine.m4a` 320 KB, all fetched at the start. The sources stay in `assets_src/p5/sound`, outside git.
 
+## Aeroplanes, tank and car, recorded (Freesound, all CC0)
+
+| Id | Author | Page | What |
+|---|---|---|---|
+| 437835 | craigsmith | https://freesound.org/s/437835/ | two-engined transport: start and idle |
+| 437748 | craigsmith | https://freesound.org/s/437748/ | a propeller aeroplane diving |
+| 437863 | craigsmith | https://freesound.org/s/437863/ | four engines, steady |
+| 437922 | craigsmith | https://freesound.org/s/437922/ | a jet from inside |
+| 438120 | craigsmith | https://freesound.org/s/438120/ | an M-4 tank going by |
+| 481726 | craigsmith | https://freesound.org/s/481726/ | a car engine, steady |
+| 329615 | LOVEBURD | https://freesound.org/s/329615/ | a biplane taxiing |
+| 104883 | StoneyJ | https://freesound.org/s/104883/ | an afterburner |
+| 322178 | ikbenraar | https://freesound.org/s/322178/ | a jet starting up |
+| 76804 | audible-edge | https://freesound.org/s/76804/ | tyres in a handbrake turn |
+
+Cut by `scripts/sound/wings.mjs` to `wings.m4a`. The sources stay in `assets_src/p5/sound`, outside git.
+
 ## Weapons
 Revolver 57 KB, rifle 46 KB, shotgun 60 KB: own models, `scripts/weapons/make.mjs`. No maker's marks, no copied design.
 

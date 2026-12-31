@@ -1,6 +1,7 @@
 // The railway as it moves: the track by you, two trains that go round by the clock (rail.js), their steam, lamps and sound, the lamps and gates of the crossings;
 // and you: aboard at a station by F, in a seat by the window or beside the driver, off again at another; or knocked aside, if you stand before one.
 // What is built along it: railYard.js; the trains' bodies: trainModel.js.
+import { skinMat } from './planeSkin.js';
 import * as THREE from 'three';
 import { RAIL, M, LEN, KIND, HALTS, PLAT, TUNNELS, CROSSINGS, BED, TRAINS, trainAt, nextHalt, dueAt, railPos, railAt, yawAt, haltAt, kindAt } from './rail.js';
 import { farRoadAt } from './farRoads.js';
@@ -59,14 +60,14 @@ function crossings() {
 }
 
 export function buildRailway(sc, { hAt }) {
-  scene = sc; railway.hAt = hAt; group = new THREE.Group(); group.name = 'railway'; scene.add(group); Object.assign(mats, { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.12 }), glass: new THREE.MeshStandardMaterial({ color: '#a9bcc0', roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false, emissive: '#ffb25a', emissiveIntensity: 0 }), lamp: new THREE.MeshBasicMaterial({ vertexColors: true }) });
+  scene = sc; railway.hAt = hAt; group = new THREE.Group(); group.name = 'railway'; scene.add(group); Object.assign(mats, { body: skinMat({ low: true, dirt: 1.2, mud: 0.85, roof: 3.25 }), glass: new THREE.MeshStandardMaterial({ color: '#a9bcc0', roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false, emissive: '#ffb25a', emissiveIntensity: 0 }), lamp: new THREE.MeshBasicMaterial({ vertexColors: true }) });
   track(); bores(); crossings(); TRAINS.forEach((t, n) => { const T = makeTrain(t.id, mats); T.id = t.id; T.n = n; T.now = {}; T.beat = 0; T.joint = 0; T.turn = 0; T.root.visible = false; group.add(T.root); railway.trains.push(T); });
   bodySources.push((x, z, f) => { for (const T of railway.trains) if (T.root.visible && T.now.v < 2.5) for (const c of T.cars) { if (Math.hypot(c.x - x, c.z - z) > c.len) continue; const s = Math.sin(c.yaw), co = Math.cos(c.yaw), v = clamp((x - c.x) * s + (z - c.z) * co, -c.len / 2, c.len / 2); for (const e of [-0.75, 0, 0.75]) f(c.x + s * v + co * e, c.z + co * v - s * e, 0.62); } }); railway.ready = true;
 }
 
 /* ---------- every frame ---------- */
 function setCar(T, c) {   // (each goes by its two bogies, so that it leans into the bends as a real one does)
-  const s = T.now.s - c.at, h = c.len / 2 - 2.6; railPos(s + h, _a); railPos(s - h, _b); c.x = (_a.x + _b.x) / 2; c.y = (_a.y + _b.y) / 2; c.z = (_a.z + _b.z) / 2; const dx = _a.x - _b.x, dy = _a.y - _b.y, dz = _a.z - _b.z; c.yaw = Math.atan2(dx, dz); c.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); const v = T.now.v, j = v > 1 ? Math.sin(s * 0.9 + c.at) * 0.0035 * Math.min(1, v / 12) : 0; c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(c.pitch, c.yaw, j);
+  const s = T.now.s - c.at, h = c.len / 2 - 2.6; railPos(s + h, _a); railPos(s - h, _b); c.x = (_a.x + _b.x) / 2; c.y = (_a.y + _b.y) / 2; c.z = (_a.z + _b.z) / 2; const dx = _a.x - _b.x, dy = _a.y - _b.y, dz = _a.z - _b.z; c.yaw = Math.atan2(dx, dz); c.pitch = -Math.atan2(dy, Math.hypot(dx, dz)); const v = T.now.v, j = v > 1 ? (Math.sin(s * 0.34 + c.at) * 0.0055 + Math.sin(s * 0.9 + c.at) * 0.0022 + Math.max(0, 1 - ((s + c.at) % 18.3) / 0.9) * 0.004) * Math.min(1, v / 12) : 0; c.g.position.set(c.x, c.y, c.z); c.g.rotation.set(c.pitch, c.yaw, j);
 }
 const ORDER = [];
 /** before you are placed (net/seats.js): where the trains are now. player.carry of kind 'train' is a seat in one */

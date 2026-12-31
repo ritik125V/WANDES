@@ -13,7 +13,7 @@ const hash = m => (m.seed * 7919 + 13) % 200;
 /** once everybody is there: the first of them by their numbers are the dangerous ones, so that there is always one, and never a gang */
 export function pickFierce(list) { const L = list.filter(m => grown(m) && !m.guard).sort((a, b) => (a.role === 'hiker') - (b.role === 'hiker') || !!a.g.extra - !!b.g.extra || hash(a) - hash(b) || a.nid - b.nid), n = Math.max(1, Math.round(L.length * 0.018)); L.forEach((m, i) => { m.fierce = i < n; }); }
 /** who has a revolver on them: about one in seven (the dangerous ones among them, and all of a gang) */
-export const packs = m => grown(m) && (fierce(m) || !!m.armed || !!m.gang || hash(m) < 14);
+export const packs = m => grown(m) && (fierce(m) || !!m.armed || !!m.gang || hash(m) < 25);   // (of 200)
 /** each town has its gang: up to five of the men you pass in the street, and some more at the house they keep (gangs.js). Only men, and you can
  * tell them by their looks: ROUGH in people.js */
 export const GANG_OF = { Nainital: 'Harlow', Meghtal: 'Ravensby', Sankri: 'Crossley', Wrenfield: 'Garrick', Blackthorn: 'Mallory', Cedarfell: 'Thorne' };

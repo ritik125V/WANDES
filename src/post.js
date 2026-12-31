@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, BloomEffect, SMAAEffect, FXAAEffect, SMAAPreset, ToneMappingEffect, ToneMappingMode, VignetteEffect, GodRaysEffect, BlendFunction, Effect, EffectAttribute } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { TAAPass, taa } from './taa.js';
+import { MotionBlurPass } from './motionBlur.js';
 import { VolumetricEffect, vol } from './world/volumetric.js';
 
 // cut: effects the quality governor (main.js) has switched off for now, to keep the frame within its budget
@@ -25,16 +26,20 @@ const LOOKS = {
 class GradeEffect extends Effect {
   constructor() {
     super('GradeEffect', `
-      uniform vec3 lift; uniform vec3 gain; uniform float contrast; uniform float sat; uniform vec3 shadowTint;
+      uniform vec3 lift; uniform vec3 gain; uniform float contrast; uniform float sat; uniform vec3 shadowTint; uniform float film;
       void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
         vec3 c = max(inputColor.rgb, 0.0);
         c = 0.18 * pow(c / 0.18 + 1e-5, vec3(contrast));
         float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(l), c, sat);
         c = c * gain + lift * (1.0 - clamp(c, 0.0, 1.0));
+        // (the sky lights the shade, but a film does not see it as blue as the sum says: held back there, more the bluer it is; and the lights go warm as they go white)
+        float dusk = 1.0 - smoothstep(0.05, 0.30, l), over = max(c.b - max(c.r, c.g), 0.0); c.b -= over * 0.62 * dusk * film; c.r += over * 0.10 * dusk * film; c *= 1.0 + 0.20 * dusk * smoothstep(0.0, 0.05, l) * film;
+        c = mix(c, c * vec3(1.025, 1.0, 0.955), smoothstep(0.45, 0.95, l) * film);
         c += shadowTint * (1.0 - smoothstep(0.0, 0.22, l));
+        float gr = fract(sin(dot(gl_FragCoord.xy + fract(time * 7.13) * 91.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; c += gr * 0.016 * film * (1.0 - 0.7 * smoothstep(0.3, 0.9, l));
         outputColor = vec4(c, inputColor.a);
-      }`, { uniforms: new Map([['lift', new THREE.Uniform(new THREE.Vector3())], ['gain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['contrast', new THREE.Uniform(1)], ['sat', new THREE.Uniform(1)], ['shadowTint', new THREE.Uniform(new THREE.Vector3())]]) });
+      }`, { uniforms: new Map([['lift', new THREE.Uniform(new THREE.Vector3())], ['gain', new THREE.Uniform(new THREE.Vector3(1, 1, 1))], ['contrast', new THREE.Uniform(1)], ['sat', new THREE.Uniform(1)], ['film', new THREE.Uniform(1)], ['shadowTint', new THREE.Uniform(new THREE.Vector3())]]) });
   }
 }
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -116,7 +121,8 @@ export function buildPost(renderer, scene, camera, q, st = post) {
   }
   st.tone = new ToneMappingEffect({ mode: ToneMappingMode.AGX });
   st.grade = new GradeEffect();
-  effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.32, darkness: 0.15 }));
+  effects.push(st.tone, st.grade, new VignetteEffect({ offset: 0.3, darkness: 0.27 }));
+  if (q.blur !== undefined && st === post) composer.addPass(new MotionBlurPass(camera));   // (on the scene's own light, so that what shines leaves a bright streak)
   composer.addPass(new EffectPass(camera, ...effects));
   // anti-aliasing: MSAA in the main render, or SMAA (3 passes, sharper), or FXAA (1 pass)
   // or TAA (realism step 5): many samples over a few frames, so foliage and wires stop shimmering

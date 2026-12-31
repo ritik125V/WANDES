@@ -1,6 +1,7 @@
 // Another player in the room: their own wanderer (the look they put together), walking, running, swimming or
 // at the wheel of a jeep as they do in their game, smoothed between the updates that come in (up to 20 a second)
 // by showing them a little in the past; and their name above their head.
+import { FriendFall } from '../player/bailout.js';
 import { Armed } from '../player/armed.js';
 import { WEAPONS } from '../player/weapons.js';
 import { friendShot } from '../player/guns.js';
@@ -8,7 +9,7 @@ import * as THREE from 'three';
 import { buildLook, cleanLook, disposeLook } from '../player/look.js';
 import { loadClips, clipsFor, bend, findBone } from '../world/folk.js';
 import { poseRemote, planeSeat } from '../world/planes.js';
-import { jeeps, SEAT, wheelGrip, SEATS, poseJeep, jeepFoot, jeepPlanes } from '../world/jeeps.js';
+import { jeeps, seatOf, wheelGrip, poseJeep, jeepFoot, jeepPlanes } from '../world/jeeps.js';
 import { proxyHorse, STIRRUP, setReins, rearSeat } from '../world/animals.js';
 import { clamp, lerp } from '../core/math.js';
 import { fightPose, fightBones, PUNCH_T, PUNCHES, handPose, sideOf } from '../world/fight.js';
@@ -120,7 +121,7 @@ export class Remote {
     if (FL) { FL.body.updateMatrixWorld(true); planeSeat(FL, this.body.position); this.body.position.y -= this.hipH - 0.12; this.body.quaternion.copy(FL.body.getWorldQuaternion(_rq)); }
     else if (J) {
       J.body.updateMatrixWorld(true);
-      this.body.position.copy(SEATS[this.seatN] || SEAT).applyMatrix4(J.body.matrixWorld); this.body.position.y -= this.hipH - 0.12;
+      this.body.position.copy(seatOf(J, this.seatN)).applyMatrix4(J.body.matrixWorld); this.body.position.y -= this.hipH - 0.12;
       this.body.quaternion.copy(J.body.getWorldQuaternion(_rq));
     } else if (H) {
       if (this.mode === 'pillion') rearSeat(H, _rp); else _rp.copy(H.seat);
@@ -161,6 +162,7 @@ export class Remote {
         else if (J || pil) { if (ua) { bend(ua, this.body, 1, 0, 0, pil ? -0.95 : -0.35); bend(ua, this.body, 0, 0, 1, sg * (pil ? -0.25 : -0.18)); } if (la) bend(la, this.body, 1, 0, 0, pil ? -0.75 : -0.9); }
       }
     }
+    { const m = this.mode, out = m === 'sky' || m === 'roll'; if (out) (this.air ||= new FriendFall(this.scene)).step(dt, m, Math.min(2, Math.max(0, +this.snap.ch || 0)), this.pos, this.yaw, this.body, this.legs, this.arms, bend); else if (this.air) { this.air.end(); this.air = null; } }
     if (!J && !H && !this.acts?.M_punchCross && (this.punchT >= 0 || this.flinch > 0.01)) { this.fb ||= fightBones(this.body); fightPose(this.fb, this.body, this.punchT >= 0 ? 0.6 : 0, this.punchT, this.punchSide, this.flinch); }
     // holding someone's hand: the arm on their side reaching for it
     const hp = !J && !H && this.hh && handLink.pos?.(this.hh);
@@ -200,7 +202,7 @@ export class Remote {
     this.mv = { name, t: len, w: this.mv?.name === name ? this.mv.w : 0 };
   }
   dispose() {
-    this.gone = true; this.scene.remove(this.group); this.horse?.dispose(); this.horse = null;
+    this.gone = true; this.air?.end(); this.air = null; this.scene.remove(this.group); this.horse?.dispose(); this.horse = null;
     if (this.body) { this.mixer?.stopAllAction(); disposeLook(this.body); }
     this.tag.material.map.dispose(); this.tag.material.dispose();
     for (const j of jeeps.list) if (j.remote === this.id) j.remote = null;
