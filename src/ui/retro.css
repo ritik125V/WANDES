@@ -114,3 +114,9 @@ input[type=range]{accent-color:var(--orange)}
 #again div{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}#again button{flex:1 1 170px;min-height:48px;padding:0 16px;border:0;border-radius:4px;font:600 19px/1 var(--cond);cursor:pointer}
 #again .no{background:var(--mustard);color:var(--night)}#again .no:hover{background:var(--cream)}#again .yes{background:var(--rust);color:#fff}#again .yes:hover{background:#8a311a}#again button:disabled{opacity:.6;cursor:default}
 #again button:focus-visible,#mAgain:focus-visible{outline:3px solid var(--cream);outline-offset:3px}
+/* only on the test address (core/testSite.js) */
+#travel{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;margin-top:8px}
+#travel button{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 16px;border:1px solid var(--line);border-radius:4px;background:var(--wood);color:inherit;font:inherit;cursor:pointer;text-align:left;font-size:15px}#travel button:hover{background:var(--olive)}
+#travel i{width:12px;height:12px;border-radius:50%;flex:none}#travel small{margin-left:auto;color:var(--soft)}
+#mp .mpbtn.go{min-height:32px;padding:0 14px;font-size:13px;margin-left:auto}
+#bigmap .travelto{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);padding:10px 16px;background:var(--mustard);color:var(--night);font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:4px}#bigmap .travelto:hover{background:var(--cream)}

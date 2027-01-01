@@ -2,10 +2,16 @@
 // (time and weather, sound, graphics, display, controls, credits). P opens it; Esc or P closes it.
 // While it is open the walk is paused for input, and the mouse is released.
 import { $ } from './hud.js';
+import { FAST } from '../core/testSite.js';
+// (a page more on the test address)
+if (FAST) {
+  document.querySelector('#menu [role=tablist]').insertAdjacentHTML('afterbegin', '<button role="tab" data-tab="travel">Travel</button>');
+  document.querySelector('#menu .mmain').insertAdjacentHTML('afterbegin', '<section role="tabpanel" data-pane="travel"><h3>Travel</h3><p class="sub">Only on the test site. Go straight to a place, or set a marker on the map (M): J takes you there.</p><div id="travel"></div></section>');
+}
 
 /** tabs not to be had in this mode (the wardrobe, in the story) */
 export function hideTabs(names) { for (const b of menu().querySelectorAll('[role=tab]')) b.hidden = names.includes(b.dataset.tab); if (names.includes(current)) showTab('world'); }
-let current = 'world', onChange = () => {}, lastFocus = null, openedAt = 0;
+let current = FAST ? 'travel' : 'world', onChange = () => {}, lastFocus = null, openedAt = 0;
 const menu = () => $('menu');
 export const isMenuOpen = () => menu().classList.contains('open');
 

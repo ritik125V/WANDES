@@ -1,5 +1,6 @@
 // The "Play together" tab: your name, open a room (and share its code or link) or join one with a friend's code;
 // in a room, its code, who is in it, going to a friend, and leaving.
+import { FAST } from '../core/testSite.js';
 import { net, MAX, createRoom, joinRoom, leaveRoom, setName, linkOf } from '../net/multiplayer.js';
 import { normCode, inviteLink } from '../net/code.js';
 
@@ -22,7 +23,7 @@ export function bindPlayTogether(el) {
         <p class="sub">${net.cut ? 'The connection to the room was lost. Connecting again…' : n < MAX ? 'Send a friend the code or the link. They come in from their own game, wherever they are.' : 'The room is full.'} Players ${net.pvp ? 'can' : 'cannot'} hurt each other here.</p>
         <h4>Players (${n} of ${MAX})</h4>
         <ul class="mplist"><li><i style="background:${net.color}"></i>${esc(net.name || 'Wanderer')} (you)${net.state === 'host' ? ' <small>keeps the time</small>' : ''}</li>${people.map(p => {
-          const seen = net.remotes.get(p.id)?.snaps.length; return `<li><i style="background:${esc(p.color)}"></i>${esc(p.name)} <small>${p.lost && !seen ? 'connecting again' : !seen ? 'away' : linkOf(p.id) === 'direct' ? 'direct' : 'through the room'}</small></li>`; }).join('')}</ul>
+          const seen = net.remotes.get(p.id)?.snaps.length; return `<li><i style="background:${esc(p.color)}"></i>${esc(p.name)} <small>${p.lost && !seen ? 'connecting again' : !seen ? 'away' : linkOf(p.id) === 'direct' ? 'direct' : 'through the room'}</small>${FAST && seen ? `<button class="mpbtn go" data-a="go" data-id="${esc(p.id)}">Go to</button>` : ''}</li>`; }).join('')}</ul>
         <p class="sub">The room stays open when you leave, and for a day after the last player has gone.</p>
         <button class="mpbtn ghost" data-a="leave">Leave the room</button>`;
     } else {
@@ -52,6 +53,7 @@ export function bindPlayTogether(el) {
       if (a === 'create') createRoom({ pvp });
       else if (a === 'join') joinRoom(typed);
       else if (a === 'leave') leaveRoom();
+      else if (a === 'go') { const r = net.remotes.get(b.dataset.id); if (r?.snaps.length) net.onGoTo?.(r); }
       else if (a === 'copy' || a === 'link') { const words = b.textContent; navigator.clipboard?.writeText(a === 'copy' ? net.code : inviteLink(net.code, location.href)).then(() => { b.textContent = 'Copied'; setTimeout(() => b.textContent = words, 1500); }, () => { }); }
     });
   };

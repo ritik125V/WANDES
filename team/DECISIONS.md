@@ -1104,6 +1104,7 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 
 ## Before the launch: no fast travel, five times the money (31 December)
 - No fast travel for the player (the owner): the Travel page of the menu, keys 1 to 0, J, F on the big map, Travel on the phone pad and "Go to" a friend are all gone. The marker and its purple route stay. `travel()` and `teleport()` stay inside for the start of a game, waking after a blackout, and the checks.
+- On `test.lowkey74.r8r.in`, and only there, all of it is back, for testing (`core/testSite.js`; it goes by the name of the site, so nothing typed after the address turns it on in the real game). On localhost: `?fasttravel`.
 - What is in the pockets of people (`pocket` in `wits.js`) is five times what it was: about 10 to 55 for most, 450 to 1000 for the well-off. A gang takes offence from 300 on (it was 60), so the same people as before are worth a gang.
 - The rooms' server lets in `lowkey74.r8r.in` too (`server/wrangler.jsonc`; it counts only once deployed). The saves belong to an address: whoever played at the old one begins again at the new one.
 - A gang's jeep that followed your tracks stopped the game with an error when you took another car more than 25 m from them (`follow` in `gangs.js`).

@@ -83,7 +83,8 @@ import { buildAdvisor, kindOf } from './ui/advisor.js';
 import { wantPostcard, catchPostcard } from './ui/postcards.js';
 import { gpuTier } from './core/gpuTier.js';
 import { gpuTimer, measureBudget, formatBudget } from './core/budget.js';
-import { openBigMap, closeBigMap, isBigMapOpen, fmtDist } from './ui/hud.js';
+import { FAST } from './core/testSite.js';
+import { openBigMap, closeBigMap, isBigMapOpen, travelToMarker, fmtDist } from './ui/hud.js';
 import { nav, updateNav, routeLength, setTarget } from './ui/nav.js';
 import { bindWardrobe } from './ui/wardrobe.js';
 import { bindChat, openChat, chat } from './ui/chat.js';
@@ -100,7 +101,7 @@ import { villageUse } from './player/villageUse.js';
 import { crashes, planeCrash, updateCrashes } from './world/crash.js';
 import { buildRailway, updateRailway, railway, railInteract, atTrain, railView, trainMarks } from './world/railway.js';
 import { FIGHT } from './world/fight.js';
-import { loadLog, $, toast, status, buildPlaces, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, marks, CREDITS, rename } from './ui/hud.js';
+import { loadLog, $, toast, status, buildPlaces, bindTravel, zoneInfo, showZone, resetZone, hudTick, buildMap, drawMap, marks, CREDITS, rename } from './ui/hud.js';
 import { setView as setFacing } from './core/facing.js';
 import { updateSpeedo } from './ui/speedo.js';
 import { GEARS } from './world/jeeps.js';
@@ -250,9 +251,11 @@ async function boot() {
     const places = buildPlaces();
     status('Bringing in the flocks', 0.97);
     try { await buildAnimals(scene, places); animals.onToast = toast; } catch (e) { console.warn('animals', e); }
+    bindTravel(i => { travel(i); closeMenu(); });
     bindPlayTogether($('mp'));
+    if (FAST) net.onGoTo = r => { if (noTravel()) return; closeMenu(); teleport(r.pos.x + 2, r.pos.z + 1.5); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast('You are with ' + r.name); };
     wardrobe = bindWardrobe({ character, setCharacter: pickCharacter, setLook: wearLook });
-    marks.hunters = () => hunters(player.pos); marks.shops = shops.list; buildMap();
+    marks.hunters = () => hunters(player.pos); marks.shops = shops.list; buildMap((x, z, name) => { if (noTravel()) return; teleport(x, z); bringHorses(player); resetZone(); updateTerrain(0, player.pos, true); updateFlora(0, player.pos, true); toast(name ? 'Travelled to ' + name : 'Travelled'); });
     nav.onArrive = n => toast('You have reached ' + n);
     setTime(+params.get('t') || 18.3); showTime();
     travel(0);
@@ -738,6 +741,8 @@ bindInput({
     if (code === 'KeyY') { if (!takeHand() && !story.on && !player.knockedOut && !rest.on) useVision(); return; }
     if (code === 'Enter' || code === 'NumpadEnter') { openChat(); return; }
     if (code === 'KeyT') { setTime(sky.tod + 1); showTime(); }
+    if (FAST && code === 'KeyJ') { if (!travelToMarker()) toast('Set a marker on the map first (M)'); }
+    if (FAST && /^Digit[0-9]$/.test(code) && !shops.open && !player.busy) travel((+code.slice(5) + 9) % 10);
   },
 });
 function toggleSound() { A.sound = !A.sound; applyAudio(); toast(A.sound ? 'Sound on' : 'Sound off'); saveAudio(); renderSound?.(); }
@@ -876,7 +881,7 @@ buildPad({
 }, $('padbox'));
 // M: the full-screen map (works while it is open too, to close it)
 addEventListener('keydown', e => {
-  if (e.code === 'KeyF' && isBigMapOpen() && !e.repeat) { e.preventDefault(); e.stopPropagation(); return; }
+  if (e.code === 'KeyF' && isBigMapOpen() && !e.repeat) { e.preventDefault(); e.stopPropagation(); travelToMarker(); return; }
   if (e.code !== 'KeyM' || !started || isMenuOpen() || e.target.tagName === 'INPUT' || e.repeat) return;
   for (const k in input.keys) input.keys[k] = false;
   isBigMapOpen() ? closeBigMap() : openBigMap();
