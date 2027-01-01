@@ -231,7 +231,7 @@ function stepBed(m, dt, turn) {
   else if (B.step === 'turn') { turn(out, 5); if (B.t > 0.8) { m.clip = m.rest = 'sit'; inBed(); next('sit'); } }
   else if (B.step === 'sit') { turn(out, 9); B.r = Math.min(1, B.t / 0.9); if (B.t > 1.7) next('down'); }
   else if (B.step === 'down') { B.k = Math.min(1, B.t / 2.9); if (B.t > 2.9) next('in'); }
-  else if (B.step === 'in') { B.k = 1; B.r = 1; B.q = Math.min(1, Math.max(B.q, (B.t - 0.2) / 1.3)); if (B.t > 1.6) m.asleep = T.asleep = true; if (B.t > 2 && !late() && !rest.on) getUp(false); else if (B.t > 2 && !late() && rest.wait && B.t > (B.wakes || 2)) getUp(false); }
+  else if (B.step === 'in') { B.k = 1; B.r = 1; B.q = Math.min(1, Math.max(B.q, (B.t - 0.2) / 1.3)); if (B.t > 1.6) m.asleep = T.asleep = true; if (B.t > 2 && !late() && !rest.on && !(B.lies && sky.tod < 9)) getUp(false); else if (B.t > 2 && !late() && rest.wait && B.t > (B.wakes || 2)) getUp(false); }
   else if (B.step === 'up') { if (B.t > 0.5) m.asleep = T.asleep = false; B.q = Math.max(0, 1 - Math.max(0, B.t - 0.5) / 0.9); B.k = 1 - Math.min(1, Math.max(0, B.t - 1.3) / 2.8); if (B.t > 4.1) { next('sat'); m.yaw = out; } }
   else if (B.step === 'sat') { B.k = 0; if (B.t > 1.3) { next('rise'); m.clip = m.rest = 'idle'; } }
   else if (B.step === 'rise') { B.r = Math.max(0, 1 - B.t / 0.9); if (B.t > 0.95) {
@@ -247,9 +247,8 @@ export const hers = p => { if (T.mode !== 'bed' || !T.H || !T.asleep) return fal
 export function getUp(mine = true) { if (!bedS || !/^(in|down)$/.test(bedS.step)) return; bedS.mine = mine; if (mine) T.woken = late(); bedS.step = 'up'; bedS.t = 0; }
 /** (for pictures: her held at one moment of it) */
 export function lieAt(k, q) { if (T.mode !== 'bed') toBed(houses.home, true); bedS.step = 'held'; T.m.clip = T.m.rest = 'sit'; Object.assign(bedS, { k, q, r: 1 }); T.m.asleep = T.asleep = q >= 1; }
-/** the first morning: she lies beside you, and wakes when she is told to (player/opening.js) */
-export function liesThere() { const H = houses.home; if (!T.m || T.mode === 'held' || share.on || !H?.bed) return; toBed(H, true); bedS.wakes = 1e9; }
-export function wakesNow() { if (T.asleep) { say('wake'); getUp(false); T.woken = late(); } }
+/** the first morning (player/opening.js): she lies beside you and sleeps on, until nine or until you wake her */
+export function liesThere() { const H = houses.home; if (!T.m || T.mode === 'held' || share.on || !H?.bed) return; toBed(H, true); bedS.lies = true; }
 /** you have slept, and it is morning: is she up before you, just waking, or asleep still? */
 export function nightPassed() {
   const m = T.m, H = houses.home; if (!m || T.mode === 'held' || share.on || !H?.bed) return; T.cross = Math.max(0, T.cross - 1); love(2); T.woken = false; const up = hoursOn(day()).up;

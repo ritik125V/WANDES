@@ -1139,3 +1139,6 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - **The dogfight** (`dogfight.js`; how they fly is `dogAI.js`, without three.js, so the tests use it): two jets, then two more, when you fly off in an aeroplane of the army's with the alarm on; one that comes over low when you drive off in a jeep or a tank. Yours turns quicker than theirs, and turning spoils their aim. It goes on past the kilometre at which the flak stops. Not in shared games, nor in the story.
 - **Machine guns** in the four armed aeroplanes (`guns` in `KINDS`): the left button held. So there the bomb is on the right button, or R; in the others a click still drops it.
 - **The steel vest** (900 cr at the gunsmith's): three quarters of every hit but a fall is stopped, until it has stopped three bodies' worth, so you stand four times as much. Its shape is a smooth shell, not a copy of the coat: the scan's lapels showed through.
+
+## The start of a new game (1 January 2027, asked for by the owner)
+- No film of the hills and the cottage any more, and Lana does not wake, turn or speak. Black, your eyes open, you sit up and are on your feet by yourself, in about seven seconds; any key is quicker. She sleeps on till nine, or until you wake her (`lies` in `together.js`). The mornings after a night's sleep are as they were.

@@ -51,7 +51,7 @@ function layDown(h, b) {
   S.eye = new THREE.Vector3(p.x, p.y + 0.12, p.z); S.up = new THREE.Vector3(p.x + foot[0] * 3, p.y + 1.35, p.z + foot[1] * 3); S.sat = new THREE.Vector3(p.x + foot[0] * 0.2, p.y + 0.5, p.z + foot[1] * 0.2); S.look = S.up.clone();
 }
 export function restTick(dt) {
-  if (!rest.on || !S) return; if (S.first !== undefined && !S.woken) { if (S.turns) { const a = rest.her?.lookTo(); if (a) S.look.lerp(a, 1 - Math.exp(-1.7 * dt)); } return; } const L = $('lids'), C = $('sleepclock'), { G } = S, t = S.t += dt;
+  if (!rest.on || !S) return; if (S.first !== undefined && !S.woken) return; const L = $('lids'), C = $('sleepclock'), { G } = S, t = S.t += dt;
   if (t < 0.4) return;   // (the eyes shut, and stay shut: straight to sleep)
   if (!S.lain) { S.lain = true; G.cam.fpv = true; rest.eye = { pos: S.eye.clone(), at: S.look }; L.className = 'asleep'; }
   // in the morning your head turns to her, if she lies there still or is just getting up
@@ -62,7 +62,5 @@ export function restTick(dt) {
   if (S.woken) { const q = Math.min(1, (t - S.t0) / UP); rest.eye.pos.lerpVectors(S.eye, S.sat, ease(q));
     if (q >= 1) { const b = houses.home.bed.beside; G.player.pos.set(b.x, b.y, b.z); G.player.yaw = b.yaw + Math.PI; G.cam.yaw = b.yaw; G.player.busy = null; G.cam.fpv = S.fpv; rest.on = false; rest.eye = null; const night = S.night; S = null; blink(() => { }, 60); G.done(night); } }
 }
-/** (opening.js: now he turns his head to her) */
-export const turnToHer = () => { if (S) S.turns = true; };
 /** while in bed, the view from the pillow (after the camera has been placed) */
 export function restView(camera) { if (!rest.eye) return; camera.position.copy(rest.eye.pos); camera.lookAt(rest.eye.at); camera.updateMatrixWorld(); }

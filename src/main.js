@@ -965,7 +965,7 @@ function showPrompt(text, key) {
   if (changed) { el.classList.remove('quiet'); clearTimeout(promptT); promptT = setTimeout(() => el.classList.add('quiet'), 3500); }
 }
 // a new game begins in bed, beside Lana (not in a room with friends)
-function firstMorning() { if (net.state !== 'off' || story.on || !houses.home?.bed) return; playOpening({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, done: () => { toast('Good morning. Lana is on her way down to the kitchen', 4600); if (mayKeep()) save(); } }); }
+function firstMorning() { if (net.state !== 'off' || story.on || !houses.home?.bed) return; playOpening({ player, cam, sky, setTime: h => { setTime(h); showTime(); }, done: () => { toast('Good morning. Lana is still asleep', 3600); if (mayKeep()) save(); } }); }
 // joining or opening a room from the title screen goes straight into the valley
 { const prev = net.onChange; net.onChange = () => { prev?.(); if (!started && $('go') && !$('go').disabled && (net.state === 'host' || net.state === 'guest')) start(); }; }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); sizeAll(); csm.updateFrustums(); });
