@@ -22,9 +22,9 @@ import { LEADS } from './leadData.js';
 const W = { tweed: '#6a5a46', olive: '#5b5a3f', slate: '#46505a', rust: '#7a4a3a', moss: '#56603f', char: '#3f3d3b', sand: '#a08c66', plum: '#5e4654' }, base = { shirt: '#d5cab2', legs: '#57523f', boots: '#4a3222', socks: '#8a8270' };
 const coat = (outer, o = {}) => ({ ...base, over: 2, outer, tails: { col: outer, hem: o.long ? 'knee' : 'hip' }, ...o }), vest = (outer, o = {}) => ({ ...base, over: 1, outer, braces: true, ...o }), gown = (outer, skirt, o = {}) => ({ ...base, over: 3, outer, skirt: { col: skirt, long: 0.5, flare: 0.075, ...o.cut }, ...o });
 export const OUTFITS = {
-  m: [['Male_Adult_04', 'Walking tweeds', false, coat(W.tweed, { breeches: true, bootsHigh: true })], ['Male_Adult_17', 'Shepherd\u2019s coat', false, coat(W.olive, { long: true, bootsHigh: true })], ['Male_Adult_10', 'Waistcoat and shirt', false, vest(W.slate)], ['Male_Adult_20', 'Drover\u2019s jacket', false, coat(W.rust, { breeches: true, bootsHigh: true })],
+  m: [['Male_Adult_04', 'Walking tweeds', false, coat(W.tweed, { breeches: true, bootsHigh: true })], ['Male_Adult_17', 'Shepherd\u2019s coat', false, coat(W.moss, { long: true, bootsHigh: true })], ['Male_Adult_10', 'Waistcoat and shirt', false, vest(W.slate)], ['Male_Adult_20', 'Drover\u2019s jacket', false, coat(W.rust, { breeches: true, bootsHigh: true })],
     ['Male_Adult_18', 'Winter coat', false, coat(W.char, { long: true })], ['Male_Adult_14', 'Shirt and braces', false, { ...base, over: 0, outer: W.sand, braces: true }], ['Wood_Male_01', 'Woodman\u2019s waistcoat', false, vest(W.moss, { bootsHigh: true })], ['Male_Adult_15', 'Farm waistcoat', true, vest(W.tweed, { bootsHigh: true })],
-    ['Male_Adult_07', 'Town coat', false, coat(W.slate)], ['Male_Adult_03', 'Sunday tweed', false, coat(W.sand)], ['Male_Adult_06', 'Russet waistcoat', false, vest(W.rust)], ['Male_Adult_12', 'Carter\u2019s jacket', false, coat(W.moss)], ['Male_Adult_09', 'Work shirt', true, { ...base, over: 0, outer: W.olive, braces: true, bootsHigh: true }], ['Male_Adult_01', 'Climbing breeches', true, vest(W.olive, { breeches: true, bootsHigh: true })]],
+    ['Male_Adult_07', 'Town coat', false, coat(W.olive, { long: true, bootsHigh: true })], ['Male_Adult_03', 'Sunday tweed', false, coat(W.sand)], ['Male_Adult_06', 'Russet waistcoat', false, vest(W.rust)], ['Male_Adult_12', 'Carter\u2019s jacket', false, coat(W.moss)], ['Male_Adult_09', 'Work shirt', true, { ...base, over: 0, outer: W.olive, braces: true, bootsHigh: true }], ['Male_Adult_01', 'Climbing breeches', true, vest(W.olive, { breeches: true, bootsHigh: true })]],
   f: [['Female_Adult_04', 'Walking coat and skirt', false, gown(W.tweed, W.char, { over: 2, tails: { col: W.tweed }, cut: { long: 0.36 }, bootsHigh: true })], ['Female_Adult_12', 'Climbing breeches', true, coat(W.moss, { breeches: true, bootsHigh: true })], ['Female_Adult_07', 'Wool dress', false, gown(W.plum, W.plum)], ['Female_Adult_09', 'Long winter coat', false, gown(W.char, W.slate, { over: 2, tails: { col: W.char, hem: 'knee' } })],
     ['Female_Adult_14', 'Shawl and long skirt', false, gown(W.slate, W.rust, { shawl: true, accent: '#7d7358', cut: { long: 0.72 } })], ['Female_Adult_15', 'Blouse and skirt', true, gown('#cdbf9f', W.moss)], ['Female_Adult_11', 'Country dress', true, gown('#7a4a40', '#7a4a40', { cut: { band: '#d9cfb8' } })], ['Female_Adult_05', 'Dress and apron', false, gown('#4f6266', '#4f6266', { apron: '#d9d0ba' })], ['Female_Adult_02', 'Cardigan and skirt', true, gown('#8a6f48', W.char)]],
 };
@@ -40,7 +40,7 @@ export const PALETTE = {
   hair: ['#151110', '#2b1d14', '#4a2f1d', '#6e4628', '#8a5a2b', '#b07a3e', '#d8b26a', '#7a2e1e', '#a33a22', '#9a9a98', '#e4e0d8'],
   hat: ['#5c5f50', '#3a3a38', '#2b3138', '#46505a', '#7a3b2e', '#8a5540', '#b89c68', '#c4aa72', '#ddd3bd', '#5e4654'],
 };
-export const DEFAULT_LOOK = { g: 'm', outfit: 'Male_Adult_17', face: 'Male_Adult_10', top: null, legs: null, shoes: null, hair: null, hat: 'topi', hatCol: '#5c5f50', pack: '#8a7f5e', scarf: null, glasses: false };
+export const DEFAULT_LOOK = { g: 'm', outfit: 'Male_Adult_07', face: 'Male_Adult_10', top: null, legs: null, shoes: null, hair: null, hat: 'topi', hatCol: '#5c5f50', pack: '#8a7f5e', scarf: null, glasses: false };
 // the six hikers of before, as starting points
 export const PRESETS = [
   { name: person('Male_Adult_04'), g: 'm', outfit: 'Male_Adult_04', face: 'Male_Adult_04' }, { name: person('Male_Adult_17'), g: 'm', outfit: 'Male_Adult_17', face: 'Male_Adult_17' },
@@ -50,6 +50,7 @@ export const PRESETS = [
 const HEX = /^#[0-9a-f]{6}$/i;
 // a look from anywhere (storage, a preset): every field valid, face and outfit of the same sex
 export function cleanLook(l) {
+  if (l && !l.lead && l.outfit === 'Male_Adult_17' && l.face === 'Male_Adult_10' && !l.top && !l.legs && !l.shoes && !l.hair && l.hat === 'topi' && l.pack === '#8a7f5e' && !l.scarf && !l.glasses) l = null;   // (the look everyone was given before, never changed: the new one)
   const o = Object.assign({}, DEFAULT_LOOK, l || {});
   // (a lead, made whole by scripts/leads: nothing of it is put together here)
   if (o.lead && LEADS[o.lead]) o.g = LEADS[o.lead].g; else delete o.lead;
@@ -352,7 +353,7 @@ export async function buildLook(look) {
   // what is worn
   const headBone = findBone(root, /Head$/);
   const cut = OUTFITS[L.g].find(o => o[0] === L.outfit)?.[3] || OUTFITS[L.g][0][3];
-  wear(root, { ...cut, outer: L.top || cut.outer, ...(L.top && cut.tails ? { tails: { ...cut.tails, col: L.top } } : {}), ...(L.top && cut.skirt && cut.skirt.col === cut.outer ? { skirt: { ...cut.skirt, col: L.top } } : {}), hat: L.hat !== 'none' && head ? { kind: HAT_KIND[L.hat], col: L.hatCol } : null, scarf: !!L.scarf, accent: L.scarf || cut.accent, pack: L.pack });
+  wear(root, { ...cut, fine: true, outer: L.top || cut.outer, ...(L.top && cut.tails ? { tails: { ...cut.tails, col: L.top } } : {}), ...(L.top && cut.skirt && cut.skirt.col === cut.outer ? { skirt: { ...cut.skirt, col: L.top } } : {}), hat: L.hat !== 'none' && head ? { kind: HAT_KIND[L.hat], col: L.hatCol } : null, scarf: !!L.scarf, accent: L.scarf || cut.accent, pack: L.pack });
   const wp = b => b.getWorldPosition(new THREE.Vector3());
   if (L.glasses && headBone) {   // round dark lenses before the eyes, a thin frame
     const le = findBone(root, /LEye$/), re = findBone(root, /REye$/);

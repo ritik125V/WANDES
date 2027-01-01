@@ -29,6 +29,20 @@ export function pickGangs(list) {
 export const rich = m => grown(m) && !m.job && !m.gang && !m.army && m.role === 'town' && !fierce(m) && (m.seed * 5081 + 7) % 100 < 26;
 /** what somebody has in their pockets */
 export const pocket = m => m.role === 'child' || m.cast || m.profile ? 0 : 5 * (rich(m) ? 90 + (m.seed * 31) % 111 : m.lent ? 24 + (m.seed || 0) % 20 : 2 + (m.seed || 0) % 10);
+/** how good they are, in four steps. 0: bare hands. 1: the one in seven with a revolver in the pocket, who has hardly ever fired it. 2: the gangs, and the few truly
+ * dangerous ones: they know how. 3: the guards of a bank: every other shot of theirs is meant to be the last. 4: the soldiers of the fort, who do not miss */
+export const rank = m => m.bank ? 3 : m.army ? 4 : m.gang || fierce(m) ? 2 : packs(m) ? 1 : 0;
+// hit: how often, close by; off: less for each metre past eight; least; wait: s from shot to shot, from and to; hurt: of one ball (a wanderer stands 220); run, drive: what is left of their aim if you run, or drive
+const AIM = [null,
+  { hit: 0.36, off: 0.016, least: 0.05, wait: [1.1, 2.2], hurt: [12, 20], run: 0.5, drive: 0.4 },
+  { hit: 0.7, off: 0.009, least: 0.22, wait: [1, 1.9], hurt: [20, 30], run: 0.65, drive: 0.5 },
+  { hit: 0.86, off: 0.007, least: 0.4, wait: [0.8, 1.3], hurt: [28, 38], run: 0.75, drive: 0.55 },
+  { hit: 0.95, off: 0.004, least: 0.6, wait: [0.5, 0.85], hurt: [32, 46], run: 0.82, drive: 0.55 }];
+export const aimOf = m => AIM[Math.max(1, rank(m))];
+/** the chance that this shot of theirs strikes you, d metres off; low: how far you crouch */
+export function strikes(m, d, { run = false, drive = false, low = 0 } = {}) { const A = aimOf(m); return Math.max(A.least, A.hit - Math.max(0, d - 8) * A.off) * (run ? A.run : 1) * (drive ? A.drive : 1) * (lame(m) ? 0.75 : 1) * (1 - 0.25 * low); }
+/** the gun they carry */
+export const gunOf = m => m.army && !m.bank ? m.post ? 'rifle' : 'smg' : 'revolver';
 /** what they stand: two or three rounds of the revolver (38 each), one of the rifle or of the shotgun close by */
 export const toughness = m => m.army ? 110 : fierce(m) ? 150 : m.gang ? 100 + (m.seed * 37) % 14 : m.role === 'porter' ? 112 : 64 + (m.seed * 37) % 36;
 /** hit, and still on their feet: they go lame until the morning after next */

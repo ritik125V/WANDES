@@ -50,7 +50,7 @@ function strikes(S, player) {
 function lookPoint(camera, j) { camera.getWorldDirection(_t); _o.copy(camera.position); let t = camera.position.distanceTo(j.pos) * 0.9; for (; t < 520; t += t < 60 ? 1 : 3) { const x = _o.x + _t.x * t, y = _o.y + _t.y * t, z = _o.z + _t.z * t; if (y < hAt(x, z)) break; const over = y - hAt(x, z); if (over < 12 && solidAt(x, y, z, over)) break; } return _t.multiplyScalar(t).add(_o); }
 export function updateTanks(dt, player, camera) {
   for (const j of jeeps.list) if (j.tank) {
-    j.loadT = Math.max(0, (j.loadT || 0) - dt); j.shells ??= tanks.shells; j.hull ??= 100; if (Math.abs(j.speed) > 0.02 || j.turning) { for (const [g, r] of j.rollers) g.children[0].rotation.x = j.spin * TANK.wr / r; const s = j.spin * TANK.wr / 0.17; j.tracks[0].offset.y = -(s % 1) + (j.crawl || 0) % 1; j.tracks[1].offset.y = -(s % 1) - (j.crawl || 0) % 1; }
+    j.loadT = Math.max(0, (j.loadT || 0) - dt); j.shells ??= tanks.shells; j.hull ??= 100; if (Math.abs(j.speed) > 0.02 || j.turning) { for (const [g, r] of j.rollers) g.children[0].rotation.x = j.spin * TANK.wr / r; const s = j.spin * TANK.wr / 0.17; j.tracks[0].offset.y = -(s % 1) + (j.crawl || 0) % 1; j.tracks[1].offset.y = -(s % 1) - (j.crawl || 0) % 1; } if (j.belts) j.belts.visible = Math.abs(j.speed) > 0.25 || !!j.turning;
     if (j.shells < tanks.shells && player.drive === j && Math.abs(j.speed) < 0.5 && offFort(j.pos.x, j.pos.z) === 0) { j.fillT = (j.fillT || 0) + dt; if (j.fillT > 1.5) { j.fillT = 0; j.shells++; } }
   }
   const j = player.drive?.tank ? player.drive : null; if (!el) { el = document.createElement('div'); el.id = 'tanksight'; el.innerHTML = '<i></i><b></b>'; el.hidden = true; document.body.append(el); }

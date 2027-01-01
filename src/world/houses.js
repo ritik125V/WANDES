@@ -827,7 +827,7 @@ export function updateHouses(dt, t, player, camera, scene) {
       const w = h.group.localToWorld(_v.copy(L.local)); cand.push([w.distanceTo(player.pos), w.clone(), L.I]);
     }
   }
-  for (const L of houses.lamps) cand.push([L.at.distanceTo(player.pos), L.at.clone(), L.I * (0.95 + 0.05 * Math.sin(t * 9 + L.at.x))]);
+  for (const L of houses.more ? houses.lamps.concat(houses.more) : houses.lamps) cand.push([L.at.distanceTo(player.pos), L.at.clone(), L.I * (0.95 + 0.05 * Math.sin(t * 9 + L.at.x))]);
   cand.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < 2; i++) {
     const c = cand[i];

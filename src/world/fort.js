@@ -12,6 +12,7 @@ import { people, setOn, handGun, sayTo, lookInto } from './people.js';
 import { planes, ofArmy } from './planes.js';
 import { jeeps } from './jeeps.js';
 import { manTank } from './tank.js';
+import { army, buildArmy, updateArmy } from './armyKit.js';
 import { trace } from './ballistics.js';
 import { puff } from './bombs.js';
 import { ruinedAt } from './ruins.js';
@@ -27,15 +28,22 @@ const beams = [], guns = [], spots = []; let pools = null; const R = Math.random
 
 /* ---------- the concrete, laid in slabs, and what is painted on it ---------- */
 function concrete() {
-  const c = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), g = c.getContext('2d'), r = rng(77); g.fillStyle = '#8b8982'; g.fillRect(0, 0, 512, 512);
-  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = 132 + r() * 14 | 0; g.fillStyle = `rgb(${k},${k - 2},${k - 9})`; g.fillRect(i * 256, j * 256, 256, 256); } for (let i = 0; i < 9000; i++) { const k = r(); g.fillStyle = k < 0.5 ? 'rgba(60,58,52,.10)' : 'rgba(225,222,210,.10)'; g.fillRect(r() * 512, r() * 512, 1 + r() * 2.5, 1 + r() * 2.5); }
-  for (let i = 0; i < 16; i++) { const x = r() * 512, y = r() * 512, w = 14 + r() * 50, q = g.createRadialGradient(x, y, 0, x, y, w); q.addColorStop(0, 'rgba(48,45,40,.16)'); q.addColorStop(1, 'rgba(48,45,40,0)'); g.fillStyle = q; g.fillRect(x - w, y - w, 2 * w, 2 * w); } g.strokeStyle = 'rgba(40,40,36,.35)'; g.lineWidth = 1.2; for (let i = 0; i < 5; i++) { let x = r() * 512, y = r() * 512; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) g.lineTo(x += (r() - 0.5) * 46, y += r() * 26); g.stroke(); }
-  g.strokeStyle = 'rgba(44,43,39,.75)'; g.lineWidth = 4; g.strokeRect(0, 0, 512, 512); g.beginPath(); g.moveTo(256, 0); g.lineTo(256, 512); g.moveTo(0, 256); g.lineTo(512, 256); g.stroke(); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const N = 1024, c = Object.assign(document.createElement('canvas'), { width: N, height: N }), g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const lay = im => { const r = rng(77); g.fillStyle = '#a5a39b'; g.fillRect(0, 0, N, N); if (im) { g.drawImage(im, 0, 0, N, N); g.fillStyle = 'rgba(176,173,162,.42)'; g.fillRect(0, 0, N, N); }
+    for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = r(); g.fillStyle = k < 0.5 ? `rgba(60,58,50,${0.05 + r() * 0.09})` : `rgba(225,222,208,${0.04 + r() * 0.08})`; g.fillRect(i * N / 2, j * N / 2, N / 2, N / 2); }
+    for (let i = 0; i < 9; i++) { const x = 90 + r() * (N - 180), y = 90 + r() * (N - 180), w = 14 + r() * 62, q = g.createRadialGradient(x, y, 0, x, y, w); q.addColorStop(0, `rgba(26,23,18,${0.25 + r() * 0.3})`); q.addColorStop(0.55, 'rgba(30,27,21,.18)'); q.addColorStop(1, 'rgba(30,27,21,0)'); g.save(); g.translate(x, y); g.rotate(r() * 3); g.scale(1, 0.55 + r() * 0.5); g.translate(-x, -y); g.fillStyle = q; g.fillRect(x - w, y - w, 2 * w, 2 * w); g.restore(); }
+    g.lineCap = 'round'; for (let i = 0; i < 7; i++) { let x = r() * N, y = r() * N; g.strokeStyle = `rgba(34,32,27,${0.3 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 1.4; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 22; k++) g.lineTo(x += (r() - 0.5) * 40, y += r() * 24); g.stroke(); }
+    // the joints: tar, run over and squeezed out, grass in some of them
+    for (const [a, b] of [[0, 1], [1, 1], [0, 0], [1, 0]]) for (let k = 0; k < N; k += 4) { const w = 5 + r() * 4, p = a * N / 2 + (r() - 0.5) * 2; g.fillStyle = r() < 0.07 ? 'rgba(74,82,44,.8)' : 'rgba(28,26,23,.72)'; for (const o of a ? [p] : [p, N + p]) b ? g.fillRect(o - w / 2, k, w, 5) : g.fillRect(k, o - w / 2, 5, w); }
+    t.needsUpdate = true; };
+  lay(null); new THREE.ImageLoader().load(import.meta.env.BASE_URL + 'assets/town/apron_a.jpg', lay); return t;
 }
+/** the same slab must not be seen to come again every ten metres: it is laid over with itself, far larger */
+const unlike = m => { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec3 a = texture2D(map, vMapUv * 0.093 + 0.31).rgb, b = texture2D(map, vMapUv * 0.023 + 0.17).rgb; diffuseColor.rgb *= clamp(0.45 + 0.75 * (a.g + b.g) / 0.72, 0.6, 1.25); }'); }; return m; };
 /** a flat piece, in the base's own frame, in small enough squares */
 function sheet(u0, v0, u1, v1, y, turn = 0, cu = 0, cv = 0) { const g = new THREE.PlaneGeometry(u1 - u0, v1 - v0, Math.max(1, Math.round((u1 - u0) / 40)), Math.max(1, Math.round((v1 - v0) / 40))).rotateX(-Math.PI / 2).translate((u0 + u1) / 2, 0, (v0 + v1) / 2); if (turn) g.rotateY(turn); g.translate(cu, y, cv); const P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / 10, P.getZ(i) / 10); return g; }
 function pave() {
-  const g = mergeGeometries(PAVED.map((p, i) => sheet(...p, 0.03 + i * 0.002))), m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: concrete(), color: '#a9a8a2', roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 })), W = [], Y = [], Q = (L, ...a) => L.push(sheet(...a)), mid = -70, hw = 12;
+  const g = mergeGeometries(PAVED.map((p, i) => sheet(...p, 0.03 + i * 0.002))), m = new THREE.Mesh(g, unlike(new THREE.MeshStandardMaterial({ map: concrete(), color: '#c4c2ba', roughness: 0.93, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }))), W = [], Y = [], Q = (L, ...a) => L.push(sheet(...a)), mid = -70, hw = 12;
   for (let v = -150; v < 150; v += 24) Q(W, mid - 0.45, v, mid + 0.45, v + 13, 0.05); for (const s of [-1, 1]) { Q(W, mid + s * hw - 0.3, -188, mid + s * hw + 0.3, 188, 0.05); for (let k = 0; k < 8; k++) Q(W, mid - 10.4 + k * 2.75, s > 0 ? 166 : -184, mid - 9 + k * 2.75, s > 0 ? 184 : -166, 0.05); for (const e of [-1, 1]) Q(W, mid + e * 5.2 - 1, s > 0 ? 118 : -134, mid + e * 5.2 + 1, s > 0 ? 134 : -118, 0.05); }
   // (its number, at each end, to be read as you come in)
   const seg = (L, s, cu, cv, a) => { for (const [x0, y0, x1, y1] of s) L.push(sheet(x0, -y1, x1, -y0, 0.05, a, cu, cv)); }, one = [[-0.4, -3, 0.4, 3]], three = [[0.9, -3, 1.6, 3], [-1.6, -3, 1.6, -2.3], [-1.6, 2.3, 1.6, 3], [-1.0, -0.3, 1.6, 0.4]];
@@ -63,7 +71,7 @@ export function buildFort(sc) {
   // what the lamps throw on the ground: pools that stay, and one to each searchlight that goes about
   { const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), q = c.getContext('2d'), h = q.createRadialGradient(64, 64, 0, 64, 64, 64); for (let i = 0; i <= 8; i++) { const r = i / 8, k = (1 - r * r) ** 2 / (1 + 2.2 * r * r) * 255 | 0; h.addColorStop(r, `rgb(${k},${k},${k})`); } q.fillStyle = h; q.fillRect(0, 0, 128, 128); const map = new THREE.CanvasTexture(c), made = col => new THREE.MeshBasicMaterial({ map, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24 }), disc = r => new THREE.PlaneGeometry(2 * r, 2 * r).rotateX(-Math.PI / 2);
     pools = new THREE.Mesh(mergeGeometries(POOLS.map(([u, v, r]) => { const [x, z] = baseAt(u, v); return disc(r).translate(x, BASE.y + 0.09, z); })), made('#000')); pools.visible = false; pools.renderOrder = 2; sc.add(pools); const sm = made('#000'), sg = disc(1); for (const _ of TOWERS) { const m = new THREE.Mesh(sg, sm); m.visible = false; m.renderOrder = 2; m.position.y = BASE.y + 0.12; sc.add(m); spots.push(m); } }
-  for (const [u, v] of FLAK) { const [x, z] = baseAt(u, v), q = flakGun(); q.turn.position.set(x, BASE.y, z); sc.add(q.turn); guns.push({ ...q, x, y: BASE.y + 1.75, z, a: BASE.yaw, e: 0.5, t: 0, n: 0 }); }
+  buildArmy(sc); for (const [u, v] of FLAK) { const [x, z] = baseAt(u, v), q = flakGun(); army.flaks.push({ q, x, z }); q.turn.position.set(x, BASE.y, z); sc.add(q.turn); guns.push({ ...q, x, y: BASE.y + 1.75, z, a: BASE.yaw, e: 0.5, t: 0, n: 0 }); }
   const [x, z] = baseAt(86, -168); dish = radar(); dish.position.set(x, BASE.y + 8.3, z); sc.add(dish);
   const tm = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.6, 1), transparent: true, opacity: 0.9, toneMapped: false, depthWrite: false, fog: false }); for (let i = 0; i < 14; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 9), tm); m.visible = false; sc.add(m); tracers.push({ m, t: 0, T: 0, v: new THREE.Vector3() }); }
 }
@@ -80,8 +88,8 @@ const sees = (m, p, d) => { _g.set(m.pos.x, m.pos.y + 1.55, m.pos.z); _d.set(p.p
 let eyeE = null; function eye(k) { if (!eyeE) { eyeE = document.createElement('div'); eyeE.id = 'watched'; eyeE.innerHTML = '<svg viewBox="0 0 48 24" aria-hidden="true"><path d="M2 12Q24-7 46 12Q24 31 2 12Z"/><circle cx="24" cy="12" r="5.500"/></svg><i></i>'; document.body.append(eyeE); } eyeE.classList.toggle('on', k > 0.04); eyeE.style.setProperty('--k', k.toFixed(2)); }
 // what they make of you: three times a second
 function watch(p, night) {
-  const off = offFort(p.pos.x, p.pos.z), air = !!p.drive?.S?.air, inside = off === 0 && !air; people.guards = off < 110 ? 22 : 0; if (fort.hot <= 0 && off > 260) { told = 0; seenT = 0; if (eyeE) eye(0); return; } if (p.knockedOut || share.on) return;
-  const L = people.list.filter(m => m.army && !m.dead && m.body); for (const m of L) if (free(m) && m.dist < 80) handGun(m);
+  const off = offFort(p.pos.x, p.pos.z), air = !!p.drive?.S?.air, inside = off === 0 && !air; people.guards = off < 110 ? 22 : people.bankGuards || 0; if (fort.hot <= 0 && off > 260) { told = 0; seenT = 0; if (eyeE) eye(0); return; } if (p.knockedOut || share.on) return;
+  const L = people.list.filter(m => m.army && !m.bank && !m.dead && m.body); for (const m of L) if (free(m) && m.dist < 80) handGun(m);
   if (air) { seenT = 0; flownT = off < 40 && p.drive.alt < fort.low ? flownT + 0.35 : 0; if (flownT > 1.5) alarm('You are too low over Fort Ironmoor. The flak has you'); if (off < 420 && !told) { told = 1; tell('This is closed sky. Stay high, or the flak of Fort Ironmoor fires', 4600); } }
   else {
     // (theirs from outside, going slowly: they take you for one of their own, until you are close to somebody)
@@ -121,6 +129,7 @@ function flak(dt, p) {
 }
 /** each frame. busy: a story is told, and nobody is after you */
 export function updateFort(dt, t, p, night, busy) {
+  updateArmy(dt, p.pos, jeeps.list);
   if (!beams.length) return; me = p; const off = offFort(p.pos.x, p.pos.z), was = fort.hot; if (off < 900 && dish) dish.rotation.y = t * 0.9; if (busy) { fort.hot = 0; }
   if (fort.hot > 0) { fort.hot = Math.max(0, fort.hot - dt * (off > 700 ? 2.5 : 1)); lost = off > (p.drive?.S?.air ? fort.reach : 420) ? lost + dt : 0; if (lost > 4) fort.hot = 0; if (was > 0 && fort.hot <= 0 && !p.knockedOut) { tell(off > 200 ? `You have got away from ${BASE.name}` : 'It is quiet again at Fort Ironmoor. They have gone back to their posts', 4600); emit('lost', { name: BASE.name }); told = 1; seenT = 0; } }
   if (!busy && (lookT -= dt) <= 0) { lookT = 0.35; watch(p, night); }

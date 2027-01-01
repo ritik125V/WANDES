@@ -15,7 +15,7 @@ export const PEOPLE = [
   { id: 'Male_Adult_03', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_07', group: 'Adults', g: 'm', role: 'town' },
   { id: 'Male_Adult_14', group: 'Adults', g: 'm', role: 'town' },
-  { id: 'Male_Adult_18', group: 'Adults', g: 'm', role: 'town' },
+  { id: 'Male_Adult_18', group: 'Adults', g: 'm', role: 'story' },   // (scanned with a hood up over his head: nobody's in 1974 but the one it was given to)
   { id: 'Male_Adult_15', group: 'Adults', g: 'm', role: 'village' },
   { id: 'Wood_Male_01', group: 'Professions', g: 'm', role: 'porter', lid: [0.105, 0.028] },
   { id: 'Female_Adult_09', group: 'Adults', g: 'f', role: 'town' },

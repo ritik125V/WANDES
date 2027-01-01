@@ -62,7 +62,7 @@ export function tryPunch() {
 }
 // hurt: a blow, a jeep, a fall. from: where it came from (to be knocked away from it)
 export function hurtPlayer(dmg, from, kind = 'fist') {
-  if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.6; dmg /= vitals.TOUGH;   // (behind the metal of the army's aeroplanes most of a bullet is spent)
+  if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.12; dmg /= vitals.TOUGH;   // (behind the metal of the army's aeroplanes most of a bullet is spent, or nobody would get away in one: the soldiers do not miss)
   feel(kind === 'gun' ? 'shot' : kind === 'car' ? 'crash' : 'hurt', 0.4 + dmg / 30); vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
   if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount && !player.thrown) {

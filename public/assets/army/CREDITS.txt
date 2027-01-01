@@ -1,0 +1,11 @@
+Fort Ironmoor. Made ready by scripts/army/tank.py and things.py.
+
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), simplified, cut into moving parts, markings painted out:
+  tank.glb: "The M47 Patton" by GM3Dscan, https://sketchfab.com/3d-models/the-m47-patton-3afd8e654079411abe0b8a51a2364014
+  lorry.glb: "Military Truck 1/2 Ton" by Arion Digital (andrewswihart), https://sketchfab.com/3d-models/military-truck-12-ton-5d19c751b12849eeb390d637b2b686a1
+  covered.glb: "Ural 4320" by Brout (davidbroutian), https://sketchfab.com/3d-models/ural-4320-f953c51a5dbc4a15949f4dcc0905c4e8
+  flak.glb: "Mobile Anti Aircraft Gun 40mm" by artfletch, https://sketchfab.com/3d-models/mobile-anti-aircraft-gun-40mm-2ca7a58415fb472399716013d4d34785
+
+CC0, Poly Haven (https://polyhaven.com):
+  things.glb: Barrel_01, ammo_box, barrel_03, concrete_road_barrier, concrete_road_barrier_02, metal_jerrycan_green, metal_tool_chest, old_military_compressor, old_military_crate, old_tyre, portable_generator, power_box_01, propane_tank, wooden_military_crate
+  the tank's filler plates: green_metal_rust

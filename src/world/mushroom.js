@@ -3,10 +3,11 @@
 // Nothing is worked out here from frame to frame but the clock. Two of them, as many as the bomber carries: a third begins the older one afresh.
 import * as THREE from 'three';
 import { sky } from './sky.js';
+import { puffs } from './smoke.js';
 export const LASTS = 80; const clouds = [], light = { uLight: { value: 1 }, uSun: { value: new THREE.Vector3(0, 1, 0) } };
 export function buildMushroom(scene, low = false) { clouds.length = 0; for (let i = 0; i < 2; i++) clouds.push(one(scene, low)); }
 function one(scene, low) {
-  let mesh, front; const U = { uT: { value: 0 }, ...light };
+  let mesh, front; const U = { uT: { value: 0 }, tS: puffs, ...light };
   const N = low ? 300 : 520, q = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); g.instanceCount = N;
   const S = new Float32Array(N * 4), K = new Float32Array(N * 2); let s = 1717; const R = () => (s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x6d2b79f5 | 0, ((s ^ s >>> 14) >>> 0) / 4294967296);
   // (far ones first, near the middle last: there is no sorting) kind 0 dust along the ground, 1 the stem, 2 the head
@@ -20,10 +21,11 @@ function one(scene, low) {
         else { float R = 5.0 + 34.0 * big + t * 0.13, r = 9.0 + 19.0 * big, th = aS.y * 6.2832 - t * 0.55 * exp(-t / 40.0), w = 0.5 + 0.5 * sqrt(aS.z); n = vec3(cos(a) * cos(th), sin(th), sin(a) * cos(th)); float q = R + r * w * cos(th); p = vec3(cos(a) * q, H + r * 0.82 * w * sin(th), sin(a) * q); if (aS.w > 0.8) { p = vec3(cos(a) * R * aS.y, H + r * (0.3 + 0.55 * aS.z), sin(a) * R * aS.y); n = vec3(0.0, 1.0, 0.0); }
           s = 17.0 + 20.0 * big + 9.0 * aS.w; al = 0.85; hot = 2.2 * exp(-t / 6.0) * (1.15 - 0.55 * n.y); }
         al *= 1.0 - smoothstep(48.0, ${LASTS.toFixed(1)}, t + aK.y * 8.0); p += vec3(0.8, 0.0, 0.45) * t * (0.2 + p.y / 170.0); li = 0.5 + 0.5 * dot(normalize(n + 1e-3), uSun); vC = vec4(aK.x < 0.5 ? vec3(0.42, 0.35, 0.27) : vec3(0.36, 0.31, 0.28), al); vC.rgb *= 0.75 + 0.5 * aS.w; vP *= 1.0;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0); float ro = aK.y * 6.28 + t * 0.05, c = cos(ro), z = sin(ro); mv.xy += mat2(c, z, -z, c) * position.xy * s; gl_Position = projectionMatrix * mv; vL = vec2(li, hot); }`,
-    fragmentShader: `uniform float uLight, uT; varying vec2 vP; varying vec4 vC; varying float vS; flat varying vec2 vL; float h(vec2 p){ vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.0), f.x), f.y); }
-      void main(){ float hot = vL.y, lit = vL.x, r = length(vP); if (r > 1.0 || vC.a < 0.01) discard; float e = n(vP * 1.9 + vS + uT * 0.05) * 0.6 + n(vP * 4.6 + vS) * 0.4, a = vC.a * smoothstep(1.0, 0.45, r + (e - 0.5) * 0.8) * smoothstep(1.0, 0.7, r); if (a < 0.01) discard;
-        vec3 c = vC.rgb * uLight * (0.35 + 0.9 * lit) * (0.62 + 0.7 * e) + mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.72, 0.36), clamp(hot - 0.6, 0.0, 1.0)) * hot * hot * smoothstep(0.75, 0.3, e) * 2.4; gl_FragColor = vec4(c * a, a); }` }));
+        vec4 mv = modelViewMatrix * vec4(p, 1.0); float ro = (aK.y - 0.5) * 0.9 + (aS.w - 0.5) * 0.02 * t, c = cos(ro), z = sin(ro); mv.xy += mat2(c, z, -z, c) * position.xy * s * 1.35; gl_Position = projectionMatrix * mv; vL = vec2(li, hot); }`,
+    fragmentShader: `uniform float uLight, uT; uniform sampler2D tS; varying vec2 vP; varying vec4 vC; varying float vS; flat varying vec2 vL;
+      void main(){ float hot = vL.y, lit = vL.x; if (vC.a < 0.01) discard; float i = mod(floor(vS * 7.3), 16.0); vec2 q = clamp(vP * 0.5 + 0.5, 0.01, 0.99); if (fract(vS * 1.7) > 0.5) q.x = 1.0 - q.x; vec4 k = texture2D(tS, (vec2(mod(i, 4.0), floor(i / 4.0)) + q) / 4.0);
+        float e = clamp(sqrt(k.g) * 1.5, 0.0, 1.0), a = min(1.0, k.a * 1.15) * vC.a; if (a < 0.01) discard;
+        vec3 c = vC.rgb * uLight * (0.35 + 0.9 * lit) * (0.22 + 1.35 * e * e) + mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.72, 0.36), clamp(hot - 0.6, 0.0, 1.0)) * hot * hot * smoothstep(0.95, 0.35, e) * 2.4; gl_FragColor = vec4(c * a, a); }` }));
   mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 7; scene.add(mesh);
   front = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 16, 0, 6.2832, 0, Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uA: { value: 0 } }, vertexShader: 'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }', fragmentShader: 'uniform float uA; varying vec3 vN, vV; void main(){ float f = pow(1.0 - abs(dot(vN, vV)), 3.0); gl_FragColor = vec4(vec3(1.0, 0.97, 0.9), f * uA); }' }));
   front.frustumCulled = false; front.visible = false; front.renderOrder = 8; scene.add(front); return { mesh, front, U, t: 1e9 };

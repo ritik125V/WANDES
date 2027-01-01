@@ -1,13 +1,13 @@
 // What the wanderer has of guns and bullets. The old revolver is theirs from the first; the others, and everything they fire, are
 // bought at the gunsmith's (world/shops.js). There is only so much one can carry: MOST counts what is in the gun too.
 import { part } from '../core/save.js';
+import { FAST } from '../core/testSite.js';
 
-export const MOST = { revolver: 60, shotgun: 24, rifle: 30, smg: 120 };
+export const MOST = FAST ? { revolver: 600, shotgun: 400, rifle: 300, smg: 3000 } : { revolver: 60, shotgun: 24, rifle: 30, smg: 120 };
 export const HOLDS = { revolver: 6, shotgun: 2, rifle: 5, smg: 32 };
 const FIRST = { revolver: 24 }, IDS = Object.keys(MOST);
 export const arms = { have: {}, loaded: {}, spare: {} };
-export function newArms() { for (const id of IDS) { const own = FIRST[id] || 0; arms.have[id] = own > 0; arms.loaded[id] = own ? HOLDS[id] : 0; arms.spare[id] = own; } }
-newArms();
+export function newArms() { for (const id of IDS) { const own = FIRST[id] || 0; arms.have[id] = own > 0; arms.loaded[id] = own ? HOLDS[id] : 0; arms.spare[id] = own; } if (FAST) allArms(); }
 export const has = id => !!arms.have[id];
 /** all the bullets there are for it, in the gun and out of it */
 export const count = id => arms.loaded[id] + arms.spare[id];
@@ -18,11 +18,12 @@ export function gain(id) { if (has(id)) return false; arms.have[id] = true; arms
 export function stock(id, n) { const k = Math.min(n, roomFor(id)); arms.spare[id] += k; return k; }
 /** from the pocket into the gun: how many */
 export function fillUp(id) { const k = Math.min(HOLDS[id] - arms.loaded[id], arms.spare[id]); arms.loaded[id] += k; arms.spare[id] -= k; return k; }
-/** every gun, and all one can carry (for the checks) */
+/** every gun, and all one can carry (for the checks, and where the game is tried out: core/testSite.js) */
 export function allArms() { for (const id of IDS) { gain(id); arms.loaded[id] = HOLDS[id]; stock(id, 1e3); } }
 const whole = (v, most) => Math.max(0, Math.min(most, Math.floor(+v) || 0));
 part('guns', { get: () => ({ have: { ...arms.have }, loaded: { ...arms.loaded }, spare: { ...arms.spare } }),
-  set: v => { newArms(); for (const id of IDS) { if (v?.have?.[id]) arms.have[id] = true; if (v?.loaded?.[id] != null) arms.loaded[id] = whole(v.loaded[id], HOLDS[id]); if (v?.spare?.[id] != null) arms.spare[id] = whole(v.spare[id], MOST[id] - arms.loaded[id]); } } });
+  set: v => { newArms(); for (const id of IDS) { if (v?.have?.[id]) arms.have[id] = true; if (v?.loaded?.[id] != null) arms.loaded[id] = whole(v.loaded[id], HOLDS[id]); if (v?.spare?.[id] != null) arms.spare[id] = whole(v.spare[id], MOST[id] - arms.loaded[id]); } if (FAST) allArms(); } });
+newArms();
 
 export const ART = {   // (outlines, 100 across)
   fists: 'M30 38c0-7 9-8 11-3 1-8 12-8 13 0 2-7 12-6 12 2 3-5 11-3 11 4v14c0 12-8 19-22 19S30 68 30 56l-4-6c-4-6 1-11 6-7z',

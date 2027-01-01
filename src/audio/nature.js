@@ -140,6 +140,16 @@ export function siren(at) {
   if (!A?.ctx || !A.sound) return; const h = hold(at, 0.7, 'shot'); if (!h.chain) return; const t = A.ctx.currentTime + distTo(at) / 343, g = g_(0), lp = f_('lowpass', 1500); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.3, t + 1.2); g.gain.setValueAtTime(0.3, t + 3.2); g.gain.linearRampToValueAtTime(0.0001, t + 5.4);
   let o; for (const k of [1, 1.26]) { o = A.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(150 * k, t); o.frequency.exponentialRampToValueAtTime(430 * k, t + 1.9); o.frequency.setValueAtTime(430 * k, t + 3); o.frequency.exponentialRampToValueAtTime(150 * k, t + 5.4); run(o, lp); o.start(t); o.stop(t + 5.5); } run(lp, g, h.in); o.onended = () => h.close(0.5);
 }
+/** your own heart, in your ears: two low knocks */
+export function heartBeat(vol = 0.5) {
+  if (!A?.ctx || !A.sound) return; const t = A.ctx.currentTime + 0.01; let o; for (const [q, f, v] of [[0, 54, 1], [0.17, 46, 0.6]]) { const g = g_(0); o = A.ctx.createOscillator(); o.frequency.setValueAtTime(f * 1.5, t + q); o.frequency.exponentialRampToValueAtTime(f, t + q + 0.06); g.gain.setValueAtTime(0.0001, t + q); g.gain.exponentialRampToValueAtTime(0.5 * vol * v, t + q + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + q + 0.15); run(o, g, A.master); o.start(t + q); o.stop(t + q + 0.17); }
+}
+/** the bell on a bank's wall: a hammer on a brass gong, eleven times a second, for so long */
+export function bankBell(at, secs = 4) {
+  if (!A?.ctx || !A.sound) return; const h = hold(at, 0.8, 'shot'); if (!h.chain) return; const t = A.ctx.currentTime + distTo(at) / 343, g = g_(0), hp = f_('highpass', 900); let o; g.gain.setValueAtTime(0.0001, t);
+  for (let k = 0; k < secs * 11; k++) { const q = t + k / 11; g.gain.setValueAtTime(0.3, q); g.gain.exponentialRampToValueAtTime(0.11, q + 0.08); } g.gain.exponentialRampToValueAtTime(0.0001, t + secs + 0.5);
+  for (const [f, v] of [[1180, 0.5], [1612, 0.4], [2790, 0.3], [4310, 0.16], [6120, 0.07]]) { const a = g_(v); o = A.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; run(o, a, hp); o.start(t); o.stop(t + secs + 0.5); } run(hp, g, h.in); o.onended = () => h.close(0.5);
+}
 // the small sounds of a gun and of what it hits: [Hz, sharpness, length s, how loud], one after another
 const CLICKS = { dry: [[2600, 6, 0.03, 0.5]], draw: [[700, 1, 0.12, 0.14], [2200, 5, 0.03, 0.1]], open: [[1500, 4, 0.05, 0.4], [600, 2, 0.09, 0.3], [3200, 8, 0.04, 0.16]], round: [[1900, 7, 0.035, 0.3], [1200, 5, 0.03, 0.2]], shut: [[900, 3, 0.07, 0.55], [2400, 6, 0.035, 0.4]], ground: [[420, 0.8, 0.13, 0.8]], stone: [[2300, 2, 0.07, 0.8], [3900, 12, 0.22, 0.25]], wood: [[620, 2.5, 0.09, 0.9]], water: [[1100, 0.8, 0.25, 0.6]], tin: [[2700, 14, 0.28, 0.9], [4300, 18, 0.2, 0.5]] };
 export function gunClick(at, kind, vol = 1) {

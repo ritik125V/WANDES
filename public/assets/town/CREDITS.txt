@@ -9,3 +9,9 @@ Textures from Poly Haven (https://polyhaven.com), CC0:
   vstone: castle_wall_slates
   brick: red_brick_03
   lime: white_rough_plaster
+  sheet: corrugated_iron_02, rusty_painted_metal
+  oldconc: concrete_wall_006; apron: damaged_concrete_floor
+  plate: green_metal_rust
+  marble: marble_01
+  terrazzo: terrazzo_tiles
+  (these five made ready by scripts/army/surfaces.mjs)

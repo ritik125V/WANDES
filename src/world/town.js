@@ -7,6 +7,9 @@
 // heritage.js and frontier.js. Geometry is merged per material and per area, with vertex colours, so the whole of it is a
 // few draw calls; the small details of an area are drawn only near it.
 import { buildBase } from './baseYard.js';
+import { bankShell, bankInside, BLOCKS } from './bankHall.js';
+import { BANKS, BANK } from './bankSite.js';
+import { bankLit } from './banks.js';
 import { home, shareOut } from './homes.js';
 import { paneOfBox } from './glass.js';
 import { BEDS } from './beds.js';
@@ -40,7 +43,7 @@ export const town = { homes: [], prompt: '', group: new THREE.Group(), cells: []
 const ELEV = 1340;   // the height the HUD shows for y = 0
 
 /* ---------- sign atlas: every board, milestone and painted word on one texture ---------- */
-const AC = 4, AR = 56, CW = 512, CH = 128;
+const AC = 4, AR = 60, CW = 512, CH = 128;
 const atlas = { canvas: null, g: null, n: 0, tex: null };
 function atlasInit() { atlas.canvas = document.createElement('canvas'); atlas.canvas.width = AC * CW; atlas.canvas.height = AR * CH; atlas.g = atlas.canvas.getContext('2d'); atlas.n = 0; }
 // draws a sign into the next cell and returns its UV rectangle [u0, v0, u1, v1]
@@ -76,7 +79,7 @@ class VKit {
     for (let i = 0; i < n; i++) { a[i * 3] = cc.r; a[i * 3 + 1] = cc.g; a[i * 3 + 2] = cc.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     // (how high each corner is over the ground its piece stands on: what the splashed earth at the foot of a wall goes by, weathered.js)
-    { const P = g.attributes.position, ft = new Uint8Array(n); let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P.getX(i); cz += P.getZ(i); } const y0 = n ? hAt(cx / n, cz / n) : 0; for (let i = 0; i < n; i++) ft[i] = Math.max(0, Math.min(255, (P.getY(i) - y0) * 255 / 8)); g.setAttribute('foot', new THREE.BufferAttribute(ft, 1, true)); }
+    { const P = g.attributes.position, ft = new Uint8Array(n); let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P.getX(i); cz += P.getZ(i); } const y0 = n ? hAt(cx / n, cz / n) : 0; for (let i = 0; i < n; i++) ft[i] = KX ? 255 : Math.max(0, Math.min(255, (P.getY(i) - y0) * 255 / 8)); g.setAttribute('foot', new THREE.BufferAttribute(ft, 1, true)); }
     if (mg) {
       const sf = new Uint8Array(n * 4), r = mg.r * 255 | 0, mt = mg.m * 255 | 0, ly = mg.pic ? PICS.indexOf(mg.pic) + 1 : 0, gl = mg.glow || 0;
       for (let i = 0; i < n * 4; i += 4) { sf[i] = r; sf[i + 1] = mt; sf[i + 2] = ly; sf[i + 3] = gl; }
@@ -99,15 +102,16 @@ const NO_SHADOW = new Set(['sign', 'paint']);
    array, and each part says which it wears. Measured in Nainital on Medium before this: 345 draws a frame for the town,
    one for each material in each block, and again in every shadow cascade. `to`: seen from outside only, or from both
    sides. glow: 1 a lit window, 2 a lamp. */
-const PICS = ['plaster', 'stone', 'tin', 'slate', 'wood', 'concrete', 'vstone', 'lime', 'shutter', 'brick'];
+const PICS = ['plaster', 'stone', 'tin', 'slate', 'wood', 'concrete', 'vstone', 'lime', 'shutter', 'brick', 'sheet', 'oldconc', 'plate', 'marble', 'terrazzo'];   // (the last five: scripts/army/surfaces.mjs)
 // The photographs carry their own shade: wood reflected 5% of the light and stone 11% before the part's own colour was even
 // laid on, so walls and benches out of the sun were black. Each is brought to about 40% (plain white and lime: more), so
 // the colour given with a part is the colour it has.
-const LIFT = [1, 1.25, 3.4, 2.6, 3.6, 6, 1.8, 4, 1.4, 2, 3];
+const LIFT = [1, 1.25, 3.4, 2.6, 3.6, 6, 1.8, 4, 1.4, 2, 3, 1, 1, 1, 1, 1];
 const pic = (name, r, m = 0, to = 'solid') => ({ to, pic: name, r, m });
 const MERGE = {
   plaster: pic('plaster', 0.94), stone: pic('stone', 0.92), stoneD: pic('stone', 0.92, 0, 'both'), tin: pic('tin', 0.55, 0.25), slate: pic('slate', 0.82), wood: pic('wood', 0.85),
   concrete: pic('concrete', 0.92), vstone: pic('vstone', 0.95), lime: pic('lime', 0.96), shutter: pic('shutter', 0.5, 0.3), brick: pic('brick', 0.9),
+  sheet: pic('sheet', 0.62, 0.3), sheetIn: pic('sheet', 0.62, 0.3, 'both'), oldconc: pic('oldconc', 0.93), plate: pic('plate', 0.5, 0.35), marble: pic('marble', 0.3), terrazzo: pic('terrazzo', 0.28),
   metal: { to: 'solid', r: 0.5, m: 0.6 }, brass: { to: 'solid', r: 0.35, m: 1 }, bottle: { to: 'solid', r: 0.18, m: 0 }, plastic: { to: 'solid', r: 0.45, m: 0 },
   leaf: { to: 'both', r: 0.8, m: 0 }, wire: { to: 'solid', r: 0.6, m: 0 },
   boat: { to: 'both', r: 0.55, m: 0 }, cloth: { to: 'both', r: 1, m: 0 },
@@ -121,7 +125,7 @@ function townMaterial(o, U, relief) {
     sh.vertexShader = 'attribute vec4 surf; varying vec2 vTUv; varying vec2 vRM; flat varying vec2 vLG;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTUv = uv; vRM = surf.xy / 255.0; vLG = surf.zw;');
     sh.fragmentShader = `uniform float uGlow; uniform highp sampler2DArray tTown; uniform highp sampler2DArray tTownN; varying vec2 vTUv; varying vec2 vRM; flat varying vec2 vLG;
 ` + sh.fragmentShader
-      .replace('#include <map_fragment>', `{ const float LIFT[11] = float[11](${LIFT.map(v => v.toFixed(2)).join()}); diffuseColor.rgb *= min(vec3(1.0), texture(tTown, vec3(vTUv, vLG.x)).rgb * LIFT[int(vLG.x + 0.5)]); }`)
+      .replace('#include <map_fragment>', `{ const float LIFT[${LIFT.length}] = float[${LIFT.length}](${LIFT.map(v => v.toFixed(2)).join()}); diffuseColor.rgb *= min(vec3(1.0), texture(tTown, vec3(vTUv, vLG.x)).rgb * LIFT[int(vLG.x + 0.5)]); }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
       .replace('#include <normal_fragment_maps>', relief ? `{
@@ -162,7 +166,7 @@ function boxUV(g, s) {
 // areas: geometry is gathered per area (about 220 m square) so far areas can be culled and their
 // small details hidden. `K` is the current kit set and `F` the current frame (local -> world).
 const AREA = 220, areas = new Map();
-let K = null, F = new THREE.Matrix4();
+let K = null, KX = null, F = new THREE.Matrix4();   // (KX: everything into one kit, whatever the area: the inside of a bank)
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 // (Part B, draw calls: the buildings themselves, drawn out to a kilometre, are merged over 2 x 2 areas, so there are
 // about a quarter as many of their draws, in the view and in every shadow cascade; small details stay per area)
@@ -177,7 +181,7 @@ function areaAt(x, z) {
   return areas.get(k);
 }
 const _pos = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0);
-function frame(x, y, z, yaw) { K = areaAt(x, z); F.compose(_pos.set(x, y, z), _q.setFromAxisAngle(_Y, yaw), _one); }
+function frame(x, y, z, yaw) { K = KX || areaAt(x, z); F.compose(_pos.set(x, y, z), _q.setFromAxisAngle(_Y, yaw), _one); }
 const L = (x, y, z, rx = 0, ry = 0, rz = 0) => { _e.set(rx, ry, rz, 'YXZ'); _m.compose(_v.set(x, y, z), _q.setFromEuler(_e), _one); return _m.premultiply(F); };
 // a box in the current frame; detail = drawn only near
 let DRAWN = null;   // (the animation lab asks for every box and post as drawn, to measure how far a body goes into them)
@@ -191,6 +195,9 @@ function cyl(mat, c, r0, r1, h, x, y, z, seg = 10, detail = true, rx = 0, rz = 0
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * (r0 + r1), uv.getY(i) * h * 0.5);
   (detail ? K.detail : K.base).add(mat, g, L(x, y, z, rx, 0, rz), c);
 }
+// something soft and full: a bag of sand, a bolster (a box with every edge gone); and a ring of wire
+function bag(mat, c, w, h, d, x, y, z, ry = 0, rx = 0, rz = 0) { const g = new THREE.SphereGeometry(0.5, 9, 6), P = g.attributes.position, q = v => Math.sign(v) * 0.5 * (Math.abs(v) * 2) ** 0.55; for (let i = 0; i < P.count; i++) P.setXYZ(i, q(P.getX(i)) * w, q(P.getY(i)) * h, q(P.getZ(i)) * d); K.detail.add(mat, g, L(x, y, z, rx, ry, rz), c); }
+function hoop(mat, c, r, t, x, y, z, ry = 0, rx = 0) { K.detail.add(mat, new THREE.TorusGeometry(r, t, 3, 10), L(x, y, z, rx, ry), c); }
 // a rod from a to b (world points), for wires, rails and prongs
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
 function rodW(mat, c, a, b, r, seg = 4) {
@@ -268,7 +275,7 @@ export function townInside(x, y, z, r) {
   const a = Math.floor(x / CG), b = Math.floor(z / CG);
   if (tiK === null || a !== tiA || b !== tiB) { tiA = a; tiB = b; tiK = COLL.get(a + ',' + b) || 0; }
   if (tiK) for (const o of tiK) {
-    if (o.hw < 0.2 && o.hd < 0.2 || y < o.y0 - r) continue;
+    if (o.grille || o.hw < 0.2 && o.hd < 0.2 || y < o.y0 - r) continue;   // (a grille: it stops whoever walks, and no ball)
     const dx = x - o.x, dz = z - o.z, u = dx * o.cs - dz * o.sn, v = dx * o.sn + dz * o.cs;
     if (Math.abs(u) < o.hw + r && Math.abs(v) < o.hd + r && y < topAt(o, v) + r) return true;
   }
@@ -324,11 +331,11 @@ function keepFront(p) { const v = p.hd + 0.9; keep(p.x + Math.sin(p.yaw) * v, p.
 
 /* ---------- floors to stand on (steps, landings): turned boxes with a top height ---------- */
 const FLOORS = new Map();
-function floorBox(x, z, yaw, hw, hd, y) {
-  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y }, r = Math.hypot(hw, hd) + 0.5;
+function floorBox(x, z, yaw, hw, hd, y, step = 0.45) {   // (step: from how far below it takes you up)
+  const o = { x, z, cs: Math.cos(yaw), sn: Math.sin(yaw), hw, hd, y, step }, r = Math.hypot(hw, hd) + 0.5;
   for (let a = Math.floor((x - r) / CG); a <= Math.floor((x + r) / CG); a++) for (let b = Math.floor((z - r) / CG); b <= Math.floor((z + r) / CG); b++) { const k = a + ',' + b; if (!FLOORS.has(k)) FLOORS.set(k, []); FLOORS.get(k).push(o); }
 }
-function floorL(u, v, hw, hd, yWorld) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; floorBox(x, z, Math.atan2(e[8], e[10]), hw, hd, yWorld); }
+function floorL(u, v, hw, hd, yWorld, step) { const e = F.elements, x = e[12] + u * e[0] + v * e[8], z = e[14] + u * e[2] + v * e[10]; floorBox(x, z, Math.atan2(e[8], e[10]), hw, hd, yWorld, step); }
 
 /* ---------- debug: wireframes of every collider (__wl.colliders(true)) ---------- */
 let dbg = null;
@@ -351,7 +358,10 @@ export function colliderDebug(scene, on) {
 /* ---------- what heritage.js builds with ---------- */
 const put = (mat, g, m, c) => K.detail.add(mat, g, m, c);
 const putBase = (mat, g, m, c) => K.base.add(mat, g, m, c);
-const TOOLS = { sign: (...a) => sign(...a), at: () => F.elements[13], putBase, box, bbox, cyl, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
+// a thing turned on a wheel, and one given by its points (near only)
+const lathe = (mat, c, prof, x, y, z, seg = 24) => K.detail.add(mat, new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(...p)), seg), L(x, y, z), c);
+const mesh = (mat, c, P, ix) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix); g.computeVertexNormals(); K.detail.add(mat, g, L(0, 0, 0), c); };
+const TOOLS = { lathe, mesh, sign: (...a) => sign(...a), at: () => F.elements[13], putBase, box, bbox, cyl, bag, hoop, board, sign, gable, lampAt, put, L, sack: (x, z, ry, k, y, c) => sack(x, z, ry, k, y, c),
   solidL: (...a) => solidL(...a), floorL: (...a) => floorL(...a), seat: (u, y, v, hw, hd, ry, top) => solidL(u, v, hw, hd, ry, F.elements[13] + y - 0.5, F.elements[13] + y + top) };
 /* ---------- a hill-town house ---------- */
 // local frame: x along the road, z out of the front toward the road, y up from the terrace
@@ -872,7 +882,7 @@ export function townFloor(x, z, y) {
   // steps and landings: the highest tread under the feet that is no more than a step up
   const l = FLOORS.get(Math.floor(x / CG) + ',' + Math.floor(z / CG));
   if (l) for (const o of l) {
-    if (o.y > y + 0.45 || (best != null && o.y <= best)) continue;
+    if (o.y > y + o.step || (best != null && o.y <= best)) continue;
     const dx = x - o.x, dz = z - o.z;
     if (Math.abs(dx * o.cs - dz * o.sn) < o.hw && Math.abs(dx * o.sn + dz * o.cs) < o.hd) best = o.y;
   }
@@ -943,6 +953,7 @@ function farVillages(R) {
   });
 }
 /* ---------- build ---------- */
+let lit = null;   // (the same materials under lamps of their own: bankLit)
 function townMats(lite, renderer) {
   // real materials (Poly Haven, CC0: public/assets/town): albedo with occlusion, and a normal map except on Low
   const arr = (s, srgb, an) => { const t = new THREE.DataArrayTexture(null, s, s, PICS.length + 1); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = an; t.needsUpdate = true; return t; };
@@ -951,6 +962,7 @@ function townMats(lite, renderer) {
   town.ready = fillPictures(renderer, U, !lite).catch(e => console.warn('town pictures', e));
   renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(() => fillPictures(renderer, U, !lite).catch(() => { }), 0));
   atlas.tex = new THREE.CanvasTexture(atlas.canvas); atlas.tex.colorSpace = THREE.SRGBColorSpace; atlas.tex.anisotropy = 8;
+  lit = () => ({ solid: bankLit(townMaterial({}, U, !lite)), both: bankLit(townMaterial({ side: THREE.DoubleSide }, U, !lite)) });
   const mats = {
     solid: townMaterial({}, U, !lite), both: townMaterial({ side: THREE.DoubleSide }, U, !lite),
     paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
@@ -1079,6 +1091,7 @@ export function buildTown(scene, lite, renderer) {
   for (const p of hl.pads) if (p.kind === 'square') chowk(p, R, `{${p.town}}`, 'Market Square');
   farVillages(rng(9091));   // (last of all: whatever counts houses, benches or bells keeps its numbers)
   buildBase(TOOLS, frame, { gate: painted('FORT IRONMOOR', 'Army. No entry', { bg: '#3b4230', fg: '#e8e2cc' }), warn: painted('MILITARY AREA', 'They will shoot', { bg: '#d9d0ba', fg: '#a3231b' }), out: painted('HEADQUARTERS', 'Report here', { bg: '#3b4230', fg: '#e8e2cc' }) });   // (the army's: baseYard.js)
+  buildBankHalls(mats);
   atlas.tex.needsUpdate = true;
   if (atlas.n > AC * AR) console.warn('town: sign atlas overflow', atlas.n); else console.log('town: signs', atlas.n, '/', AC * AR);
   buildAreas(mats);
@@ -1091,6 +1104,11 @@ export function buildTown(scene, lite, renderer) {
   scene.add(town.group);
 }
 
+function buildBankHalls(mats) {
+  const P = (a, b, bg = '#1f2f3c', fg = '#e9d6a2') => painted(a, b, { bg, fg }), boards = { name: P('VALLEY & NORTHERN BANK', 'Established 1881'), hours: P('Open all day', 'Armed guards', '#efe6cf', '#3a2c1c'), vault: P('VAULT', 'Staff only', '#3a403e', '#e6dcc0') }; ['Savings', 'Exchange', 'Loans', 'Enquiries'].forEach((n, i) => { boards['w' + i] = P(n, 'Window ' + (i + 1), '#4a2e1c', '#e9d6a2'); });
+  town.bankDoors = []; town.bankRooms = BANKS.map(B => { frame(B.x, B.y, B.z, B.yaw); bankShell(TOOLS, B, boards); const S = BLOCKS.map(([u, v, a, b, top, open]) => { const s = solidL(u, v, a, b, 0, open ? B.y + BANK.up + 1.15 : B.y - 1, B.y + BANK.up + top, true, undefined, false); if (open) s.grille = true; return s; }); town.bankDoors.push(S[S.length - 1]);
+    KX = { base: new VKit() }; KX.detail = KX.base; try { frame(B.x, B.y, B.z, B.yaw); bankInside(TOOLS, B, boards); } finally { const k = KX.base; KX = null; town.litMats ||= { ...lit(), sign: mats.sign, paint: mats.paint }; const g = k.build(town.litMats, true); g.traverse(o => { if (o.isMesh) o.name = 'bank'; }); town.bankKit = g; } return town.bankKit; });
+}
 /* ---------- each frame ---------- */
 let lastNear = 0;
 export function updateTown(dt, t, player, camera) {

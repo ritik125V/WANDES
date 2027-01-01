@@ -1,5 +1,6 @@
 // Trees (EZ-Tree, MIT) with distant impostors, scanned Poly Haven rocks (CC0), and colliders.
 import { STRIPS, onStrip } from './strips.js';
+import { onBank } from './bankSite.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -318,7 +319,7 @@ function placeTrees(level = 2) {
     const want = forest > 0.25 ? 0.9 * forest : h > 25 ? 0.05 : 0.008;
     if (R() > want) continue;
     const set = KIND[treeKind(h, southOf(x, z), R)] || pines, v = set[Math.floor(R() * set.length)], sc = (v.h[0] + R() * (v.h[1] - v.h[0])) * (h > 150 ? 0.8 : 1);
-    if (STRIPS.some(S => onStrip(S, x, z, 4))) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
+    if (STRIPS.some(S => onStrip(S, x, z, 4)) || onBank(x, z, 3)) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
     v.list.push(treeRec(x, hAt(x, z) - 0.15, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   for (let t = 0; t < 80000 && count < 6000; t++) {
@@ -326,7 +327,7 @@ function placeTrees(level = 2) {
     if (pathAt(x, z) > 0.15 || fieldAt(x, z) > 0.1 || inView(x, z) || gardenAt(x, z) > 0.1 || h > 70 || mask(x, z, 7) > 50 || fl > 0.35 || mask(x, z, 2) > 25 || waterAt(x, z) > -100) continue;
     if (!((rd > 11 && rd < 40 && R() < 0.4) || (fl < 0.08 && R() < 0.05))) continue;
     const k = h > 40 && R() < 0.35 ? 'rhodo' : R() < 0.5 ? 'oak' : 'ash', set = KIND[k] || leafy, v = set[Math.floor(R() * set.length)], sc = v.h[0] + R() * (v.h[1] - v.h[0]);
-    if (STRIPS.some(S => onStrip(S, x, z, 4))) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
+    if (STRIPS.some(S => onStrip(S, x, z, 4)) || onBank(x, z, 3)) continue;   // (none through an aeroplane. Tested last, so that every other tree stands where it stood)
     v.list.push(treeRec(x, hAt(x, z) - 0.1, z, sc, R() * 6.283, v.vi)); addCollider(x, z, trunkR(v, sc)); count++;
   }
   // the country beyond the old map: its woods as they stand on its picture (outer.js), single trees in the open
@@ -343,7 +344,7 @@ function placeRocks(scene) {
   const R = rng(77), per = flora.rocks.map(() => []), of = k => flora.rocks.map((r, i) => i).filter(i => flora.rocks[i].kind === k), stones = of('stone');
   // open ground: no path, road, field, garden or water within r of (x, z)
   const seats = land.hills?.benches || [], clear = (x, z, r) => !seats.some(b => { const dx = x - b.x, dz = z - b.z, d = Math.hypot(dx, dz); return d < r + 2.5 || (d < 25 && (dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw)) / d > 0.75); });   // (nor on a bench, nor across its view)
-  const free = (x, z, r) => { if (!clear(x, z, r)) return false; for (let a = 0; a < 9; a++) { const q = a ? r : 0, u = x + Math.cos(a * 0.785) * q, v = z + Math.sin(a * 0.785) * q; if (pathAt(u, v) > 0.05 || fieldAt(u, v) > 0.05 || gardenAt(u, v) > 0.05 || waterAt(u, v) > -100) return false; } return true; };
+  const free = (x, z, r) => { if (!clear(x, z, r) || onBank(x, z, r)) return false; for (let a = 0; a < 9; a++) { const q = a ? r : 0, u = x + Math.cos(a * 0.785) * q, v = z + Math.sin(a * 0.785) * q; if (pathAt(u, v) > 0.05 || fieldAt(u, v) > 0.05 || gardenAt(u, v) > 0.05 || waterAt(u, v) > -100) return false; } return true; };
   // crags: where the hill is steep the living rock breaks out, facing downhill, its foot under the ground
   const R2 = rng(4177), crags = of('crag'); let n = 0;
   for (let t = 0; t < 60000 && n < 300 && crags.length; t++) {
@@ -371,7 +372,7 @@ function placeRocks(scene) {
   for (let t = 0; t < 60000 && stones.reduce((a, i) => a + per[i].length, 0) < 1600; t++) {
     const x = (R() * 2 - 1) * (HALF - 30), z = (R() * 2 - 1) * (HALF - 30), h = hAt(x, z), slope = mask(x, z, 7) / 100, rd = mask(x, z, 6);
     const p = slope > 0.45 ? 0.5 : rd < 14 ? 0.45 : h > 90 ? 0.25 : mask(x, z, 1) > 60 ? 0.01 : 0.03;
-    if (R() > p || waterAt(x, z) > h + 1.0 || pathAt(x, z) > 0.1 || gardenAt(x, z) > 0.2) continue;
+    if (R() > p || onBank(x, z, 0.5) || waterAt(x, z) > h + 1.0 || pathAt(x, z) > 0.1 || gardenAt(x, z) > 0.2) continue;
     const big = R() < 0.12, sc = big ? 2.5 + R() * 4 : 0.35 + R() * 1.3, vi = stones[Math.floor(R() * stones.length)];
     per[vi].push({ x, z, y: hAt(x, z) - sc * 0.12, s: sc, ry: R() * 6.283, tx: (R() - 0.5) * 0.3, tz: (R() - 0.5) * 0.3, vi });
     // (its body for walking: low ones are stepped onto, high ones stop you, big ones can be climbed; flora.rocks

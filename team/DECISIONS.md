@@ -1109,3 +1109,26 @@ Run on 2026-12-26: all but 8's closing the page in each step; 7 for ten minutes,
 - The rooms' server lets in `lowkey74.r8r.in` too (`server/wrangler.jsonc`; it counts only once deployed). The saves belong to an address: whoever played at the old one begins again at the new one.
 - A gang's jeep that followed your tracks stopped the game with an error when you took another car more than 25 m from them (`follow` in `gangs.js`).
 - Bombs, shells and the nuclear bomb use real blasts and close thunder (`scripts/sound/boom.mjs`; `realBlast`, `realGreat` in `nature.js`): near and far ones mixed by how far you are, late by the speed of sound, the hills answering. What was made in code stays until they have come.
+
+## The fort, blasts, banks, the telescope, and how people die (1 January 2027, asked for by the owner: "realistic, not cartoonish")
+- Blasts: `smoke.js` draws all smoke and fire from pictures of real simulations (Unity Labs, CC0). `burst()` puts one together; the nuclear cloud uses the same smoke.
+- Fort Ironmoor: a scanned M47, two lorries, a 40 mm gun and small things (`armyKit.js`, loaded only near the fort; made by `scripts/army/`), photographed surfaces in `baseYard.js` and `fort.js`. The old box tank stands in until the scan has come.
+- Banks: five (`bankSite.js`; the ground under them is levelled in the height map). `bankHall.js` builds, `banks.js` runs them: five armed guards each, a warning, then the bell. Fourteen seconds at the lock, five piles, 5,000 to 9,000 cr. It counts only when you are clear of them; knocked out, the bank has it back. Full again after three days. Shut in a room with friends, as the fort is quiet there.
+- Guards and soldiers no longer run from gunshots (`m.army` in `scarePeople` and `alarm`). At the fort they ran from one another's.
+- The telescope (`scope.js`): 3 to 16 times on the wheel, sway from breath, heart and tired arms, the breath held with Shift. The rifle's ball flies and falls (zero at 200 m); the marks in the glass are worked out from the same flight. A ball of the rifle in an arm or a leg wounds; the other guns are as they were. No hit mark through the glass: you see it.
+- Whoever is killed falls as fifteen weights on bones (`fall.js`), by where and how they were struck. Friends in a room, and bodies from a saved game, still use the old fall.
+- People far off get a body while the telescope is on them (`people.lens`).
+- On localhost, from the development server and on addresses with the word `test` in their name: fast travel, all guns, ten times the bullets and more (`core/testSite.js`). Not by `?test` after the real address, or every player could do it. The checks add `?real` by themselves (`drive.mjs`), so they see what players see.
+- Checks: `bank-check.mjs`, `scope-check.mjs`, `unit/scope-bank.test.mjs`.
+- How good they are at shooting goes by who they are (`rank`, `AIM` in `wits.js`; the owner's four steps): most people have only their fists; one in seven a revolver and a poor aim; the gangs and the few dangerous ones better; the guards of a bank good, with revolvers; the soldiers do not miss, with submachine guns. Standing still at the lock with all five guards alive you are down in about three seconds; one soldier alone needs four or five. Running, driving, crouching and cover help. In the army's jets and bombers the metal stops most of a bullet, so that one can still be stolen; in the middle of the fort's yard you last about two seconds. (`aim-check.mjs` measures it.)
+- The brass grille over a bank's counter stops people, not bullets (`grille` on a solid, `town.js`).
+- A bank's floor is just as high as the greatest step (0.45 m), so by a rounding error one could stand 45 cm down in it with the knees folded. Its floors now take you up from 0.9 m (`step` of `floorBox`, `town.js`). `bank-check.mjs` looks at all five.
+
+## Less like a cartoon: movement, clothes, the ground at the walls (1 January 2027, asked for by the owner)
+- **The body has weight** (`animate` in `player.js`): the lean and the roll are on springs, so they go a little past and settle; into a turn the shoulders go first, the head before them and level. At a run the camera falls back 0.7 m.
+- **`world/garments.js` makes what is seen closest**: a belted coat whose folds open downward, a canvas rucksack with straps laid on the body itself (`reach`), a flat cap, a gathered skirt. Everybody wears them; `fine: true` (the wanderer, `look.js`) gives more points and hangs the coat on eight chains of bones moved by `sway.js`, which only the two leads had.
+- A sleeve is cut square to the arm (`uArm`), not at a distance from the middle of the body: that left a white wedge at every cuff.
+- **The wanderer's first look is the Town coat in olive** (the scan before had a modern hood). Who never changed the old look gets the new one; any other is kept.
+- `Male_Adult_18` was scanned with a hood up: only the story's Suraj has him now.
+- **Ground at the houses** (`easeBanks.js`, at load): it stood against the walls in teeth a metre apart. In a strip along each wall its height goes only by how far along the wall it is. What is left is at front corners, where there is a step to the terrace.
+- Nothing grows through a bank's floor any more (`landscape.js`), its plants have leaves, and dust from a step is torn, not a ball.

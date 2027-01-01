@@ -80,7 +80,7 @@ function aboard(T, c, m, dt) {
   const dx = player.pos.x - m.pos.x, dz = player.pos.z - m.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(dx, dz), ty = player.pos.y + heartOf(player); F.aimYaw = a;
   const can = T.mode === 'chase' && !T.quit && d < 46 && Math.abs(wrap(a - j.yaw)) < 1.5 && !player.knockedOut; if ((c.lookT = (c.lookT || 0) - dt) <= 0) { c.lookT = 0.25; _g.set(m.pos.x, j.pos.y + 1.55, m.pos.z); _d.set(dx, ty - _g.y, dz).normalize(); c.clear = can && !trace(_g, _d, 0.4, d - 1.2); }
   F.armed = can; F.pitch = -Math.atan2(ty - j.pos.y - 1.5, Math.max(d, 1)); F.gaim += ((can && c.clear && c.load === undefined ? 1 : 0) - F.gaim) * (1 - Math.exp(-5 * dt)); if (c.load !== undefined && (c.load += dt) > 3) { c.load = undefined; c.left = 6; }
-  if ((c.cool -= dt) > 0 || F.gaim < 0.85 || !c.clear) return; c.cool = 1.3 + R() * 1.5; gangs.shots++; _g.set(player.pos.x, ty, player.pos.z); fireOne(m, _g, clamp(0.34 - d * 0.006, 0.07, 0.3) * (Math.abs(player.speed) > 9 ? 0.75 : 1), player, 6 + R() * 5); if (--c.left <= 0) c.load = 0;
+  if ((c.cool -= dt) > 0 || F.gaim < 0.85 || !c.clear) return; c.cool = 1.3 + R() * 1.5; gangs.shots++; _g.set(player.pos.x, ty, player.pos.z); fireOne(m, _g, clamp(0.34 - d * 0.006, 0.07, 0.3) * (Math.abs(player.speed) > 9 ? 0.75 : 1), player, 12 + R() * 7); if (--c.left <= 0) c.load = 0;
 }
 /** everybody of it gone home and the jeep back where it stands, if nobody is looking */
 function dissolve(T) { for (const c of [...T.crew]) { unseat(c.m); sendAway(c.m); } T.crew = []; T.last = null; T.mode = null; T.path = null; T.j.npc = null; T.m = null; T.j.speed = 0; if (!inView(T.j.pos.x, T.j.pos.z) || far2(T.j.pos, player.pos) > 150) placeJeep(T.j, T.home.x, T.home.z, T.home.yaw); }

@@ -29,7 +29,7 @@ let K = null, places = {}; export const daily = { on: false, groups: [], trips: 
 export function buildDays(kit) {
   K = kit; daily.groups = []; places = {}; const hl = land.hills; if (!hl || !houses.homes.length) return; hl.roads.forEach((r, i) => { if (r.town) TOWNS[r.town] = i; });
   const theirs = new Set(Object.keys(TOWNS).flatMap(t => gangHomes(houses.homes, t)));   // (a gang's house is nobody else's home)
-  const L = K.people.groups.filter(g => g.where in TOWNS && /^(fixed|road)$/.test(g.kind) && g.members.length && g.nid != null && !g.members.some(m => m.cast || m.profile || m.lent || m.home));
+  const L = K.people.groups.filter(g => g.where in TOWNS && /^(fixed|road)$/.test(g.kind) && g.members.length && g.nid != null && !g.guard && !g.members.some(m => m.cast || m.profile || m.lent || m.home));
   const at = houseThem(L.map(g => ({ nid: g.nid, town: g.where, n: g.members.length, child: g.members[0].role === 'child', extra: g.extra || 0 })), houses.homes.map(h => ({ town: theirs.has(h) ? '' : h.def.town, seed: h.def.seed })));
   for (const h of houses.homes) h.owners = null;
   for (const t in TOWNS) {

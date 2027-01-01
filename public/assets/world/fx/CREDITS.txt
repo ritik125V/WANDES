@@ -1,0 +1,2 @@
+Fire and smoke (blast_a, blast_b, smoke), made by scripts/army/blast.mjs from the free VFX image sequences of Unity Labs, CC0:
+https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks

@@ -2,10 +2,11 @@
 // jeeps' list (jeeps.js) as far as standing, driving and being got into goes; what is its own is here (how it is made, how big, how fast) and in tank.js (its gun, its armour).
 import { skinMat } from './planeSkin.js';
 import * as THREE from 'three';
+import { army, piece, prime } from './armyKit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** half as wide, its front, its back, where the tracks bear on the ground (left front, right front, left back, right back) */
-export const TANK = { wide: 1.66, nose: 3.25, tail: -3.25, WB: 4.0, TRACK: 2.6, feet: [[1.3, 2.0], [-1.3, 2.0], [1.3, -2.0], [-1.3, -2.0]], turret: [0, 1.52, 0.1], gun: [0, 0.42, 1.25], long: 4.4, wr: 0.34 };
+export const TANK = { wide: 1.74, nose: 3.3, tail: -3.25, WB: 4.0, TRACK: 2.6, feet: [[1.3, 2.0], [-1.3, 2.0], [1.3, -2.0], [-1.3, -2.0]], turret: [0, 1.723, 0.578], gun: [0, 0.363, 1.402], long: 3.35, wr: 0.34 };
 export const TANK_PACE = { road: 11, roadRun: 14, rough: 8, roughRun: 10 };   // m/s
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _e = new THREE.Euler(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(1, 1, 1), _v = new THREE.Vector3();
 class Parts {
@@ -20,9 +21,9 @@ function slice(L, x0, x1) { const s = new THREE.Shape(L.map(([z, y]) => new THRE
 let paint = null, linkMap = null, bare = null, rolls = null;
 function links() { const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d'); g.fillStyle = '#35332f'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#1b1a18'; g.fillRect(0, 0, 64, 9); g.fillStyle = '#5a5650'; g.fillRect(4, 20, 24, 26); g.fillRect(36, 20, 24, 26); g.fillStyle = '#6d6860'; g.fillRect(4, 20, 24, 5); g.fillRect(36, 20, 24, 5); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; }
 /** the belt of one track: a loop round the wheels, its links running along v */
-function belt(x, w) {
-  const P = [], r = 0.4, zf = 2.45, zb = -2.45, yt = 0.98, seg = 8; for (let i = 0; i <= seg; i++) { const a = -Math.PI / 2 + i / seg * Math.PI; P.push([zf + Math.cos(a) * r, 0.58 + Math.sin(a) * r]); } for (let i = 0; i <= seg; i++) { const a = Math.PI / 2 + i / seg * Math.PI; P.push([zb + Math.cos(a) * r, 0.58 + Math.sin(a) * r]); }
-  P.splice(0, 1, [2.0, 0.02], [zf + 0.1, 0.2]); P.splice(P.length - 1, 1, [zb - 0.1, 0.2], [-2.0, 0.02]); P.push([2.0, 0.02]);
+function belt(x, w, real = false) {
+  const P = [], seg = 8, r = 0.4, zf = 2.45, zb = -2.45; if (real) { for (let i = 0; i <= 12; i++) { const a = -0.95 + i / 12 * 2.52; P.push([2.536 + Math.cos(a) * 0.4, 0.824 + Math.sin(a) * 0.4]); } for (let i = 0; i <= 12; i++) { const a = Math.PI / 2 + i / 12 * 2.5; P.push([-2.78 + Math.cos(a) * 0.42, 0.86 + Math.sin(a) * 0.42]); } P.unshift([1.98, -0.012]); P.push([-1.75, -0.012], [1.98, -0.012]); } else { for (let i = 0; i <= seg; i++) { const a = -Math.PI / 2 + i / seg * Math.PI; P.push([zf + Math.cos(a) * r, 0.58 + Math.sin(a) * r]); } for (let i = 0; i <= seg; i++) { const a = Math.PI / 2 + i / seg * Math.PI; P.push([zb + Math.cos(a) * r, 0.58 + Math.sin(a) * r]); }
+  P.splice(0, 1, [2.0, 0.02], [zf + 0.1, 0.2]); P.splice(P.length - 1, 1, [zb - 0.1, 0.2], [-2.0, 0.02]); P.push([2.0, 0.02]); }
   const V = [], N = [], U = [], I = []; let l = 0; for (let i = 0; i < P.length - 1; i++) { const [a, b] = P[i], [c, d] = P[i + 1], q = Math.hypot(c - a, d - b) || 1e-6, ny = -(c - a) / q, nz = (d - b) / q, k = V.length / 3; for (const [z, y, t] of [[a, b, l], [c, d, l + q]]) for (const s of [-1, 1]) { V.push(x + s * w / 2, y, z); N.push(0, ny, nz); U.push(s > 0 ? 1 : 0, t / 0.17); } I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); l += q; }
   // (and it is as thick as a hand: its inner face, and its two edges)
   l = 0; const inn = P.map(([z, y], i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dz = b[0] - a[0], dy = b[1] - a[1], q = Math.hypot(dz, dy) || 1; return [z - dy / q * 0.065, y + dz / q * 0.065]; });
@@ -49,5 +50,19 @@ export function tankModel(o) {
   T.rod(iron, 0.045, 1.1, 0.42, 1.12, 0.35, Math.PI / 2, 0, 0, 0.02).box(iron, 0.12, 0.14, 0.5, 0.42, 1.1, -0.15).rod(iron, 0.02, 0.24, 0.42, 1.0, 0.0); for (const s of [1, -1]) T.box('#e9e4d2', 0.012, 0.3, 0.3, s * 0.985, 0.36, -0.55, 0, s * 0.35, -s * 0.42).box('#a3231b', 0.014, 0.12, 0.12, s * 0.992, 0.36, -0.55, 0, s * 0.35, -s * 0.42);
   const gun = new THREE.Group(), G = new Parts(), L = TANK.long; gun.position.set(...TANK.gun); G.rod(c, 0.34, 0.8, 0, 0, -0.18, 0, 0, Math.PI / 2, 0.34, 18).rod(c, 0.19, 0.6, 0, 0, 0.25, Math.PI / 2, 0, 0, 0.14).rod(c, 0.1, L, 0, 0, L / 2, Math.PI / 2, 0, 0, 0.075).rod(d, 0.135, 0.5, 0, 0, L * 0.62, Math.PI / 2).rod(d, 0.12, 0.42, 0, 0, L - 0.2, Math.PI / 2).rod('#0d0d0c', 0.06, 0.02, 0, 0, L + 0.012, Math.PI / 2);
   gun.add(G.mesh(bare)); turret.add(T.mesh(bare), gun); body.add(B.mesh(paint), turret);
-  return { root, body, wheels, M: { lamps: [] }, turret, gun, tracks, rollers: spin };
+  const made = { root, body, wheels, M: { lamps: [] }, turret, gun, tracks, rollers: spin, belts: new THREE.Group() }; army.tanks.push({ made, hex: c, drawn: [] }); dress(); return made;
+}
+
+// Once the scanned one has come (armyKit.js), it takes the place of the one built here, piece for piece: hull, turret, gun, and the wheels, each on its own axle. Its
+// tracks are as they were photographed; when it drives, a belt of links that runs is laid over them.
+const TINT = { '#4c5338': '#ffffff', '#525a3a': '#dfe8c8', '#8a7a54': '#ffe2b0' };
+export function dress() {
+  if (!army.tank) return;
+  for (const t of army.tanks.splice(0)) {
+    const { made: m, hex } = t, mats = new Map(), wear = o => { o.traverse(q => { if (!q.isMesh) return; if (!mats.has(q.material)) { const k = q.material.clone(); k.color.multiply(prime.set(TINT[hex] || '#ffffff')); if (hex === '#8a7a54') k.color.multiplyScalar(1.35); mats.set(q.material, k); } q.material = mats.get(q.material); q.castShadow = q.receiveShadow = true; }); return o; };
+    const old = new Set(); m.root.traverse(o => { if (o.isMesh) old.add(o); }); for (const o of old) { o.removeFromParent(); o.geometry.dispose(); }
+    m.body.add(wear(piece(army.tank, 'hull'))); m.turret.add(wear(piece(army.tank, 'turret'))); m.gun.add(wear(piece(army.tank, 'gun'))); m.rollers.length = 0;
+    for (const s of 'LR') for (let i = 0; i < 7; i++) { const g = new THREE.Group(), w = wear(piece(army.tank, 'w' + s + i, g.position)); g.add(w); m.root.add(g); m.rollers.push([g, i < 6 ? 0.315 : 0.29]); }
+    m.belts.visible = false; m.tracks.forEach((t, i) => { const b = new THREE.Mesh(belt((i ? -1 : 1) * 1.46, 0.585, true), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide })); b.castShadow = b.receiveShadow = true; m.belts.add(b); }); m.root.add(m.belts); m.root.asleep = false; m.root.passed = true; m.root.updateMatrixWorld(true);
+  }
 }

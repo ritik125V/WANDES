@@ -8,6 +8,7 @@ import { HOME } from './homeSite.js';
 import { clamp, sm, nz, rng } from '../core/math.js';
 import { world, hAt, mask, waterAt, lakeDist, nearestRiver } from './data.js';
 import { HALF, M, MCELL } from './layout.js';
+import { BANKS, BANK } from './bankSite.js';
 import { carBridges, SLOPE } from './bridges.js';
 import { OUTER_ROADS, FAR_BRIDGES } from './farRoads.js';
 
@@ -228,6 +229,7 @@ export function buildTrails(places) {
     for (const t of hl.treks) { const tp = t.pts.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 1.2); }
     for (const t of hl.paths || []) { const tp = t.map(p => [p[0], p[1]]); tp.narrow = true; trails.push(tp); paint(pm, tp, 0.9); }
     for (const p of [...hl.plots, ...hl.pads]) paintRect(am, p, p.kind === 'house' ? 1.6 : 1.0);
+    for (const B of BANKS) if (Math.abs(B.x) < HALF - 30 && Math.abs(B.z) < HALF - 30) paintRect(am, { x: B.x, z: B.z, yaw: B.yaw, hw: BANK.hw + 0.5, hd: BANK.hd + 0.5 }, 1.6);   // (grass came up through their floors)
     // the roads out to the far villages, as far as they lie in here (farRoads.js)
     for (const r of OUTER_ROADS) { let L = []; const end = () => { if (L.length > 1) paint(rm, L, r.w / 2 - 0.3, true); L = []; }; for (const [x, z] of r.pts) { if (Math.abs(x) < HALF && Math.abs(z) < HALF) { L.push([x, z]); markBuilt(x, z, 12); } else end(); } end(); }
     // the strips the aeroplanes use: worn down the middle, nothing growing on them nor where one stands

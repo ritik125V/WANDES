@@ -730,7 +730,7 @@ function stepPlayer(dt, clockT) {
   if (player.thrown) { if (input.consumeJump()) thrownKey(player); if (thrownStep(dt, player, input.forward(), input.strafe(), cam.yaw)) { thrownBody(dt); return; } fellOut(); }
   const out = player.knockedOut;   // (lying on the ground: no moving)
   const go = player.goto && !out ? steerTo(dt) : null;
-  let f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired;
+  let f = out ? 0 : go ? go[0] : input.forward(), s = out ? 0 : go ? go[1] : input.strafe(), mag = Math.min(1, Math.hypot(f, s)), run = !out && input.run() && !player.tired && !player.steady;   // (the eye at the telescope: it is the breath that is held)
   const hid = shelterStep(dt, player, cam.yaw, f, s, run, player.aimYaw != null), CV = hid?.cover; if (CV) { f = s = mag = 0; run = false; }   // (behind something: shelter.js says where)
   if (out) input.consumeJump();
   if (player.mount) { ride(dt, f, s, run); return; }
@@ -989,8 +989,11 @@ function animate(dt, surface, g) {
   const accel = (sp - motion.prevSpeed) / Math.max(dt, 1e-3); motion.prevSpeed = sp;
   // lean into a turn (more the faster), and forward when speeding up or going uphill, back going down
   const slope = sp > 0.3 ? (hAt(player.pos.x + player.dir.x * 0.8, player.pos.z + player.dir.y * 0.8) - hAt(player.pos.x - player.dir.x * 0.4, player.pos.z - player.dir.y * 0.4)) / 1.2 : 0;
-  motion.roll = lerp(motion.roll, player.ground ? clamp(-yawRate * sp * 0.028, -0.16, 0.16) : 0, sm(6));
-  motion.lean = lerp(motion.lean, player.ground ? clamp(clamp(accel, -6, 6) * 0.012 + (sp > 3.5 ? 0.09 + (motion.sprint || 0) * 0.07 : sp * 0.012) + clamp(slope, -0.8, 0.8) * 0.22, -0.18, 0.3) : 0.05, sm(4));
+  // (on springs: a body has weight, so it goes a little past and comes back)
+  motion.yawR = lerp(motion.yawR || 0, clamp(yawRate, -7, 7), sm(14));
+  motion.roll = spring(motion.rollS ||= { x: motion.roll, v: 0 }, player.ground ? clamp(-motion.yawR * sp * 0.03, -0.19, 0.19) : 0, 8.5, dt, 0.62);
+  motion.accS = lerp(motion.accS || 0, clamp(accel, -7, 7), sm(12));
+  motion.lean = spring(motion.leanS ||= { x: motion.lean, v: 0 }, player.ground ? clamp(motion.accS * 0.017 + (sp > 3.5 ? 0.09 + (motion.sprint || 0) * 0.07 : sp * 0.012) + clamp(slope, -0.8, 0.8) * 0.22, -0.2, 0.32) : 0.05, 7.5, dt, 0.6);
   motion.dip = Math.max(0, motion.dip - dt * 2.4);
   // the hill underfoot, felt over a step or so: + up, - down; going down, the knees stay soft to brake
   motion.hill = lerp(motion.hill, player.ground && sp > 0.3 ? clamp(slope, -1, 1) : 0, sm(3));
@@ -1090,6 +1093,10 @@ function animate(dt, surface, g) {
   if (player.vault && !player.vault.clip && !player.vault.R) vaultPose(player.vault);
   if (dip > 0.01) legPose(DIP, dip);
   if (body.spine && Math.abs(motion.lean) > 0.002) bend(body.spine, model, 1, 0, 0, motion.lean);
+  // into a turn the shoulders go first and the hips are brought round after them; the head, which looks where he is going, before both and level
+  motion.twist = spring(motion.twistS ||= { x: 0, v: 0 }, player.ground && !player.backward && player.aimYaw == null && sp > 0.5 ? clamp(motion.yawR * 0.055, -0.3, 0.3) * (1 - mw) : 0, 11, dt, 0.7);
+  if (body.spine && Math.abs(motion.twist) > 0.002) bend(body.spine, model, 0, 1, 0, motion.twist);
+  if (body.head && upright && sp > 0.5) { bend(body.head, model, 0, 1, 0, motion.twist * 0.55); bend(body.head, model, 0, 0, 1, (faceOffset ? 1 : -1) * motion.roll * 0.6); bend(body.head, model, 1, 0, 0, -Math.max(0, motion.lean) * 0.55); }
   // the head turns a little toward where the camera looks (not when it looks back at you)
   let look = (cam.yaw + Math.PI) - player.yaw; look = Math.atan2(Math.sin(look), Math.cos(look));
   let headY = Math.abs(look) < 1.7 && !cam.fpv ? clamp(look * 0.45, -0.6, 0.6) : 0, headP = Math.abs(look) < 1.7 && !cam.fpv ? clamp((cam.pitch - 0.18) * 0.4, -0.35, 0.25) : 0;
@@ -1314,6 +1321,7 @@ export function updateCamera(dt, camera, clockT) {
   underneath(); if (wide && !player.drive && !player.thrown) widen(camera, 0, 0, 0);
   updateCockpit(dt, cam.fpv && !cam.show && player.drive?.plane ? player.drive : null);
   if (model?.userData.lead) { const c = player.carry; model.userData.lead.sway.planes = player.drive?.plane ? null : player.drive ? jeepPlanes(player.drive, 0) : c?.kind === 'jeep' && jeeps.list[c.j] ? jeepPlanes(jeeps.list[c.j], c.st) : null; }
+  if (model?.visible && model.userData.coat) { const c = model.userData.coat; c.planes = player.drive && !player.drive.plane ? jeepPlanes(player.drive, 0) : null; c.update(dt); }
   if (model?.visible) model.userData.lead?.seen(camera.position.distanceTo(player.pos), dt);   // (coat, hair and shawl, once the body is posed)
   if (cam.show) {   // (a shop shows you something: { x, y, z, dist, side }; the mouse still turns about it)
     const S = cam.show; tmp.set(S.x + Math.cos(cam.yaw) * S.side, S.y, S.z - Math.sin(cam.yaw) * S.side); cam.tgt.lerp(tmp, 1 - Math.exp(-7 * dt)); S.now = S.now === undefined ? S.dist * 1.7 : S.now + (S.dist - S.now) * (1 - Math.exp(-5 * dt));
@@ -1343,7 +1351,9 @@ export function updateCamera(dt, camera, clockT) {
   // (in talk with somebody: nearer, and to one side, so that you see their face and not your own back)
   { const T = cam.talk; cam.talkK = (cam.talkK || 0) + ((T ? 1 : 0) - (cam.talkK || 0)) * (1 - Math.exp(-4 * dt)); if (cam.talkK > 0.01) { cam.tgt.x += Math.cos(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); cam.tgt.z -= Math.sin(cam.yaw) * 0.95 * cam.talkK * (1 - Math.exp(-7 * dt)); } }
   const dist = lerp(cam.dist, Math.min(cam.dist, 2.2), cam.talkK || 0) + (cam.out || 0) + (player.mount ? 1.8 : player.drive?.plane ? 7.5 : player.drive?.tank ? 5.5 : player.drive ? (player.drive.car ? 4 : 3.2) + Math.abs(player.drive.speed) * 0.05 : player.carry ? (player.carry.kind === 'train' ? 13 : player.carry.kind === 'jeep' ? 3.2 : 1.8) : 0);
-  const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist, dt, !!player.drive || !!player.carry && player.carry.kind !== 'pillion');
+  // at a run the camera falls back a little, and comes up again when he slows
+  cam.back = lerp(cam.back || 0, player.drive || player.mount || player.carry || cam.talkK > 0.3 || !player.ground ? 0 : 0.7 * smooth(3, 6.5, player.speed), 1 - Math.exp(-1.8 * dt));
+  const len = placeCamera(camera.position, cam.tgt, cam.yaw, cam.pitch, dist + cam.back, dt, !!player.drive || !!player.carry && player.carry.kind !== 'pillion');
   if (model && len < 0.75) model.visible = false;   // (pushed right up to the head by a wall: not a view of the inside of it)
   // look slightly over the shoulder for a more cinematic framing
   camera.lookAt(cam.tgt); if (player.thrown) widen(camera, dt, player.thrown.v.length() / 62, 12); if (player.drive && !player.drive.cart) widen(camera, dt, road, 13, 0.0009 * clamp((road - 0.8) / 0.2, 0, 1));

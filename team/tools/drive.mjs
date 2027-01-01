@@ -17,7 +17,8 @@ import { pathToFileURL } from 'node:url';
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const stepsFile = args.find(a => a.endsWith('.mjs'));
 if (!stepsFile) { console.error('usage: node team/tools/drive.mjs <steps.mjs> [--url ...] [--out ...] [--size WxH] [--gpu]'); process.exit(1); }
-const url = opt('--url') || 'http://localhost:5173/?test', out = resolve(opt('--out') || 'team/reports/shots');
+// (the game as players have it: on localhost it would else have every gun and fast travel, core/testSite.js)
+const asked = opt('--url') || 'http://localhost:5173/?test', url = /[?&](real|fasttravel)\b/.test(asked) ? asked : asked + (asked.includes('?') ? '&' : '?') + 'real', out = resolve(opt('--out') || 'team/reports/shots');
 const [W, H] = (opt('--size') || '1280x800').split('x').map(Number), hid = args.includes('--gpu-hidden'), gpu = args.includes('--gpu') || hid;   // (hidden: the graphics chip, but no window: several can run at once, none stops drawing because another covers it)
 const steps = (await import(pathToFileURL(resolve(stepsFile)).href)).default;   // (first of all: a file that will not load must not leave a browser behind)
 mkdirSync(out, { recursive: true });

@@ -46,12 +46,16 @@ export function buildGround(scene) {
   const g = new THREE.BufferGeometry(), at = (n, k, N, inst) => { const a = new (inst ? THREE.InstancedBufferAttribute : THREE.BufferAttribute)(new Float32Array(N * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
   g.setAttribute('position', at(0, 3, PN)); g.setAttribute('aV', at(0, 4, PN)); g.setAttribute('aC', at(0, 4, PN)); g.setAttribute('aB', at(0, 2, PN)); g.attributes.aB.array.fill(-99);
   puffs = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U,
-    vertexShader: `attribute vec4 aV, aC; attribute vec2 aB; uniform float uT, uPx; varying vec4 vC;
+    vertexShader: `attribute vec4 aV, aC; attribute vec2 aB; uniform float uT, uPx; varying vec4 vC; varying vec3 vS;
       void main(){ float t = uT - aB.x, f = t / ${LIFE}; if (f < 0.0 || f > 1.0) { gl_Position = vec4(0., 0., 2., 1.); gl_PointSize = 0.; return; }
         float drag = (1.0 - exp(-3.0 * t)) / 3.0; vec3 p = position + mix(aV.xyz * drag, vec3(aV.x * t, aV.y * t - 4.5 * t * t, aV.z * t), aV.w);
-        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float grow = mix(1.0 + 2.5 * f, 1.0, aV.w);
-        gl_PointSize = clamp(aB.y * grow * uPx / max(-mv.z, 0.3), 1.0, 90.0); vC = vec4(aC.rgb, aC.a * (1.0 - f) * smoothstep(0.0, 0.04, f) * (1.0 - smoothstep(18.0, 28.0, -mv.z))); }`,
-    fragmentShader: `uniform float uLight; varying vec4 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb * uLight, vC.a * smoothstep(1.0, 0.2, d)); }` }));
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float grow = mix(1.0 + 4.2 * sqrt(f), 1.0, aV.w); vS = vec3(fract(aB.x * 7.31 + position.x * 3.7), f, aV.w);
+        gl_PointSize = clamp(aB.y * grow * uPx / max(-mv.z, 0.3), 1.0, 150.0); vC = vec4(aC.rgb, aC.a * (1.0 - f) * smoothstep(0.0, 0.04, f) * (1.0 - smoothstep(18.0, 28.0, -mv.z))); }`,
+    fragmentShader: `uniform float uLight; varying vec4 vC; varying vec3 vS;
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + 1.0), f.x), f.y); }
+      void main(){ vec2 p = gl_PointCoord - 0.5; float d = length(p) * 2.0, a = smoothstep(1.0, 0.2, d);
+        if (vS.z < 0.5) { float c = cos(vS.x * 6.28), s = sin(vS.x * 6.28); vec2 q = mat2(c, -s, s, c) * p * vec2(1.0, 1.35) + vS.x * 31.0; float n = ns(q * 5.0 + vS.y) * 0.55 + ns(q * 11.0 - vS.y) * 0.3 + ns(q * 23.0) * 0.15; a = smoothstep(1.0, 0.0, d + (n - 0.5) * 1.1) * smoothstep(0.28 + 0.22 * vS.y, 0.78, n) * 0.85; }   // (earth in the air: torn and thin, not a ball)
+        if (a * vC.a < 0.004) discard; gl_FragColor = vec4(vC.rgb * uLight, vC.a * a); }` }));
   // a boot's sole, the left one (the right is its mirror): ball, heel and the gap at the arch
   const q = new THREE.PlaneGeometry(0.13, 0.31).rotateX(-Math.PI / 2); q.setAttribute('aB', at(0, 2, FN, true)); q.attributes.aB.array.fill(-999);
   prints = new THREE.InstancedMesh(q, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide, uniforms: U,

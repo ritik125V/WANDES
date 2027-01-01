@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math.js';
 import { levelStrips } from './strips.js';
+import { levelBanks } from './bankSite.js';
+import { easeBanks } from './easeBanks.js';
 import { gradeOld } from './farRoads.js';
 import { layOuter, outerH, outerWater, outerMask, mereDist } from './outer.js';
 import { HALF, N, M, MCELL, H_OFF, H_SCALE, LAKE, HILL, hillLakeD, riverIndex } from './layout.js';
@@ -28,8 +30,8 @@ export async function loadWorld(onProgress) {
   const [hb, wb, mb, mj, ob] = await fetchWithProgress([base + 'height.bin', base + 'water.bin', base + 'masks.bin', base + 'meta.json', base + 'outer.bin'], onProgress);
   const h16 = new Uint16Array(hb), H = new Float32Array(N * N);
   for (let k = 0; k < H.length; k++) H[k] = h16[k] / H_SCALE - H_OFF;
-  levelStrips(H, N, HALF);
-  world.meta = JSON.parse(new TextDecoder().decode(mj)); gradeOld(H, world.meta.hills);   // (the roads that go out to it: farRoads.js)
+  levelStrips(H, N, HALF); levelBanks(H, N, HALF);
+  world.meta = JSON.parse(new TextDecoder().decode(mj)); easeBanks(H, N, HALF, world.meta.hills); gradeOld(H, world.meta.hills);   // (the roads that go out to it: farRoads.js)
   layOuter(new Uint16Array(ob), H);   // (the country round it: outer.js)
   const w16 = new Uint16Array(wb), WL = new Float32Array(M * M);
   for (let k = 0; k < WL.length; k++) WL[k] = w16[k] ? w16[k] / H_SCALE - H_OFF : -1000;

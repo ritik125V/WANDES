@@ -29,7 +29,7 @@ let man = null, props = {};
 export const keeperModel = () => man;   // (the shops borrow him for their shopkeepers)
 // Behind the counters stand men of many kinds, not one man everywhere: bodies of the valley's people, with the shopkeeper's own
 // gestures (the same skeleton; his is in centimetres, so only the turns are taken, and the height of the hips fitted)
-const KEEPERS = ['Male_Adult_07', 'Male_Adult_01', 'Gardener_Male_01', 'Male_Adult_12', 'Male_Adult_14', 'Male_Adult_18', 'Male_Adult_06', 'Male_Adult_09', 'Male_Adult_10', 'Male_Adult_15'], keepers = [];
+const KEEPERS = ['Male_Adult_07', 'Male_Adult_01', 'Gardener_Male_01', 'Male_Adult_12', 'Male_Adult_14', 'Male_Adult_04', 'Male_Adult_06', 'Male_Adult_09', 'Male_Adult_10', 'Male_Adult_15'], keepers = [];
 async function loadKeepers() { for (const [i, b] of (await Promise.all(KEEPERS.map(id => loadBody(id).catch(() => null)))).entries()) if (b) keepers.push({ id: KEEPERS[i], ...b }); }
 /** the nth keeper: { id, scene, animations } */
 export function keeperOf(n) {

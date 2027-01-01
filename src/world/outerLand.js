@@ -2,6 +2,7 @@
 // files, its own metre grid). Here is where things lie out there and how the ground is shaped to them; pure, shared by the bake
 // (scripts/bake-outer.mjs) and the game (outer.js). x to the east, z to the south, metres from the middle of the old map.
 import { levelBase, offFort } from './baseSite.js';
+import { levelBank, onBank } from './bankSite.js';
 import { sm, lerp, fbm, nz, clamp, ridged } from '../core/math.js';
 import { HALF, base } from './layout.js';
 
@@ -104,10 +105,10 @@ export function shaped(x, z, h) {
   for (const S of FAR_STRIPS) { if (Math.abs(x - S.x) > 780 || Math.abs(z - S.z) > 780) continue; if (S.x === ISLE.x) { const d = offStrip(S, x, z); if (d < 12) h = lerp(S.y, h, sm(0, 12, d)); continue; } const d = offStrip(S, x, z); if (d < 600) h = top(h, S.y, d);
     // (nothing in the way of coming in: beyond either end the ground may rise only gently)
     const [u, v] = inS(S, x, z), a = Math.abs(v) - S.len / 2, w = Math.abs(u) - 34 - a * 0.12; if (a > 0 && a < 520 && w < 120) h = Math.min(h, S.y + a * 0.06 + Math.max(0, w) * 0.55 + Math.max(0, a - 400) * 1.2); }
-  return levelBase(x, z, h);
+  return levelBank(x, z, levelBase(x, z, h));
 }
 /** level ground where nothing grows: 1 in a village street or on a strip */
-export function kept(x, z, m = 0) { if (offFort(x, z) < 8 + m) return true; for (const V of FAR_VILLAGES) if (Math.hypot(x - V.x, z - V.z) < TOP_R + m) return true; for (const S of FAR_STRIPS) if (offStrip(S, x, z, 0) <= m) return true; return false; }
+export function kept(x, z, m = 0) { if (offFort(x, z) < 8 + m || onBank(x, z, 2 + m)) return true; for (const V of FAR_VILLAGES) if (Math.hypot(x - V.x, z - V.z) < TOP_R + m) return true; for (const S of FAR_STRIPS) if (offStrip(S, x, z, 0) <= m) return true; return false; }
 /** the houses of a village: along both sides of its street, their fronts to it. In the form the town's plots have */
 export function villagePlots(V) {
   const L = [], s = Math.sin(V.yaw), c = Math.cos(V.yaw), rnd = k => { const q = Math.sin(V.x * 12.9 + V.z * 4.1 + k * 78.233) * 43758.5453; return q - Math.floor(q); };
