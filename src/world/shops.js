@@ -24,7 +24,7 @@ import { VIEW, LOAD } from '../core/viewdist.js';
 import { money, thing } from './names.js';
 import { wear, outfitFor } from './clothes.js';
 import { applyLook, lookOf } from './looks.js';
-import { arms, has, gain, stock, roomFor, count, MOST, ART } from '../player/arsenal.js';
+import { arms, has, gain, stock, roomFor, count, MOST, ART, VEST_ART } from '../player/arsenal.js';
 import { load as gunModel } from '../player/weapons.js';
 
 export const shops = { prompt: '', list: [], open: false, onToast: null, look: null, wear: null, tryOn: null };   // (look(): what you have on; wear(look): put it on)
@@ -181,8 +181,8 @@ function goods(s) {
   return l.map((o, i) => l[(i + k) % l.length]).slice(0, 5).map(o => [o[1], PRICE[o[1]] || 80 + o[1].length * 2, 'wear', o[0]]).concat(L.hat === 'none' ? [['Flat cap, to go with it', 40, 'hat', 'topi']] : [['Felt hat, to go with it', 55, 'hat', L.hat === 'bucket' ? 'topi' : 'bucket']]);
 }
 let selling = false, sel = -1;
-const DEED = { gun: 'Buy it', ammo: 'Buy them', eat: 'Have it', drink: 'Have it', bag: 'Buy it', cut: 'Cut it so', hair: 'Dye it so', trim: 'A cut and a shave', wear: 'Take it', hat: 'Take it', scarf: 'Take it' };
-const dot = c => `<b class="dot" style="background:${c}"></b>`, face = (s, n, i) => { const it = goods(s)[i]; if (!selling && it?.[2] === 'hair') return dot(it[3]); if (!selling && it?.[2] === 'scarf') return dot(it[3]); if (!selling && it?.[2] === 'gun') return `<svg class="arm" viewBox="0 0 100 80" aria-hidden="true"><path d="${ART[it[3]]}"/></svg>`; if (!selling && /cut|trim|wear|hat/.test(it?.[2])) return ''; const k = selling ? 'bag' : it[2], src = picture(n, k); return src ? `<img src="${src}" alt="">` : ''; };
+const DEED = { armour: 'Buy it', gun: 'Buy it', ammo: 'Buy them', eat: 'Have it', drink: 'Have it', bag: 'Buy it', cut: 'Cut it so', hair: 'Dye it so', trim: 'A cut and a shave', wear: 'Take it', hat: 'Take it', scarf: 'Take it' };
+const dot = c => `<b class="dot" style="background:${c}"></b>`, face = (s, n, i) => { const it = goods(s)[i]; if (!selling && it?.[2] === 'hair') return dot(it[3]); if (!selling && it?.[2] === 'scarf') return dot(it[3]); if (!selling && it?.[2] === 'gun') return `<svg class="arm" viewBox="0 0 100 80" aria-hidden="true"><path d="${ART[it[3]]}"/></svg>`; if (!selling && it?.[2] === 'armour') return `<svg class="arm" viewBox="0 0 100 80" aria-hidden="true"><path fill-rule="evenodd" d="${VEST_ART}"/></svg>`; if (!selling && /cut|trim|wear|hat/.test(it?.[2])) return ''; const k = selling ? 'bag' : it[2], src = picture(n, k); return src ? `<img src="${src}" alt="">` : ''; };
 
 /* ---- seen before it is bought: hair and clothes on you, anything else turning on the counter. Not taken: all is as it was ---- */
 let base = null, item = null, turn = 0, was = null; const wearing = s => /barber|tailor|woollens/.test(s.kind);
@@ -214,8 +214,8 @@ function unshow(all = false) { putDown(); if (base) { const b = base; base = nul
 
 const sells = s => { const n = new Map(); for (const b of purse.bag) { const w = worth(b, s.kind); if (w > 0) { const k = thing(b); n.set(k, [(n.get(k)?.[0] || 0) + 1, w]); } } return [...n]; };
 /** why it cannot be bought now, or '' */
-function bar([, pr, kind, id]) { return kind === 'gun' && has(id) ? 'You have one already' : kind === 'ammo' && !has(id) ? 'You have no gun for them' : kind === 'ammo' && !roomFor(id) ? `You carry ${MOST[id]}, and that is all you can` : purse.money < pr ? 'Not enough money' : ''; }
-const about = ([, , kind, id]) => kind === 'gun' ? has(id) ? 'yours already' : `comes loaded; you can carry ${MOST[id]} bullets` : kind === 'ammo' ? has(id) ? `you have ${count(id)} of ${MOST[id]}` : 'you have no gun for them' : KIND[kind];
+function bar([, pr, kind, id]) { return kind === 'armour' && arms.vest >= 99 ? 'You are wearing one, as good as new' : kind === 'gun' && has(id) ? 'You have one already' : kind === 'ammo' && !has(id) ? 'You have no gun for them' : kind === 'ammo' && !roomFor(id) ? `You carry ${MOST[id]}, and that is all you can` : purse.money < pr ? 'Not enough money' : ''; }
+const about = ([, , kind, id]) => kind === 'armour' ? arms.vest > 0 ? `yours has ${Math.ceil(arms.vest)}% left; a new one in its place` : 'you stand four times as much, until it is shot through' : kind === 'gun' ? has(id) ? 'yours already' : `comes loaded; you can carry ${MOST[id]} bullets` : kind === 'ammo' ? has(id) ? `you have ${count(id)} of ${MOST[id]}` : 'you have no gun for them' : KIND[kind];
 const KIND = { eat: 'eat here', drink: 'drink here', bag: 'take away', trim: 'scissors, hot towel, razor', cut: 'scissors and clippers', hair: 'washed in, rinsed out', wear: 'try it on, and keep it', hat: 'put it on', scarf: 'round your neck' };
 function render(msg = '') {
   const s = cur, K = s.K, S = sells(s), rows = selling ? S.map(([n, [c, w]], i) => [n, w, `\u00d7${c} in your bag`]) : goods(s).map(it => [it[0], it[1], about(it), bar(it)]);
@@ -271,6 +271,7 @@ function buy(i) {
     blink(() => shops.wear({ ...L, ...(kind === 'hat' ? { hat: what } : kind === 'scarf' ? { scarf: what } : { outfit: what, top: null, legs: null, shoes: null }) }), 900); shops.onToast?.(`${name.split(',')[0]}. It fits as if it were made for you.`); return;
   }
   purse.money -= price; savePurse(); coinSound(0.8);
+  if (kind === 'armour') { arms.vest = 100; bagSound(0.9); clinkSound(0.5); if (s.keeper) { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); } render(`${name}: on you already, over the coat. The grey bar under the map is what it has left.`); return; }
   if (kind === 'gun' || kind === 'ammo') {
     const n = kind === 'gun' ? +gain(what) : stock(what, it[4]); bagSound(0.8); clinkSound(0.5); if (s.keeper) { play(s.keeper, 'offer', 0.3, true); setTimeout(() => { if (s.keeper.cur === 'offer' && shops.open) play(s.keeper, 'talk', 0.4); }, 2200); }
     render(kind === 'gun' ? `${name}: yours, and loaded. Tab held chooses it.` : `${n} more. You have ${count(what)} now.`); return;

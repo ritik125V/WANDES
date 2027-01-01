@@ -123,7 +123,7 @@ function flak(dt, p) {
   }
   for (const S of tracers) if (S.m.visible) { S.t += dt; S.m.position.addScaledVector(S.v, dt); if (S.t < S.T) continue; S.m.visible = false; const q = S.hit || (p.drive?.plane ? p.drive : null); if (!q) continue;
     const r = S.hit ? 1.5 : S.miss, b = R() * 6.28, h = R() * 2 - 1, k = Math.sqrt(1 - h * h), x = q.pos.x + Math.cos(b) * k * r, y = q.pos.y + h * r, z = q.pos.z + Math.sin(b) * k * r; for (let i = 0; i < 3; i++) puff(x + R() - 0.5, y + R() - 0.5, z + R() - 0.5, 2.2 + R() * 2, i < 1); burst({ x, y, z }); if (r < 14) fort.shake?.(0.5 * (1 - r / 16));
-    if (S.hit && p.drive === q && q.S.air) { q.hits = (q.hits || 0) + 1; fort.hits++; fort.shake?.(1.5); q.S.wr += (R() - 0.5) * 2.2; const left = fort.holds + (q.K.great ? 1 : 0) - q.hits; if (left > 0) tell(left > 1 ? `Hit. It stands ${left} more like that. Turn, roll, get low behind a hill` : 'Hit again. One more and the engine goes', 2600); else if (!q.dead) { q.dead = true; tell('The engine is gone. Bring it down somewhere flat', 5000); } } }
+    if (S.hit && p.drive === q && q.S.air) { q.hits = (q.hits || 0) + 1; fort.hits++; fort.shake?.(1.5); q.S.wr += (R() - 0.5) * 2.2; const left = fort.holds + (q.K.great ? 1 : 0) - q.hits; if (left > 0) tell(left > 1 ? `Hit. It stands ${Math.ceil(left)} more like that. Turn, roll, get low behind a hill` : 'Hit again. One more and the engine goes', 2600); else if (!q.dead) { q.dead = true; tell('The engine is gone. Bring it down somewhere flat', 5000); } } }
   // a trail of smoke behind one that was hit
   if (p.drive?.hits > 1 && p.drive.plane && p.drive.S.air && R() < dt * 14 * Math.min(1, p.drive.hits / 4)) puff(p.drive.pos.x - Math.sin(p.drive.yaw) * 5, p.drive.pos.y, p.drive.pos.z - Math.cos(p.drive.yaw) * 5, 1.2 + R(), !!p.drive.dead && R() < 0.4);
 }
@@ -131,7 +131,7 @@ function flak(dt, p) {
 export function updateFort(dt, t, p, night, busy) {
   updateArmy(dt, p.pos, jeeps.list);
   if (!beams.length) return; me = p; const off = offFort(p.pos.x, p.pos.z), was = fort.hot; if (off < 900 && dish) dish.rotation.y = t * 0.9; if (busy) { fort.hot = 0; }
-  if (fort.hot > 0) { fort.hot = Math.max(0, fort.hot - dt * (off > 700 ? 2.5 : 1)); lost = off > (p.drive?.S?.air ? fort.reach : 420) ? lost + dt : 0; if (lost > 4) fort.hot = 0; if (was > 0 && fort.hot <= 0 && !p.knockedOut) { tell(off > 200 ? `You have got away from ${BASE.name}` : 'It is quiet again at Fort Ironmoor. They have gone back to their posts', 4600); emit('lost', { name: BASE.name }); told = 1; seenT = 0; } }
+  if (fort.hot > 0) { fort.hot = Math.max(0, fort.hot - dt * (off > 700 ? 2.5 : 1)); lost = off > (p.drive?.S?.air ? fort.reach : 420) ? lost + dt : 0; if (lost > 4) fort.hot = 0; if (was > 0 && fort.hot <= 0 && !p.knockedOut) { if (!fort.chased) tell(off > 200 ? `You have got away from ${BASE.name}` : 'It is quiet again at Fort Ironmoor. They have gone back to their posts', 4600); emit('lost', { name: BASE.name }); told = 1; seenT = 0; } }
   if (!busy && (lookT -= dt) <= 0) { lookT = 0.35; watch(p, night); }
   if (off < 1500 || fort.hot > 0 || tracers.some(s => s.m.visible)) flak(dt, p);
   // the tank by the gate: men in it as long as the alarm is up, unless it is yours

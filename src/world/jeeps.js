@@ -580,6 +580,7 @@ export function updateJeeps(dt, player, night, eye = player.pos) {
     if (j.lone) { if (player.drive === j || j.npc || j.remote || j.fall || j.flat || j.charred) j.lone = null; else coast(j, dt); }
     if (j.push || j.fall && !(j.fall.a >= LIES && !j.fall.w && !j.fall.up)) { if (player.drive === j) { j.push = null; } else slide(j, dt); }
     (j.far ||= farCopy(j.root, { at: 55 * VIEW.small, name: 'jeeps' })).update(player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z)); middle(j, player.drive === j ? 0 : Math.hypot(j.pos.x - eye.x, j.pos.z - eye.z));
+    { const k = (j.far.far?.visible ? 4 : 0) + (j.midAt || 0); if (k !== j.drawn) { j.drawn = k; j.lain = 0; j.root.asleep = false; } }   // (another copy of it is shown: it must be awake to be put where it stands, or there are wheels and no jeep)
     if (j.flat && j.flat < 1) { j.flat = Math.min(1, j.flat + dt * 3.2); j.root.scale.set(1 + 0.1 * j.flat, 1 - 0.7 * j.flat, 1 + 0.04 * j.flat); j.lain = 0; }
     { const w = j.pos.x + j.pos.z * 7 + j.pos.y * 3 + j.yaw * 11; j.lain = w === j.where && !j.fall && !j.push && !j.speed && player.drive !== j && !j.remote ? (j.lain || 0) + 1 : 0; j.where = w; j.root.asleep = j.lain > 40; }   // (it stands: core/walk.js goes past it)
     const on = (player.drive === j && jeeps.headOn) || (j.remote && j.lit) || ((j.npc || j.cart) && night > 0.35) ? 1 : 0;   // (the headlights: H, see nightlights.js)

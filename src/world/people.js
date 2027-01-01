@@ -9,7 +9,7 @@ import { wordsOf, happened } from './words.js';
 import { BASE, GUARDS, BEATS, baseAt } from './baseSite.js';
 import { BANKS, BANK, POSTS, bankAt } from './bankSite.js';
 import { unjolt, joltPose } from './jolt.js';
-import { startFall, stepFall, poseFall, liesAt } from './fall.js';
+import { startFall, stepFall, poseFall, liesAt, unpose } from './fall.js';
 import * as THREE from 'three';
 import { clamp, rng, lerp } from '../core/math.js';
 import { hAt, mask, waterAt } from './data.js';
@@ -310,7 +310,7 @@ function acquire(m) {
 }
 function release(m) {
   const inst = m.body; if (!inst) return; wash(m); if (inst.root.userData.dress?.mesh) inst.root.userData.dress.mesh.visible = true; if (inst.armed) { inst.armed.wear(null); inst.gunOn = false; }
-  sceneRef.remove(inst.root); inst.mixer.stopAllAction(); (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
+  sceneRef.remove(inst.root); inst.mixer.stopAllAction(); unpose(inst); if (m.rag) m.rag.posed = null; (pool[m.id] ||= []).push(inst); m.body = null; m.act = null; people.live--;
 }
 // what somebody has on: by who they are, and by the weather and the height of the place as they come out of doors
 const COLD = m => clamp(Math.max(0, (m.pos.y - 70) / 170) + sky.night * 0.25 + (weather.l?.snow || 0) * 0.8, 0, 1);

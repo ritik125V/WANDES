@@ -14,6 +14,7 @@ import { candleLit } from '../world/houses.js';
 import { patchMaterial } from '../world/textures.js';
 import { humanShade } from '../world/humanShade.js';
 import { wear, recolour } from '../world/clothes.js';
+import { arms } from './arsenal.js';
 import { smoothSkin } from '../core/smooth.js';
 import { buildLead } from './leads.js';
 import { LEADS } from './leadData.js';
@@ -353,7 +354,7 @@ export async function buildLook(look) {
   // what is worn
   const headBone = findBone(root, /Head$/);
   const cut = OUTFITS[L.g].find(o => o[0] === L.outfit)?.[3] || OUTFITS[L.g][0][3];
-  wear(root, { ...cut, fine: true, outer: L.top || cut.outer, ...(L.top && cut.tails ? { tails: { ...cut.tails, col: L.top } } : {}), ...(L.top && cut.skirt && cut.skirt.col === cut.outer ? { skirt: { ...cut.skirt, col: L.top } } : {}), hat: L.hat !== 'none' && head ? { kind: HAT_KIND[L.hat], col: L.hatCol } : null, scarf: !!L.scarf, accent: L.scarf || cut.accent, pack: L.pack });
+  const F = root.userData.lookF = { ...cut, fine: true, outer: L.top || cut.outer, ...(L.top && cut.tails ? { tails: { ...cut.tails, col: L.top } } : {}), ...(L.top && cut.skirt && cut.skirt.col === cut.outer ? { skirt: { ...cut.skirt, col: L.top } } : {}), hat: L.hat !== 'none' && head ? { kind: HAT_KIND[L.hat], col: L.hatCol } : null, scarf: !!L.scarf, accent: L.scarf || cut.accent, pack: L.pack }; wear(root, { ...F, vest: arms.vest > 0 });
   const wp = b => b.getWorldPosition(new THREE.Vector3());
   if (L.glasses && headBone) {   // round dark lenses before the eyes, a thin frame
     const le = findBone(root, /LEye$/), re = findBone(root, /REye$/);
@@ -390,3 +391,6 @@ export function disposeLook(root) {
     else if (o.userData.worn) o.geometry.dispose();
   });
 }
+
+/** the steel vest on, or off again when it is used up */
+export function wearVest(root) { const F = root?.userData.lookF; if (!F) return false; wear(root, { ...F, vest: arms.vest > 0 }); root.traverse(o => { if (o.userData.worn) o.frustumCulled = false; }); return true; }

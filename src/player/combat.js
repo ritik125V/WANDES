@@ -6,6 +6,7 @@
 import { feel } from '../pad/feel.js';
 import { tankHit } from '../world/tank.js';
 import { glassStruck } from '../world/glass.js';
+import { arms, throughVest } from './arsenal.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { player, cam, character, hooks, playMove, stopMove, hasMove } from './player.js';
@@ -18,12 +19,13 @@ import { net, sendHit } from '../net/multiplayer.js';
 import { fightPose, PUNCH_T, STRIKE_T, PUNCHES } from '../world/fight.js';
 import { punchWhoosh, punchHit, bodyFall, sayLine, loadVoices } from '../audio/ambience.js';
 import { townCollide } from '../world/town.js';
+import { gunClick } from '../audio/nature.js';
 
 export const vitals = { TOUGH: 2.2, hp: 100, en: 100, hurtT: 99, restT: 0, flinch: 0, flash: 0, hitCool: 0, onToast: null, onBlackout: null };
 export const punch = { t: -1, side: 'R', cool: 0, seq: 0, strike: STRIKE_T, len: PUNCH_T };
 
 const PUNCH_COST = 5, JUMP_COST = 2.5, RUN_COST = 1.6, HEAL = 5, HEAL_AFTER = 5, REACH = 1.1;   // (T16 F5: the fist reaches ~0.8 m, plus a body: it once landed from 1.45 m)
-let el = null, tiredSaid = false, voices = false;
+let vested = false, el = null, tiredSaid = false, voices = false;
 
 const can = () => !(player.thrown || player.carry || player.drive || player.mount || player.sit || player.busy || player.swimming || player.knockedOut);
 // everyone who could be punched: the people near (with a body) and friends in the room
@@ -62,7 +64,7 @@ export function tryPunch() {
 }
 // hurt: a blow, a jeep, a fall. from: where it came from (to be knocked away from it)
 export function hurtPlayer(dmg, from, kind = 'fist') {
-  if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.12; dmg /= vitals.TOUGH;   // (behind the metal of the army's aeroplanes most of a bullet is spent, or nobody would get away in one: the soldiers do not miss)
+  if (player.knockedOut || dmg <= 0) return; if (player.drive?.tank && kind !== 'fall') { tankHit(player.drive, dmg * 0.6, kind === 'gun' || kind === 'fist' ? 'gun' : 'bomb', player); return; } if (kind === 'gun' && player.drive?.plane && (player.drive.K.jets || player.drive.K.great)) dmg *= 0.12; dmg /= vitals.TOUGH; if (kind !== 'fall' && arms.vest > 0) { dmg = throughVest(dmg); if (kind === 'gun') gunClick({ f: player.pos, dy: 1.2 }, 'tin', 0.6); if (!arms.vest) { vitals.onToast?.('Your vest is shot to pieces. The gunsmith sells another'); } }   // (behind the metal of the army's aeroplanes most of a bullet is spent, or nobody would get away in one: the soldiers do not miss)
   feel(kind === 'gun' ? 'shot' : kind === 'car' ? 'crash' : 'hurt', 0.4 + dmg / 30); vitals.hp = Math.max(0, vitals.hp - dmg); vitals.hurtT = 0; vitals.flinch = 1; vitals.flash = Math.min(1, 0.4 + dmg / 30);
   if (kind !== 'fall' && kind !== 'gun') punchHit(kind === 'car' ? 0.5 : 0.35, 0, kind === 'car');
   if (from && !player.drive && !player.mount && !player.thrown) {
@@ -136,6 +138,7 @@ export function combatTick(dt) {
     hurtPlayer(Math.min(70, Math.abs(j.speed) * 3.5), j.pos, 'car'); vitals.hitCool = 1; break;
   }
   if (player.drive) jeepHits(player.drive, jeepTouches);
+  if (arms.vest > 0 !== vested && vitals.onVest?.()) vested = arms.vest > 0;   // (bought, used up, or come with a saved game: it is put on, or falls off)
   draw();
 }
 
@@ -143,10 +146,10 @@ export function combatTick(dt) {
 function draw() {
   if (!el) {
     el = document.getElementById('vitals'); if (!el) return;
-    el.hp = el.querySelector('.hp b'); el.en = el.querySelector('.en b'); el.flash = document.getElementById('hurt');
+    el.hp = el.querySelector('.hp b'); el.en = el.querySelector('.en b'); el.flash = document.getElementById('hurt'); el.ve = el.querySelector('.ve');
   }
-  el.hp.style.width = vitals.hp + '%'; el.en.style.width = vitals.en + '%';
+  el.hp.style.width = vitals.hp + '%'; el.en.style.width = vitals.en + '%'; el.ve.hidden = !(arms.vest > 0); if (arms.vest > 0) el.ve.querySelector('b').style.width = arms.vest + '%';
   el.classList.toggle('low', vitals.hp < 30); el.classList.toggle('tired', !!player.tired);
-  el.setAttribute('aria-label', `Health ${Math.round(vitals.hp)}, energy ${Math.round(vitals.en)}`);
+  el.setAttribute('aria-label', `Health ${Math.round(vitals.hp)}, energy ${Math.round(vitals.en)}${arms.vest > 0 ? `, vest ${Math.round(arms.vest)}` : ''}`);
   if (el.flash) el.flash.style.opacity = (vitals.flash * 0.55 + (vitals.hp < 30 ? 0.18 : 0)).toFixed(2);
 }

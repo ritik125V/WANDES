@@ -17,7 +17,7 @@ export function startFall(inst, { hit = null, speed = 0, yaw = 0, floor, wall = 
   const B = inst.fallBones ??= bonesFor(inst.root) || 0; if (!B) return null; inst.root.updateMatrixWorld(true);
   const at = k => V().setFromMatrixPosition(B[k].matrixWorld), P = [at('tL'), at('tR'), at('uL'), at('uR'), at('head'), at('fL'), at('fR'), at('hL'), at('hR'), at('kL'), at('kR'), at('aL'), at('aR'), at('neck')];
   _a.addVectors(P[SL], P[SR]).multiplyScalar(0.5); _b.subVectors(P[HD], P[NK]).normalize(); P[HD].addScaledVector(_b, 0.1);   // (the middle of the skull, not where it turns)
-  const R = { inst, B, P, O: P.map(p => p.clone()), P0: P.map(p => p.clone()), W0: {}, W: {}, t: 0, still: 0, done: false, left: 0, floor, wall, top: 0, thud: 0, sticks: [], leg: [1, 1], lean: V() };
+  const R = { inst, B, P, O: P.map(p => p.clone()), P0: P.map(p => p.clone()), W0: {}, W: {}, t: 0, still: 0, done: false, left: 0, floor, wall, top: 0, thud: 0, sticks: [], leg: [1, 1], lean: V(), low: Math.min(...P.map(p => p.y)), rise: hit?.up ? hit.up + 1.5 : 0.9, fast: hit?.kind === 'blast' ? 11 : hit?.kind === 'car' ? 8 : 5.5 };
   for (const k of ORDER) R.W0[k] = B[k].getWorldQuaternion(Q()); R.T0 = frame(P, HL, HR, HL, HR, SL, SR, Q()); R.C0 = frame(P, SL, SR, HL, HR, SL, SR, Q()); _a.addVectors(P[HL], P[HR]).multiplyScalar(0.5); R.off = at('pelvis').sub(_a).applyQuaternion(R.T0.clone().invert());
   const st = (a, b, k = 1) => R.sticks.push([a, b, P[a].distanceTo(P[b]), k]); for (const [a, b] of [[HL, HR], [SL, SR], [HL, SL], [HR, SR], [HL, SR], [HR, SL], [NK, SL], [NK, SR], [HD, NK], [SL, EL], [SR, ER], [EL, WL], [ER, WR], [HL, KL], [HR, KR], [KL, AL], [KR, AR]]) st(a, b); for (const [a, b] of [[NK, HL], [NK, HR]]) st(a, b, 0.6);
   // (no nearer than: the shin to the thigh, the hand to the shoulder, the head to the chest, limb to limb)
@@ -33,22 +33,23 @@ export function startFall(inst, { hit = null, speed = 0, yaw = 0, floor, wall = 
 }
 function solve(R, h) {
   const { P, O, near } = R; R.t += h; const tone = R.stand ? Math.exp(-Math.max(0, R.t - R.hold * 0.4) / R.hold * 1.6) : 0, drag = Math.exp(-(0.35 + 4 * Math.max(0, R.t - 1.5)) * h);   // (a body that has come down lies: it does not creep on down a slope for seconds)
-  for (let i = 0; i < N; i++) { const p = P[i], o = O[i]; _a.subVectors(p, o).multiplyScalar(drag); if (_a.lengthSq() > 0.02) _a.setLength(0.14); o.copy(p); p.add(_a); p.y -= 9.8 * h * h; }
+  for (let i = 0; i < N; i++) { const p = P[i], o = O[i]; _a.subVectors(p, o).multiplyScalar(drag); if (_a.length() > R.fast * h) _a.setLength(R.fast * h); if (_a.y > R.rise * h) _a.y = R.rise * h; o.copy(p);   // (nobody flies up from a bullet: what pushes the weights apart must not become speed)
+    p.add(_a); p.y -= 9.8 * h * h; }
   // (the legs while they hold carry what is above them, and give under it)
-  if (tone > 0.02) for (const s of [0, 1]) { const H = P[HL + s], A = P[AL + s], w = R.leg[s]; if (!w) continue; const full = R.legs * (0.93 + 0.05 * tone), d = H.distanceTo(A), want = full * tone + d * (1 - tone); if (d < want) { _a.subVectors(H, A).multiplyScalar((want - d) / d * 0.85 * tone); H.add(_a); P[SL + s].addScaledVector(_a, 0.8); } P[SL + s].addScaledVector(R.lean, h * h * 2.2 * tone); }
+  if (tone > 0.02) for (const s of [0, 1]) { const H = P[HL + s], A = P[AL + s], w = R.leg[s]; if (!w) continue; const full = R.legs * (0.93 + 0.05 * tone), d = H.distanceTo(A), want = full * tone + d * (1 - tone); if (d < want) { _a.subVectors(H, A).multiplyScalar((want - d) / d * 0.85 * tone); H.add(_a); O[HL + s].add(_a); P[SL + s].addScaledVector(_a, 0.8); O[SL + s].addScaledVector(_a, 0.8); } P[SL + s].addScaledVector(R.lean, h * h * 2.2 * tone); }
   for (let it = 0; it < 9; it++) {
     for (const [a, b, l, k] of R.sticks) { _a.subVectors(P[b], P[a]); const d = _a.length() || 1e-6, wa = 1 / MASS[a], wb = 1 / MASS[b], f = (d - l) / d / (wa + wb) * k; P[a].addScaledVector(_a, f * wa); P[b].addScaledVector(_a, -f * wb); }
     for (const [a, b, l] of near) { _a.subVectors(P[b], P[a]); const d = _a.length() || 1e-6; if (d >= l) continue; const wa = 1 / MASS[a], wb = 1 / MASS[b], f = (d - l) / d / (wa + wb) * 0.5; P[a].addScaledVector(_a, f * wa); P[b].addScaledVector(_a, -f * wb); }
     // knees bend forward, elbows back
     _x.subVectors(P[HL], P[HR]); _y.subVectors(P[NK], _b.addVectors(P[HL], P[HR]).multiplyScalar(0.5)); _z.crossVectors(_x, _y).normalize();
     for (const [a, k, b, s] of [[HL, KL, AL, 1], [HR, KR, AR, 1], [SL, EL, WL, -1], [SR, ER, WR, -1]]) { _a.addVectors(P[a], P[b]).multiplyScalar(0.5); const u = _b.subVectors(P[k], _a).dot(_z) * s; if (u < 0.015) { _c.copy(_z).multiplyScalar((0.015 - u) * s * 0.4); P[k].add(_c); P[a].addScaledVector(_c, -0.25); P[b].addScaledVector(_c, -0.5); } }
-    if (it % 3 === 2) for (let i = 0; i < N; i++) { const p = P[i], g = R.G[i] + RAD[i]; if (p.y < g) { const o = O[i], vy = o.y - p.y, into = g - p.y; if (it === 2 && vy > 0.02 && i < 5) R.thud = Math.max(R.thud, vy / h); p.y = g; o.y = Math.min(o.y, g) + (o.y > g ? 0 : 0); const f = Math.min(1, 0.16 + into * 14 + (i >= AL && i <= AR ? 0.3 : 0)); o.x += (p.x - o.x) * f; o.z += (p.z - o.z) * f; } }
+    if (it % 3 === 2) for (let i = 0; i < N; i++) { const p = P[i], g = R.G[i] + RAD[i]; if (p.y < g) { const o = O[i], vy = o.y - p.y, into = g - p.y; if (it === 2 && vy > 0.02 && i < 5) R.thud = Math.max(R.thud, vy / h); p.y = Math.min(g, p.y + 0.03); o.y = p.y; const f = Math.min(1, 0.16 + into * 14 + (i >= AL && i <= AR ? 0.3 : 0)); o.x += (p.x - o.x) * f; o.z += (p.z - o.z) * f; } }
   }
 }
 /** dt on; true while it moves. R.thud: how hard it has just come down (taken by whoever plays the sound) */
 export function stepFall(R, dt) {
   if (R.done) return false; R.left = Math.min(0.1, R.left + dt); const h = 1 / 120;
-  R.G = R.P.map(p => R.floor(p.x, p.z, p.y)); const was = R.P.map(p => p.clone());
+  const low = R.low = Math.min(...R.P.map(p => p.y)); R.G = R.P.map(p => { const y = Math.min(p.y, low + 0.45), g = R.floor(p.x, p.z, y); return g > low + 0.6 ? low - 0.05 : g; }); const was = R.P.map(p => p.clone());
   while (R.left >= h) { R.left -= h; solve(R, h); }
   if (R.wall) for (let i = 0; i < N; i++) { const p = R.P[i]; if (R.wall(p.x, p.z, p.y)) { const o = was[i]; if (!R.wall(o.x, o.z, p.y)) { p.x = R.O[i].x = o.x; p.z = R.O[i].z = o.z; } } }
   let move = 0; for (let i = 0; i < N; i++) move = Math.max(move, was[i].distanceTo(R.P[i]) / Math.max(dt, 1e-3)); R.still = move < 0.14 ? R.still + dt : 0; if (R.t > 1.2 && R.still > 0.35 || R.t > 7) R.done = true; return true;
@@ -56,7 +57,7 @@ export function stepFall(R, dt) {
 const swing = (base, from, to, out) => { _c.copy(from).applyQuaternion(base).normalize(); _d.copy(to).normalize(); return out.setFromUnitVectors(_c, _d).multiply(base); };
 /** the bones, as the weights now lie */
 export function poseFall(R, inst = R.inst) {
-  const { P, P0, W0, W } = R, B = inst.fallBones ??= bonesFor(inst.root) || 0; if (!B) return; const T = frame(P, HL, HR, HL, HR, SL, SR, Q()).multiply(_p.copy(R.T0).invert()), C = frame(P, SL, SR, HL, HR, SL, SR, Q()).multiply(_p.copy(R.C0).invert());
+  const { P, P0, W0, W } = R, B = inst.fallBones ??= bonesFor(inst.root) || 0; if (!B) return; inst.hips0 ??= B.pelvis.position.clone(); const T = frame(P, HL, HR, HL, HR, SL, SR, Q()).multiply(_p.copy(R.T0).invert()), C = frame(P, SL, SR, HL, HR, SL, SR, Q()).multiply(_p.copy(R.C0).invert());
   const set = (k, q) => { (W[k] ||= Q()).copy(q).multiply(W0[k]); }, dir = (a, b) => [_x.subVectors(P0[b], P0[a]), _y.subVectors(P[b], P[a])]; set('pelvis', T); for (const [k, s] of [['spine', 0.25], ['spine1', 0.55], ['spine2', 1]]) set(k, _r.copy(T).slerp(C, s)); for (const k of ['cL', 'cR']) set(k, C);
   swing(C, ...dir(NK, HD), _q); set('neck', _r.copy(C).slerp(_q, 0.5)); set('head', _q);
   for (const [b, a, c, d, u, f, e] of [[C, SL, EL, WL, 'uL', 'fL', 'hL'], [C, SR, ER, WR, 'uR', 'fR', 'hR'], [T, HL, KL, AL, 'tL', 'kL', 'aL'], [T, HR, KR, AR, 'tR', 'kR', 'aR']]) { const up = swing(b, ...dir(a, c), Q()); set(u, up); const lo = swing(up, ...dir(c, d), Q()); set(f, lo); set(e, lo); }
@@ -65,6 +66,8 @@ export function poseFall(R, inst = R.inst) {
   const world = new Map(); const wq = o => { if (!o) return Q(); let q = world.get(o); if (q) return q; for (const k of ORDER) if (B[k] === o) { world.set(o, W[k]); return W[k]; } q = o === root ? o.getWorldQuaternion(Q()) : wq(o.parent).clone().multiply(o.quaternion); world.set(o, q); return q; };
   for (const k of ORDER) B[k].quaternion.copy(_q.copy(wq(B[k].parent)).invert()).multiply(W[k]);
 }
+/** the hips back where the clips want them: no clip moves them there, and whoever has this body next would stand in the ground or over it */
+export const unpose = inst => { if (inst.hips0) inst.fallBones.pelvis.position.copy(inst.hips0); };
 /** where it lies: the middle of the hips */
 export const liesAt = R => _a.addVectors(R.P[HL], R.P[HR]).multiplyScalar(0.5);
 /** which part a ball has struck: 'head', 'body', 'arm' or 'leg' */

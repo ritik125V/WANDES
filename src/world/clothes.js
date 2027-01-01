@@ -12,7 +12,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { patchMaterial } from './textures.js';
 import { candleLit } from './houses.js';
 import { humanShade, shadeKind } from './humanShade.js';
-import { coatBones, coatTails, rucksack, flatCap, gathered } from './garments.js';
+import { coatBones, coatTails, rucksack, flatCap, gathered, vest } from './garments.js';
 
 /* ---------- cloth, leather, felt ---------- */
 const WOOL = ['#5a4a3a', '#4a4f48', '#6a5a46', '#3f4650', '#6b4a3a', '#57523f', '#4b3d38', '#70684f'], SHIRT = ['#d9cfb8', '#c9bfa6', '#b8b59f', '#a9b0ae', '#cbb99a', '#ddd6c6'], LEATHER = ['#4a3222', '#3a2a20', '#5a3c26', '#2e2620'], PLAIN = ['#7a4a40', '#4f6266', '#66704e', '#8a6f48', '#5b4a5e', '#6e3f3a', '#46566a', '#7d7358'], FELT = ['#4a4238', '#3a3a38', '#6a5a44', '#54483e', '#5c5f50'], SOCK = ['#8a8270', '#6a3f38', '#4d5a4c', '#a59a80'];
@@ -170,7 +170,7 @@ function made(M, F, root) {
       for (let j = 0; j < rows; j++) for (let i = 0; i < segs; i++) { const a = j * (segs + 1) + i, b = a + segs + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(ix); const c1 = new THREE.Color(c), c2 = new THREE.Color(F.hat.band || c).multiplyScalar(F.hat.band ? 1 : 1.25); add(g, (o, px, py) => o.copy((Math.floor(px * 34 + 90) + Math.floor(py * 34)) % 4 === 0 ? c2 : c1), hw); add(box(0.034, 0.022, 0.02, x, yE + 0.008, z + rz * 0.98), mul(c, 0.85), hw); for (const e of [-1, 1]) add(box(0.018, 0.05, 0.008, x + e * 0.012, yE - 0.018, z + rz * 0.98, 0.2, 0, e * 0.3), c, hw); }
   }
   // on the back, in the hand
-  const B = M.back; if (F.pack) rucksack(M, F, { add, place, mul });
+  const B = M.back; if (F.vest) vest(M, { add, place, mul }); if (F.pack) rucksack(M, F, { add, place, mul });
   if (F.sack) { const zz = B.z - M.girth(B.y)[2] - 0.13; const g = new THREE.SphereGeometry(1, 14, 10).scale(0.25, 0.32, 0.17), q = g.attributes.position; for (let i = 0; i < q.count; i++) q.setX(i, q.getX(i) * (1 + 0.12 * Math.sin(q.getY(i) * 22))); add(place(g, B.x, B.y - 0.02, zz), F.sack, 'Spine2'); add(place(new THREE.CylinderGeometry(0.05, 0.085, 0.1, 9), B.x + 0.05, B.y + 0.31, zz + 0.04, 0.4), mul(F.sack, 0.9), 'Spine2'); for (const y of [-0.12, 0.1]) add(place(new THREE.TorusGeometry(1, 0.03, 4, 20).scale(0.262, 0.178, 0.25), B.x, B.y + y, zz, Math.PI / 2), '#5a4630', 'Spine2'); }
   if (F.basket) { const zz = B.z - M.girth(B.y)[2] - 0.13; add(place(new THREE.CylinderGeometry(0.2, 0.13, 0.42, 14, 5, true), B.x, B.y - 0.05, zz), (o, x, y) => o.set('#8a6a42').multiplyScalar(0.8 + 0.3 * ((Math.floor(x * 40 + 90) + Math.floor(y * 28 + 40)) % 2)), 'Spine2'); add(place(new THREE.SphereGeometry(0.185, 10, 6).scale(1, 0.45, 1), B.x, B.y + 0.13, zz), F.basket, 'Spine2'); for (const e of [-1, 1]) add(box(0.03, 0.3, 0.008, B.x + e * 0.1, B.y, B.z + M.girth(B.y)[1] * 0.92 + 0.014, 0.12), '#5a4630', 'Spine2'); }
   if (F.staff && M.hand) { const h = M.hand, d = new THREE.Vector3(h.x < 0 ? -0.82 : 0.82, 0, 0.57).normalize(), g = new THREE.CylinderGeometry(0.013, 0.017, 1.15, 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)); add(place(g, h.x + d.x * 0.44, h.y - 0.02, h.z + 0.04 + d.z * 0.44), '#7a5c3e', 'R_Hand'); }

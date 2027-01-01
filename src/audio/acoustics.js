@@ -7,7 +7,7 @@ export const KIND = {
   near: { ref: 3, max: 40 }, step: { ref: 1.6, max: 24 }, voice: { ref: 2.4, max: 48 }, call: { ref: 5, max: 110 }, small: { ref: 1.4, max: 16 }, tick: { ref: 1.1, max: 20 },
   house: { ref: 4, max: 36 }, door: { ref: 3, max: 55 }, blow: { ref: 2.5, max: 40 }, hoof: { ref: 4, max: 75 }, beast: { ref: 5, max: 100 }, bark: { ref: 6, max: 135 }, whinny: { ref: 7, max: 155 },
   bird: { ref: 9, max: 100 }, wings: { ref: 6, max: 70 }, bell: { ref: 26, max: 900, air: 700 }, shot: { ref: 30, max: 2200, air: 900 }, thunder: { ref: 220, max: 3000, air: 2600, roll: 1.5 },
-  fire: { ref: 1.6, max: 20 }, stream: { ref: 7, max: 90 }, falls: { ref: 16, max: 420, air: 420 }, lap: { ref: 6, max: 60 }, eaves: { ref: 3, max: 26 }, curtain: { ref: 120, max: 400 }, motor: { ref: 6, max: 260 },
+  jet: { ref: 42, max: 1500, air: 1100 }, fire: { ref: 1.6, max: 20 }, stream: { ref: 7, max: 90 }, falls: { ref: 16, max: 420, air: 420 }, lap: { ref: 6, max: 60 }, eaves: { ref: 3, max: 26 }, curtain: { ref: 120, max: 400 }, motor: { ref: 6, max: 260 },
 };
 /** 0..1 at d metres: an inverse law past ref, eased to nothing over the last third before max, so nothing ever cuts off */
 export function fall(d, k) { const r = k.ref; return d >= k.max ? 0 : Math.pow(r / Math.max(r, d), k.roll || 1) * (1 - sm(k.max * 0.62, k.max, d)); }

@@ -3,7 +3,7 @@
 const MAX = 80, A0 = -120, A1 = 120;   // (degrees: the dial sweeps 240, from lower left round to lower right)
 const ang = kmh => A0 + (A1 - A0) * Math.min(1, Math.max(0, kmh / (MAX * scale)));
 const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [60 + Math.cos(a) * r, 60 + Math.sin(a) * r]; };
-let scale = 1; let lastA = null, el = null, needle = null, num = null, gear = null, arc = null, shown = false, smooth = 0;
+let scale = 1; let lastA = null, el = null, needle = null, num = null, gear = null, arc = null, ammo = null, shown = false, smooth = 0;
 
 function build() {
   el = document.createElement('div'); el.id = 'speedo'; el.className = 'glass'; el.hidden = true;
@@ -21,8 +21,8 @@ function build() {
     ${ticks}
     <g class="sp-needle"><line x1="60" y1="66" x2="60" y2="20" stroke="#ff6a3d" stroke-width="2.6" stroke-linecap="round"/></g>
     <circle cx="60" cy="60" r="5" fill="#1a1e22" stroke="#ff6a3d" stroke-width="2"/>
-  </svg><div class="sp-read"><b>0</b><small>km/h</small><i>N</i></div>`;
-  needle = el.querySelector('.sp-needle'); num = el.querySelector('b'); gear = el.querySelector('i'); arc = el.querySelector('.sp-arc');
+  </svg><div class="sp-read"><b>0</b><small>km/h</small><i>N</i></div><em class="sp-ammo" hidden></em>`;
+  needle = el.querySelector('.sp-needle'); num = el.querySelector('b'); gear = el.querySelector('i'); ammo = el.querySelector('.sp-ammo'); arc = el.querySelector('.sp-arc');
   document.getElementById('corner').prepend(el);
 }
 // each frame: j is the jeep you drive (null on foot); gears as the engine counts them
@@ -30,6 +30,7 @@ export function updateSpeedo(j, gears) {
   if (!el) build();
   const on = !!j; if (on !== shown) { shown = on; el.hidden = !on; }
   if (!on) { smooth = 0; lastA = null; return; }
+  const rt = j.plane && j.K.guns ? `${Math.floor(j.rounds ?? j.K.guns.holds)} rounds` : ''; if (ammo.textContent !== rt) { ammo.textContent = rt; ammo.hidden = !rt; }
   const sc = j.plane ? Math.max(3, Math.ceil(j.K.top * 3.6 * 1.3 / MAX)) : j.car ? 2 : 1; if (sc !== scale) { scale = sc; lastA = null; el.querySelectorAll('text').forEach((t, i) => { t.textContent = i * 20 * sc; }); }
   const kmh = Math.abs(j.speed) * 3.6; smooth += (kmh - smooth) * 0.25;
   // (the dial is written only when its reading moves a visible step: each write makes the browser restyle it; T7)

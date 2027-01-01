@@ -20,7 +20,7 @@ import { jeeps, driveStep, jeepCollide, leaveJeep, seatOf, wheelGrip, jeepFoot, 
 import { land } from '../world/landscape.js';
 import { loadClips, clipsFor, closeLoop, bend, loadOwnClips, ownClips } from '../world/folk.js';
 import { faceRig, updateFace, faceEvery } from '../world/face.js';
-import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS } from './look.js';
+import { buildLook, cleanLook, disposeLook, PRESETS, SHAPE_KEYS, wearVest } from './look.js';
 import { bodySources } from '../core/bodies.js';
 import { BodyLayer, swimPose, airPose, armsPose } from './contact.js';
 import { spring, gaitBlend, makeArms, swingArms, clearOf } from './motion.js';
@@ -128,6 +128,8 @@ export async function setCharacter(id) {
   character.id = id; save(); await rebuild();
 }
 // a new look for your wanderer: colours change in place, anything else builds a new body
+/** the steel vest: bought, or shot to pieces */
+export const dressVest = () => wearVest(model);
 export async function setLook(look, keep = true) {   // (keep false: worn for now, the story's; what the wardrobe holds stays as it was)
   const prev = character.look; character.look = cleanLook(look); if (keep) save();
   if (character.id !== 'custom') return;

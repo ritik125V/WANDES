@@ -7,7 +7,7 @@
 import { clamp, sm } from '../core/math.js';
 import { takeOne, hasTake, engineLoop, wantLoops } from './recorded.js';
 import { motor, motorReady } from './motor.js';
-import { hold, place, distTo, space } from './space.js';
+import { hold, place, unplace, distTo, space } from './space.js';
 import { clap, KIND } from './acoustics.js';
 let A = null; const N = {}, due = [];
 const f_ = (type, hz, q = 0.7) => { const b = A.ctx.createBiquadFilter(); b.type = type; b.frequency.value = hz; b.Q.value = q; return b; }, g_ = v => { const g = A.ctx.createGain(); g.gain.value = v; return g; };
@@ -38,6 +38,8 @@ export function motorAt(j) {
     return { stop() { ch.rate = null; o.forEach(([q]) => q.stop()); tyre.stop(); }, tick() { const now = c.currentTime, d = Math.hypot(j.pos.x - lx, j.pos.z - lz); if (now > lt) sp += (Math.min(32, d / (now - lt)) - sp) * 0.5; lx = j.pos.x; lz = j.pos.z; lt = now; } };
   }, { vol: () => j.cart ? 0 : j.remote != null || j.npc ? 0.3 : 0 });
 }
+/** a jet that flies: the roar of it behind, the whine before. Says how to end it */
+export const jetAt = (at, vol) => { const p = place(at, 'jet', (c, to) => { const a = loop(A.brown, 1.9), b = loop(A.white, 0.7), o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 1180; o.start(); run(a, f_('lowpass', 900), g_(1.5), to); run(b, f_('bandpass', 1500, 0.6), g_(0.28), to); run(o, f_('bandpass', 1300, 3), g_(0.03), to); return { stop() { a.stop(); b.stop(); o.stop(); } }; }, { vol }); return () => unplace(p); };
 let eavesV = 0;
 /** water off a roof's edge, while it rains and a little after */
 export const eavesAt = at => place(at, 'eaves', (c, to) => { const a = loop(N.drip, 0.85 + Math.random() * 0.3), b = loop(N.patter, 0.9); run(a, g_(0.5), to); run(b, f_('bandpass', 1900, 0.6), g_(0.35), to); return { stop() { a.stop(); b.stop(); } }; }, { vol: () => eavesV });

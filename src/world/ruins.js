@@ -82,7 +82,7 @@ const COAL = new THREE.MeshStandardMaterial({ color: '#16130f', roughness: 0.96,
 /** back(o): what is done with it when it is as new again */
 export const mending = { back: null, find: null, wreck: null };
 export function burnOut(o, day = days.n) { if (!o || o.charred) return;  o.charred = { day }; o.root.traverse(m => { if (m.isMesh && !m.userData.unburnt) { m.userData.unburnt = m.material; m.material = COAL; if (m.userData.unburnt.transparent) m.visible = false; } }); ruins.burnt.push(o); }
-export function asNew(o) { if (!o.charred) return; o.charred = null; o.root.traverse(m => { if (m.userData.unburnt) { if (m.userData.unburnt.transparent) m.visible = true; m.material = m.userData.unburnt; m.userData.unburnt = null; } }); const i = ruins.burnt.indexOf(o); if (i >= 0) ruins.burnt.splice(i, 1); }
+export function asNew(o) { if (!o.charred) return; o.charred = null; o.lain = 0; o.root.asleep = false; o.root.traverse(m => { if (m.userData.unburnt) { if (m.userData.unburnt.transparent) m.visible = true; m.material = m.userData.unburnt; m.userData.unburnt = null; } }); const i = ruins.burnt.indexOf(o); if (i >= 0) ruins.burnt.splice(i, 1); }
 on('dawn', () => { ruins.list = ruins.list.filter(r => !mended(r)); for (const r of ruins.list) r.heat = 0; tell(); for (const o of [...ruins.burnt]) if (days.n - o.charred.day >= 2) { asNew(o); mending.back?.(o); } });
 /** all of it, to be kept and for one who comes to a friend's valley: l: [x, y, z, great, days since]; b: [an aeroplane?, which, days since] */
 export const ruinsNow = () => ({ l: ruins.list.map(r => [+r.x.toFixed(1), +r.y.toFixed(1), +r.z.toFixed(1), r.great ? 1 : 0, days.n - r.day]), b: ruins.burnt.map(o => [o.plane ? 1 : 0, o.plane ? o.i : o.id, days.n - o.charred.day]) });

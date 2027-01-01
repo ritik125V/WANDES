@@ -49,8 +49,8 @@ export const SHOP_KINDS = {
   },
   // (gun: one of player/arsenal.js, once; ammo: how many bullets of which)
   gunsmith: {
-    name: 'Thorne & Son, Gunsmiths', sub: 'Guns \u00b7 Bullets \u00b7 Repairs', board: ['#2f3a34', '#e8d9a8'], icon: '\ud83d\udd2b', hello: 'Keep it pointed at the floor. What do you need?', look: 'books',
-    items: [['Revolver bullets, 12', 15, 'ammo', 'revolver', 12], ['Shotgun shells, 6', 15, 'ammo', 'shotgun', 6], ['Rifle bullets, 5', 20, 'ammo', 'rifle', 5], ['Submachine gun bullets, 30', 60, 'ammo', 'smg', 30], ['Hammer shotgun', 220, 'gun', 'shotgun'], ['Hunting rifle with telescope', 340, 'gun', 'rifle'], ['Submachine gun', 750, 'gun', 'smg']],
+    name: 'Thorne & Son, Gunsmiths', sub: 'Guns \u00b7 Bullets \u00b7 Vests', board: ['#2f3a34', '#e8d9a8'], icon: '\ud83d\udd2b', hello: 'Keep it pointed at the floor. What do you need?', look: 'books',
+    items: [['Revolver bullets, 12', 15, 'ammo', 'revolver', 12], ['Shotgun shells, 6', 15, 'ammo', 'shotgun', 6], ['Rifle bullets, 5', 20, 'ammo', 'rifle', 5], ['Submachine gun bullets, 30', 60, 'ammo', 'smg', 30], ['Hammer shotgun', 220, 'gun', 'shotgun'], ['Hunting rifle with telescope', 340, 'gun', 'rifle'], ['Submachine gun', 750, 'gun', 'smg'], ['Steel vest', 900, 'armour']],
   },
   // Meghtal's own (look: which shop's shelves and counter it is built like)
   momos: {
